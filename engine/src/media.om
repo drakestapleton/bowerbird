@@ -1,0 +1,467 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One offline entry point. Build beside the workers. Directory creation is exclusive.
+text help "omega-media image|video|sound NEW_DIRECTORY \"prompt\" [seed]\nomega-media voice NEW_DIRECTORY \"English sentence\" [voice_id]\nomega-media listen INPUT.wav\nomega-media voices\nUse an admitted Spark GPU window for image, video and sound.\n"
+text winerr "An active Spark GPU window is required.\n"
+text outerr "Cannot create output directory. Choose a new directory under an existing parent.\n"
+text bad "Invalid media arguments, unsupported control character or worker path too long.\n"
+text missing "Cannot launch the local worker. Check the build and call omega-media by path.\n"
+text envhome "HOME="
+text envlock "AIEN_GB10_LOCK_HELD=1"
+text envwin "SPARK_WINDOW="
+text im "image"
+text vi "video"
+text au "sound"
+text vo "voice"
+text ls "voices"
+text st "listen"
+text sd "omega-sd-worker-gb10"
+text av "omega-av-worker-gb10"
+text tts "omega-speak"
+text asr "omega-listen"
+text modelSD "/models/realvisxl-v5-lightning/RealVisXL_V5.0_Lightning_fp16.safetensors"
+text modelAV "/models/ltx-2.3-distilled-fp8"
+text modelT "/.local/share/omega-voice/kokoro"
+text modelW "/.local/share/omega-voice/whisper"
+text imgName "/image.png"
+text sndName "/sound"
+text vidName "/clip"
+text voxName "/voice.wav"
+text mp4Name "/clip.mp4"
+text wavName "/sound.wav"
+text verify "--verify"
+text listOpt "--list-voices"
+text heart "af_heart"
+text dirOpt "--model-dir"
+text modeOpt "--mode"
+text avMode "av"
+text auMode "audio"
+text wOpt "--width"
+text hOpt "--height"
+text wVal "640"
+text hVal "384"
+text frames "--frames"
+text vLen "65"
+text aLen "97"
+text rate "--fps"
+text fps "24"
+text seedOpt "--seed"
+text seedVal "707"
+text dstOpt "--out"
+text promptOpt "--prompt"
+text sdA "\t1024\t768\t8\t2.2\t"
+text sdB "\tomega_ultra\t\t"
+text nl "\n"
+note Linux paths and the workers' input buffers. Exec uses little-endian u16 lengths.
+global home uchar 4096
+global bin uchar 4096
+global dest uchar 4096
+global prompt uchar 4096
+global choice uchar 4096
+global envbuf uchar 8192
+global cmd uchar 65536
+global state ulong 12
+global fds uchar 8
+global status uchar 4
+
+fn say msg view uchar * to void
+  r = write 2 msg 0 len msg
+end
+
+fn eqarg a view uchar * n ulong b view uchar * to bool
+  if ne n len b
+    ret false
+  end
+  for i ulong n bound 8192
+    if ne get a i get b i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn role to ulong
+  r = argread 1 envbuf 0 len envbuf
+  if le r 0
+    ret 0
+  end
+  n = ulong r
+  if eqarg envbuf n im
+    ret 1
+  end
+  if eqarg envbuf n vi
+    ret 2
+  end
+  if eqarg envbuf n au
+    ret 3
+  end
+  if eqarg envbuf n vo
+    ret 4
+  end
+  if eqarg envbuf n ls
+    ret 5
+  end
+  if eqarg envbuf n st
+    ret 6
+  end
+  ret 0
+end
+
+fn findEnv gpu bool to bool
+  lock = false
+  win = false
+  for j ulong ulong envcnt bound 2097152
+    r = envread j envbuf 0 len envbuf
+    if le r 0
+      continue
+    end
+    n = ulong r
+    if eqarg envbuf n envlock
+      lock = true
+    end
+    if gt n len envwin
+      if eqarg envbuf len envwin envwin
+        win = true
+      end
+    end
+    if gt n len envhome
+      if eqarg envbuf len envhome envhome
+        k = sub n len envhome
+        if gt k len home
+          ret false
+        end
+        for i ulong k bound 4096
+          put home i get envbuf add i len envhome
+        end
+        put state 1 k
+      end
+    end
+  end
+  if and gpu not and win lock
+    say winerr
+    exit 73
+  end
+  ret and gt get state 1 0 eq get home 0 47
+end
+
+fn bytes a view uchar * n ulong to void
+  p = get state 6
+  if gt add p n len cmd
+    say bad
+    exit 2
+  end
+  for i ulong n bound 65536
+    put cmd add p i get a i
+  end
+  put state 6 add p n
+end
+
+fn startArg n ulong to void
+  p = get state 6
+  if gt add add p 2 n len cmd
+    say bad
+    exit 2
+  end
+  put cmd 0 add get cmd 0 1
+  put cmd p uchar and n 255
+  put cmd add p 1 uchar shr n 8
+  put state 6 add p 2
+end
+
+fn lit a view uchar * to void
+  startArg len a
+  bytes a len a
+end
+
+fn pathArg a view uchar * n ulong suffix view uchar * to void
+  if ge add n len suffix 4096
+    say bad
+    exit 2
+  end
+  startArg add n len suffix
+  bytes a n
+  bytes suffix len suffix
+end
+
+fn worker name view uchar * to void
+  put state 6 2
+  put cmd 0 0
+  put cmd 1 0
+  pathArg bin get state 0 name
+end
+
+fn runChild to void
+  r = execprog cmd 0 get state 6
+  say missing
+  exit 72
+end
+
+fn checkText a view uchar * n ulong image bool to bool
+  ink = false
+  for i ulong n bound 4096
+    c = get a i
+    if or lt c 32 eq c 127
+      ret false
+    end
+    note SDXL recognizes inline local model directives. Keep ordinary prompts literal.
+    if and image eq c 60
+      ret false
+    end
+    if ne c 32
+      ink = true
+    end
+  end
+  ret ink
+end
+
+fn loadArgs kind ulong to bool
+  n = argread 0 bin 0 len bin
+  if le n 0
+    ret false
+  end
+  for i ulong ulong n bound 4096
+    if eq get bin i 47
+      put state 0 add i 1
+    end
+  end
+  if eq get state 0 0
+    say missing
+    ret false
+  end
+  if eq kind 5
+    ret eq argcnt 2
+  end
+  if not findEnv le kind 3
+    ret false
+  end
+  if lt argcnt 3
+    ret false
+  end
+  dn = argread 2 dest 0 len dest
+  if le dn 0
+    ret false
+  end
+  if not checkText dest ulong dn false
+    ret false
+  end
+  put state 2 ulong dn
+  if eq kind 6
+    ret and eq argcnt 3 lt dn 1024
+  end
+  if or lt argcnt 4 gt argcnt 5
+    ret false
+  end
+  pn = argread 3 prompt 0 sub len prompt 1
+  if le pn 0
+    ret false
+  end
+  if not checkText prompt ulong pn eq kind 1
+    ret false
+  end
+  put state 3 ulong pn
+  if eq argcnt 5
+    cn = argread 4 choice 0 len choice
+    if le cn 0
+      ret false
+    end
+    put state 4 ulong cn
+    if eq kind 4
+      if gt cn 64
+        ret false
+      end
+    else
+      if gt cn 20
+        ret false
+      end
+      value = ulong 0
+      for i ulong ulong cn bound 20
+        ch = get choice i
+        if or lt ch 48 gt ch 57
+          ret false
+        end
+        digit = sub ulong ch 48
+        if gt value div sub ulong 18446744073709551615 digit 10
+          ret false
+        end
+        value = add mul value 10 digit
+      end
+      if eq value 0
+        ret false
+      end
+    end
+  end
+  if eq kind 4
+    ret le add ulong dn len voxName 1024
+  end
+  if eq kind 1
+    ret lt add ulong dn len imgName 4096
+  end
+  ret and le add ulong dn len sndName 500 le add get state 1 len modelAV 440
+end
+
+fn optionalArg fallback view uchar * to void
+  n = get state 4
+  if eq n 0
+    lit fallback
+  else
+    startArg n
+    bytes choice n
+  end
+end
+
+fn request to void
+  n = get state 3
+  startArg n
+  bytes prompt n
+end
+
+fn imagePipe to int
+  r = pipefds fds 0 8 524288
+  if ne r 0
+    ret 4
+  end
+  rd = int 0
+  wr = int 0
+  for i ulong 4
+    rd = or rd shl int get fds i mul int i 8
+    wr = or wr shl int get fds add i 4 mul int i 8
+  end
+  pid = fork
+  if lt pid 0
+    ret 4
+  end
+  if eq pid 0
+    z = fclose wr
+    if ne dupfd rd 0 0 0
+      exit 4
+    end
+    worker sd
+    pathArg home get state 1 modelSD
+    runChild
+  end
+  z = fclose rd
+  put state 6 0
+  bytes dest get state 2
+  bytes imgName len imgName
+  bytes sdA len sdA
+  if eq get state 4 0
+    bytes seedVal len seedVal
+  else
+    bytes choice get state 4
+  end
+  bytes sdB len sdB
+  bytes prompt get state 3
+  bytes nl 1
+  count = write wr cmd 0 get state 6
+  done = fclose wr
+  waited = waitpid int pid status 0 4 0
+  if or ne count long get state 6 ne waited pid
+    ret 4
+  end
+  if or ne get status 0 0 ne get status 1 0
+    ret 4
+  end
+  worker sd
+  lit verify
+  pathArg dest get state 2 imgName
+  runChild
+  ret 4
+end
+
+fn finishAV video bool to int
+  pid = fork
+  if lt pid 0
+    ret 4
+  end
+  if eq pid 0
+    runChild
+  end
+  waited = waitpid int pid status 0 4 0
+  if or ne waited pid ne get status 0 0
+    ret 4
+  end
+  if ne get status 1 0
+    ret int get status 1
+  end
+  worker av
+  lit verify
+  if video
+    pathArg dest get state 2 mp4Name
+  else
+    pathArg dest get state 2 wavName
+  end
+  runChild
+  ret 72
+end
+
+fn main to int
+  if lt argcnt 2
+    say help
+    ret 2
+  end
+  kind = role
+  if eq kind 0
+    say help
+    ret 2
+  end
+  if not loadArgs kind
+    say bad
+    ret 2
+  end
+  if eq kind 5
+    worker tts
+    lit listOpt
+    runChild
+  end
+  if eq kind 6
+    worker asr
+    pathArg home get state 1 modelW
+    startArg get state 2
+    bytes dest get state 2
+    runChild
+  end
+  if ne makedir dest 0 get state 2 448 0
+    say outerr
+    ret 3
+  end
+  if eq kind 1
+    ret imagePipe
+  end
+  if eq kind 4
+    worker tts
+    pathArg home get state 1 modelT
+    optionalArg heart
+    pathArg dest get state 2 voxName
+    request
+    runChild
+  end
+  worker av
+  lit dirOpt
+  pathArg home get state 1 modelAV
+  lit modeOpt
+  if eq kind 2
+    lit avMode
+    lit wOpt
+    lit wVal
+    lit hOpt
+    lit hVal
+    lit frames
+    lit vLen
+    lit dstOpt
+    pathArg dest get state 2 vidName
+  else
+    lit auMode
+    lit frames
+    lit aLen
+    lit dstOpt
+    pathArg dest get state 2 sndName
+  end
+  lit rate
+  lit fps
+  lit seedOpt
+  optionalArg seedVal
+  lit promptOpt
+  request
+  ret finishAV eq kind 2
+end

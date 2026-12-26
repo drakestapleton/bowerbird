@@ -2,6 +2,8 @@
 <!-- Copyright (c) 2026 Drake Stapleton <drake@aienos.com> -->
 # apps/omega-diffusion
 
+[Generate an image, video, sound effect or spoken sentence on the Spark](docs/MEDIA.md) with `omega-media`.
+
 ![61.67-second 60 fps 1280x704 10-chapter Christmas Eve film of Santa Claus eating warm chocolate chip cookies and drinking cold milk between a roaring stone fireplace and glowing Christmas tree, rendered natively on NVIDIA Blackwell GB10 by our Pure-Omega omega-av-worker-gb10 binary.](img/av-santa-10ch-montage-1280x704.jpg)
 
 **What this unlocks:** A single, self-contained Pure Seeded Omega **Image, HyperLoRA, 48 kHz Sound, and 60 fps Cinema Video** engine compiled straight from Omega's 408-byte seed into tiny static executables with full control over every pixel bitplane, every low-rank adapter weight, and every 48 kHz audio sample. Run `./apps/omega-diffusion/build-standalone.sh` with `omc` and you build the entire suite in one command:

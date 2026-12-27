@@ -1,6 +1,7 @@
 note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 note Copyright 2024-2026 M. Drake Stapleton and Contributors
 note Adapted for native Omega Linux from omega-droids 752d817e426491cde83cecb860c6435aa6775c26, cockpit/voice.
+om2
 note ---- Fast pure-OM f32 exp / tanh / gelu ----
 
 fn fast_exp x f32 to f32

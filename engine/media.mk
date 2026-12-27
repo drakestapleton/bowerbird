@@ -32,7 +32,7 @@ $(B)/omega-%.om: $(V)/%-data.om $(V)/%-core.om $(V)/%.om $(V)/host.om $(V)/angle
 	  sed -n '/^const PT_PI /,/^fn pt_atan_pos /{ /^fn pt_atan_pos /!p; }' $(PHASE); \
 	  cat $(V)/angle.om; \
 	  sed -n '/^fn pt_atan2 /,/^fn pt_pow10 /{ /^fn pt_pow10 /!p; }' $(PHASE); \
-	  cat $(V)/host.om $(V)/$*-core.om $(V)/$*.om; } > "$@"
+	  cat $(V)/host.om; sed '/^om2$$/d' $(V)/$*-core.om; cat $(V)/$*.om; } > "$@"
 
 $(B)/omega-%: $(B)/omega-%.om
 	$(OMC) --out "$@" < "$<"

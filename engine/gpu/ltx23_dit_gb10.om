@@ -474,6 +474,15 @@ fn ditBlkFfn b ulong doV bool doA bool to bool
 end
 
 fn ditRunBlock b ulong doV bool doA bool perturbSelf bool avBoost f32 to bool
+  if ne get avLowVram 0 0
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
+    if not ditLoadBlockOne b
+      ret false
+    end
+  end
   if doV
     if not ditBlkVideoAttn b perturbSelf
       ret false

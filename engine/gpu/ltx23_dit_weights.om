@@ -33,31 +33,31 @@ const DIT_OFF_V        ulong 0x100000000
 const DIT_OFF_ATTN     ulong 0x120000000
 const DIT_OFF_GATE     ulong 0x140000000
 const DIT_OFF_TMP      ulong 0x144000000
-const DIT_OFF_FF1      ulong 0x164000000
-const DIT_OFF_V_COS    ulong 0x200000000
-const DIT_OFF_V_SIN    ulong 0x210000000
-const DIT_OFF_VC_COS   ulong 0x220000000
-const DIT_OFF_VC_SIN   ulong 0x228000000
-const DIT_OFF_A_COS    ulong 0x230000000
-const DIT_OFF_A_SIN    ulong 0x231000000
+const DIT_OFF_FF1      ulong 0x0c0000000
+const DIT_OFF_V_COS    ulong 0x164000000
+const DIT_OFF_V_SIN    ulong 0x174000000
+const DIT_OFF_VC_COS   ulong 0x184000000
+const DIT_OFF_VC_SIN   ulong 0x18c000000
+const DIT_OFF_A_COS    ulong 0x194000000
+const DIT_OFF_A_SIN    ulong 0x195000000
 
-note AdaLN workspace offsets inside DIT_OFF_ADA (0x260000000..0x261000000)
-const DIT_ADA_SIN_V    ulong 0x260000000
-const DIT_ADA_SIN_A    ulong 0x260001000
-const DIT_ADA_TMP      ulong 0x260002000
-const DIT_ADA_V_EMB    ulong 0x260010000
-const DIT_ADA_V_MOD    ulong 0x260020000
-const DIT_ADA_A_EMB    ulong 0x260050000
-const DIT_ADA_A_MOD    ulong 0x260060000
-const DIT_ADA_VP_MOD   ulong 0x260080000
-const DIT_ADA_AP_MOD   ulong 0x260090000
-const DIT_ADA_VCA_SS   ulong 0x2600a0000
-const DIT_ADA_ACA_SS   ulong 0x2600c0000
-const DIT_ADA_A2V_G    ulong 0x2600d0000
-const DIT_ADA_V2A_G    ulong 0x2600e0000
-const DIT_ADA_BLK_A    ulong 0x260100000
-const DIT_ADA_BLK_B    ulong 0x260140000
-const DIT_ADA_BLK_C    ulong 0x260180000
+note AdaLN workspace offsets inside DIT_OFF_ADA (0x198000000..0x199000000)
+const DIT_ADA_SIN_V    ulong 0x198000000
+const DIT_ADA_SIN_A    ulong 0x198001000
+const DIT_ADA_TMP      ulong 0x198002000
+const DIT_ADA_V_EMB    ulong 0x198010000
+const DIT_ADA_V_MOD    ulong 0x198020000
+const DIT_ADA_A_EMB    ulong 0x198050000
+const DIT_ADA_A_MOD    ulong 0x198060000
+const DIT_ADA_VP_MOD   ulong 0x198080000
+const DIT_ADA_AP_MOD   ulong 0x198090000
+const DIT_ADA_VCA_SS   ulong 0x1980a0000
+const DIT_ADA_ACA_SS   ulong 0x1980c0000
+const DIT_ADA_A2V_G    ulong 0x1980d0000
+const DIT_ADA_V2A_G    ulong 0x1980e0000
+const DIT_ADA_BLK_A    ulong 0x198100000
+const DIT_ADA_BLK_B    ulong 0x198140000
+const DIT_ADA_BLK_C    ulong 0x198180000
 
 note Global DiT tensor IDs (index 0..7 = 8 AdaLN MLPs, each has 6 tensors: l1w,l1b,l2w,l2b,lw,lb)
 global ditPatchVW ulong 1
@@ -484,6 +484,34 @@ fn ditLoadBlkSst b ulong to bool
   ret true
 end
 
+fn ditLoadBlockOne b ulong to bool
+  if not ditLoadAttnMod b 0 dkM0
+    ret false
+  end
+  if not ditLoadAttnMod b 1 dkM1
+    ret false
+  end
+  if not ditLoadAttnMod b 2 dkM2
+    ret false
+  end
+  if not ditLoadAttnMod b 3 dkM3
+    ret false
+  end
+  if not ditLoadAttnMod b 4 dkM4
+    ret false
+  end
+  if not ditLoadAttnMod b 5 dkM5
+    ret false
+  end
+  if not ditLoadBlkTail b
+    ret false
+  end
+  if not ditLoadBlkSst b
+    ret false
+  end
+  ret true
+end
+
 fn ditLoadAll ltxPath view uchar * to bool
   avWtReset
   if not avStOpen ltxPath
@@ -565,30 +593,13 @@ fn ditLoadAll ltxPath view uchar * to bool
     ret false
   end
 
-  for b ulong 48
-    if not ditLoadAttnMod b 0 dkM0
-      ret false
-    end
-    if not ditLoadAttnMod b 1 dkM1
-      ret false
-    end
-    if not ditLoadAttnMod b 2 dkM2
-      ret false
-    end
-    if not ditLoadAttnMod b 3 dkM3
-      ret false
-    end
-    if not ditLoadAttnMod b 4 dkM4
-      ret false
-    end
-    if not ditLoadAttnMod b 5 dkM5
-      ret false
-    end
-    if not ditLoadBlkTail b
-      ret false
-    end
-    if not ditLoadBlkSst b
-      ret false
+  if ne get avLowVram 0 0
+    avSaveTensorTable
+  else
+    for b ulong 48
+      if not ditLoadBlockOne b
+        ret false
+      end
     end
   end
   put ditLoaded 0 1

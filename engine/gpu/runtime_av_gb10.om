@@ -9,11 +9,12 @@ note   gpu/tile/sha256_dyn.om, gpu/tile/sm121_addresses.om,
 note   gpu/nvidia/native/nvrm/context.om, gpu/nvidia/native/blackwell/{vector,launch,batch}.om,
 note   om/encoder/bw_enc_sm121.om, apps/omega-diffusion/gpu/emit_av_sm121.om.
 
-note Activation arena = 12 GiB (holds activations, Q/K/V, RoPE tables, 49 Gemma hidden states, im2col, VAE/Vocoder buffers)
-note Weight arena = 32 GiB (holds Gemma-3 11.2 GiB first, then reused for LTX-2.3 27.5 GiB + Upscaler 0.95 GiB = 28.5 GiB!)
-const AV_WORK_SZ ulong 12884901888
+note Activation arena = 7.53 GiB (disjoint QKVA/FF1 packing; fits 1536x1024x121, 1536x896x185, 1280x704x241)
+note Weight arena = 24 GiB full-resident (--vram high) or 2.25 GiB streaming-block (--vram low, 9.78 GiB total!)
+const AV_WORK_SZ ulong 8086618112
 const AV_WT_SLAB_MAX ulong 12884901888
 const AV_WT_ARENA_SZ ulong 25769803776
+const AV_WT_ARENA_SZ_LOW ulong 2415919104
 const AV_BATCH_MAX ulong 160
 const AV_ST_MAX_TENSORS ulong 16384
 const AV_ST_HT_SIZE ulong 32768
@@ -45,7 +46,7 @@ const AV_W_ACT_A    ulong 0x040000000
 const AV_W_ACT_B    ulong 0x100000000
 const AV_W_ACT_C    ulong 0x1c0000000
 const AV_W_ACT_D    ulong 0x240000000
-const AV_W_IM2COL   ulong 0x2c0000000
+const AV_W_IM2COL   ulong 0x1a0000000
 
 global avCodeMap long 1
 global avCodePos ulong 1
@@ -58,6 +59,7 @@ global avWtPos ulong 4
 global avWtCap ulong 4
 global avWtNSlabs ulong 1
 global avWtLastSlab ulong 1
+global avLowVram ulong 1
 global avArg uint 32
 global avArgN ulong 1
 global avDirty uint 1

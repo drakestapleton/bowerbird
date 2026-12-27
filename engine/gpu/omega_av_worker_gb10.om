@@ -15,8 +15,13 @@ const WK_MODE_AUDIO        ulong 2
 const WK_MODE_VIDEO        ulong 3
 const WK_MODE_VIDEO_CINEMA ulong 4
 const WK_MAX_BATCH         ulong 32
+const WK_VRAM_AUTO         ulong 0
+const WK_VRAM_LOW          ulong 1
+const WK_VRAM_HIGH         ulong 2
+const WK_VRAM_AUTO_KIB     ulong 41943040
 
 global wkMode ulong 1
+global wkVramReq ulong 1
 global wkWidth ulong 1
 global wkHeight ulong 1
 global wkFrames ulong 1
@@ -77,6 +82,7 @@ global wkModelDirLen ulong 1
 global wkArgTmp uchar 4096
 global wkTagTmp uchar 256
 global wkStatBuf uchar 128
+global wkMemBuf uchar 4096
 global wkNumU64 ulong 1
 global wkNumF64 f64 1
 
@@ -110,6 +116,15 @@ text wkOptAvLock "--av-lock"
 text wkOptStgPro "--stg-pro"
 text wkOptModelDir "--model-dir"
 text wkOptManifest "--manifest"
+text wkOptVram "--vram"
+text wkOptLowVram "--low-vram"
+text wkValAuto "auto"
+text wkValLow "low"
+text wkValHigh "high"
+text wkMeminfoPath "/proc/meminfo"
+text wkMemAvailKey "MemAvailable:"
+text wkMsgVramLow "VRAM_MODE=low (streaming-block 2.25 GiB weights + 7.53 GiB packed work = 9.78 GiB total)\n"
+text wkMsgVramHigh "VRAM_MODE=high (full-resident 24.0 GiB weights + 7.53 GiB packed work = 31.53 GiB total)\n"
 text wkValAv "av"
 text wkValCinema "cinema"
 text wkValAudio "audio"
@@ -130,7 +145,7 @@ text wkMsgMp4Ok "WROTE MP4 (H.264 BT.709 + lossless 48 kHz FLAC + oMGa): "
 text wkMsgMp4VidOk "WROTE MP4 (H.264 BT.709 video-only + oMGa): "
 text wkMsgOmavOk "WROTE OMAV (OMAV01 lossless YCoCg-R bitplanes + SHA-256 Merkle): "
 text wkMsgWarnGrid "WARNING: cinema Stage-1 latent grid < 9x16 (< 512x288) risks coarse geometry warp; prefer >= 1024x576 for cinema/video-cinema or 768x448 for av/video.\n"
-text wkMsgSelfOk "PASS: omega-av-worker host self-test 10/10 (clean defaults, unified RoPE, cinema grid guard, 12 GiB workspace layout for 1536x896x185 tv=32256 & 1024-tok Gemma-3, striped Conv3dZeroT, temporal VAE tiling & audio ta, OMAV01 write+verify, avWtPos save/restore, --manifest 8-col+3-col TSV parser, 60fps 16384-frame ceilings).\n"
+text wkMsgSelfOk "PASS: omega-av-worker host self-test 12/12 (clean defaults, unified RoPE, cinema grid guard, 7.53 GiB disjoint QKVA/FF1 workspace layout for 1536x896x185 tv=32256 & 1024-tok Gemma-3, striped Conv3dZeroT, temporal VAE tiling & audio ta, OMAV01 write+verify, avWtPos save/restore, --manifest 8-col+3-col TSV parser, 60fps 16384-frame ceilings, --vram auto/low/high resolver, 9.78 GiB low-VRAM streaming budget).\n"
 text wkMsgSelfBad "FAIL: omega-av-worker host self-test failed at check "
 text wkSelfOmavPath "build/omega-diffusion/self_test_worker.omav"
 text wkMsgFail "FAIL: omega-av-worker stage failed rc="
@@ -363,6 +378,8 @@ end
 
 fn wkInitDefaults to void
   put wkMode 0 WK_MODE_AV
+  put wkVramReq 0 WK_VRAM_AUTO
+  put avLowVram 0 0
   put wkWidth 0 768
   put wkHeight 0 448
   put wkFrames 0 97
@@ -451,6 +468,9 @@ fn wkOptKind n ulong to ulong
   end
   if wkArgEq wkArgTmp n wkOptAvLock
     ret 15
+  end
+  if wkArgEq wkArgTmp n wkOptVram
+    ret 16
   end
   ret 0
 end
@@ -634,6 +654,21 @@ fn wkApplyValOpt kind ulong valIdx ulong to bool
     put wkAvLock 0 f32 get wkNumF64 0
     ret true
   end
+  if eq kind 16
+    if wkArgEq wkArgTmp vn wkValAuto
+      put wkVramReq 0 WK_VRAM_AUTO
+      ret true
+    end
+    if wkArgEq wkArgTmp vn wkValLow
+      put wkVramReq 0 WK_VRAM_LOW
+      ret true
+    end
+    if wkArgEq wkArgTmp vn wkValHigh
+      put wkVramReq 0 WK_VRAM_HIGH
+      ret true
+    end
+    ret false
+  end
   ret false
 end
 
@@ -659,17 +694,22 @@ fn wkParseCli to bool
             put wkEmitOmav 0 0
             i = add i 1
           else
-            kind = wkOptKind n
-            if eq kind 0
-              ret false
+            if wkArgEq wkArgTmp n wkOptLowVram
+              put wkVramReq 0 WK_VRAM_LOW
+              i = add i 1
+            else
+              kind = wkOptKind n
+              if eq kind 0
+                ret false
+              end
+              if ge add i 1 ac
+                ret false
+              end
+              if not wkApplyValOpt kind add i 1
+                ret false
+              end
+              i = add i 2
             end
-            if ge add i 1 ac
-              ret false
-            end
-            if not wkApplyValOpt kind add i 1
-              ret false
-            end
-            i = add i 2
           end
         end
       end
@@ -855,10 +895,10 @@ fn wkCheckWorkLayout to bool
   if gt add DIT_OFF_ATTN vHid DIT_OFF_GATE
     ret false
   end
-  if gt add DIT_OFF_TMP vHid DIT_OFF_FF1
+  if gt add DIT_OFF_TMP vHid DIT_OFF_V_COS
     ret false
   end
-  if gt add DIT_OFF_FF1 mul mul ulong 32256 16384 4 DIT_OFF_V_COS
+  if gt add DIT_OFF_FF1 mul mul ulong 32256 16384 4 DIT_OFF_TMP
     ret false
   end
   vRope = mul mul mul ulong 32 32256 64 4
@@ -878,14 +918,14 @@ fn wkCheckWorkLayout to bool
   if gt add AV_W_IM2COL mul mul ulong 32256 16384 2 AV_WORK_SZ
     ret false
   end
-  note 4. Video VAE slabs: A/B/C >= 3.20 GiB each; ZPAD fits 26*28*48*1024*4 (185f) and 18*32*48*1024*4 before AV_W_IM2COL
-  if gt add VV_OFF_A 3200000000 VV_OFF_B
+  note 4. Video VAE slabs: A/B/C >= 1.625 GiB each; ZPAD fits 26*28*48*1024*4 (185f) and 18*32*48*1024*4 before AV_W_IM2COL
+  if gt add VV_OFF_A 1700000000 VV_OFF_B
     ret false
   end
-  if gt add VV_OFF_B 3200000000 VV_OFF_C
+  if gt add VV_OFF_B 1700000000 VV_OFF_C
     ret false
   end
-  if gt add VV_OFF_C 3200000000 VV_OFF_ZPAD
+  if gt add VV_OFF_C 1700000000 VV_OFF_ZPAD
     ret false
   end
   if gt add VV_OFF_ZPAD mul mul mul mul ulong 26 28 48 1024 4 AV_W_IM2COL
@@ -1170,6 +1210,81 @@ fn wkSelfTestManifest to bool
   ret true
 end
 
+fn wkReadMemAvailKiB to ulong
+  fdl = fopen wkMeminfoPath 0 len wkMeminfoPath 0 0
+  if lt fdl 0
+    ret 0
+  end
+  fd = int fdl
+  rd = read fd wkMemBuf 0 4096
+  ign = fclose fd
+  if le rd 0
+    ret 0
+  end
+  n = ulong rd
+  kl = len wkMemAvailKey
+  p = ulong 0
+  while lt p n bound 4096
+    ls = p
+    while and lt p n ne get wkMemBuf p 10 bound 4096
+      p = add p 1
+    end
+    le2 = p
+    if lt p n
+      p = add p 1
+    end
+    if ge sub le2 ls kl
+      m = true
+      for k ulong kl bound 32
+        if ne get wkMemBuf add ls k get wkMemAvailKey k
+          m = false
+          break
+        end
+      end
+      if m
+        q = add ls kl
+        while and lt q le2 or eq get wkMemBuf q 32 eq get wkMemBuf q 9 bound 64
+          q = add q 1
+        end
+        v = ulong 0
+        dig = ulong 0
+        while and lt q le2 and ge get wkMemBuf q 48 le get wkMemBuf q 57 bound 24
+          v = add mul v 10 ulong sub get wkMemBuf q 48
+          dig = add dig 1
+          q = add q 1
+        end
+        if gt dig 0
+          ret v
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn wkSelectVramLow reqMode ulong availKiB ulong to bool
+  if eq reqMode WK_VRAM_LOW
+    ret true
+  end
+  if eq reqMode WK_VRAM_HIGH
+    ret false
+  end
+  ret lt availKiB WK_VRAM_AUTO_KIB
+end
+
+fn wkInitGpuForVram to int
+  avail = wkReadMemAvailKiB
+  useLow = wkSelectVramLow get wkVramReq 0 avail
+  if useLow
+    put avLowVram 0 1
+    avPrint wkMsgVramLow
+    ret avGpuInit AV_WT_ARENA_SZ_LOW
+  end
+  put avLowVram 0 0
+  avPrint wkMsgVramHigh
+  ret avGpuInit AV_WT_ARENA_SZ
+end
+
 fn wkRunSelfTest to int
   note Check 1: Clean on-manifold defaults (Bug #4 & #6)
   wkInitDefaults
@@ -1374,6 +1489,20 @@ fn wkRunSelfTest to int
     avPrintU 10
     avPrint avTxtNl
     ret 10
+  end
+  note Check 11: --vram auto/low/high policy resolver (auto selects low < 40 GiB, high >= 40 GiB; explicit overrides win)
+  if or not wkSelectVramLow WK_VRAM_AUTO 18874368 or wkSelectVramLow WK_VRAM_AUTO 67108864 or not wkSelectVramLow WK_VRAM_LOW 67108864 wkSelectVramLow WK_VRAM_HIGH 1048576
+    avPrint wkMsgSelfBad
+    avPrintU 11
+    avPrint avTxtNl
+    ret 11
+  end
+  note Check 12: 9.78 GiB low-VRAM streaming budget (AV_WORK_SZ + AV_WT_ARENA_SZ_LOW <= 10.0 GiB) & disjoint QKVA/FF1 packing
+  if or gt add AV_WORK_SZ AV_WT_ARENA_SZ_LOW 10737418240 or lt AV_WT_ARENA_SZ_LOW 2147483648 gt add DIT_OFF_FF1 mul mul ulong 32256 16384 4 DIT_OFF_TMP
+    avPrint wkMsgSelfBad
+    avPrintU 12
+    avPrint avTxtNl
+    ret 12
   end
   avPrint wkMsgSelfOk
   ret 0
@@ -1598,6 +1727,11 @@ fn wkManPass1Conn nRows ulong to bool
       ret false
     end
   end
+  if ne get avLowVram 0 0
+    if not g3LoadAggAudioOnce wkLtxPath
+      ret false
+    end
+  end
   if not g3LoadConnAll true
     ret false
   end
@@ -1695,9 +1829,24 @@ fn wkManPass2DitOne r ulong nRows ulong to bool
     ret false
   end
   if isCinema
-    avSaveTensorTable
+    if ne get avLowVram 0 0
+      if not avFlush
+        ret false
+      end
+      avRestoreTensorTable
+    else
+      avSaveTensorTable
+    end
     if not vvUpsampleVideoLatent wkUpPath wkLtxPath fLat hLat wLat
       ret false
+    end
+    if ne get avLowVram 0 0
+      if not avFlush
+        ret false
+      end
+      if not avStOpen wkLtxPath
+        ret false
+      end
     end
     avRestoreTensorTable
     hLat = mul hLat 2
@@ -1791,6 +1940,12 @@ fn wkManPass3DecodeOne r ulong nRows ulong to bool
   end
   nSamp48 = ulong 0
   if doA
+    if ne get avLowVram 0 0
+      if not avFlush
+        ret false
+      end
+      avWtReset
+    end
     if not auDecodeAudioLoaded ta
       ret false
     end
@@ -1803,6 +1958,12 @@ fn wkManPass3DecodeOne r ulong nRows ulong to bool
     avPrint avTxtNl
   end
   if doV
+    if ne get avLowVram 0 0
+      if not avFlush
+        ret false
+      end
+      avWtReset
+    end
     finalW = mul wLat 32
     finalH = mul hLat 32
     mp4_reset
@@ -1888,7 +2049,7 @@ fn wkRunManifest to int
   avPrint wkMsgManStart
   avPrintU nRows
   avPrint avTxtNl
-  rc = avGpuInit AV_WT_ARENA_SZ
+  rc = wkInitGpuForVram
   if ne rc 0
     avPrint wkMsgFail
     avPrintU ulong rc
@@ -1947,7 +2108,7 @@ fn main to int
   wavPathLen = add bLen len wkExtWav
   mp4PathLen = add bLen len wkExtMp4
 
-  rc = avGpuInit AV_WT_ARENA_SZ
+  rc = wkInitGpuForVram
   if ne rc 0
     avPrint wkMsgFail
     avPrintU ulong rc

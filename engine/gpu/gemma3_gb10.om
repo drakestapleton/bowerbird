@@ -21,19 +21,19 @@ const G3_OFF_Q      ulong 0x100000000
 const G3_OFF_K      ulong 0x108000000
 const G3_OFF_V      ulong 0x110000000
 const G3_OFF_ATTN   ulong 0x118000000
-const G3_OFF_GATE   ulong 0x1c0000000
-const G3_OFF_UP     ulong 0x1e0000000
+const G3_OFF_GATE   ulong 0x120000000
+const G3_OFF_UP     ulong 0x130000000
 const G3_OFF_FE_BF  ulong 0x060000000
 const G3_OFF_V_VAL  ulong 0x080000000
 const G3_OFF_A_VAL  ulong 0x084000000
-const G3_OFF_RLOC_C ulong 0x240000000
-const G3_OFF_RLOC_S ulong 0x240100000
-const G3_OFF_RGLB_C ulong 0x240200000
-const G3_OFF_RGLB_S ulong 0x240300000
-const G3_OFF_CV_C   ulong 0x241000000
-const G3_OFF_CV_S   ulong 0x249000000
-const G3_OFF_CA_C   ulong 0x251000000
-const G3_OFF_CA_S   ulong 0x255000000
+const G3_OFF_RLOC_C ulong 0x140000000
+const G3_OFF_RLOC_S ulong 0x140100000
+const G3_OFF_RGLB_C ulong 0x140200000
+const G3_OFF_RGLB_S ulong 0x140300000
+const G3_OFF_CV_C   ulong 0x141000000
+const G3_OFF_CV_S   ulong 0x149000000
+const G3_OFF_CA_C   ulong 0x151000000
+const G3_OFF_CA_S   ulong 0x155000000
 
 note Pre-loaded Gemma-3 tensor IDs (48 layers x 14 tensors + model.norm)
 global g3InLn ulong 48
@@ -648,6 +648,90 @@ fn g3LoadConnKey isAudio bool blk ulong suf view uchar * isF32 bool to long
   ret avWtLoadKeyRaw
 end
 
+fn g3LoadConnBlock isAudio bool b ulong to bool
+  id = g3LoadConnKey isAudio b g3KCnQNorm true
+  if lt id 0
+    ret false
+  end
+  put g3CnQNorm b ulong id
+  id = g3LoadConnKey isAudio b g3KCnKNorm true
+  if lt id 0
+    ret false
+  end
+  put g3CnKNorm b ulong id
+  id = g3LoadConnKey isAudio b g3KCnQW false
+  if lt id 0
+    ret false
+  end
+  put g3CnQW b ulong id
+  id = g3LoadConnKey isAudio b g3KCnQB true
+  if lt id 0
+    ret false
+  end
+  put g3CnQB b ulong id
+  id = g3LoadConnKey isAudio b g3KCnKW false
+  if lt id 0
+    ret false
+  end
+  put g3CnKW b ulong id
+  id = g3LoadConnKey isAudio b g3KCnKB true
+  if lt id 0
+    ret false
+  end
+  put g3CnKB b ulong id
+  id = g3LoadConnKey isAudio b g3KCnVW false
+  if lt id 0
+    ret false
+  end
+  put g3CnVW b ulong id
+  id = g3LoadConnKey isAudio b g3KCnVB true
+  if lt id 0
+    ret false
+  end
+  put g3CnVB b ulong id
+  id = g3LoadConnKey isAudio b g3KCnGW false
+  if lt id 0
+    ret false
+  end
+  put g3CnGW b ulong id
+  id = g3LoadConnKey isAudio b g3KCnGB true
+  if lt id 0
+    ret false
+  end
+  put g3CnGB b ulong id
+  id = g3LoadConnKey isAudio b g3KCnOW false
+  if lt id 0
+    ret false
+  end
+  put g3CnOW b ulong id
+  id = g3LoadConnKey isAudio b g3KCnOB true
+  if lt id 0
+    ret false
+  end
+  put g3CnOB b ulong id
+  id = g3LoadConnKey isAudio b g3KCnF1W false
+  if lt id 0
+    ret false
+  end
+  put g3CnF1W b ulong id
+  id = g3LoadConnKey isAudio b g3KCnF1B true
+  if lt id 0
+    ret false
+  end
+  put g3CnF1B b ulong id
+  id = g3LoadConnKey isAudio b g3KCnF2W false
+  if lt id 0
+    ret false
+  end
+  put g3CnF2W b ulong id
+  id = g3LoadConnKey isAudio b g3KCnF2B true
+  if lt id 0
+    ret false
+  end
+  put g3CnF2B b ulong id
+  ret true
+end
+
 fn g3LoadConnAll isAudio bool to bool
   avKeyReset
   if isAudio
@@ -661,87 +745,14 @@ fn g3LoadConnAll isAudio bool to bool
     ret false
   end
   put g3ConnReg 0 ulong rid
+  if ne get avLowVram 0 0
+    avSaveTensorTable
+    ret true
+  end
   for b ulong 8
-    id = g3LoadConnKey isAudio b g3KCnQNorm true
-    if lt id 0
+    if not g3LoadConnBlock isAudio b
       ret false
     end
-    put g3CnQNorm b ulong id
-    id = g3LoadConnKey isAudio b g3KCnKNorm true
-    if lt id 0
-      ret false
-    end
-    put g3CnKNorm b ulong id
-    id = g3LoadConnKey isAudio b g3KCnQW false
-    if lt id 0
-      ret false
-    end
-    put g3CnQW b ulong id
-    id = g3LoadConnKey isAudio b g3KCnQB true
-    if lt id 0
-      ret false
-    end
-    put g3CnQB b ulong id
-    id = g3LoadConnKey isAudio b g3KCnKW false
-    if lt id 0
-      ret false
-    end
-    put g3CnKW b ulong id
-    id = g3LoadConnKey isAudio b g3KCnKB true
-    if lt id 0
-      ret false
-    end
-    put g3CnKB b ulong id
-    id = g3LoadConnKey isAudio b g3KCnVW false
-    if lt id 0
-      ret false
-    end
-    put g3CnVW b ulong id
-    id = g3LoadConnKey isAudio b g3KCnVB true
-    if lt id 0
-      ret false
-    end
-    put g3CnVB b ulong id
-    id = g3LoadConnKey isAudio b g3KCnGW false
-    if lt id 0
-      ret false
-    end
-    put g3CnGW b ulong id
-    id = g3LoadConnKey isAudio b g3KCnGB true
-    if lt id 0
-      ret false
-    end
-    put g3CnGB b ulong id
-    id = g3LoadConnKey isAudio b g3KCnOW false
-    if lt id 0
-      ret false
-    end
-    put g3CnOW b ulong id
-    id = g3LoadConnKey isAudio b g3KCnOB true
-    if lt id 0
-      ret false
-    end
-    put g3CnOB b ulong id
-    id = g3LoadConnKey isAudio b g3KCnF1W false
-    if lt id 0
-      ret false
-    end
-    put g3CnF1W b ulong id
-    id = g3LoadConnKey isAudio b g3KCnF1B true
-    if lt id 0
-      ret false
-    end
-    put g3CnF1B b ulong id
-    id = g3LoadConnKey isAudio b g3KCnF2W false
-    if lt id 0
-      ret false
-    end
-    put g3CnF2W b ulong id
-    id = g3LoadConnKey isAudio b g3KCnF2B true
-    if lt id 0
-      ret false
-    end
-    put g3CnF2B b ulong id
   end
   ret true
 end
@@ -826,9 +837,11 @@ fn g3LoadGemmaOnce gemmaPath view uchar * to bool
   if not avStOpen gemmaPath
     ret false
   end
-  for l ulong 48
-    if not g3LoadLayerOne l
-      ret false
+  if eq get avLowVram 0 0
+    for l ulong 48
+      if not g3LoadLayerOne l
+        ret false
+      end
     end
   end
   avKeyReset
@@ -838,6 +851,9 @@ fn g3LoadGemmaOnce gemmaPath view uchar * to bool
     ret false
   end
   put g3FinalNorm 0 ulong nid
+  if ne get avLowVram 0 0
+    avSaveTensorTable
+  end
   ret true
 end
 
@@ -854,15 +870,31 @@ fn g3RunGemmaOne tLen ulong padL ulong to bool
   avPrint g3MsgLoad
   avPrintU tLen
   avPrint avTxtNl
+  lowV = ne get avLowVram 0 0
   for l ulong 48
+    if lowV
+      if not avFlush
+        ret false
+      end
+      avRestoreTensorTable
+      if not g3LoadLayerOne l
+        ret false
+      end
+    end
     if not g3RunLayer l tLen
       ret false
     end
   end
+  if lowV
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
+  end
   ret g3BuildFeatureMatrix tLen
 end
 
-fn g3LoadAggOnce ltxPath view uchar * to bool
+fn g3LoadAggVideoOnce ltxPath view uchar * to bool
   avWtReset
   if not avStOpen ltxPath
     ret false
@@ -881,6 +913,38 @@ fn g3LoadAggOnce ltxPath view uchar * to bool
     ret false
   end
   put g3AggVB 0 ulong id
+  ret true
+end
+
+fn g3LoadAggAudioOnce ltxPath view uchar * to bool
+  avWtReset
+  if not avStOpen ltxPath
+    ret false
+  end
+  avKeyReset
+  avKeyS g3KAggAW
+  id = avWtLoadKeyRaw
+  if lt id 0
+    ret false
+  end
+  put g3AggAW 0 ulong id
+  avKeyReset
+  avKeyS g3KAggAB
+  id = avWtLoadKeyF32
+  if lt id 0
+    ret false
+  end
+  put g3AggAB 0 ulong id
+  ret true
+end
+
+fn g3LoadAggOnce ltxPath view uchar * to bool
+  if ne get avLowVram 0 0
+    ret g3LoadAggVideoOnce ltxPath
+  end
+  if not g3LoadAggVideoOnce ltxPath
+    ret false
+  end
   avKeyReset
   avKeyS g3KAggAW
   id = avWtLoadKeyRaw
@@ -899,6 +963,13 @@ fn g3LoadAggOnce ltxPath view uchar * to bool
 end
 
 fn g3RunVideoConnOne tLen ulong padL ulong to bool
+  lowV = ne get avLowVram 0 0
+  if lowV
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
+  end
   put avGemmAlpha 0 1.03279556f32
   if not avDispatchBf16Gemm avW G3_OFF_FE_BF get avTensorVa get g3AggVW 0 avW G3_OFF_V_VAL get avTensorVa get g3AggVB 0 0 tLen 4096 188160
     ret false
@@ -907,9 +978,24 @@ fn g3RunVideoConnOne tLen ulong padL ulong to bool
     ret false
   end
   for b ulong 8
+    if lowV
+      if not avFlush
+        ret false
+      end
+      avRestoreTensorTable
+      if not g3LoadConnBlock false b
+        ret false
+      end
+    end
     if not g3RunConnBlock b false 4096 128 G3_OFF_CV_C G3_OFF_CV_S
       ret false
     end
+  end
+  if lowV
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
   end
   if not avDispatchRmsNorm avW G3_OFF_H 0 0 avW G3_OFF_VCTX 1024 4096 1.0e-6f32 0
     ret false
@@ -918,6 +1004,13 @@ fn g3RunVideoConnOne tLen ulong padL ulong to bool
 end
 
 fn g3RunAudioConnOne tLen ulong padL ulong to bool
+  lowV = ne get avLowVram 0 0
+  if lowV
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
+  end
   put avGemmAlpha 0 0.73029674f32
   if not avDispatchBf16Gemm avW G3_OFF_FE_BF get avTensorVa get g3AggAW 0 avW G3_OFF_A_VAL get avTensorVa get g3AggAB 0 0 tLen 2048 188160
     ret false
@@ -926,9 +1019,24 @@ fn g3RunAudioConnOne tLen ulong padL ulong to bool
     ret false
   end
   for b ulong 8
+    if lowV
+      if not avFlush
+        ret false
+      end
+      avRestoreTensorTable
+      if not g3LoadConnBlock true b
+        ret false
+      end
+    end
     if not g3RunConnBlock b true 2048 64 G3_OFF_CA_C G3_OFF_CA_S
       ret false
     end
+  end
+  if lowV
+    if not avFlush
+      ret false
+    end
+    avRestoreTensorTable
   end
   if not avDispatchRmsNorm avW G3_OFF_H 0 0 avW G3_OFF_ACTX 1024 2048 1.0e-6f32 0
     ret false
@@ -962,6 +1070,11 @@ fn g3EncodePrompt gemmaPath view uchar * ltxPath view uchar * tokPath view uchar
   end
   if not g3RunVideoConnOne tLen padL
     ret false
+  end
+  if ne get avLowVram 0 0
+    if not g3LoadAggAudioOnce ltxPath
+      ret false
+    end
   end
   if not g3LoadConnAll true
     ret false

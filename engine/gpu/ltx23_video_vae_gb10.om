@@ -10,9 +10,9 @@ note Video VAE & Upsampler scratch offsets inside 12 GiB avWorkVa
 note Preserves G3_OFF_VCTX/ACTX and DIT_OFF_Z_V/Z_A (0x000010000..0x00b000000) across stages!
 note Each of A/B/C gets 3.25 GiB (0x0d0000000); ZPAD gets 1.0 GiB before AV_W_IM2COL (0x2c0000000).
 const VV_OFF_A    ulong 0x010000000
-const VV_OFF_B    ulong 0x0e0000000
-const VV_OFF_C    ulong 0x1b0000000
-const VV_OFF_ZPAD ulong 0x280000000
+const VV_OFF_B    ulong 0x078000000
+const VV_OFF_C    ulong 0x0e0000000
+const VV_OFF_ZPAD ulong 0x148000000
 
 note Dynamic CPU buffers for 5D GroupNorm32 (upsampler), DepthToSpace streaming,
 note overlap-blended temporal VAE tiling, and RGB unpatchify (+ optional OMAV01 emission).
@@ -1101,7 +1101,7 @@ fn vvCalcTileSz hLat ulong wLat ulong to ulong
   outHp = mul hLat 8
   outWp = mul wLat 8
   peakPerFrame = mul mul outHp outWp 512
-  maxOutF = div 3200000000 peakPerFrame
+  maxOutF = div 1700000000 peakPerFrame
   if lt maxOutF 33
     ret 0
   end
@@ -1125,7 +1125,7 @@ fn vvCheckTilingPlan fLat ulong hLat ulong wLat ulong to bool
   totFOut = add mul sub fLat 1 8 1
   peakPerFrame = mul mul outHp outWp 512
   totPeak = mul totFOut peakPerFrame
-  if le totPeak 3200000000
+  if le totPeak 1700000000
     ret true
   end
   tileSz = vvCalcTileSz hLat wLat
@@ -1203,7 +1203,7 @@ fn vvDecodeVideoLoaded fLat ulong hLat ulong wLat ulong to bool
     ret false
   end
 
-  if le totPeak 3200000000
+  if le totPeak 1700000000
     note Fast untiled exact single-pass decode (fits comfortably inside 3.25 GiB A/B/C slabs!)
     if not vvApplyStatsCpu DIT_OFF_Z_V VV_OFF_B mul mul fLat hLat wLat false
       ret false

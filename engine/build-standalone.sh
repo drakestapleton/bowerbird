@@ -409,7 +409,9 @@ if [ "$MODE" = "check" ]; then
         "--seed 0" \
         "--slowmo 1.2.3" \
         "--av-lock 0.0" \
-        "--av-lock 1.0bad"; do
+        "--av-lock 1.0bad" \
+        "--vram" \
+        "--vram bogus"; do
         rc=0
         # shellcheck disable=SC2086
         "$OUT_ABS/omega-av-worker-gb10" $bad_args >/dev/null 2>&1 || rc=$?
@@ -508,7 +510,7 @@ if [ "$MODE" = "check" ]; then
         printf 'FAIL: test_gb10_lora fifo-as-asset expected rc=3, got rc=%s\n' "$rc_flora" >&2
         exit 1
       fi
-      printf 'PASS: omega-av-worker-gb10 CLI (12/12 rc=2) & S_ISREG pre-GPU preflights (missing 3/3 + dir 4/4 + fifo 4/4) verified\n'
+      printf 'PASS: omega-av-worker-gb10 CLI (14/14 rc=2) & S_ISREG pre-GPU preflights (missing 3/3 + dir 4/4 + fifo 4/4) verified\n'
     else
       printf '  [NOTE] Skipping a64linux --audit execution on %s host (cross-compiled binaries verified)\n' "$TARGET"
     fi

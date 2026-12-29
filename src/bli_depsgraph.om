@@ -1,0 +1,129 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega dependency graph & modifier stack (depsgraph analog).
+note Uses flat arrays to stay within omc's 16-struct ceiling.
+
+const MOD_NONE uint 0
+const MOD_MIRROR_X uint 1
+const MOD_MIRROR_Y uint 2
+const MOD_MIRROR_Z uint 3
+const MOD_SMOOTH uint 4
+const MOD_SUBDIVIDE uint 5
+
+note Propagate dirty flags forward along directed edges (src -> dst) in adjacency matrix `adj` (n*n).
+fn deps_mark_dirty dirty edit uint * adj view uint * root ulong n ulong to void
+if ge root n
+ret
+end
+stk = new ulong 64 ulong 0
+put stk 0 root
+sp = ulong 1
+put dirty root uint 1
+while gt sp 0 bound 4096
+sp = sub sp 1
+u = get stk sp
+for v ulong n
+if eq get adj add mul u n v uint 1
+if eq get dirty v uint 0
+put dirty v uint 1
+if lt sp 64
+put stk sp v
+sp = add sp 1
+end
+end
+end
+end
+end
+ret
+end
+
+note Kahn's topological sort on an n-node DAG (adjacency matrix `adj`, src->dst edge = 1).
+note Writes topological node order into `order[0..n-1]`.
+note Returns 1 if acyclic (complete ordering produced), 0 if a cycle exists.
+fn deps_topo_sort order edit uint * adj view uint * n ulong to int
+if gt n 64
+ret 0
+end
+indeg = new uint 64 uint 0
+for u ulong n
+for v ulong n
+if eq get adj add mul u n v uint 1
+put indeg v add get indeg v uint 1
+end
+end
+end
+
+q = new ulong 64 ulong 0
+head = ulong 0
+tail = ulong 0
+for i ulong n
+if eq get indeg i uint 0
+put q tail i
+tail = add tail 1
+end
+end
+
+out_cnt = ulong 0
+while lt head tail bound 4096
+u = get q head
+head = add head 1
+put order out_cnt uint u
+out_cnt = add out_cnt 1
+for v ulong n
+if eq get adj add mul u n v uint 1
+d = sub get indeg v uint 1
+put indeg v d
+if eq d uint 0
+put q tail v
+tail = add tail 1
+end
+end
+end
+end
+
+if eq out_cnt n
+ret 1
+end
+ret 0
+end
+
+global dg_mod_op uint 1
+
+fn deps_set_mod_op op uint to void
+put dg_mod_op 0 op
+ret
+end
+
+note Apply the configured modifier (set via deps_set_mod_op) to a mesh (src -> dst).
+note Supports MOD_MIRROR_X/Y/Z, MOD_SMOOTH (lambda=0.35), and MOD_SUBDIVIDE (1->4).
+note Returns resulting triangle count, or 0 on error.
+fn deps_apply_mod dst_v edit f64 * dst_t edit uint * src_v view f64 * src_t view uint * to ulong
+op = get dg_mod_op 0
+nv = div len src_v 3
+nt = div len src_t 3
+if eq op MOD_SUBDIVIDE
+ret mod_subdivide edit dst_v edit dst_t view src_v view src_t
+end
+if eq op MOD_SMOOTH
+mod_smooth edit dst_v view src_v view src_t 0.35f64
+for i ulong mul nt 3
+put dst_t i get src_t i
+end
+ret nt
+end
+for i ulong mul nv 3
+put dst_v i get src_v i
+end
+for i ulong mul nt 3
+put dst_t i get src_t i
+end
+if eq op MOD_MIRROR_X
+mod_mirror edit dst_v edit dst_t 0
+end
+if eq op MOD_MIRROR_Y
+mod_mirror edit dst_v edit dst_t 1
+end
+if eq op MOD_MIRROR_Z
+mod_mirror edit dst_v edit dst_t 2
+end
+ret nt
+end

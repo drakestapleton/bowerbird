@@ -1,0 +1,41 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega foundation types (Blender blenlib analog)
+note All structs must be declared before the first fn in omc.
+
+struct Vec2 x f64 y f64 end
+struct Vec3 x f64 y f64 z f64 end
+struct Vec4 x f64 y f64 z f64 w f64 end
+
+note Column-major 4x4 matrix: element (row, col) lives at index col*4 + row.
+struct Mat4 m f64 16 end
+
+note Unit quaternion stored as (w, x, y, z).
+struct Quat w f64 x f64 y f64 z f64 end
+
+struct Aabb3 min_x f64 min_y f64 min_z f64 max_x f64 max_y f64 max_z f64 end
+struct Ray3 ox f64 oy f64 oz f64 dx f64 dy f64 dz f64 end
+struct Plane nx f64 ny f64 nz f64 d f64 end
+struct HitInfo hit int t f64 u f64 v f64 end
+
+note Blend file header (supports format v0 12-byte and format v1 17-byte).
+note endian: 0 = little-endian ('v'), 1 = big-endian ('V').
+note bhead_type: 0 = BHead4, 1 = SmallBHead8, 2 = LargeBHead8.
+struct BlendHeader valid int header_len int pointer_size int endian int file_version int format_version int bhead_type int end
+
+note Parsed BHead block header plus computed payload and next-header offsets.
+struct BHead code uint sdna_nr int old ulong data_len long nr long data_off ulong next_off ulong end
+
+note Closest hit from raycasting an indexed triangle mesh.
+struct MeshHit hit int tri_idx uint t f64 u f64 v f64 nx f64 ny f64 nz f64 end
+
+note Perspective camera basis for software rendering.
+struct Camera pos_x f64 pos_y f64 pos_z f64 fwd_x f64 fwd_y f64 fwd_z f64 right_x f64 right_y f64 right_z f64 up_x f64 up_y f64 up_z f64 fov_scale f64 aspect f64 end
+
+note Parsed Blender SDNA block header (section counts and byte offsets within buffer).
+struct SdnaInfo valid int n_names uint names_off ulong n_types uint types_off ulong n_tlens uint tlens_off ulong n_structs uint structs_off ulong end
+
+note Simple PBR-lite material (albedo RGB, ambient, diffuse, specular strength, shininess).
+struct Material r f64 g f64 b f64 amb f64 diff f64 spec f64 shiny f64 end
+
+note Scene object entry indexing into shared vertex/triangle pools.
+struct SceneObj v_off ulong v_cnt ulong t_off ulong t_cnt ulong mat_idx uint aabb_idx uint end

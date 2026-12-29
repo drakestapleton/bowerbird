@@ -1,0 +1,93 @@
+note SPDX-License-Identifier: MIT
+text menu_class "NSMenu"
+text menu_item_class "NSMenuItem"
+text add_item "addItem:"
+text set_menu "setMainMenu:"
+text set_submenu "setSubmenu:"
+text create_item "addItemWithTitle:action:keyEquivalent:"
+text menu_file "File"
+text menu_edit "Edit"
+text menu_view "View"
+text menu_quit "Quit Omega Blender"
+text menu_new "New empty scene"
+text menu_open "Open project..."
+text menu_save "Save project as..."
+text menu_render "Render image..."
+text menu_transparent "Export transparent PNG..."
+text menu_film "Export looping GIF..."
+text menu_copy "Copy"
+text menu_paste "Paste"
+text menu_cut "Cut"
+text menu_all "Select All"
+text menu_dup "Duplicate object"
+text menu_reset "Reset camera"
+text menu_rocket "Load rocket example"
+text menu_forms "Load primitive example"
+text menu_coast "Load lighthouse example"
+text cut_action "cut:"
+text copy_action "copy:"
+text paste_action "paste:"
+text select_action "selectAll:"
+text quit_action "terminate:"
+text shortcut_q "q"
+text shortcut_n "n"
+text shortcut_o "o"
+text shortcut_s "s"
+text shortcut_r "r"
+text shortcut_z "z"
+text shortcut_redo "Z"
+text shortcut_d "d"
+text shortcut_c "c"
+text shortcut_v "v"
+text shortcut_x "x"
+text shortcut_a "a"
+text shortcut_zero "0"
+
+fn new_menu bar ulong name view uchar * to ulong
+item = make_obj cls menu_item_class
+set1 item title_sel ns name
+set1 bar add_item item
+m = make_obj cls menu_class
+set1 m title_sel ns name
+set1 item set_submenu m
+ret m
+end
+
+fn command_item menu ulong name view uchar * key view uchar * tag ulong to void
+item = send3 menu create_item ns name sel on_action ns key
+set1 item set_target get ui 6
+set1 item set_tag tag
+end
+
+fn make_menus to void
+bar = make_obj cls menu_class
+about = new_menu bar window_title
+unused = send3 about create_item ns menu_quit sel quit_action ns shortcut_q
+files = new_menu bar menu_file
+command_item files menu_new shortcut_n 86
+command_item files menu_open shortcut_o 76
+command_item files menu_save shortcut_s 77
+command_item files menu_render shortcut_r 14
+command_item files menu_transparent empty_label 100
+command_item files menu_film empty_label 96
+command_item files menu_coast empty_label 92
+command_item files menu_rocket empty_label 74
+command_item files menu_forms empty_label 7
+ed = new_menu bar menu_edit
+command_item ed undo_name shortcut_z 38
+command_item ed redo_name shortcut_redo 39
+command_item ed menu_dup shortcut_d 87
+unused = send3 ed create_item ns menu_cut sel cut_action ns shortcut_x
+unused = send3 ed create_item ns menu_copy sel copy_action ns shortcut_c
+unused = send3 ed create_item ns menu_paste sel paste_action ns shortcut_v
+unused = send3 ed create_item ns menu_all sel select_action ns shortcut_a
+views = new_menu bar menu_view
+command_item views menu_reset shortcut_zero 19
+command_item views mode_solid empty_label 61
+command_item views mode_studio empty_label 62
+command_item views mode_wire empty_label 63
+command_item views grid_name empty_label 13
+set1 get ui 0 set_menu bar
+put ui 29 files
+put ui 30 ed
+end

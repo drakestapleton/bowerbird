@@ -1,0 +1,173 @@
+note SPDX-License-Identifier: MIT
+note A turntable model built from indexed profile rings. Each part is an ordinary editable mesh.
+global ring_state ulong 4
+
+fn begin_part i ulong typ ulong mat ulong slices ulong to void
+create_object i typ 0.0f64 0.0f64 0.0f64 1.0f64 mat
+put nv i ulong 0
+put nt i ulong 0
+put ring_state 0 slices
+put ring_state 1 ulong 0
+put ring_state 2 ulong 0
+end
+
+fn part_triangle i ulong a ulong b ulong c ulong to void
+p = add mul i T_STRIDE mul get nt i 3
+put local_t p uint a
+put local_t add p 1 uint b
+put local_t add p 2 uint c
+put nt i add get nt i 1
+end
+
+fn profile_ring h f64 radius f64 offset f64 width f64 yaw f64 to void
+i = get active 0
+slices = get ring_state 0
+start = get nv i
+cs = fcos yaw
+sn = fsin yaw
+for j ulong slices
+a = div mul f64 j TAU f64 slices
+x = mul width fsin a
+z = fma radius fcos a offset
+y = h
+if eq get ring_state 2 1
+y = sub 0.81f64 z
+z = h
+end
+p = add mul i V_STRIDE mul add start j 3
+put local_v p fma cs x mul sn z
+put local_v add p 1 y
+put local_v add p 2 fma cs z neg mul sn x
+if ne get ring_state 1 0
+q = add start j
+r = add start rem add j 1 slices
+part_triangle i sub q slices sub r slices q
+part_triangle i q sub r slices r
+end
+end
+put nv i add start slices
+put ring_state 1 ulong 1
+end
+
+fn ring h f64 radius f64 to void
+profile_ring h radius 0.0f64 radius 0.0f64
+end
+
+fn model_hull to void
+begin_part 0 4 5 40
+ring -0.40f64 0.0f64
+ring -0.40f64 0.315f64
+ring -0.36f64 0.402f64
+ring -0.16f64 0.492f64
+ring 0.13f64 0.583f64
+ring 0.42f64 0.627f64
+ring 0.67f64 0.631f64
+ring 0.88f64 0.609f64
+ring 1.11f64 0.550f64
+ring 1.34f64 0.459f64
+ring 1.43f64 0.407f64
+ring 1.43f64 0.0f64
+begin_part 1 5 0 40
+ring 1.342f64 0.0f64
+ring 1.342f64 0.459f64
+ring 1.354f64 0.467f64
+ring 1.38f64 0.462f64
+ring 1.55f64 0.36f64
+ring 1.71f64 0.24f64
+ring 1.85f64 0.11f64
+ring 1.917f64 0.026f64
+ring 1.925f64 0.0f64
+put ring_state 1 ulong 0
+ring -0.23f64 0.468f64
+ring -0.216f64 0.487f64
+ring -0.048f64 0.552f64
+ring -0.04f64 0.52f64
+end
+
+fn model_fins to void
+begin_part 2 6 0 14
+for j ulong 4
+a = fma f64 j HALF_PI 0.785398163397f64
+put ring_state 1 ulong 0
+profile_ring -0.818f64 0.0f64 0.945f64 0.0f64 a
+profile_ring -0.81f64 0.083f64 0.945f64 0.061f64 a
+profile_ring -0.77f64 0.105f64 0.939f64 0.080f64 a
+profile_ring -0.59f64 0.135f64 0.909f64 0.095f64 a
+profile_ring -0.4f64 0.209f64 0.816f64 0.114f64 a
+profile_ring -0.29f64 0.318f64 0.679f64 0.12f64 a
+profile_ring -0.11f64 0.256f64 0.668f64 0.117f64 a
+profile_ring 0.096f64 0.161f64 0.642f64 0.093f64 a
+profile_ring 0.28f64 0.094f64 0.589f64 0.058f64 a
+profile_ring 0.361f64 0.0f64 0.573f64 0.0f64 a
+end
+end
+
+fn model_window to void
+begin_part 3 7 2 28
+put ring_state 2 ulong 1
+ring 0.48f64 0.279f64
+ring 0.583f64 0.293f64
+ring 0.627f64 0.28f64
+ring 0.656f64 0.251f64
+ring 0.664f64 0.234f64
+ring 0.653f64 0.214f64
+ring 0.611f64 0.204f64
+put ring_state 2 ulong 0
+put ring_state 1 ulong 0
+ring -0.693f64 0.319f64
+ring -0.683f64 0.348f64
+ring -0.65f64 0.35f64
+ring -0.49f64 0.279f64
+ring -0.43f64 0.279f64
+ring -0.40f64 0.421f64
+ring -0.33f64 0.429f64
+ring -0.31f64 0.394f64
+put ring_state 1 ulong 0
+ring -0.84f64 1.258f64
+ring -0.818f64 1.257f64
+ring -0.818f64 1.226f64
+ring -0.84f64 1.225f64
+begin_part 4 8 1 40
+put ring_state 2 ulong 1
+ring 0.588f64 0.0f64
+ring 0.588f64 0.218f64
+ring 0.633f64 0.218f64
+ring 0.659f64 0.207f64
+ring 0.685f64 0.182f64
+ring 0.709f64 0.147f64
+ring 0.724f64 0.101f64
+ring 0.732f64 0.055f64
+ring 0.735f64 0.0f64
+end
+
+fn model_base to void
+begin_part 5 10 3 56
+ring -1.0f64 0.0f64
+ring -1.0f64 1.365f64
+ring -0.991f64 1.395f64
+ring -0.967f64 1.412f64
+ring -0.894f64 1.412f64
+ring -0.85f64 1.394f64
+ring -0.824f64 1.351f64
+ring -0.82f64 1.324f64
+ring -0.82f64 1.29f64
+ring -0.82f64 0.0f64
+end
+
+fn rocket_scene to void
+reset_scene
+model_hull
+model_fins
+model_window
+model_base
+put art_mode 0 ulong 3
+for i ulong 6
+p = add mul i 5 4
+put tx p 360.0f64
+record_pose i 120
+put tx p 0.0f64
+record_pose i 0
+end
+put active 0 ulong 0
+reset_camera
+end

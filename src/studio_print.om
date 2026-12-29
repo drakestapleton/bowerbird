@@ -1,0 +1,326 @@
+note SPDX-License-Identifier: MIT
+note Pixel coordinates in units of image height, centered horizontally. No baked scene art.
+global print_xy f64 2
+global print_index ulong 1
+global paper_colors uint 12
+global print_style ulong 1
+global sunlight f64 4
+global tide f64 3
+
+fn movable_sky to bool
+look = get art_mode 2
+ret and eq get shading 0 1 or eq look 1 eq look 2
+end
+
+fn prepare_sky to void
+ix = ulong 4
+if eq get print_style 0 2
+ix = 6
+end
+put sunlight 0 fma f64 get art_mode ix 0.001f64 -1.0f64
+put sunlight 1 mul f64 get art_mode add ix 1 0.001f64
+radius = mul f64 get art_mode add 8 div ix 2 0.001f64
+put sunlight 2 mul radius radius
+put sunlight 3 radius
+phase = div f64 mul get art_mode 8 rem get playhead 0 120 120.0f64
+put tide 0 mul TAU phase
+put tide 1 fsin get tide 0
+put tide 2 phase
+end
+
+fn set_palette to void
+put paper_colors 0 uint 0xf7e9c9
+put paper_colors 1 uint 0xe54b35
+put paper_colors 2 uint 0x122d3c
+put paper_colors 3 uint 0x89b4ae
+put paper_colors 4 uint 0x477f83
+put paper_colors 5 uint 0x245969
+put paper_colors 6 uint 0x156a78
+put paper_colors 7 uint 0x5aa99a
+put paper_colors 8 uint 0xf8b445
+put paper_colors 9 uint 0xfff4d8
+put paper_colors 10 uint 0x1a454f
+put paper_colors 11 uint 0x8db4a7
+if eq get art_mode 3 1
+put paper_colors 0 uint 0xffe4b2
+put paper_colors 1 uint 0xeb4328
+put paper_colors 2 uint 0x352636
+put paper_colors 3 uint 0xea9d69
+put paper_colors 4 uint 0xb95743
+put paper_colors 5 uint 0x743442
+put paper_colors 6 uint 0x8b4552
+put paper_colors 7 uint 0xf88650
+put paper_colors 8 uint 0xffc147
+put paper_colors 10 uint 0x592e3a
+put paper_colors 11 uint 0xdd9470
+end
+if eq get art_mode 3 2
+put paper_colors 0 uint 0xe9e6d7
+put paper_colors 1 uint 0x5065b6
+put paper_colors 2 uint 0x131c45
+put paper_colors 3 uint 0x9daed1
+put paper_colors 4 uint 0x657fb3
+put paper_colors 5 uint 0x364e8a
+put paper_colors 6 uint 0x193978
+put paper_colors 7 uint 0x809fd3
+put paper_colors 8 uint 0xf1ae41
+put paper_colors 10 uint 0x2c4077
+put paper_colors 11 uint 0x92acd9
+end
+end
+
+fn print_pixel x ulong y ulong w ulong h ulong to void
+put print_xy 0 div sub f64 x mul 0.5f64 f64 w f64 h
+put print_xy 1 div f64 y f64 h
+put print_index 0 add mul y w x
+end
+
+fn paper_grain rgb uint to uint
+q = mul add get print_index 0 37 2654435761
+q = rem mul and shr q 12 65535 add 17 and q 65535 173
+if lt q 84
+ret color_mix rgb uint 0x2e1c0b mul f64 q 0.00065f64
+end
+ret color_mix rgb uint 0xfff9e1 mul f64 sub q 84 0.00045f64
+end
+
+fn cycle u f64 to f64
+v = add u 1024.0f64
+ret sub v f64 ulong v
+end
+
+fn ridge x f64 to f64
+a = fma 0.064f64 fsin mul x 8.89f64 0.0f64
+a = fma 0.029f64 fsin mul x 24.0f64 a
+a = fma 0.016f64 fsin mul x 51.0f64 a
+a = fma 0.006f64 fsin mul x 129.0f64 a
+ret fma 0.0025f64 fsin mul x 367.0f64 a
+end
+
+fn horizon_band x f64 y f64 to uint
+sun = get paper_colors 1
+bg = get paper_colors 0
+dx = sub x get sunlight 0
+dy = sub y get sunlight 1
+if lt fma dx dx mul dy dy get sunlight 2
+bg = sun
+end
+if gt y 0.145f64
+band = mul y 54.0f64
+row = f64 ulong band
+c = cycle mul row 0.618034f64
+width = mul 0.37f64 cycle mul row 0.3872f64
+if lt fabs sub x fma 0.032f64 get tide 1 fma c 1.72f64 -0.86f64 width
+if lt cycle band 0.23f64
+bg = color_mix bg get paper_colors 9 0.80f64
+end
+end
+end
+if gt y 0.30f64
+if gt y add 0.434f64 ridge add x 0.77f64
+bg = get paper_colors 3
+end
+if gt y fma 0.78f64 ridge sub x 0.1f64 0.474f64
+bg = get paper_colors 4
+end
+if and gt fabs x 0.36f64 gt y sub fma 0.68f64 ridge add x 1.94f64 0.645f64 mul fabs x 0.22f64
+bg = get paper_colors 5
+end
+end
+ret bg
+end
+
+fn woodcut_sea x f64 y f64 to uint
+dy = sub y 0.548f64
+r = mul dy 2.0f64
+phase_a = fma 25.0f64 x mul 44.0f64 dy
+phase_b = fma 64.0f64 x mul 63.0f64 dy
+v = fma 0.009f64 fsin add phase_a get tide 0 y
+v = fma 0.004f64 fsin sub phase_b get tide 0 v
+band = mul sub v 0.548f64 105.0f64
+phase = fma 0.18f64 fsin mul x 35.0f64 band
+row = f64 ulong fabs phase
+key = cycle mul 0.61803f64 row
+streak = cycle fma x fma key 6.2f64 2.15f64 mul row 0.3437f64
+bg = color_mix get paper_colors 7 get paper_colors 6 fclamp fma r 1.6f64 0.09f64 0.0f64 1.0f64
+if lt dy 0.004f64
+ret get paper_colors 9
+end
+if lt cycle phase 0.30f64
+if lt streak 0.59f64
+bg = get paper_colors 5
+end
+if lt streak 0.21f64
+bg = get paper_colors 0
+end
+end
+if lt fabs sub x get sunlight 0 mul get sunlight 3 fma key 0.636f64 0.14f64
+if and lt cycle phase 0.49f64 lt dy 0.255f64
+bg = get paper_colors 8
+end
+end
+return_edge = fma 0.019f64 fsin add mul 26.0f64 x get tide 0 fma 0.01f64 fsin sub mul 78.0f64 x get tide 0 0.876f64
+if gt y return_edge
+if lt sub y return_edge 0.008f64
+ret get paper_colors 0
+end
+if gt streak 0.27f64
+bg = color_mix bg get paper_colors 2 0.39f64
+end
+end
+ret bg
+end
+
+fn neon_sky x f64 y f64 to uint
+dx = sub x get sunlight 0
+dy = sub y get sunlight 1
+d = fma dx dx mul dy dy
+if lt y 0.60f64
+glow = div 1.0f64 fma 9.0f64 d 1.0f64
+bg = color_mix uint 0x100932 uint 0x932778 glow
+if lt d get sunlight 2
+height = div dy get sunlight 3
+if or lt height -0.26f64 gt cycle mul height 9.6f64 mul add height 0.26f64 0.63f64
+bg = color_mix uint 0xffe96b uint 0xff2077 fclamp fma height 0.58f64 0.6f64 0.0f64 1.0f64
+end
+else
+if lt y 0.39f64
+stars = fclamp mul sub 0.39f64 y 3.6f64 0.0f64 0.38f64
+bg = color_mix bg studio_sky mul x 0.85f64 sub 0.25f64 y -1.0f64 stars
+end
+end
+if gt y 0.31f64
+far = fma 1.17f64 ridge add x 0.77f64 0.487f64
+near = fma 0.85f64 ridge sub x 0.07f64 0.538f64
+if gt y far
+bg = color_mix uint 0x43185f uint 0xd73ab8 fmax 0.0f64 sub 1.0f64 mul sub y far 140.0f64
+end
+if gt y near
+bg = color_mix uint 0x180f3d uint 0x9e39d4 fmax 0.0f64 sub 1.0f64 mul sub y near 220.0f64
+end
+end
+ret bg
+end
+z = sub y 0.555f64
+u = div mul x 2.1f64 z
+v = fma get tide 2 4.0f64 div 1.12f64 z
+gx = mul fabs sub cycle u 0.5f64 z
+gy = mul fabs sub cycle v 0.5f64 mul z z
+line = fmin mul gx 160.0f64 mul gy 380.0f64
+glow = div 1.0f64 fma line line 1.0f64
+return_color = color_mix uint 0x150d37 uint 0x7e259b div 0.045f64 z
+ret color_mix return_color uint 0xdb49fb mul 0.72f64 glow
+end
+
+fn plan_paper x f64 y f64 to uint
+dx = sub y 0.5f64
+r = fma dx dx mul x x
+bg = color_mix uint 0x104177 uint 0x071f47 fmin 1.0f64 mul 1.2f64 r
+grid = fmin grid_distance mul x 10.0f64 grid_distance mul dx 10.0f64
+if lt grid 0.009f64
+ret color_mix bg uint 0x7ec3df 0.32f64
+end
+if lt fmin grid_distance mul x 50.0f64 grid_distance mul dx 50.0f64 0.029f64
+ret color_mix bg uint 0x84b5dd 0.11f64
+end
+ret bg
+end
+
+fn print_backdrop to uint
+x = get print_xy 0
+y = get print_xy 1
+if eq get print_style 0 3
+if eq get art_mode 9 0
+ret uint 0x0b3263
+end
+ret plan_paper x y
+end
+if eq get print_style 0 2
+if eq get art_mode 9 0
+ret uint 0x110c29
+end
+ret neon_sky x y
+end
+if eq get art_mode 9 0
+ret paper_grain get paper_colors 0
+end
+if lt y 0.548f64
+ret paper_grain horizon_band x y
+end
+ret paper_grain woodcut_sea x y
+end
+
+fn print_material i ulong to uint
+p = get preset i
+if eq p 0
+ret get paper_colors 1
+end
+if eq p 1
+ret get paper_colors 7
+end
+if eq p 2
+ret get paper_colors 8
+end
+if eq p 3
+ret get paper_colors 5
+end
+if eq p 4
+ret get paper_colors 11
+end
+ret get paper_colors 9
+end
+
+fn print_surface i ulong nx f64 ny f64 nz f64 facing f64 to uint
+x = get print_xy 0
+y = get print_xy 1
+lit = fma -0.72f64 nx fma 0.56f64 ny mul 0.38f64 nz
+rim = fclamp sub 1.0f64 facing 0.0f64 1.0f64
+style = get print_style 0
+if eq style 3
+bg = color_mix uint 0x061e45 uint 0x195387 fclamp lit 0.0f64 1.0f64
+if and lt lit 0.38f64 lt cycle mul add x y 115.0f64 0.16f64
+bg = color_mix bg uint 0x85dcfa 0.43f64
+end
+ret color_mix bg uint 0x93eeff mul rim mul rim 0.68f64
+end
+if eq style 2
+hot = uint 0xff219a
+if or eq get preset i 1 eq get preset i 5
+hot = uint 0x12ecf9
+end
+if eq get preset i 2
+hot = uint 0xffaa4d
+end
+v = fclamp fma 0.32f64 lit 0.12f64 0.0f64 1.0f64
+v = fclamp fma rim rim v 0.0f64 1.0f64
+bg = color_mix uint 0x150b34 hot v
+if gt lit 0.86f64
+bg = color_mix bg uint 0xf4d3fe mul 2.1f64 sub lit 0.86f64
+end
+ret bg
+end
+mat = print_material i
+ink = get paper_colors 2
+if and eq get kind i 17 eq get preset i 3
+ret ink
+end
+if eq get preset i 2
+ret paper_grain mat
+end
+if lt lit -0.25f64
+ret paper_grain color_mix mat ink 0.88f64
+end
+if lt lit 0.19f64
+if lt cycle mul add x mul y 0.69f64 148.0f64 0.27f64
+ret ink
+end
+ret paper_grain color_mix mat ink 0.57f64
+end
+if lt lit 0.54f64
+ret paper_grain color_mix mat ink 0.22f64
+end
+if gt lit 0.87f64
+mat = color_mix mat get paper_colors 9 0.19f64
+end
+ret paper_grain mat
+end

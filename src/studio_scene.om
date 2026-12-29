@@ -1,0 +1,517 @@
+note SPDX-License-Identifier: MIT
+note Slots own local meshes. World vertices, triangle offsets and BVH are derived.
+const EMPTY ulong 9
+const V_STRIDE ulong 9216
+const T_STRIDE ulong 3072
+global kind ulong 8
+global hidden ulong 8
+global preset ulong 8
+global nv ulong 8
+global nt ulong 8
+global tx f64 40
+global local_v f64 73728
+global local_t uint 24576
+global world_v f64 73728
+global world_t uint 24576
+global tri_owner ulong 8192
+global mats f64 56
+global counts ulong 2
+global active ulong 1
+global camera f64 4
+global hist_camera f64 64
+global hist_view ulong 48
+note Lighting, MatCap, style, palette, two sun centers in thousandths of view height,
+note backdrop motion, scenery, and the two solar radii. X is relative to center + 1000.
+global art_mode ulong 12
+global hist_art ulong 192
+global vertex_normals f64 73728
+global face_normals f64 24576
+global poses f64 4840
+global hist_poses f64 77440
+global playhead ulong 1
+global tool_mode ulong 1
+global shading ulong 1
+global grid_on ulong 1
+global aa ulong 1
+global hist_v f64 1179648
+global hist_t uint 393216
+global hist_tx f64 640
+global hist_info ulong 672
+global history ulong 3
+global first_vertex ulong 8
+
+fn set_material i ulong p ulong to void
+put preset i p
+b = mul i 7
+r = 0.93f64
+g = 0.24f64
+blue = 0.075f64
+spec = 0.22f64
+if eq p 1
+r = 0.045f64
+g = 0.52f64
+blue = 0.65f64
+spec = 0.52f64
+end
+if eq p 2
+r = 0.98f64
+g = 0.54f64
+blue = 0.125f64
+spec = 0.72f64
+end
+if eq p 3
+r = 0.17f64
+g = 0.215f64
+blue = 0.35f64
+spec = 0.12f64
+end
+if eq p 4
+r = 0.80f64
+g = 0.86f64
+blue = 0.96f64
+spec = 0.99f64
+end
+if eq p 5
+r = 0.98f64
+g = 0.95f64
+blue = 0.88f64
+spec = 0.30f64
+end
+put mats b r
+put mats add b 1 g
+put mats add b 2 blue
+put mats add b 3 0.145f64
+put mats add b 4 sub 0.9f64 mul spec 0.44f64
+put mats add b 5 spec
+put mats add b 6 32.0f64
+end
+
+fn store_mesh i ulong v view f64 * t view uint * to void
+put nv i div len v 3
+put nt i div len t 3
+for j ulong len v
+put local_v add mul i V_STRIDE j get v j
+end
+for j ulong len t
+put local_t add mul i T_STRIDE j get t j
+end
+end
+
+fn copy_mesh i ulong v edit f64 * t edit uint * to void
+for j ulong mul get nv i 3
+put v j get local_v add mul i V_STRIDE j
+end
+for j ulong mul get nt i 3
+put t j get local_t add mul i T_STRIDE j
+end
+end
+
+note One optional transform per timeline frame. Scale zero marks an absent key.
+fn pose_pos i ulong time ulong to ulong
+ret mul add mul i 121 time 5
+end
+
+fn clear_poses i ulong to void
+for j ulong 605
+put poses add mul i 605 j 0.0f64
+end
+end
+
+fn record_pose i ulong time ulong to void
+p = pose_pos i time
+for j ulong 5
+put poses add p j get tx add mul i 5 j
+end
+end
+
+fn evaluate_pose i ulong time ulong to void
+lo = ulong 121
+hi = ulong 121
+for f ulong 121
+if eq get poses add pose_pos i f 3 0.0f64
+continue
+end
+if le f time
+lo = f
+end
+if ge f time
+hi = f
+break
+end
+end
+if eq lo 121
+lo = hi
+end
+if eq hi 121
+hi = lo
+end
+if eq lo 121
+ret
+end
+t = 0.0f64
+if gt hi lo
+t = div f64 sub time lo f64 sub hi lo
+t = mul mul t t sub 3.0f64 mul 2.0f64 t
+end
+for j ulong 5
+v0 = get poses add pose_pos i lo j
+v1 = get poses add pose_pos i hi j
+put tx add mul i 5 j flerp v0 v1 t
+end
+end
+
+fn seek_frame time ulong to void
+put playhead 0 time
+for i ulong 8
+if ne get kind i EMPTY
+evaluate_pose i time
+end
+end
+end
+
+fn create_object i ulong shape ulong x f64 y f64 z f64 sc f64 mat ulong to void
+v = new f64 1683 0.0f64
+t = new uint 3072 uint 0
+clear_poses i
+if eq shape 0
+mesh_make_cube edit v edit t 0.84f64
+store_mesh i view part v 0 24 view part t 0 36
+end
+if eq shape 1
+mesh_make_uv_sphere edit v edit t 0 0 0.90f64 or shl ulong 16 32 32
+store_mesh i view v view t
+end
+if eq shape 2
+mesh_make_cylinder edit v edit t 0 0 0.78f64 64
+store_mesh i view part v 0 390 view part t 0 768
+end
+put kind i shape
+put hidden i ulong 0
+b = mul i 5
+put tx b x
+put tx add b 1 y
+put tx add b 2 z
+put tx add b 3 sc
+put tx add b 4 0.0f64
+set_material i mat
+put active 0 i
+end
+
+fn free_slot to ulong
+for i ulong 8
+if eq get kind i EMPTY
+ret i
+end
+end
+ret EMPTY
+end
+
+fn object_count to ulong
+n = ulong 0
+for i ulong 8
+if ne get kind i EMPTY
+n = add n 1
+end
+end
+ret n
+end
+
+fn reset_camera to void
+put camera 0 16.0f64
+put camera 1 24.0f64
+put camera 2 6.15f64
+put camera 3 -0.18f64
+for i ulong 8
+if ge get kind i 11
+put camera 0 17.0f64
+put camera 1 9.0f64
+put camera 2 6.89f64
+put camera 3 0.48f64
+ret
+end
+if and ge get kind i 4 ne get kind i EMPTY
+put camera 0 23.0f64
+put camera 1 13.0f64
+put camera 2 5.53f64
+put camera 3 0.17f64
+ret
+end
+end
+end
+
+fn reset_backdrop to void
+put art_mode 4 ulong 684
+put art_mode 5 ulong 310
+put art_mode 6 ulong 1265
+put art_mode 7 ulong 363
+put art_mode 8 ulong 1
+put art_mode 9 ulong 1
+put art_mode 10 ulong 165
+put art_mode 11 ulong 253
+end
+
+fn reset_scene to void
+for i ulong 8
+clear_poses i
+put kind i EMPTY
+put hidden i ulong 0
+put nv i ulong 0
+put nt i ulong 0
+end
+create_object 0 0 -1.57f64 -0.16f64 0.39f64 1.0f64 0
+create_object 1 1 1.62f64 -0.10f64 0.58f64 1.0f64 1
+create_object 2 2 -0.11f64 -0.22f64 -1.62f64 1.0f64 2
+put active 0 ulong 0
+put tx 4 -108.0f64
+record_pose 0 120
+put tx 4 -18.0f64
+record_pose 0 0
+put playhead 0 ulong 0
+put tool_mode 0 ulong 0
+put shading 0 ulong 1
+put grid_on 0 ulong 1
+put aa 0 ulong 0
+put art_mode 0 ulong 0
+put art_mode 1 ulong 0
+put art_mode 2 ulong 0
+put art_mode 3 ulong 0
+reset_backdrop
+reset_camera
+end
+
+fn object_angle i ulong to f64
+ret get tx add mul i 5 4
+end
+
+fn world_point i ulong j ulong dst ulong cs f64 sn f64 to void
+b = mul i 5
+s = get tx add b 3
+v = add mul i V_STRIDE mul j 3
+x = get local_v v
+y = get local_v add v 1
+z = get local_v add v 2
+put world_v dst fma s fma x cs mul z sn get tx b
+put world_v add dst 1 fma s y get tx add b 1
+put world_v add dst 2 fma s fma z cs neg mul x sn get tx add b 2
+end
+
+fn build_visible v view f64 * t view uint * n ulong to ulong
+ret bvh_build view v part t 0 mul n 3
+end
+
+fn cache_normals vc ulong tc ulong to void
+a = new Vec3 0.0f64 0.0f64 0.0f64
+b = new Vec3 0.0f64 0.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 0.0f64
+n = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong mul vc 3
+put vertex_normals j 0.0f64
+end
+for j ulong tc
+p = mul j 3
+mesh_get_vert a view world_v ulong get world_t p
+mesh_get_vert b view world_v ulong get world_t add p 1
+mesh_get_vert c view world_v ulong get world_t add p 2
+mesh_tri_normal n a b c
+put face_normals p get n x
+put face_normals add p 1 get n y
+put face_normals add p 2 get n z
+for k ulong 3
+q = mul ulong get world_t add p k 3
+put vertex_normals q add get vertex_normals q get n x
+put vertex_normals add q 1 add get vertex_normals add q 1 get n y
+put vertex_normals add q 2 add get vertex_normals add q 2 get n z
+end
+end
+for i ulong vc
+mesh_get_vert a view vertex_normals i
+l = v3_norm n a
+p = mul i 3
+put vertex_normals p get n x
+put vertex_normals add p 1 get n y
+put vertex_normals add p 2 get n z
+end
+end
+
+fn rebuild to void
+vc = ulong 0
+tc = ulong 0
+for i ulong 8
+if or eq get kind i EMPTY ne get hidden i 0
+continue
+end
+a = fdeg2rad object_angle i
+put first_vertex i vc
+cs = fcos a
+sn = fsin a
+for j ulong get nv i
+world_point i j mul add vc j 3 cs sn
+end
+for j ulong get nt i
+put tri_owner add tc j i
+for k ulong 3
+src = add mul i T_STRIDE add mul j 3 k
+put world_t add mul add tc j 3 k add uint vc get local_t src
+end
+end
+vc = add vc get nv i
+tc = add tc get nt i
+end
+put counts 0 vc
+put counts 1 tc
+cache_normals vc tc
+nodes = build_visible view world_v view world_t tc
+if and gt tc 0 eq nodes 0
+exit 52
+end
+end
+
+fn modify i ulong action ulong to int
+v = new f64 V_STRIDE 0.0f64
+t = new uint T_STRIDE uint 0
+dv = new f64 V_STRIDE 0.0f64
+dt = new uint T_STRIDE uint 0
+copy_mesh i edit v edit t
+vc = mul get nv i 3
+tc = mul get nt i 3
+if eq action 9
+mod_mirror part v 0 vc part t 0 tc 0
+store_mesh i view part v 0 vc view part t 0 tc
+end
+if eq action 10
+mod_smooth edit dv view part v 0 vc view part t 0 tc 0.35f64
+store_mesh i view part dv 0 vc view part t 0 tc
+end
+if eq action 11
+n = mod_subdivide edit dv edit dt view part v 0 vc view part t 0 tc
+if eq n 0
+ret 0
+end
+high = uint 0
+for j ulong mul n 3
+if gt get dt j high
+high = get dt j
+end
+end
+store_mesh i view part dv 0 mul add ulong high 1 3 view part dt 0 mul n 3
+end
+ret 1
+end
+
+note Undo and redo exchange the current document with the saved state at the cursor.
+fn history_state slot ulong swap ulong to void
+base = mul slot 42
+sel_before = get active 0
+time_before = get playhead 0
+if ne swap 0
+put active 0 get hist_info add base 40
+put playhead 0 get hist_info add base 41
+end
+put hist_info add base 40 sel_before
+put hist_info add base 41 time_before
+for j ulong len art_mode
+q = add mul slot len art_mode j
+old = get art_mode j
+if ne swap 0
+put art_mode j get hist_art q
+end
+put hist_art q old
+end
+q = mul slot 3
+s = get shading 0
+g = get grid_on 0
+samples = get aa 0
+if ne swap 0
+put shading 0 get hist_view q
+put grid_on 0 get hist_view add q 1
+put aa 0 get hist_view add q 2
+end
+put hist_view q s
+put hist_view add q 1 g
+put hist_view add q 2 samples
+for j ulong len poses
+q = add mul slot len poses j
+old = get poses j
+if ne swap 0
+put poses j get hist_poses q
+end
+put hist_poses q old
+end
+for j ulong 4
+q = add mul slot 4 j
+old = get camera j
+if ne swap 0
+put camera j get hist_camera q
+end
+put hist_camera q old
+end
+for i ulong 8
+b = add base mul i 5
+k = get kind i
+p = get preset i
+h = get hidden i
+v = get nv i
+t = get nt i
+if ne swap 0
+put kind i get hist_info b
+set_material i get hist_info add b 1
+put hidden i get hist_info add b 2
+put nv i get hist_info add b 3
+put nt i get hist_info add b 4
+end
+put hist_info b k
+put hist_info add b 1 p
+put hist_info add b 2 h
+put hist_info add b 3 v
+put hist_info add b 4 t
+end
+for j ulong 40
+q = add mul slot 40 j
+old = get tx j
+if ne swap 0
+put tx j get hist_tx q
+end
+put hist_tx q old
+end
+for j ulong len local_v
+q = add mul slot len local_v j
+old = get local_v j
+if ne swap 0
+put local_v j get hist_v q
+end
+put hist_v q old
+end
+for j ulong len local_t
+q = add mul slot len local_t j
+old = get local_t j
+if ne swap 0
+put local_t j get hist_t q
+end
+put hist_t q old
+end
+end
+
+fn remember_scene to void
+p = get history 0
+history_state rem p 16 0
+put history 0 add p 1
+put history 1 add p 1
+if gt sub add p 1 get history 2 16
+put history 2 sub p 15
+end
+end
+
+fn undo_scene redo ulong to void
+p = get history 0
+if eq redo 1
+if lt p get history 1
+history_state rem p 16 1
+put history 0 add p 1
+end
+else
+if gt p get history 2
+history_state rem sub p 1 16 1
+put history 0 sub p 1
+end
+end
+end

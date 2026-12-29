@@ -1,0 +1,150 @@
+note SPDX-License-Identifier: MIT
+note Offline images and attribution: assets/CREDITS.md.
+global light_omega uchar 98304
+global light_box uchar 98304
+global light_dusk uchar 98304
+global light_night uchar 98304
+global sky_dusk uchar 6291456
+global sky_night uchar 6291456
+global cap_clay uchar 196608
+global cap_paint uchar 196608
+global metal_grain uchar 262144
+global light_cache ulong 1
+global camera_axes f64 6
+text file_box "/softbox.rgb"
+text file_dusk "/dusk_light.rgb"
+text file_night "/stars_light.rgb"
+text file_pan_dusk "/dusk.rgb"
+text file_pan_night "/night.rgb"
+text file_grain "/metal049a.gray"
+text file_clay "/clay.rgb"
+text file_paint "/paint.rgb"
+text missing_art "Missing studio resources. Rebuild the application bundle.\n"
+
+fn resource suffix view uchar * address ulong count ulong to int
+dir = send0 send0 cls ns_bundle main_bundle resources
+path = send1 dir append_string ns suffix
+if ne load_bytes path address count count
+ret 0
+end
+ret 1
+end
+
+fn load_art to int
+if eq load_environment 0
+ret 0
+end
+for j ulong 98304
+put light_omega j get g_env_rgb j
+end
+if eq resource file_box ulong libptr light_box 0 98304 98304 0
+ret 0
+end
+if eq resource file_dusk ulong libptr light_dusk 0 98304 98304 0
+ret 0
+end
+if eq resource file_night ulong libptr light_night 0 98304 98304 0
+ret 0
+end
+if eq resource file_pan_dusk ulong libptr sky_dusk 0 6291456 6291456 0
+ret 0
+end
+if eq resource file_pan_night ulong libptr sky_night 0 6291456 6291456 0
+ret 0
+end
+if eq resource file_grain ulong libptr metal_grain 0 262144 262144 0
+ret 0
+end
+if eq resource file_clay ulong libptr cap_clay 0 196608 196608 0
+ret 0
+end
+ret resource file_paint ulong libptr cap_paint 0 196608 196608
+end
+
+fn choose_lighting to void
+m = get art_mode 0
+if eq m get light_cache 0
+ret
+end
+for j ulong 98304
+val = get light_omega j
+if eq m 1
+val = get light_box j
+end
+if eq m 2
+val = get light_dusk j
+end
+if eq m 3
+val = uchar div add mul 3 ulong val ulong get light_night j 4
+end
+put g_env_rgb j val
+end
+put light_cache 0 m
+end
+
+fn rgb_at data view uchar * p ulong to uint
+q = mul 3 p
+ret or shl uint get data q 16 or shl uint get data add q 1 8 uint get data add q 2
+end
+
+fn panorama data view uchar * u f64 v f64 to uint
+fx = mul 2048.0f64 u
+fy = mul 1022.0f64 fclamp v 0.0f64 1.0f64
+x = and ulong fx 2047
+y = mul ulong fy 2048
+f = sub fx f64 ulong fx
+q = add y x
+r = add y and add x 1 2047
+a = color_mix rgb_at view data q rgb_at view data r f
+b = color_mix rgb_at view data add q 2048 rgb_at view data add r 2048 f
+ret color_mix a b sub fy f64 ulong fy
+end
+
+fn studio_sky dx f64 dy f64 dz f64 to uint
+u = fma INV_TAU fatan2 dz dx 0.5f64
+if eq get art_mode 0 2
+v = fma dy -0.37f64 0.345f64
+ret panorama view sky_dusk add u 0.32f64 v
+end
+v = fma dy -0.62f64 0.13f64
+c = panorama view sky_night add u 0.075f64 v
+l = div f64 and shr c 8 255 255.0f64
+t = fclamp fma dy -1.7f64 0.30f64 0.0f64 1.0f64
+lum = mul l l
+r = fma lum 0.85f64 fma mul t t 0.045f64 0.002f64
+g = fma lum 1.25f64 fma t 0.049f64 0.007f64
+b = fma lum 1.75f64 fma t 0.14f64 0.028f64
+ret pack_rgb r g b
+end
+
+fn cap_sample nx f64 ny f64 nz f64 to uint
+x = fma nx get camera_axes 0 fma ny get camera_axes 1 mul nz get camera_axes 2
+y = fma nx get camera_axes 3 fma ny get camera_axes 4 mul nz get camera_axes 5
+u = ulong fclamp fma x 126.0f64 128.0f64 0.0f64 255.0f64
+v = ulong fclamp fma y -126.0f64 128.0f64 0.0f64 255.0f64
+q = add mul v 256 u
+if eq get art_mode 1 1
+ret rgb_at view cap_paint q
+end
+ret rgb_at view cap_clay q
+end
+
+fn surface_finish base uint i ulong x f64 y f64 z f64 to uint
+if and ne get preset i 2 ne get preset i 4
+ret base
+end
+p = mul i 5
+x = sub x get tx p
+y = sub y get tx add p 1
+z = sub z get tx add p 2
+sc = div 290.0f64 get tx add p 3
+a = fdeg2rad object_angle i
+cs = fcos a
+sn = fsin a
+lx = fma x cs neg mul z sn
+lz = fma z cs mul x sn
+q = mul 512 and ulong mul sc fabs fma lx 0.32f64 y 511
+r = and ulong mul sc fabs fma lz 0.71f64 lx 511
+rough = div f64 get metal_grain add q r 255.0f64
+ret color_mix base uint 0xe1e7f2 mul 0.105f64 rough
+end

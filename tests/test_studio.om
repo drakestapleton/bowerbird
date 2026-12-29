@@ -1,0 +1,108 @@
+note SPDX-License-Identifier: MIT
+note Exercise the document and geometry without a window server or Foundation.
+text studio_tests "PASS studio geometry, keyframes, history, project validation and round trips\n"
+fn main to int
+coast_scene
+rebuild
+if or ne object_count 7 ne get art_mode 2 1
+ret 1
+end
+for i ulong 7
+if or gt get nt i 1024 eq get nv i 0
+ret 2
+end
+for j ulong mul get nt i 3
+if ge ulong get local_t add mul i T_STRIDE j get nv i
+ret 3
+end
+end
+end
+seek_frame 30
+if eq fapprox get tx 30 0.19f64 0.000001f64 0
+ret 4
+end
+put art_mode 3 ulong 2
+put art_mode 4 ulong 1450
+put art_mode 8 ulong 0
+put art_mode 10 ulong 265
+n = pack_scene
+if eq read_scene n 0 0
+ret 5
+end
+rocket_scene
+rebuild
+if or ne get counts 0 3012 ne get counts 1 5312
+ret 6
+end
+if ne restore_project sub n 1 0
+ret 7
+end
+if or ne get history 0 0 ne get kind 0 4
+ret 8
+end
+if ne restore_project n 1
+ret 9
+end
+if or ne get playhead 0 30 or ne get art_mode 2 1 ne get art_mode 3 2
+ret 10
+end
+if or ne get art_mode 4 1450 or ne get art_mode 8 0 ne get art_mode 10 265
+ret 16
+end
+undo_scene 0
+if or ne get kind 0 4 ne get art_mode 2 0
+ret 11
+end
+undo_scene 1
+if or ne get kind 0 11 ne get art_mode 2 1
+ret 12
+end
+put project_bytes 64 uchar 4
+if ne restore_project n 0
+ret 13
+end
+put project_bytes 64 uchar 1
+put project_bytes 112 uchar 2
+if ne restore_project n 0
+ret 17
+end
+put project_bytes 112 uchar 0
+put project_bytes 7 uchar 49
+for j ulong sub n 144
+put project_bytes add j 80 get project_bytes add j 144
+end
+if ne restore_project sub n 64 1
+ret 18
+end
+if or ne get art_mode 4 684 ne get art_mode 3 2
+ret 19
+end
+for j ulong sub n 144
+put project_bytes add j 64 get project_bytes add j 80
+end
+if ne restore_project sub n 80 1
+ret 20
+end
+if or ne get art_mode 2 0 ne get kind 2 13
+ret 21
+end
+reset_scene
+for j ulong 20
+remember_scene
+put tx 0 f64 j
+end
+for j ulong 17
+undo_scene 0
+end
+if ne get tx 0 3.0f64
+ret 14
+end
+for j ulong 17
+undo_scene 1
+end
+if ne get tx 0 19.0f64
+ret 15
+end
+w = write 1 studio_tests 0 len studio_tests
+ret 0
+end

@@ -1,0 +1,152 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega scalar math foundation (BLI_math_base analog)
+
+const PI f64 3.141592653589793
+const TAU f64 6.283185307179586
+const HALF_PI f64 1.5707963267948966
+const INV_PI f64 0.3183098861837907
+const INV_TAU f64 0.15915494309189535
+const EPS f64 0.000000001
+const DEG2RAD f64 0.017453292519943295
+const RAD2DEG f64 57.29577951308232
+
+fn fclamp x f64 lo f64 hi f64 to f64
+ret fmin hi fmax lo x
+end
+
+fn flerp a f64 b f64 t f64 to f64
+ret fma sub b a t a
+end
+
+fn fapprox a f64 b f64 tol f64 to int
+diff = fabs sub a b
+if le diff tol
+ret 1
+end
+ret 0
+end
+
+fn fsign x f64 to f64
+if gt x 0.0f64
+ret 1.0f64
+end
+if lt x 0.0f64
+ret -1.0f64
+end
+ret 0.0f64
+end
+
+fn fdeg2rad d f64 to f64
+ret mul d DEG2RAD
+end
+
+fn frad2deg r f64 to f64
+ret mul r RAD2DEG
+end
+
+note Wrap angle into [-PI, PI] using nearest-integer rounding.
+fn fwrap_pi x f64 to f64
+k = mul x INV_TAU
+n = 0.0f64
+if ge k 0.0f64
+n = f64 long add k 0.5f64
+else
+n = f64 long sub k 0.5f64
+end
+ret sub x mul n TAU
+end
+
+note High-precision sine via range reduction to [-PI/2, PI/2] and degree-13 Taylor polynomial.
+fn fsin x f64 to f64
+r = fwrap_pi x
+if gt r HALF_PI
+r = sub PI r
+else
+if lt r neg HALF_PI
+r = sub neg PI r
+end
+end
+r2 = mul r r
+note Horner form: r * (1 - r2/6 * (1 - r2/20 * (1 - r2/42 * (1 - r2/72 * (1 - r2/110 * (1 - r2/156))))))
+p = sub 1.0f64 div r2 156.0f64
+p = sub 1.0f64 mul div r2 110.0f64 p
+p = sub 1.0f64 mul div r2 72.0f64 p
+p = sub 1.0f64 mul div r2 42.0f64 p
+p = sub 1.0f64 mul div r2 20.0f64 p
+p = sub 1.0f64 mul div r2 6.0f64 p
+ret mul r p
+end
+
+fn fcos x f64 to f64
+ret fsin add x HALF_PI
+end
+
+fn ftan x f64 to f64
+ret div fsin x fcos x
+end
+
+note atan for |x| <= 1 using range-reduced rational-like splitting and degree-11 polynomial.
+fn fatan_unit x f64 to f64
+note Reduce |x| > (2 - sqrt(3)) via atan(x) = PI/6 + atan((sqrt(3)*x - 1) / (sqrt(3) + x))
+sign = 1.0f64
+a = x
+if lt a 0.0f64
+sign = -1.0f64
+a = neg a
+end
+shifted = int 0
+if gt a 0.2679491924311227f64
+s3 = 1.7320508075688772f64
+a = div sub mul s3 a 1.0f64 add s3 a
+shifted = 1
+end
+a2 = mul a a
+note Horner form for a - a^3/3 + a^5/5 - a^7/7 + a^9/9 - a^11/11 + a^13/13
+p = div 1.0f64 13.0f64
+p = sub div 1.0f64 11.0f64 mul a2 p
+p = sub div 1.0f64 9.0f64 mul a2 p
+p = sub div 1.0f64 7.0f64 mul a2 p
+p = sub div 1.0f64 5.0f64 mul a2 p
+p = sub div 1.0f64 3.0f64 mul a2 p
+p = sub 1.0f64 mul a2 p
+res = mul a p
+if eq shifted 1
+res = add res 0.5235987755982989f64
+end
+ret mul sign res
+end
+
+fn fatan x f64 to f64
+if gt fabs x 1.0f64
+if gt x 0.0f64
+ret sub HALF_PI fatan_unit div 1.0f64 x
+end
+ret sub neg HALF_PI fatan_unit div 1.0f64 x
+end
+ret fatan_unit x
+end
+
+fn fatan2 y f64 x f64 to f64
+if gt x 0.0f64
+ret fatan div y x
+end
+if lt x 0.0f64
+if ge y 0.0f64
+ret add fatan div y x PI
+end
+ret sub fatan div y x PI
+end
+if gt y 0.0f64
+ret HALF_PI
+end
+if lt y 0.0f64
+ret neg HALF_PI
+end
+ret 0.0f64
+end
+
+fn facos x f64 to f64
+c = fclamp x -1.0f64 1.0f64
+s = fsqrt fmax 0.0f64 sub 1.0f64 mul c c
+ret fatan2 s c
+end

@@ -1,0 +1,115 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega multi-object scene graph (Scene/Object analog)
+note Stores up to 16 objects packed into flat arrays to stay simple and allocation-free.
+note Each object record in objs_meta is 6 ulongs: [v_off, v_cnt, t_off, t_cnt, mat_idx, reserved].
+note Each material record in mats is 7 f64s: [r, g, b, amb, diff, spec, shiny].
+
+fn scene_set_mat mats edit f64 * idx ulong mat view Material to void
+o = mul idx 7
+put mats o get mat r
+put mats add o 1 get mat g
+put mats add o 2 get mat b
+put mats add o 3 get mat amb
+put mats add o 4 get mat diff
+put mats add o 5 get mat spec
+put mats add o 6 get mat shiny
+ret
+end
+
+fn scene_set_obj meta edit ulong * idx ulong v_off ulong v_cnt ulong t_off ulong t_cnt ulong mat_idx ulong to void
+o = mul idx 6
+put meta o v_off
+put meta add o 1 v_cnt
+put meta add o 2 t_off
+put meta add o 3 t_cnt
+put meta add o 4 mat_idx
+put meta add o 5 ulong 0
+ret
+end
+
+note Compute world-space AABB for object `idx` into boxes[idx*6 .. idx*6+5].
+fn scene_update_aabb boxes edit f64 * idx ulong verts view f64 * v_off ulong v_cnt ulong to void
+o = mul idx 6
+if eq v_cnt 0
+for j ulong 6
+put boxes add o j 0.0f64
+end
+ret
+end
+b0 = mul v_off 3
+put boxes o get verts b0
+put boxes add o 1 get verts add b0 1
+put boxes add o 2 get verts add b0 2
+put boxes add o 3 get verts b0
+put boxes add o 4 get verts add b0 1
+put boxes add o 5 get verts add b0 2
+for i ulong v_cnt
+b = mul add v_off i 3
+vx = get verts b
+vy = get verts add b 1
+vz = get verts add b 2
+put boxes o fmin get boxes o vx
+put boxes add o 1 fmin get boxes add o 1 vy
+put boxes add o 2 fmin get boxes add o 2 vz
+put boxes add o 3 fmax get boxes add o 3 vx
+put boxes add o 4 fmax get boxes add o 4 vy
+put boxes add o 5 fmax get boxes add o 5 vz
+end
+ret
+end
+
+note Raycast a single triangle slice [t_off, t_off + t_cnt) against ray.
+note Writes closer hit into dst (updating dst.tri_idx to material index or triangle index).
+fn scene_raycast_obj dst edit MeshHit ray view Ray3 verts view f64 * tris view uint * t_off ulong t_cnt ulong to int
+hit_any = int 0
+h = new HitInfo 0 0.0f64 0.0f64 0.0f64
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+for i ulong t_cnt
+o = mul add t_off i 3
+mesh_get_vert v0 view verts ulong get tris o
+mesh_get_vert v1 view verts ulong get tris add o 1
+mesh_get_vert v2 view verts ulong get tris add o 2
+if eq ray_triangle h ray v0 v1 v2 1
+if lt get h t get dst t
+hit_any = 1
+put dst hit 1
+put dst t get h t
+put dst u get h u
+put dst v get h v
+mesh_tri_normal nrm v0 v1 v2
+put dst nx get nrm x
+put dst ny get nrm y
+put dst nz get nrm z
+end
+end
+end
+ret hit_any
+end
+
+note Raycast across all objects in the scene. Stores winning object index in dst.tri_idx.
+fn scene_raycast dst edit MeshHit ray view Ray3 meta view ulong * verts view f64 * tris view uint * to int
+put dst hit 0
+put dst tri_idx uint 0
+put dst t 1000000000000.0f64
+put dst u 0.0f64
+put dst v 0.0f64
+put dst nx 0.0f64
+put dst ny 0.0f64
+put dst nz 0.0f64
+
+n_objs = div len meta 6
+for i ulong n_objs
+o = mul i 6
+t_off = get meta add o 2
+t_cnt = get meta add o 3
+if gt t_cnt 0
+if eq scene_raycast_obj dst ray view verts view tris t_off t_cnt 1
+put dst tri_idx uint i
+end
+end
+end
+ret get dst hit
+end

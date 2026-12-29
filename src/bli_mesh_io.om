@@ -1,0 +1,324 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega mesh I/O: ASCII OBJ import & binary STL export.
+
+fn io_is_space b uchar to int
+v = int b
+if or eq v 32 eq v 9
+ret 1
+end
+ret 0
+end
+
+fn io_skip_spaces buf view uchar * pos ulong n ulong to ulong
+p = pos
+while lt p n bound 262144
+if eq io_is_space get buf p 0
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn io_skip_line buf view uchar * pos ulong n ulong to ulong
+p = pos
+while lt p n bound 262144
+b = int get buf p
+p = add p 1
+if eq b 10
+break
+end
+end
+ret p
+end
+
+note Parse a signed decimal float from buf[pos..n). Stores result in dst[0], returns new pos.
+fn io_parse_f64 buf view uchar * pos ulong n ulong dst edit f64 * to ulong
+p = io_skip_spaces view buf pos n
+neg_flag = int 0
+if lt p n
+if eq int get buf p 45
+neg_flag = 1
+p = add p 1
+else
+if eq int get buf p 43
+p = add p 1
+end
+end
+end
+
+val = 0.0f64
+digits = int 0
+while lt p n bound 262144
+b = int get buf p
+if or lt b 48 gt b 57
+break
+end
+val = add mul val 10.0f64 f64 sub b 48
+digits = add digits 1
+p = add p 1
+end
+
+if lt p n
+if eq int get buf p 46
+p = add p 1
+scale = 0.1f64
+while lt p n bound 262144
+b = int get buf p
+if or lt b 48 gt b 57
+break
+end
+val = fma f64 sub b 48 scale val
+scale = mul scale 0.1f64
+digits = add digits 1
+p = add p 1
+end
+end
+end
+
+if eq neg_flag 1
+val = neg val
+end
+put dst 0 val
+if eq digits 0
+ret add n 1
+end
+ret p
+end
+
+note Parse a positive 1-based OBJ face vertex index (stops at '/', whitespace, or EOL).
+fn io_parse_obj_idx buf view uchar * pos ulong n ulong dst edit ulong * to ulong
+p = io_skip_spaces view buf pos n
+v = ulong 0
+digits = int 0
+while lt p n bound 262144
+b = int get buf p
+if or lt b 48 gt b 57
+break
+end
+if ge digits 10
+ret add n 1
+end
+v = add mul v 10 ulong sub b 48
+digits = add digits 1
+p = add p 1
+end
+note Skip optional /vt/vn suffix on this token.
+while lt p n bound 262144
+b = int get buf p
+if or eq b 32 or eq b 9 or eq b 10 eq b 13
+break
+end
+p = add p 1
+end
+put dst 0 v
+if eq digits 0
+ret add n 1
+end
+ret p
+end
+
+note Import ASCII Wavefront OBJ from buf into verts/tris.
+note Writes [n_verts, n_tris] into counts[0..1]. Returns 1 on success, 0 on error/overflow.
+fn mesh_read_obj buf view uchar * verts edit f64 * tris edit uint * counts edit ulong * to int
+n = len buf
+max_v = div len verts 3
+max_t = div len tris 3
+nv = ulong 0
+nt = ulong 0
+fv = new f64 1 0.0f64
+iv = new ulong 1 ulong 0
+p = ulong 0
+
+while lt p n bound 262144
+p = io_skip_spaces view buf p n
+if ge p n
+break
+end
+b0 = int get buf p
+if eq b0 10
+p = add p 1
+continue
+end
+if eq b0 13
+p = add p 1
+continue
+end
+if eq b0 118
+if lt add p 1 n
+if eq io_is_space get buf add p 1 1
+if ge nv max_v
+ret 0
+end
+p = add p 2
+p = io_parse_f64 view buf p n edit fv
+if gt p n
+ret 0
+end
+x = get fv 0
+p = io_parse_f64 view buf p n edit fv
+if gt p n
+ret 0
+end
+y = get fv 0
+p = io_parse_f64 view buf p n edit fv
+if gt p n
+ret 0
+end
+mesh_set_vert edit verts nv x y get fv 0
+nv = add nv 1
+p = io_skip_line view buf p n
+continue
+end
+end
+end
+if eq b0 102
+if lt add p 1 n
+if eq io_is_space get buf add p 1 1
+if ge nt max_t
+ret 0
+end
+p = add p 2
+p = io_parse_obj_idx view buf p n edit iv
+if gt p n
+ret 0
+end
+i0 = get iv 0
+p = io_parse_obj_idx view buf p n edit iv
+if gt p n
+ret 0
+end
+i1 = get iv 0
+p = io_parse_obj_idx view buf p n edit iv
+if gt p n
+ret 0
+end
+i2 = get iv 0
+if or eq i0 0 or eq i1 0 eq i2 0
+ret 0
+end
+if or gt i0 nv or gt i1 nv gt i2 nv
+ret 0
+end
+mesh_set_tri edit tris nt uint sub i0 1 uint sub i1 1 uint sub i2 1
+nt = add nt 1
+note Reject unsupported polygons instead of silently dropping the remaining vertices.
+p = io_skip_spaces view buf p n
+if lt p n
+tail = get buf p
+if and ne tail uchar 10 and ne tail uchar 13 ne tail uchar 35
+ret 0
+end
+end
+p = io_skip_line view buf p n
+continue
+end
+end
+end
+p = io_skip_line view buf p n
+end
+
+put counts 0 nv
+put counts 1 nt
+ret 1
+end
+
+fn stl_put_u32_le buf edit uchar * off ulong v uint to void
+put buf off uchar and v uint 255
+put buf add off 1 uchar and shr v 8 uint 255
+put buf add off 2 uchar and shr v 16 uint 255
+put buf add off 3 uchar and shr v 24 uint 255
+ret
+end
+
+fn stl_put_f32_le buf edit uchar * off ulong val f64 to void
+bits = bitcast uint f32 val
+stl_put_u32_le edit buf off bits
+ret
+end
+
+note Export indexed triangle mesh as binary STL into buf (80B header + 4B count + 50B/tri).
+note Returns bytes written, or -1 if buf is too small.
+fn mesh_write_stl buf edit uchar * verts view f64 * tris view uint * to long
+n_tris = div len tris 3
+need = add 84 mul n_tris 50
+if gt need len buf
+ret -1
+end
+for i ulong 80
+put buf i uchar 0
+end
+stl_put_u32_le edit buf 80 uint n_tris
+
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+for i ulong n_tris
+t_off = mul i 3
+mesh_get_vert v0 view verts ulong get tris t_off
+mesh_get_vert v1 view verts ulong get tris add t_off 1
+mesh_get_vert v2 view verts ulong get tris add t_off 2
+mesh_tri_normal nrm v0 v1 v2
+o = add 84 mul i 50
+stl_put_f32_le edit buf o get nrm x
+stl_put_f32_le edit buf add o 4 get nrm y
+stl_put_f32_le edit buf add o 8 get nrm z
+stl_put_f32_le edit buf add o 12 get v0 x
+stl_put_f32_le edit buf add o 16 get v0 y
+stl_put_f32_le edit buf add o 20 get v0 z
+stl_put_f32_le edit buf add o 24 get v1 x
+stl_put_f32_le edit buf add o 28 get v1 y
+stl_put_f32_le edit buf add o 32 get v1 z
+stl_put_f32_le edit buf add o 36 get v2 x
+stl_put_f32_le edit buf add o 40 get v2 y
+stl_put_f32_le edit buf add o 44 get v2 z
+put buf add o 48 uchar 0
+put buf add o 49 uchar 0
+end
+ret long need
+end
+
+fn stl_get_u32_le buf view uchar * off ulong to uint
+b0 = uint get buf off
+b1 = uint get buf add off 1
+b2 = uint get buf add off 2
+b3 = uint get buf add off 3
+r = or b0 shl b1 8
+r = or r shl b2 16
+ret or r shl b3 24
+end
+
+fn stl_get_f32_le buf view uchar * off ulong to f64
+bits = stl_get_u32_le view buf off
+ret f64 bitcast f32 bits
+end
+
+note Import binary STL from buf into verts/tris (3 unique verts per triangle).
+note Writes [n_verts, n_tris] into counts[0..1]. Returns 1 on success, 0 on truncation/overflow.
+fn mesh_read_stl buf view uchar * verts edit f64 * tris edit uint * counts edit ulong * to int
+n = len buf
+if lt n 84
+ret 0
+end
+n_tris = ulong stl_get_u32_le view buf 80
+need = add 84 mul n_tris 50
+if gt need n
+ret 0
+end
+n_verts = mul n_tris 3
+if or gt mul n_verts 3 len verts gt mul n_tris 3 len tris
+ret 0
+end
+for i ulong n_tris
+o = add 84 mul i 50
+bv = mul i 3
+mesh_set_vert edit verts bv stl_get_f32_le view buf add o 12 stl_get_f32_le view buf add o 16 stl_get_f32_le view buf add o 20
+mesh_set_vert edit verts add bv 1 stl_get_f32_le view buf add o 24 stl_get_f32_le view buf add o 28 stl_get_f32_le view buf add o 32
+mesh_set_vert edit verts add bv 2 stl_get_f32_le view buf add o 36 stl_get_f32_le view buf add o 40 stl_get_f32_le view buf add o 44
+mesh_set_tri edit tris i uint bv uint add bv 1 uint add bv 2
+end
+put counts 0 n_verts
+put counts 1 n_tris
+ret 1
+end

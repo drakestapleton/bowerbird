@@ -1,0 +1,490 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega .blend header & BHead reader (blenloader_core analog)
+note Supports format v0 (12-byte: BHead4 / SmallBHead8) and format v1 (17-byte: LargeBHead8).
+
+const BLEND_HDR_V0_LEN ulong 12
+const BLEND_HDR_V1_LEN ulong 17
+const BLEND_ENDIAN_LITTLE int 0
+const BLEND_ENDIAN_BIG int 1
+const BHEAD_TYPE_4 int 0
+const BHEAD_TYPE_SMALL8 int 1
+const BHEAD_TYPE_LARGE8 int 2
+
+note Return 0..9 if b is an ASCII digit, otherwise -1.
+fn blend_digit b uchar to int
+v = int b
+if and ge v 48 le v 57
+ret sub v 48
+end
+ret -1
+end
+
+fn blend_u32_le buf view uchar * off ulong to uint
+b0 = uint get buf off
+b1 = uint get buf add off 1
+b2 = uint get buf add off 2
+b3 = uint get buf add off 3
+r = or b0 shl b1 8
+r = or r shl b2 16
+ret or r shl b3 24
+end
+
+fn blend_u32_be buf view uchar * off ulong to uint
+b0 = uint get buf off
+b1 = uint get buf add off 1
+b2 = uint get buf add off 2
+b3 = uint get buf add off 3
+r = or shl b0 24 shl b1 16
+r = or r shl b2 8
+ret or r b3
+end
+
+fn blend_u32 buf view uchar * off ulong endian int to uint
+if eq endian BLEND_ENDIAN_BIG
+ret blend_u32_be view buf off
+end
+ret blend_u32_le view buf off
+end
+
+fn blend_u64_le buf view uchar * off ulong to ulong
+lo = ulong blend_u32_le view buf off
+hi = ulong blend_u32_le view buf add off 4
+ret or lo shl hi 32
+end
+
+fn blend_u64_be buf view uchar * off ulong to ulong
+hi = ulong blend_u32_be view buf off
+lo = ulong blend_u32_be view buf add off 4
+ret or shl hi 32 lo
+end
+
+fn blend_u64 buf view uchar * off ulong endian int to ulong
+if eq endian BLEND_ENDIAN_BIG
+ret blend_u64_be view buf off
+end
+ret blend_u64_le view buf off
+end
+
+note Parse ASCII 3-digit or 4-digit version field. Returns -1 if any byte is non-digit.
+fn blend_parse_ver3 buf view uchar * off ulong to int
+d0 = blend_digit get buf off
+d1 = blend_digit get buf add off 1
+d2 = blend_digit get buf add off 2
+if or lt d0 0 or lt d1 0 lt d2 0
+ret -1
+end
+ret add mul d0 100 add mul d1 10 d2
+end
+
+fn blend_parse_ver4 buf view uchar * off ulong to int
+d0 = blend_digit get buf off
+d1 = blend_digit get buf add off 1
+d2 = blend_digit get buf add off 2
+d3 = blend_digit get buf add off 3
+if or or lt d0 0 lt d1 0 or lt d2 0 lt d3 0
+ret -1
+end
+ret add mul d0 1000 add mul d1 100 add mul d2 10 d3
+end
+
+note Check magic bytes 'BLENDER' at offset 0.
+fn blend_has_magic buf view uchar * n ulong to int
+if lt n 7
+ret 0
+end
+if ne int get buf 0 66
+ret 0
+end
+if ne int get buf 1 76
+ret 0
+end
+if ne int get buf 2 69
+ret 0
+end
+if ne int get buf 3 78
+ret 0
+end
+if ne int get buf 4 68
+ret 0
+end
+if ne int get buf 5 69
+ret 0
+end
+if ne int get buf 6 82
+ret 0
+end
+ret 1
+end
+
+note Decode .blend header at start of buf. Returns 1 on valid header, 0 otherwise.
+fn blend_read_header dst edit BlendHeader buf view uchar * to int
+put dst valid 0
+put dst header_len 0
+put dst pointer_size 0
+put dst endian 0
+put dst file_version 0
+put dst format_version 0
+put dst bhead_type 0
+
+n = len buf
+if lt n BLEND_HDR_V0_LEN
+ret 0
+end
+if eq blend_has_magic view buf n 0
+ret 0
+end
+
+b7 = int get buf 7
+note Format v0: '-' (45) = 8-byte ptr, '_' (95) = 4-byte ptr.
+if or eq b7 45 eq b7 95
+ptr_sz = int 8
+bht = BHEAD_TYPE_SMALL8
+if eq b7 95
+ptr_sz = 4
+bht = BHEAD_TYPE_4
+end
+b8 = int get buf 8
+end_flag = int -1
+if eq b8 118
+end_flag = BLEND_ENDIAN_LITTLE
+end
+if eq b8 86
+end_flag = BLEND_ENDIAN_BIG
+end
+if lt end_flag 0
+ret 0
+end
+ver = blend_parse_ver3 view buf 9
+if lt ver 0
+ret 0
+end
+put dst valid 1
+put dst header_len 12
+put dst pointer_size ptr_sz
+put dst endian end_flag
+put dst file_version ver
+put dst format_version 0
+put dst bhead_type bht
+ret 1
+end
+
+note Format v1: 'BLENDER17-01vNNNN' (17 bytes, little-endian, LargeBHead8).
+if lt n BLEND_HDR_V1_LEN
+ret 0
+end
+if ne b7 49
+ret 0
+end
+if ne int get buf 8 55
+ret 0
+end
+if ne int get buf 9 45
+ret 0
+end
+if ne int get buf 10 48
+ret 0
+end
+if ne int get buf 11 49
+ret 0
+end
+if ne int get buf 12 118
+ret 0
+end
+ver1 = blend_parse_ver4 view buf 13
+if lt ver1 0
+ret 0
+end
+put dst valid 1
+put dst header_len 17
+put dst pointer_size 8
+put dst endian BLEND_ENDIAN_LITTLE
+put dst file_version ver1
+put dst format_version 1
+put dst bhead_type BHEAD_TYPE_LARGE8
+ret 1
+end
+
+note Construct a 4-byte block code matching little-endian BLEND_MAKE_ID(a,b,c,d).
+fn blend_make_id a uchar b uchar c uchar d uchar to uint
+r = or uint a shl uint b 8
+r = or r shl uint c 16
+ret or r shl uint d 24
+end
+
+note Read one BHead at offset off. Returns 1 on success, 0 on truncation or negative/overflow len.
+fn blend_read_bhead dst edit BHead hdr view BlendHeader buf view uchar * off ulong to int
+n = len buf
+bht = get hdr bhead_type
+en = get hdr endian
+hsz = ulong 20
+if eq bht BHEAD_TYPE_SMALL8
+hsz = 24
+end
+if eq bht BHEAD_TYPE_LARGE8
+hsz = 32
+end
+if gt off n
+ret 0
+end
+if gt hsz sub n off
+ret 0
+end
+
+note Code is always stored in the raw 4-byte ASCII order (little-endian pack).
+put dst code blend_u32_le view buf off
+
+note Check widths before narrowing unsigned file values into signed OM-2 fields.
+if eq bht BHEAD_TYPE_LARGE8
+if gt blend_u32 view buf add off 4 en uint 2147483647
+ret 0
+end
+if gt blend_u64 view buf add off 16 en sub n off
+ret 0
+end
+if gt blend_u64 view buf add off 24 en ulong 9223372036854775807
+ret 0
+end
+else
+if gt blend_u32 view buf add off 4 en uint 2147483647
+ret 0
+end
+if gt blend_u32 view buf sub add off hsz 8 en uint 2147483647
+ret 0
+end
+if gt blend_u32 view buf sub add off hsz 4 en uint 2147483647
+ret 0
+end
+end
+
+if eq bht BHEAD_TYPE_4
+put dst data_len long int blend_u32 view buf add off 4 en
+put dst old ulong blend_u32 view buf add off 8 en
+put dst sdna_nr int blend_u32 view buf add off 12 en
+put dst nr long int blend_u32 view buf add off 16 en
+end
+if eq bht BHEAD_TYPE_SMALL8
+put dst data_len long int blend_u32 view buf add off 4 en
+put dst old blend_u64 view buf add off 8 en
+put dst sdna_nr int blend_u32 view buf add off 16 en
+put dst nr long int blend_u32 view buf add off 20 en
+end
+if eq bht BHEAD_TYPE_LARGE8
+put dst sdna_nr int blend_u32 view buf add off 4 en
+put dst old blend_u64 view buf add off 8 en
+put dst data_len long blend_u64 view buf add off 16 en
+put dst nr long blend_u64 view buf add off 24 en
+end
+
+dl = get dst data_len
+if lt dl 0
+ret 0
+end
+d_off = add off hsz
+avail = sub n d_off
+if gt ulong dl avail
+ret 0
+end
+put dst data_off d_off
+put dst next_off add d_off ulong dl
+ret 1
+end
+
+fn blend_is_endb bh view BHead to int
+endb = blend_make_id uchar 69 uchar 78 uchar 68 uchar 66
+if eq get bh code endb
+ret 1
+end
+ret 0
+end
+
+fn blend_is_dna1 bh view BHead to int
+dna1 = blend_make_id uchar 68 uchar 78 uchar 65 uchar 49
+if eq get bh code dna1
+ret 1
+end
+ret 0
+end
+
+note Align byte offset up to a 4-byte boundary.
+fn blend_align4 off ulong to ulong
+ret and add off 3 not ulong 3
+end
+
+note Skip `count` NUL-terminated C strings starting at `off`, within `end_off`.
+note Returns updated offset, or end_off + 1 on overflow/truncation.
+fn sdna_skip_cstrings buf view uchar * off ulong end_off ulong count uint to ulong
+cur = off
+bad = add end_off 1
+for i ulong ulong count bound 16777216
+if ge cur end_off
+ret bad
+end
+found = int 0
+while lt cur end_off bound 16777216
+b = int get buf cur
+cur = add cur 1
+if eq b 0
+found = 1
+break
+end
+end
+if eq found 0
+ret bad
+end
+end
+ret cur
+end
+
+note Parse a Blender SDNA payload slice [start, start + slen) inside buf.
+note Validates SDNA, NAME, TYPE, TLEN, STRC tags and bounds-checks every section.
+note Returns 1 on valid SDNA, 0 on any truncation or malformed tag.
+fn blend_parse_sdna dst edit SdnaInfo buf view uchar * start ulong slen ulong to int
+put dst valid 0
+put dst n_names uint 0
+put dst names_off ulong 0
+put dst n_types uint 0
+put dst types_off ulong 0
+put dst n_tlens uint 0
+put dst tlens_off ulong 0
+put dst n_structs uint 0
+put dst structs_off ulong 0
+
+n = len buf
+if gt start n
+ret 0
+end
+if gt slen sub n start
+ret 0
+end
+if lt slen 8
+ret 0
+end
+end_off = add start slen
+
+note Magic 'SDNA' (0x414E4453 LE) and 'NAME' (0x454D414E LE)
+if ne blend_u32_le view buf start blend_make_id uchar 83 uchar 68 uchar 78 uchar 65
+ret 0
+end
+cur = add start 4
+if ne blend_u32_le view buf cur blend_make_id uchar 78 uchar 65 uchar 77 uchar 69
+ret 0
+end
+cur = add cur 4
+if gt ulong 4 sub end_off cur
+ret 0
+end
+n_names = blend_u32_le view buf cur
+cur = add cur 4
+names_off = cur
+cur = sdna_skip_cstrings view buf cur end_off n_names
+if gt cur end_off
+ret 0
+end
+cur = add start blend_align4 sub cur start
+if ge cur end_off
+ret 0
+end
+if gt ulong 8 sub end_off cur
+ret 0
+end
+
+note 'TYPE'
+if ne blend_u32_le view buf cur blend_make_id uchar 84 uchar 89 uchar 80 uchar 69
+ret 0
+end
+cur = add cur 4
+n_types = blend_u32_le view buf cur
+cur = add cur 4
+types_off = cur
+cur = sdna_skip_cstrings view buf cur end_off n_types
+if gt cur end_off
+ret 0
+end
+cur = add start blend_align4 sub cur start
+if ge cur end_off
+ret 0
+end
+if gt ulong 4 sub end_off cur
+ret 0
+end
+
+note 'TLEN' (one uint16 per type)
+if ne blend_u32_le view buf cur blend_make_id uchar 84 uchar 76 uchar 69 uchar 78
+ret 0
+end
+cur = add cur 4
+tlens_off = cur
+tlen_bytes = mul ulong n_types 2
+if gt tlen_bytes sub end_off cur
+ret 0
+end
+cur = add start blend_align4 sub add cur tlen_bytes start
+if ge cur end_off
+ret 0
+end
+if gt ulong 8 sub end_off cur
+ret 0
+end
+
+note 'STRC'
+if ne blend_u32_le view buf cur blend_make_id uchar 83 uchar 84 uchar 82 uchar 67
+ret 0
+end
+cur = add cur 4
+n_structs = blend_u32_le view buf cur
+cur = add cur 4
+structs_off = cur
+if gt ulong n_structs div sub end_off cur 4
+ret 0
+end
+for i ulong ulong n_structs bound 4194304
+if lt sub end_off cur 4
+ret 0
+end
+record = blend_u32_le view buf cur
+if ge and record uint 65535 n_types
+ret 0
+end
+cur = add cur 4
+nf = ulong shr record 16
+if gt nf div sub end_off cur 4
+ret 0
+end
+for j ulong nf
+pair = blend_u32_le view buf cur
+if or ge and pair uint 65535 n_types ge shr pair 16 n_names
+ret 0
+end
+cur = add cur 4
+end
+end
+
+put dst valid 1
+put dst n_names n_names
+put dst names_off names_off
+put dst n_types n_types
+put dst types_off types_off
+put dst n_tlens n_types
+put dst tlens_off tlens_off
+put dst n_structs n_structs
+put dst structs_off structs_off
+ret 1
+end
+
+note Read the uint16 byte size of type index `tidx` from a validated SdnaInfo.
+note Returns -1 if tidx is out of range or truncated.
+fn sdna_type_len info view SdnaInfo buf view uchar * tidx uint to int
+if eq get info valid 0
+ret -1
+end
+if ge tidx get info n_tlens
+ret -1
+end
+off = add get info tlens_off mul ulong tidx 2
+if gt ulong 2 sub len buf off
+ret -1
+end
+lo = int get buf off
+hi = int get buf add off 1
+ret or lo shl hi 8
+end

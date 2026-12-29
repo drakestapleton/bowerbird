@@ -1,0 +1,406 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega indexed triangle mesh kernel (bmesh/Mesh analog)
+note Vertices are packed f64 triples: [x0, y0, z0, x1, y1, z1, ...].
+note Triangles are packed uint triples: [a0, b0, c0, a1, b1, c1, ...].
+
+fn mesh_set_vert verts edit f64 * idx ulong x f64 y f64 z f64 to void
+b = mul idx 3
+put verts b x
+put verts add b 1 y
+put verts add b 2 z
+ret
+end
+
+fn mesh_get_vert dst edit Vec3 verts view f64 * idx ulong to void
+b = mul idx 3
+put dst x get verts b
+put dst y get verts add b 1
+put dst z get verts add b 2
+ret
+end
+
+fn mesh_set_tri tris edit uint * idx ulong a uint b uint c uint to void
+o = mul idx 3
+put tris o a
+put tris add o 1 b
+put tris add o 2 c
+ret
+end
+
+note Populate a unit cube centered at origin ([-half, +half]^3): 8 verts, 12 tris.
+fn mesh_make_cube verts edit f64 * tris edit uint * half f64 to void
+nh = neg half
+mesh_set_vert edit verts 0 nh nh nh
+mesh_set_vert edit verts 1 half nh nh
+mesh_set_vert edit verts 2 half half nh
+mesh_set_vert edit verts 3 nh half nh
+mesh_set_vert edit verts 4 nh nh half
+mesh_set_vert edit verts 5 half nh half
+mesh_set_vert edit verts 6 half half half
+mesh_set_vert edit verts 7 nh half half
+
+note -Z face (0, 2, 1), (0, 3, 2)
+mesh_set_tri edit tris 0 uint 0 uint 2 uint 1
+mesh_set_tri edit tris 1 uint 0 uint 3 uint 2
+note +Z face (4, 5, 6), (4, 6, 7)
+mesh_set_tri edit tris 2 uint 4 uint 5 uint 6
+mesh_set_tri edit tris 3 uint 4 uint 6 uint 7
+note -Y face (0, 1, 5), (0, 5, 4)
+mesh_set_tri edit tris 4 uint 0 uint 1 uint 5
+mesh_set_tri edit tris 5 uint 0 uint 5 uint 4
+note +Y face (3, 6, 2), (3, 7, 6)
+mesh_set_tri edit tris 6 uint 3 uint 6 uint 2
+mesh_set_tri edit tris 7 uint 3 uint 7 uint 6
+note -X face (0, 4, 7), (0, 7, 3)
+mesh_set_tri edit tris 8 uint 0 uint 4 uint 7
+mesh_set_tri edit tris 9 uint 0 uint 7 uint 3
+note +X face (1, 2, 6), (1, 6, 5)
+mesh_set_tri edit tris 10 uint 1 uint 2 uint 6
+mesh_set_tri edit tris 11 uint 1 uint 6 uint 5
+ret
+end
+
+note Compute tight axis-aligned bounding box over n_verts vertices.
+fn mesh_compute_aabb dst edit Aabb3 verts view f64 * n_verts ulong to void
+if eq n_verts 0
+put dst min_x 0.0f64
+put dst min_y 0.0f64
+put dst min_z 0.0f64
+put dst max_x 0.0f64
+put dst max_y 0.0f64
+put dst max_z 0.0f64
+ret
+end
+x0 = get verts 0
+y0 = get verts 1
+z0 = get verts 2
+put dst min_x x0
+put dst min_y y0
+put dst min_z z0
+put dst max_x x0
+put dst max_y y0
+put dst max_z z0
+for i ulong n_verts
+b = mul i 3
+vx = get verts b
+vy = get verts add b 1
+vz = get verts add b 2
+put dst min_x fmin get dst min_x vx
+put dst min_y fmin get dst min_y vy
+put dst min_z fmin get dst min_z vz
+put dst max_x fmax get dst max_x vx
+put dst max_y fmax get dst max_y vy
+put dst max_z fmax get dst max_z vz
+end
+ret
+end
+
+note Transform all vertices in place by a column-major Mat4.
+fn mesh_transform verts edit f64 * n_verts ulong m view Mat4 to void
+p_in = new Vec3 0.0f64 0.0f64 0.0f64
+p_dst = new Vec3 0.0f64 0.0f64 0.0f64
+for i ulong n_verts
+mesh_get_vert p_in view verts i
+m4_transform_point p_dst m p_in
+mesh_set_vert edit verts i get p_dst x get p_dst y get p_dst z
+end
+ret
+end
+
+note Compute unit face normal for triangle (v0, v1, v2).
+fn mesh_tri_normal dst edit Vec3 v0 view Vec3 v1 view Vec3 v2 view Vec3 to void
+e1 = new Vec3 0.0f64 0.0f64 0.0f64
+e2 = new Vec3 0.0f64 0.0f64 0.0f64
+cr = new Vec3 0.0f64 0.0f64 0.0f64
+v3_sub e1 v1 v0
+v3_sub e2 v2 v0
+v3_cross cr e1 e2
+unused = v3_norm dst cr
+ret
+end
+
+note Raycast an indexed triangle mesh with AABB broad-phase check.
+note Derives triangle count from len tris / 3 (unsized OM-2 arrays carry their own length).
+fn mesh_raycast dst edit MeshHit ray view Ray3 verts view f64 * tris view uint * box view Aabb3 to int
+put dst hit 0
+put dst tri_idx uint 0
+put dst t 1000000000000.0f64
+put dst u 0.0f64
+put dst v 0.0f64
+put dst nx 0.0f64
+put dst ny 0.0f64
+put dst nz 0.0f64
+
+h = new HitInfo 0 0.0f64 0.0f64 0.0f64
+if eq ray_aabb h ray box 0
+ret 0
+end
+
+n_tris = div len tris 3
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+for i ulong n_tris
+o = mul i 3
+mesh_get_vert v0 view verts ulong get tris o
+mesh_get_vert v1 view verts ulong get tris add o 1
+mesh_get_vert v2 view verts ulong get tris add o 2
+if eq ray_triangle h ray v0 v1 v2 1
+if lt get h t get dst t
+put dst hit 1
+put dst tri_idx uint i
+put dst t get h t
+put dst u get h u
+put dst v get h v
+mesh_tri_normal nrm v0 v1 v2
+put dst nx get nrm x
+put dst ny get nrm y
+put dst nz get nrm z
+end
+end
+end
+ret get dst hit
+end
+
+note Compute total signed volume of a closed triangle mesh (positive for CCW outward normals).
+fn mesh_signed_volume verts view f64 * tris view uint * n_tris ulong to f64
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+cr = new Vec3 0.0f64 0.0f64 0.0f64
+sum = 0.0f64
+for i ulong n_tris
+o = mul i 3
+mesh_get_vert v0 view verts ulong get tris o
+mesh_get_vert v1 view verts ulong get tris add o 1
+mesh_get_vert v2 view verts ulong get tris add o 2
+v3_cross cr v1 v2
+sum = add sum v3_dot v0 cr
+end
+ret div sum 6.0f64
+end
+
+note Populate a flat XZ plane centered at origin ([-half, +half] x {0} x [-half, +half]): 4 verts, 2 tris.
+fn mesh_make_plane verts edit f64 * tris edit uint * half f64 to void
+nh = neg half
+mesh_set_vert edit verts 0 nh 0.0f64 half
+mesh_set_vert edit verts 1 half 0.0f64 half
+mesh_set_vert edit verts 2 half 0.0f64 nh
+mesh_set_vert edit verts 3 nh 0.0f64 nh
+mesh_set_tri edit tris 0 uint 0 uint 1 uint 2
+mesh_set_tri edit tris 1 uint 0 uint 2 uint 3
+ret
+end
+
+note Populate a UV sphere at (v_off, t_off) with `stacks` latitude bands and `slices` longitude segments.
+note Uses (stacks + 1) * (slices + 1) vertices and stacks * slices * 2 triangles.
+fn mesh_make_uv_sphere verts edit f64 * tris edit uint * v_off ulong t_off ulong radius f64 stacks_slices ulong to void
+note stacks_slices packs (stacks << 32) | slices to stay within the 8-slot parameter limit.
+stacks = shr stacks_slices 32
+slices = and stacks_slices ulong 4294967295
+stride = add slices 1
+fst = f64 stacks
+fsl = f64 slices
+
+for i ulong add stacks 1
+phi = mul PI div f64 i fst
+sp = fsin phi
+cp = fcos phi
+for j ulong stride
+theta = mul TAU div f64 j fsl
+vx = mul radius mul sp fcos theta
+vy = mul radius cp
+vz = mul radius mul sp fsin theta
+vi = add v_off add mul i stride j
+mesh_set_vert edit verts vi vx vy vz
+end
+end
+
+ti = t_off
+for i ulong stacks
+for j ulong slices
+a = add v_off add mul i stride j
+b = add a stride
+mesh_set_tri edit tris ti uint a uint add a 1 uint add b 1
+ti = add ti 1
+mesh_set_tri edit tris ti uint a uint add b 1 uint b
+ti = add ti 1
+end
+end
+ret
+end
+
+note Populate a closed cylinder centered at origin along Y axis (radius=1.0, half_h=1.0, scaled by `r`).
+note Uses 2*segs + 2 vertices and 4*segs triangles (top cap, bottom cap, side walls).
+fn mesh_make_cylinder verts edit f64 * tris edit uint * v_off ulong t_off ulong radius f64 segs ulong to void
+fsg = f64 segs
+half_h = radius
+bot_c = add v_off mul segs 2
+top_c = add bot_c 1
+mesh_set_vert edit verts bot_c 0.0f64 neg half_h 0.0f64
+mesh_set_vert edit verts top_c 0.0f64 half_h 0.0f64
+
+for i ulong segs
+ang = mul TAU div f64 i fsg
+cx = mul radius fcos ang
+cz = mul radius fsin ang
+mesh_set_vert edit verts add v_off i cx neg half_h cz
+mesh_set_vert edit verts add v_off add segs i cx half_h cz
+end
+
+ti = t_off
+for i ulong segs
+nx = rem add i 1 segs
+b0 = add v_off i
+b1 = add v_off nx
+t0 = add b0 segs
+t1 = add b1 segs
+note Side wall (CCW outward)
+mesh_set_tri edit tris ti uint b0 uint t0 uint t1
+ti = add ti 1
+mesh_set_tri edit tris ti uint b0 uint t1 uint b1
+ti = add ti 1
+note Bottom cap (-Y)
+mesh_set_tri edit tris ti uint bot_c uint b0 uint b1
+ti = add ti 1
+note Top cap (+Y)
+mesh_set_tri edit tris ti uint top_c uint t1 uint t0
+ti = add ti 1
+end
+ret
+end
+
+note Accumulate area-weighted smooth vertex normals into vnrms (same length as verts).
+fn mesh_compute_vertex_normals vnrms edit f64 * verts view f64 * tris view uint * to void
+for i ulong len vnrms
+put vnrms i 0.0f64
+end
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+e1 = new Vec3 0.0f64 0.0f64 0.0f64
+e2 = new Vec3 0.0f64 0.0f64 0.0f64
+cr = new Vec3 0.0f64 0.0f64 0.0f64
+n_tris = div len tris 3
+for i ulong n_tris
+o = mul i 3
+i0 = ulong get tris o
+i1 = ulong get tris add o 1
+i2 = ulong get tris add o 2
+mesh_get_vert v0 view verts i0
+mesh_get_vert v1 view verts i1
+mesh_get_vert v2 view verts i2
+v3_sub e1 v1 v0
+v3_sub e2 v2 v0
+v3_cross cr e1 e2
+b0 = mul i0 3
+put vnrms b0 add get vnrms b0 get cr x
+put vnrms add b0 1 add get vnrms add b0 1 get cr y
+put vnrms add b0 2 add get vnrms add b0 2 get cr z
+b1 = mul i1 3
+put vnrms b1 add get vnrms b1 get cr x
+put vnrms add b1 1 add get vnrms add b1 1 get cr y
+put vnrms add b1 2 add get vnrms add b1 2 get cr z
+b2 = mul i2 3
+put vnrms b2 add get vnrms b2 get cr x
+put vnrms add b2 1 add get vnrms add b2 1 get cr y
+put vnrms add b2 2 add get vnrms add b2 2 get cr z
+end
+n_verts = div len vnrms 3
+for i ulong n_verts
+mesh_get_vert e1 view vnrms i
+l = v3_norm e2 e1
+mesh_set_vert edit vnrms i get e2 x get e2 y get e2 z
+end
+ret
+end
+
+note Append a single byte to buf at pos if pos < len buf. Returns new pos (or len+1 on overflow).
+fn obj_put_byte buf edit uchar * pos ulong b uchar to ulong
+if ge pos len buf
+ret add len buf 1
+end
+put buf pos b
+ret add pos 1
+end
+
+note Append an unsigned decimal integer to buf at pos.
+fn obj_put_uint buf edit uchar * pos ulong val ulong to ulong
+if eq val 0
+ret obj_put_byte edit buf pos uchar 48
+end
+tmp = new uchar 24 uchar 0
+cnt = ulong 0
+x = val
+while gt x 0 bound 24
+d = rem x 10
+put tmp cnt uchar add d 48
+cnt = add cnt 1
+x = div x 10
+end
+p = pos
+for i ulong cnt
+idx = sub sub cnt 1 i
+p = obj_put_byte edit buf p get tmp idx
+end
+ret p
+end
+
+note Append a signed fixed-point float (3 decimal places) to buf at pos.
+fn obj_put_f64 buf edit uchar * pos ulong val f64 to ulong
+p = pos
+v = val
+if lt v 0.0f64
+p = obj_put_byte edit buf p uchar 45
+v = neg v
+end
+scaled = ulong add mul v 1000.0f64 0.5f64
+ip = div scaled 1000
+fp = rem scaled 1000
+p = obj_put_uint edit buf p ip
+p = obj_put_byte edit buf p uchar 46
+put_d2 = div fp 100
+p = obj_put_byte edit buf p uchar add put_d2 48
+put_d1 = rem div fp 10 10
+p = obj_put_byte edit buf p uchar add put_d1 48
+put_d0 = rem fp 10
+ret obj_put_byte edit buf p uchar add put_d0 48
+end
+
+note Export indexed triangle mesh as ASCII Wavefront OBJ into buf.
+note Returns bytes written, or -1 if buf is too small.
+fn mesh_write_obj buf edit uchar * verts view f64 * tris view uint * to long
+p = ulong 0
+n_verts = div len verts 3
+n_tris = div len tris 3
+for i ulong n_verts
+b = mul i 3
+p = obj_put_byte edit buf p uchar 118
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_f64 edit buf p get verts b
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_f64 edit buf p get verts add b 1
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_f64 edit buf p get verts add b 2
+p = obj_put_byte edit buf p uchar 10
+if gt p len buf
+ret -1
+end
+end
+for i ulong n_tris
+o = mul i 3
+p = obj_put_byte edit buf p uchar 102
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_uint edit buf p add ulong get tris o 1
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_uint edit buf p add ulong get tris add o 1 1
+p = obj_put_byte edit buf p uchar 32
+p = obj_put_uint edit buf p add ulong get tris add o 2 1
+p = obj_put_byte edit buf p uchar 10
+if gt p len buf
+ret -1
+end
+end
+ret long p
+end

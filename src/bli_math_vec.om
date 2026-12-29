@@ -1,0 +1,139 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega vector math (BLI_math_vector analog)
+
+fn v2_set dst edit Vec2 x f64 y f64 to void
+put dst x x
+put dst y y
+ret
+end
+
+fn v2_dot a view Vec2 b view Vec2 to f64
+ret add mul get a x get b x mul get a y get b y
+end
+
+fn v2_len a view Vec2 to f64
+ret fsqrt add mul get a x get a x mul get a y get a y
+end
+
+fn v3_set dst edit Vec3 x f64 y f64 z f64 to void
+put dst x x
+put dst y y
+put dst z z
+ret
+end
+
+fn v3_copy dst edit Vec3 a view Vec3 to void
+put dst x get a x
+put dst y get a y
+put dst z get a z
+ret
+end
+
+fn v3_add dst edit Vec3 a view Vec3 b view Vec3 to void
+put dst x add get a x get b x
+put dst y add get a y get b y
+put dst z add get a z get b z
+ret
+end
+
+fn v3_sub dst edit Vec3 a view Vec3 b view Vec3 to void
+put dst x sub get a x get b x
+put dst y sub get a y get b y
+put dst z sub get a z get b z
+ret
+end
+
+fn v3_scale dst edit Vec3 a view Vec3 s f64 to void
+put dst x mul get a x s
+put dst y mul get a y s
+put dst z mul get a z s
+ret
+end
+
+fn v3_dot a view Vec3 b view Vec3 to f64
+xy = fma get a x get b x mul get a y get b y
+ret fma get a z get b z xy
+end
+
+fn v3_cross dst edit Vec3 a view Vec3 b view Vec3 to void
+ax = get a x
+ay = get a y
+az = get a z
+bx = get b x
+by = get b y
+bz = get b z
+put dst x sub mul ay bz mul az by
+put dst y sub mul az bx mul ax bz
+put dst z sub mul ax by mul ay bx
+ret
+end
+
+fn v3_len_sq a view Vec3 to f64
+x = get a x
+y = get a y
+z = get a z
+ret fma z z fma y y mul x x
+end
+
+fn v3_len a view Vec3 to f64
+ret fsqrt v3_len_sq a
+end
+
+fn v3_norm dst edit Vec3 a view Vec3 to f64
+l = v3_len a
+if gt l EPS
+inv = div 1.0f64 l
+put dst x mul get a x inv
+put dst y mul get a y inv
+put dst z mul get a z inv
+ret l
+end
+put dst x 0.0f64
+put dst y 0.0f64
+put dst z 0.0f64
+ret 0.0f64
+end
+
+fn v3_lerp dst edit Vec3 a view Vec3 b view Vec3 t f64 to void
+put dst x flerp get a x get b x t
+put dst y flerp get a y get b y t
+put dst z flerp get a z get b z t
+ret
+end
+
+fn v3_reflect dst edit Vec3 v view Vec3 n view Vec3 to void
+d2 = mul 2.0f64 v3_dot v n
+put dst x sub get v x mul d2 get n x
+put dst y sub get v y mul d2 get n y
+put dst z sub get v z mul d2 get n z
+ret
+end
+
+fn v3_min dst edit Vec3 a view Vec3 b view Vec3 to void
+put dst x fmin get a x get b x
+put dst y fmin get a y get b y
+put dst z fmin get a z get b z
+ret
+end
+
+fn v3_max dst edit Vec3 a view Vec3 b view Vec3 to void
+put dst x fmax get a x get b x
+put dst y fmax get a y get b y
+put dst z fmax get a z get b z
+ret
+end
+
+fn v4_set dst edit Vec4 x f64 y f64 z f64 w f64 to void
+put dst x x
+put dst y y
+put dst z z
+put dst w w
+ret
+end
+
+fn v4_dot a view Vec4 b view Vec4 to f64
+s = mul get a x get b x
+s = fma get a y get b y s
+s = fma get a z get b z s
+ret fma get a w get b w s
+end

@@ -1,0 +1,10 @@
+# Studio artwork
+
+These resources travel with the application. They need no network access.
+
+* **Omega**: `env_sky.ppm` is the existing Omega Diffusion studio panorama, generated with RealVisXL V5.0 Lightning. The application also mixes it into the Night reflections.
+* **Poly Haven**, [CC0](https://polyhaven.com/license): [Qwantani Night](https://polyhaven.com/a/qwantani_night) and [Qwantani Dusk 2](https://polyhaven.com/a/qwantani_dusk_2), photography by Greg Zaal, processing by Jarod Guest. `night.rgb` and `dusk.rgb` are tone-mapped 2048 × 1024 RGB panoramas. `stars_light.rgb` and `dusk_light.rgb` are their 256 × 128 reflection maps. `softbox.rgb` is a tone-mapped 256 × 128 reflection map from [Studio Small 08](https://polyhaven.com/a/studio_small_08) by Sergej Majboroda.
+* **Blender community**, [CC0 or public domain](https://projects.blender.org/blender/blender/src/branch/main/release/datafiles/studiolights/matcap/license.txt): `clay.rgb` and `paint.rgb` combine diffuse and specular layers from [clay_studio.exr](https://projects.blender.org/blender/blender/media/branch/main/release/datafiles/studiolights/matcap/clay_studio.exr) and [metal_carpaint.exr](https://projects.blender.org/blender/blender/media/branch/main/release/datafiles/studiolights/matcap/metal_carpaint.exr), reduced to 256 × 256. These are independently licensed images.
+* **ambientCG**, [CC0](https://docs.ambientcg.com/license/): `metal049a.gray` is the contrast-adjusted 512 × 512 roughness channel of [Metal 049 A](https://ambientcg.com/view?id=Metal049A). It varies the finish on brass and chrome.
+
+The original rocket model is built in `src/studio_example.om`. `Rocket.icns` is a crop of the application’s own Night render. The Coast model is built in `src/studio_coast.om`. Ink, Neon and Blueprint are drawn from scene geometry and procedural artwork in `src/studio_print.om` and `src/studio_view.om`. Neon also samples a panorama in its sky. The MIT license covers the Omega source. The resources above retain their own terms.

@@ -1,0 +1,1018 @@
+note SPDX-License-Identifier: MIT
+note Window coordinates are in points. The canvas stretches, its controls pin to the edges.
+const PANEL uint 0x20232a
+const STRIP uint 0x191c22
+const FIELD uint 0x30343e
+const DIVIDER uint 0x393d46
+const LIGHT uint 0xe8ecf4
+const MUTED uint 0xb2bac9
+const BLUE uint 0x2563eb
+const SELECTED uint 0x294972
+const GOLD uint 0xffac59
+global parent_view ulong 1
+global anchor ulong 1
+global tiles ulong 128
+global row_bg ulong 8
+global row_dot ulong 8
+global row_slot ulong 8
+global marks ulong 121
+text ns_window "NSWindow"
+text ns_box "NSBox"
+text ns_label "NSTextField"
+text ns_button "NSButton"
+text ns_font "NSFont"
+text ns_color "NSColor"
+text ns_scroll "NSScrollView"
+text ns_slider "NSSlider"
+text ns_appearance "NSAppearance"
+text dark_aqua "NSAppearanceNameDarkAqua"
+text appearance_named "appearanceNamed:"
+text set_appearance "setAppearance:"
+text make_window "initWithContentRect:styleMask:backing:defer:"
+text content_view "contentView"
+text set_min "setContentMinSize:"
+text set_delegate "setDelegate:"
+text add_sub "addSubview:"
+text autosize "setAutoresizingMask:"
+text bg_color "setBackgroundColor:"
+text set_font "setFont:"
+text regular_font "systemFontOfSize:weight:"
+text mono_font "monospacedDigitSystemFontOfSize:weight:"
+text color_rgba "colorWithSRGBRed:green:blue:alpha:"
+text set_text "setTextColor:"
+text set_tint "setContentTintColor:"
+text label_from "labelWithString:"
+text button_from "buttonWithTitle:target:action:"
+text set_bordered "setBordered:"
+text set_align "setAlignment:"
+text set_action "setAction:"
+text set_target "setTarget:"
+text set_tag "setTag:"
+text get_tag "tag"
+text set_tip "setToolTip:"
+text set_a11y "setAccessibilityLabel:"
+text set_enabled "setEnabled:"
+text set_hidden "setHidden:"
+text set_box "setBoxType:"
+text set_border "setBorderWidth:"
+text set_corner "setCornerRadius:"
+text set_fill "setFillColor:"
+text fill_color "fillColor"
+text set_title_pos "setTitlePosition:"
+text set_size "setImageScaling:"
+text set_pos "setImagePosition:"
+text hug_title "setImageHugsTitle:"
+text symbol_image "imageWithSystemSymbolName:accessibilityDescription:"
+text set_doc "setDocumentView:"
+text draws_bg "setDrawsBackground:"
+text scroll_rect "scrollRectToVisible:"
+text set_vscroll "setHasVerticalScroller:"
+text autohide "setAutohidesScrollers:"
+text max_value "setMaxValue:"
+text continuous "setContinuous:"
+text center_window "center"
+text empty_label ""
+text window_title "Omega Blender"
+text add_title "Add"
+text cube_name "Cube"
+text sphere_name "Sphere"
+text cylinder_name "Cylinder"
+text mesh_name "Mesh"
+text del_name "Delete selected object"
+text undo_name "Undo"
+text redo_name "Redo"
+text scene_name "Scene collection"
+text transform_name "Transform"
+text material_name "Material"
+text modifier_name "Modifiers"
+text preset_clay "Terracotta"
+text preset_teal "Lagoon"
+text preset_gold "Brass"
+text preset_slate "Slate"
+text preset_silver "Chrome"
+text preset_pearl "Porcelain"
+text hull_name "Fuselage"
+text nose_name "Nose and stripe"
+text fin_name "Landing fins"
+text rim_name "Brass fittings"
+text glass_name "Porthole"
+text base_name "Launch pad"
+text model_name "Rocket"
+text ic_model "paperplane"
+text show_name "Show object"
+text hide_name "Hide object"
+text mode_solid "Solid"
+text mode_studio "Shaded"
+text mode_wire "Wireframe"
+text grid_name "Toggle floor grid"
+text aa_name "Anti-aliasing"
+text aa_hint "Supersample the settled viewport"
+text render_name "Render image"
+text reset_name "Basic"
+text preset_tip "Open the rocket example. Undo restores the scene."
+text reset_tip "Open the cube, sphere and cylinder example. Undo restores the scene."
+text home_name "Reset camera"
+text move_name "Move"
+text scale_name "Scale"
+text turn_name "Rotate"
+text orbit_name "Orbit"
+text zoom_in "Zoom in"
+text zoom_out "Zoom out"
+text orbit_left "Orbit left"
+text orbit_right "Orbit right"
+text tilt_up "Tilt up"
+text tilt_down "Tilt down"
+text mirror_name "Mirror X"
+text smooth_name "Smooth"
+text subd_name "Subdivide"
+text import_name "Import"
+text export_name "Export"
+text obj_name "OBJ"
+text stl_name "STL"
+text blend_name "Inspect .blend"
+text x_name "Location X"
+text y_name "Location Y"
+text z_name "Location Z"
+text rot_name "Rotation Y"
+text minus_name "-"
+text plus_name "+"
+text play_name "Play"
+text pause_name "Pause"
+text prev_name "Previous frame"
+text next_name "Next frame"
+text frame_name "Frame "
+text slash " / "
+text of_frames " / 120"
+text triangles " triangles"
+text vertices " vertices    "
+text no_selection "No selection"
+text empty_scene "Add a mesh to begin"
+text ready "Drag to orbit   /   Scroll to zoom   /   G move   R rotate   S scale   Tab vertices   Space play"
+text perspective "User perspective"
+text ic_cube "cube"
+text ic_sphere "globe"
+text ic_cylinder "cylinder"
+text ic_del "trash"
+text ic_undo "arrow.uturn.backward"
+text ic_redo "arrow.uturn.forward"
+text ic_eye "eye"
+text ic_hidden "eye.slash"
+text ic_orbit "rotate.3d"
+text ic_move "arrow.up.and.down.and.arrow.left.and.right"
+text ic_turn "arrow.triangle.2.circlepath"
+text ic_scale "arrow.up.left.and.arrow.down.right"
+text ic_vertex "point.3.connected.trianglepath.dotted"
+text vertex_name "Edit vertices"
+text ic_plus "plus.magnifyingglass"
+text ic_minus "minus.magnifyingglass"
+text ic_home "viewfinder"
+text ic_left "chevron.left"
+text ic_right "chevron.right"
+text ic_up "chevron.up"
+text ic_down "chevron.down"
+text ic_grid "grid"
+text ic_camera "camera.fill"
+text ic_play "play.fill"
+text ic_pause "pause.fill"
+text ic_prev "backward.end.fill"
+text ic_next "forward.end.fill"
+text ic_check "checkmark"
+text ic_studio "circle.lefthalf.filled"
+text ic_solid "circle.fill"
+text ic_wire "cube.transparent"
+text ic_scene "square.3.layers.3d"
+text ic_reset "arrow.counterclockwise"
+text ic_axis "move.3d"
+text ic_aa "sparkles"
+text key_title "Set key"
+text clear_title "Remove keyframe"
+text ic_key "diamond.fill"
+text ic_clear "minus.diamond"
+text key_tip "Record location, rotation and scale on the current frame"
+text open_title "Open"
+text save_title "Save"
+text open_tip "Open an Omega Blender project"
+text save_tip "Save the scene as an Omega Blender project"
+text ic_open "folder"
+text ic_save "square.and.arrow.down"
+text omega_title "Omega"
+text box_title "Softbox"
+text night_title "Night"
+text dusk_title "Dusk"
+text clay_title "Studio clay"
+text paint_title "Car paint"
+text ic_omega "sparkles"
+text ic_box "lightbulb"
+text ic_dusk "sun.horizon.fill"
+text ic_night "moon.stars.fill"
+text ic_ball "circle.lefthalf.filled"
+text world_title "Lighting"
+text cap_title "MatCap"
+text coast_title "Coast"
+text coast_tip "Open the coastal lighthouse. Undo restores your scene."
+text style_light "Studio"
+text style_ink "Ink"
+text style_neon "Neon"
+text style_plan "Blueprint"
+text ink_color "Palette"
+text pacific_title "Pacific"
+text ember_title "Ember"
+text indigo_title "Indigo"
+text shore_name "Headland"
+text grove_name "Pine grove"
+text tower_name "Lighthouse"
+text roof_name "Roofs and bands"
+text rail_name "Ironwork"
+text lens_name "Lantern"
+text birds_name "Gulls"
+text ic_birds "bird"
+text ic_forest "tree"
+text ic_mountain "mountain.2"
+text ic_beacon "light.beacon.max"
+text ic_lamp "lightbulb"
+text ic_paper "pencil.tip"
+text ic_neon "bolt"
+text ic_blueprint "ruler"
+text gif_title "GIF"
+text gif_tip "Export 24 frames from the timeline as a looping GIF"
+text ic_gif "film"
+text sun_title "Sun"
+text sun_tip "Place the sun with a click or drag. Scroll to resize it. Esc returns to orbit."
+text motion_title "Motion"
+text motion_tip "Animate the backdrop with the timeline"
+text backdrop_title "Scenery"
+text backdrop_tip "Switch between scenery and a plain background"
+text ic_sun "sun.max"
+text ic_motion "water.waves"
+text ic_scenery "photo"
+
+fn color rgb uint to ulong
+m = sel color_rgba
+c = cls ns_color
+rect div f64 shr rgb 16 255.0f64 div f64 and shr rgb 8 255 255.0f64 div f64 and rgb 255 255.0f64 1.0f64
+ret call0 c m
+end
+
+fn font size f64 weight f64 mono ulong to ulong
+m = sel regular_font
+if ne mono 0
+m = sel mono_font
+end
+c = cls ns_font
+rect size weight 0.0f64 0.0f64
+ret call0 c m
+end
+
+fn place o ulong x f64 y f64 w f64 h f64 to void
+frame o x y w h
+set1 o autosize get anchor 0
+set1 get parent_view 0 add_sub o
+end
+
+fn panel x f64 y f64 w f64 h f64 fill uint radius f64 to ulong
+o = make_obj cls ns_box
+set1 o set_box 4
+set1 o set_title_pos 0
+set_float o set_border 0.0f64
+set_float o set_corner radius
+set1 o set_fill color fill
+place o x y w h
+ret o
+end
+
+fn label txt view uchar * x f64 y f64 w f64 style ulong to ulong
+o = send1 cls ns_label label_from ns txt
+c = MUTED
+f = get ui 20
+if eq style 1
+c = LIGHT
+f = get ui 21
+end
+if eq style 2
+f = get ui 22
+end
+if eq style 3
+c = GOLD
+f = get ui 21
+end
+set1 o set_font f
+set1 o set_text color c
+place o x y w 18.0f64
+ret o
+end
+
+fn bind_action o ulong tag ulong to void
+set1 o set_target get ui 6
+set1 o set_action sel on_action
+set1 o set_tag tag
+put controls tag o
+end
+
+fn btn tag ulong txt view uchar * x f64 y f64 w f64 h f64 fill uint to void
+if ne fill 0
+put tiles tag panel x y w h fill 5.0f64
+end
+title = ns txt
+o = send3 cls ns_button button_from title get ui 6 sel on_action
+set1 o set_tag tag
+set1 o set_bordered 0
+set1 o set_tint color LIGHT
+set1 o set_font get ui 23
+set1 o set_tip title
+set1 o set_a11y title
+place o x y w h
+put controls tag o
+end
+
+fn icon tag ulong name view uchar * position ulong to void
+o = get controls tag
+img = send2 cls ns_image symbol_image ns name 0
+if ne img 0
+set1 o image_sel img
+set1 o set_pos position
+if eq position 2
+set1 o hug_title 1
+end
+end
+end
+
+fn square tag ulong title view uchar * name view uchar * x f64 y f64 to void
+btn tag title x y 30.0f64 28.0f64 FIELD
+icon tag name 1
+end
+
+fn header to void
+put anchor 0 ulong 10
+unused = panel 0.0f64 638.0f64 1164.0f64 48.0f64 STRIP 0.0f64
+put anchor 0 ulong 8
+square 38 undo_name ic_undo 12.0f64 648.0f64
+square 39 redo_name ic_redo 46.0f64 648.0f64
+unused = panel 88.0f64 651.0f64 1.0f64 22.0f64 DIVIDER 0.0f64
+unused = label add_title 100.0f64 652.0f64 32.0f64 0
+btn 34 cube_name 136.0f64 648.0f64 74.0f64 28.0f64 FIELD
+btn 35 sphere_name 215.0f64 648.0f64 84.0f64 28.0f64 FIELD
+btn 36 cylinder_name 304.0f64 648.0f64 92.0f64 28.0f64 FIELD
+icon 34 ic_cube 2
+icon 35 ic_sphere 2
+icon 36 ic_cylinder 2
+unused = panel 413.0f64 651.0f64 1.0f64 22.0f64 DIVIDER 0.0f64
+put anchor 0 ulong 9
+btn 61 mode_solid 431.0f64 648.0f64 70.0f64 28.0f64 FIELD
+btn 62 mode_studio 505.0f64 648.0f64 78.0f64 28.0f64 FIELD
+btn 63 mode_wire 587.0f64 648.0f64 100.0f64 28.0f64 FIELD
+icon 61 ic_solid 2
+icon 62 ic_studio 2
+icon 63 ic_wire 2
+square 13 grid_name ic_grid 697.0f64 648.0f64
+square 12 aa_name ic_aa 733.0f64 648.0f64
+set1 get controls 12 set_tip ns aa_hint
+unused = panel 780.0f64 651.0f64 1.0f64 22.0f64 DIVIDER 0.0f64
+btn 92 coast_title 794.0f64 648.0f64 63.0f64 28.0f64 FIELD
+set1 get controls 92 set_tip ns coast_tip
+btn 74 model_name 861.0f64 648.0f64 67.0f64 28.0f64 FIELD
+set1 get controls 74 set_tip ns preset_tip
+btn 7 reset_name 932.0f64 648.0f64 60.0f64 28.0f64 FIELD
+set1 get controls 7 set_tip ns reset_tip
+btn 14 render_name 1005.0f64 648.0f64 144.0f64 28.0f64 BLUE
+icon 14 ic_camera 2
+end
+
+fn canvas_tools to void
+put anchor 0 ulong 18
+place get ui 3 0.0f64 98.0f64 864.0f64 540.0f64
+set1 get ui 3 set_size 1
+put anchor 0 ulong 8
+square 64 orbit_name ic_orbit 12.0f64 598.0f64
+square 65 move_name ic_move 12.0f64 564.0f64
+square 66 turn_name ic_turn 12.0f64 530.0f64
+square 67 scale_name ic_scale 12.0f64 496.0f64
+square 73 vertex_name ic_vertex 12.0f64 462.0f64
+put ui 28 panel 51.0f64 579.0f64 151.0f64 47.0f64 PANEL 6.0f64
+unused = label perspective 60.0f64 604.0f64 140.0f64 1
+put ui 5 label empty_label 60.0f64 583.0f64 140.0f64 0
+put anchor 0 ulong 13
+btn 88 style_light 252.0f64 598.0f64 85.0f64 28.0f64 FIELD
+btn 89 style_ink 341.0f64 598.0f64 68.0f64 28.0f64 FIELD
+btn 90 style_neon 413.0f64 598.0f64 78.0f64 28.0f64 FIELD
+btn 91 style_plan 495.0f64 598.0f64 105.0f64 28.0f64 FIELD
+icon 88 ic_studio 2
+icon 89 ic_paper 2
+icon 90 ic_neon 2
+icon 91 ic_blueprint 2
+put anchor 0 ulong 9
+square 19 home_name ic_home 820.0f64 598.0f64
+square 5 zoom_in ic_plus 820.0f64 564.0f64
+square 6 zoom_out ic_minus 820.0f64 530.0f64
+put anchor 0 ulong 0
+put ui 31 panel 8.0f64 105.0f64 71.0f64 37.0f64 PANEL 6.0f64
+put ui 27 label world_title 15.0f64 114.0f64 65.0f64 1
+btn 93 pacific_title 84.0f64 110.0f64 79.0f64 28.0f64 FIELD
+btn 94 ember_title 167.0f64 110.0f64 72.0f64 28.0f64 FIELD
+btn 95 indigo_title 243.0f64 110.0f64 72.0f64 28.0f64 FIELD
+btn 97 sun_title 332.0f64 110.0f64 71.0f64 28.0f64 FIELD
+btn 98 motion_title 407.0f64 110.0f64 89.0f64 28.0f64 FIELD
+btn 99 backdrop_title 500.0f64 110.0f64 97.0f64 28.0f64 FIELD
+icon 97 ic_sun 2
+icon 98 ic_motion 2
+icon 99 ic_scenery 2
+set1 get controls 97 set_tip ns sun_tip
+set1 get controls 98 set_tip ns motion_tip
+set1 get controls 99 set_tip ns backdrop_tip
+btn 80 omega_title 84.0f64 110.0f64 86.0f64 28.0f64 FIELD
+btn 81 box_title 175.0f64 110.0f64 92.0f64 28.0f64 FIELD
+btn 82 dusk_title 272.0f64 110.0f64 78.0f64 28.0f64 FIELD
+btn 83 night_title 355.0f64 110.0f64 78.0f64 28.0f64 FIELD
+icon 80 ic_omega 2
+icon 81 ic_box 2
+icon 82 ic_dusk 2
+icon 83 ic_night 2
+btn 84 clay_title 84.0f64 110.0f64 109.0f64 28.0f64 FIELD
+btn 85 paint_title 198.0f64 110.0f64 105.0f64 28.0f64 FIELD
+icon 84 ic_ball 2
+icon 85 ic_ball 2
+put anchor 0 ulong 1
+square 1 orbit_left ic_left 718.0f64 110.0f64
+square 2 orbit_right ic_right 752.0f64 110.0f64
+square 3 tilt_up ic_up 786.0f64 110.0f64
+square 4 tilt_down ic_down 820.0f64 110.0f64
+end
+
+fn build_timeline to void
+put anchor 0 ulong 2
+unused = panel 0.0f64 26.0f64 864.0f64 72.0f64 PANEL 0.0f64
+unused = panel 0.0f64 0.0f64 1164.0f64 26.0f64 STRIP 0.0f64
+put anchor 0 ulong 0
+put ui 4 label ready 12.0f64 3.0f64 712.0f64 0
+square 17 prev_name ic_prev 12.0f64 48.0f64
+btn 8 play_name 46.0f64 48.0f64 78.0f64 28.0f64 SELECTED
+icon 8 ic_play 2
+square 18 next_name ic_next 128.0f64 48.0f64
+btn 78 key_title 172.0f64 48.0f64 82.0f64 28.0f64 FIELD
+icon 78 ic_key 2
+set1 get controls 78 set_tip ns key_tip
+square 79 clear_title ic_clear 258.0f64 48.0f64
+btn 96 gif_title 298.0f64 48.0f64 64.0f64 28.0f64 FIELD
+set1 get controls 96 set_tip ns gif_tip
+icon 96 ic_gif 2
+for j ulong 121
+put marks j panel 0.0f64 39.0f64 4.0f64 5.0f64 GOLD 2.0f64
+end
+put anchor 0 ulong 2
+s = make_obj cls ns_slider
+set_float s max_value 120.0f64
+set1 s continuous 1
+set1 s set_a11y ns frame_name
+bind_action s 33
+place s 376.0f64 50.0f64 328.0f64 24.0f64
+put anchor 0 ulong 1
+put ui 7 label empty_label 720.0f64 52.0f64 136.0f64 2
+put ui 8 label empty_label 876.0f64 3.0f64 280.0f64 2
+end
+
+fn build_list to void
+put anchor 0 ulong 9
+unused = label scene_name 880.0f64 608.0f64 160.0f64 1
+put ui 9 label empty_label 1058.0f64 607.0f64 50.0f64 2
+square 37 del_name ic_del 1119.0f64 603.0f64
+sc = make_obj cls ns_scroll
+set1 sc draws_bg 0
+set1 sc set_vscroll 1
+set1 sc autohide 1
+place sc 876.0f64 474.0f64 280.0f64 126.0f64
+doc = make_obj cls ns_view
+put ui 10 doc
+frame doc 0.0f64 0.0f64 270.0f64 126.0f64
+set1 sc set_doc doc
+put parent_view 0 doc
+put anchor 0 ulong 0
+for i ulong 8
+put row_bg i panel 0.0f64 0.0f64 270.0f64 28.0f64 PANEL 5.0f64
+put row_dot i panel 10.0f64 0.0f64 9.0f64 9.0f64 GOLD 4.5f64
+btn add i 40 cube_name 28.0f64 0.0f64 196.0f64 28.0f64 0
+set1 get controls add i 40 set_align 0
+btn add i 48 hide_name 232.0f64 0.0f64 32.0f64 28.0f64 0
+end
+put ui 11 label empty_scene 6.0f64 84.0f64 236.0f64 0
+put parent_view 0 get ui 2
+end
+
+fn transform_row i ulong title view uchar * y f64 to void
+unused = label title 880.0f64 add y 3.0f64 96.0f64 0
+tag = add 20 mul i 2
+if eq i 4
+tag = 31
+end
+btn tag minus_name 982.0f64 y 28.0f64 24.0f64 FIELD
+btn add tag 1 plus_name 1121.0f64 y 28.0f64 24.0f64 FIELD
+unused = panel 1014.0f64 y 103.0f64 24.0f64 STRIP 4.0f64
+editor = make_obj cls ns_label
+set1 editor set_bordered 0
+set1 editor draws_bg 0
+set1 editor set_font get ui 22
+set1 editor set_text color LIGHT
+set1 editor set_align 2
+set1 editor set_a11y ns title
+bind_action editor add i 68
+place editor 1017.0f64 add y 3.0f64 97.0f64 18.0f64
+end
+
+fn swatch_tag i ulong to ulong
+if eq i 5
+ret 75
+end
+ret add i 56
+end
+
+fn swatch i ulong title view uchar * fill uint to void
+btn swatch_tag i title fma f64 i 46.0f64 881.0f64 222.0f64 38.0f64 26.0f64 fill
+set1 get controls swatch_tag i set_pos 1
+end
+
+fn rule y f64 to void
+unused = panel 864.0f64 y 300.0f64 1.0f64 DIVIDER 0.0f64
+end
+
+fn inspector to void
+put anchor 0 ulong 17
+unused = panel 864.0f64 26.0f64 300.0f64 612.0f64 PANEL 0.0f64
+build_list
+put anchor 0 ulong 9
+rule 470.0f64
+unused = label transform_name 880.0f64 442.0f64 110.0f64 1
+put ui 12 label empty_label 1014.0f64 442.0f64 136.0f64 3
+transform_row 0 x_name 410.0f64
+transform_row 1 y_name 381.0f64
+transform_row 2 z_name 352.0f64
+transform_row 3 rot_name 323.0f64
+transform_row 4 scale_name 294.0f64
+rule 282.0f64
+unused = label material_name 880.0f64 255.0f64 105.0f64 1
+put ui 13 label empty_label 1014.0f64 255.0f64 136.0f64 0
+swatch 0 preset_clay 0xdb6539
+swatch 1 preset_teal 0x279bb3
+swatch 2 preset_gold 0xdd9c3f
+swatch 3 preset_slate 0x626d89
+swatch 4 preset_silver 0xb8c4d4
+swatch 5 preset_pearl 0xf7f2df
+rule 209.0f64
+unused = label modifier_name 880.0f64 182.0f64 170.0f64 1
+btn 9 mirror_name 880.0f64 148.0f64 84.0f64 28.0f64 FIELD
+btn 10 smooth_name 969.0f64 148.0f64 84.0f64 28.0f64 FIELD
+btn 11 subd_name 1058.0f64 148.0f64 91.0f64 28.0f64 FIELD
+rule 135.0f64
+unused = label import_name 880.0f64 107.0f64 68.0f64 0
+btn 28 obj_name 960.0f64 104.0f64 90.0f64 26.0f64 FIELD
+btn 29 stl_name 1056.0f64 104.0f64 93.0f64 26.0f64 FIELD
+unused = label export_name 880.0f64 75.0f64 68.0f64 0
+btn 15 obj_name 960.0f64 72.0f64 90.0f64 26.0f64 FIELD
+btn 16 stl_name 1056.0f64 72.0f64 93.0f64 26.0f64 FIELD
+btn 30 blend_name 880.0f64 39.0f64 113.0f64 26.0f64 FIELD
+btn 76 open_title 999.0f64 39.0f64 72.0f64 26.0f64 FIELD
+btn 77 save_title 1077.0f64 39.0f64 72.0f64 26.0f64 SELECTED
+icon 76 ic_open 2
+icon 77 ic_save 2
+set1 get controls 76 set_tip ns open_tip
+set1 get controls 77 set_tip ns save_tip
+end
+
+fn make_ui to void
+wa = send0 cls ns_window alloc
+m = sel make_window
+rect 80.0f64 60.0f64 1164.0f64 686.0f64
+reg 16 15
+reg 24 2
+reg 32 0
+win = call0 wa m
+put ui 1 win
+set1 win title_sel ns window_title
+set1 win set_appearance send1 cls ns_appearance appearance_named ns dark_aqua
+set1 win bg_color color STRIP
+m = sel set_min
+rect 1164.0f64 686.0f64 0.0f64 0.0f64
+unused = call0 win m
+unused = send0 win center_window
+put ui 2 send0 win content_view
+put parent_view 0 get ui 2
+put ui 20 font 12.0f64 0.0f64 0
+put ui 21 font 13.0f64 0.3f64 0
+put ui 22 font 12.0f64 0.0f64 1
+put ui 23 font 12.0f64 0.12f64 0
+canvas_tools
+build_timeline
+inspector
+header
+set1 win initial_focus get ui 3
+set1 win set_delegate get ui 6
+end
+
+fn display_name i ulong to void
+k = get kind i
+if eq k 11
+msg_str shore_name
+ret
+end
+if eq k 12
+msg_str grove_name
+ret
+end
+if eq k 13
+msg_str tower_name
+ret
+end
+if eq k 14
+msg_str roof_name
+ret
+end
+if eq k 15
+msg_str rail_name
+ret
+end
+if eq k 16
+msg_str lens_name
+ret
+end
+if eq k 17
+msg_str birds_name
+ret
+end
+if eq k 4
+msg_str hull_name
+ret
+end
+if eq k 5
+msg_str nose_name
+ret
+end
+if eq k 6
+msg_str fin_name
+ret
+end
+if eq k 7
+msg_str rim_name
+ret
+end
+if eq k 8
+msg_str glass_name
+ret
+end
+if eq k 10
+msg_str base_name
+ret
+end
+if eq k EMPTY
+msg_str no_selection
+ret
+end
+if eq k 0
+msg_str cube_name
+end
+if eq k 1
+msg_str sphere_name
+end
+if eq k 2
+msg_str cylinder_name
+end
+if eq k 3
+msg_str mesh_name
+end
+if or ge i 3 ne k i
+msg_str dot
+msg_byte uchar 48
+msg_byte uchar 48
+msg_num add i 1
+end
+end
+
+fn mat_name p ulong to ulong
+if eq p 5
+ret ns preset_pearl
+end
+if eq p 0
+ret ns preset_clay
+end
+if eq p 1
+ret ns preset_teal
+end
+if eq p 2
+ret ns preset_gold
+end
+if eq p 3
+ret ns preset_slate
+end
+ret ns preset_silver
+end
+
+fn set_row j ulong i ulong y f64 to void
+o = get controls add 40 j
+eye = get controls add 48 j
+bg = get row_bg j
+dot_view = get row_dot j
+off = ulong 0
+if eq i EMPTY
+off = 1
+end
+put row_slot j i
+set1 o set_hidden off
+set1 eye set_hidden off
+set1 bg set_hidden off
+set1 dot_view set_hidden off
+if eq off 1
+ret
+end
+rh = 20.0f64
+if ge object_count 7
+rh = 18.0f64
+end
+frame bg 0.0f64 y 270.0f64 rh
+frame dot_view 10.0f64 add y fma rh 0.5f64 -4.0f64 8.0f64 8.0f64
+frame o 26.0f64 y 203.0f64 rh
+frame eye 232.0f64 y 32.0f64 rh
+if eq get active 0 i
+set1 bg set_fill color SELECTED
+else
+set1 bg set_fill color PANEL
+end
+set1 dot_view set_fill send0 get tiles swatch_tag get preset i fill_color
+msg_start
+display_name i
+name = msg_ns
+set1 o title_sel name
+set1 o set_tip name
+set1 o set_a11y name
+icon add j 40 ic_cube 2
+if eq get kind i 1
+icon add j 40 ic_sphere 2
+end
+if eq get kind i 2
+icon add j 40 ic_cylinder 2
+end
+if eq get kind i 11
+icon add j 40 ic_mountain 2
+end
+if eq get kind i 12
+icon add j 40 ic_forest 2
+end
+if eq get kind i 13
+icon add j 40 ic_beacon 2
+end
+if eq get kind i 16
+icon add j 40 ic_lamp 2
+end
+if eq get kind i 17
+icon add j 40 ic_birds 2
+end
+if eq get hidden i 0
+icon add j 48 ic_eye 1
+set1 eye set_tip ns hide_name
+set1 eye set_a11y ns hide_name
+set1 o set_tint color LIGHT
+else
+icon add j 48 ic_hidden 1
+set1 eye set_tip ns show_name
+set1 eye set_a11y ns show_name
+set1 o set_tint color MUTED
+end
+end
+
+fn enabled_count n ulong to ulong
+if eq n 0
+ret 0
+end
+ret 1
+end
+
+fn update_list to void
+doc = get ui 10
+n = object_count
+step = 21.0f64
+if ge n 7
+step = 18.0f64
+end
+h = fmax 126.0f64 mul step f64 n
+frame doc 0.0f64 0.0f64 270.0f64 h
+msg_start
+msg_num n
+msg_str slash
+msg_num 8
+set1 get ui 9 value_sel msg_ns
+set1 get ui 11 set_hidden enabled_count n
+j = ulong 0
+for i ulong 8
+if eq get kind i EMPTY
+continue
+end
+
+y = sub h mul step f64 add j 1
+set_row j i y
+if eq i get active 0
+m = sel scroll_rect
+rect 0.0f64 y 268.0f64 step
+unused = call0 doc m
+end
+j = add j 1
+end
+for k ulong sub 8 j
+set_row add j k EMPTY 0.0f64
+end
+end
+
+fn highlight tag ulong on bool to void
+if on
+set1 get tiles tag set_fill color SELECTED
+else
+set1 get tiles tag set_fill color FIELD
+end
+end
+
+fn update_marks to void
+unused = send0 get controls 33 bounds
+step = div sub reg_float 80 20.0f64 120.0f64
+for j ulong 121
+o = get marks j
+if gt get poses add pose_pos get active 0 j 3 0.0f64
+frame o fma f64 j step 384.0f64 39.0f64 4.0f64 5.0f64
+set1 o set_hidden 0
+else
+set1 o set_hidden 1
+end
+end
+end
+
+fn update_frame to void
+msg_start
+msg_str frame_name
+msg_num get playhead 0
+msg_str of_frames
+set1 get ui 7 value_sel msg_ns
+set_float get controls 33 set_double f64 get playhead 0
+on = gt get poses add pose_pos get active 0 get playhead 0 3 0.0f64
+highlight 78 on
+if on
+set1 get controls 79 set_enabled 1
+else
+set1 get controls 79 set_enabled 0
+end
+end
+
+fn transform_index i ulong row ulong to ulong
+q = row
+if ge row 3
+q = sub 7 row
+end
+ret add mul i 5 q
+end
+
+fn update_fields to void
+i = get active 0
+for j ulong 5
+msg_start
+if ne get kind i EMPTY
+if eq j 3
+msg_float object_angle i
+else
+msg_float get tx transform_index i j
+end
+end
+set1 get controls add 68 j value_sel msg_ns
+end
+end
+
+fn sky_control tag ulong x f64 width f64 show bool to void
+off = ulong 1
+if show
+off = 0
+frame get controls tag x 110.0f64 width 28.0f64
+frame get tiles tag x 110.0f64 width 28.0f64
+end
+set1 get controls tag set_hidden off
+set1 get tiles tag set_hidden off
+end
+
+fn update_art to void
+mode = get shading 0
+look = get art_mode 2
+offset = 0.0f64
+if eq look 1
+offset = 320.0f64
+end
+sky_control 97 add 12.0f64 offset 71.0f64 movable_sky
+sky_control 98 add 87.0f64 offset 89.0f64 movable_sky
+if eq look 3
+offset = -168.0f64
+end
+sky_control 99 add 180.0f64 offset 97.0f64 and eq mode 1 gt look 0
+highlight 97 eq get tool_mode 0 5
+highlight 98 eq get art_mode 8 1
+highlight 99 eq get art_mode 9 1
+set1 get controls 98 set_enabled get art_mode 9
+set1 get controls 97 set_enabled get art_mode 9
+if and eq mode 1 gt look 0
+set1 get controls 13 set_enabled 0
+else
+set1 get controls 13 set_enabled 1
+end
+if and eq mode 1 or eq look 1 and eq look 0 eq get art_mode 0 2
+set1 get ui 28 set_hidden 0
+else
+set1 get ui 28 set_hidden 1
+end
+for j ulong 4
+highlight add 88 j and eq mode 1 eq j look
+end
+palette_off = ulong 1
+if and eq mode 1 eq look 1
+palette_off = 0
+end
+for j ulong 3
+tag = add 93 j
+set1 get controls tag set_hidden palette_off
+set1 get tiles tag set_hidden palette_off
+highlight tag eq get art_mode 3 j
+end
+set1 get ui 31 set_hidden palette_off
+set1 get ui 27 set_hidden 0
+if or eq mode 2 and eq mode 1 ge look 2
+set1 get ui 27 set_hidden 1
+end
+set1 get ui 27 value_sel ns world_title
+if eq palette_off 0
+set1 get ui 27 value_sel ns ink_color
+end
+if eq mode 0
+set1 get ui 27 value_sel ns cap_title
+end
+for j ulong 6
+tag = add j 80
+off = ulong 1
+if lt j 4
+highlight tag eq get art_mode 0 j
+if and eq mode 1 eq look 0
+off = 0
+end
+else
+highlight tag eq get art_mode 1 sub j 4
+if eq mode 0
+off = 0
+end
+end
+set1 get controls tag set_hidden off
+set1 get tiles tag set_hidden off
+end
+end
+
+fn update_ui to void
+update_art
+update_list
+update_fields
+update_frame
+update_marks
+i = get active 0
+enabled = ulong 1
+if eq get kind i EMPTY
+enabled = 0
+end
+msg_start
+display_name i
+set1 get ui 12 value_sel msg_ns
+set1 get ui 5 value_sel msg_ns
+msg_start
+msg_num get counts 0
+msg_str vertices
+msg_num get counts 1
+msg_str triangles
+set1 get ui 8 value_sel msg_ns
+set1 get ui 13 value_sel mat_name get preset i
+set1 get ui 13 set_hidden sub 1 enabled
+for j ulong 5
+set1 get controls add 68 j set_enabled enabled
+end
+for j ulong 6
+tag = swatch_tag j
+set1 get controls tag set_enabled enabled
+if and eq enabled 1 eq j get preset i
+icon tag ic_check 1
+set1 get controls tag set_tint color STRIP
+else
+set1 get controls tag image_sel 0
+end
+end
+for j ulong 3
+highlight add 61 j eq get shading 0 j
+set1 get controls add 9 j set_enabled enabled
+end
+for j ulong 4
+highlight add 64 j eq get tool_mode 0 j
+end
+highlight 73 eq get tool_mode 0 4
+for j ulong 8
+set1 get controls add 20 j set_enabled enabled
+end
+set1 get controls 31 set_enabled enabled
+set1 get controls 32 set_enabled enabled
+set1 get controls 15 set_enabled enabled
+set1 get controls 16 set_enabled enabled
+set1 get controls 37 set_enabled enabled
+set1 get controls 78 set_enabled enabled
+highlight 12 eq get aa 0 1
+highlight 13 eq get grid_on 0 1
+end

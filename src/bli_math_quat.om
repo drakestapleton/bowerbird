@@ -1,0 +1,153 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega quaternion math (BLI_math_quaternion analog)
+
+fn q_identity dst edit Quat to void
+put dst w 1.0f64
+put dst x 0.0f64
+put dst y 0.0f64
+put dst z 0.0f64
+ret
+end
+
+fn q_set dst edit Quat w f64 x f64 y f64 z f64 to void
+put dst w w
+put dst x x
+put dst y y
+put dst z z
+ret
+end
+
+fn q_conj dst edit Quat a view Quat to void
+put dst w get a w
+put dst x neg get a x
+put dst y neg get a y
+put dst z neg get a z
+ret
+end
+
+fn q_dot a view Quat b view Quat to f64
+s = mul get a w get b w
+s = fma get a x get b x s
+s = fma get a y get b y s
+ret fma get a z get b z s
+end
+
+fn q_norm dst edit Quat a view Quat to f64
+w = get a w
+x = get a x
+y = get a y
+z = get a z
+l = fsqrt fma z z fma y y fma x x mul w w
+if gt l EPS
+inv = div 1.0f64 l
+put dst w mul w inv
+put dst x mul x inv
+put dst y mul y inv
+put dst z mul z inv
+ret l
+end
+q_identity dst
+ret 0.0f64
+end
+
+fn q_mul dst edit Quat a view Quat b view Quat to void
+t = sub mul get a w get b w mul get a x get b x
+t = sub t mul get a y get b y
+put dst w sub t mul get a z get b z
+
+t = add mul get a w get b x mul get a x get b w
+t = add t mul get a y get b z
+put dst x sub t mul get a z get b y
+
+t = sub mul get a w get b y mul get a x get b z
+t = add t mul get a y get b w
+put dst y add t mul get a z get b x
+
+t = add mul get a w get b z mul get a x get b y
+t = sub t mul get a y get b x
+put dst z add t mul get a z get b w
+ret
+end
+
+fn q_from_axis_angle dst edit Quat axis view Vec3 angle f64 to void
+half = mul angle 0.5f64
+s = fsin half
+c = fcos half
+put dst w c
+put dst x mul get axis x s
+put dst y mul get axis y s
+put dst z mul get axis z s
+ret
+end
+
+fn q_to_mat4 dst edit Mat4 q view Quat to void
+m4_identity dst
+put dst m 0 sub 1.0f64 mul 2.0f64 add mul get q y get q y mul get q z get q z
+put dst m 1 mul 2.0f64 add mul get q x get q y mul get q w get q z
+put dst m 2 mul 2.0f64 sub mul get q x get q z mul get q w get q y
+
+put dst m 4 mul 2.0f64 sub mul get q x get q y mul get q w get q z
+put dst m 5 sub 1.0f64 mul 2.0f64 add mul get q x get q x mul get q z get q z
+put dst m 6 mul 2.0f64 add mul get q y get q z mul get q w get q x
+
+put dst m 8 mul 2.0f64 add mul get q x get q z mul get q w get q y
+put dst m 9 mul 2.0f64 sub mul get q y get q z mul get q w get q x
+put dst m 10 sub 1.0f64 mul 2.0f64 add mul get q x get q x mul get q y get q y
+ret
+end
+
+fn q_rotate_v3 dst edit Vec3 q view Quat v view Vec3 to void
+tx = sub mul get q y get v z mul get q z get v y
+tx = mul 2.0f64 tx
+ty = sub mul get q z get v x mul get q x get v z
+ty = mul 2.0f64 ty
+tz = sub mul get q x get v y mul get q y get v x
+tz = mul 2.0f64 tz
+c = sub mul get q y tz mul get q z ty
+c = add c mul get q w tx
+put dst x add get v x c
+c = sub mul get q z tx mul get q x tz
+c = add c mul get q w ty
+put dst y add get v y c
+c = sub mul get q x ty mul get q y tx
+c = add c mul get q w tz
+put dst z add get v z c
+ret
+end
+
+fn q_blend dst edit Quat a view Quat b view Quat wa f64 wb f64 to void
+put dst w add mul wa get a w mul wb get b w
+put dst x add mul wa get a x mul wb get b x
+put dst y add mul wa get a y mul wb get b y
+put dst z add mul wa get a z mul wb get b z
+ret
+end
+
+fn q_slerp dst edit Quat a view Quat b view Quat t f64 to void
+cos_t = q_dot a b
+sign = 1.0f64
+if lt cos_t 0.0f64
+cos_t = neg cos_t
+sign = -1.0f64
+end
+if gt cos_t 0.9995f64
+q_blend dst a b sub 1.0f64 t mul sign t
+l = mul get dst w get dst w
+l = fma get dst x get dst x l
+l = fma get dst y get dst y l
+l = fma get dst z get dst z l
+l = fsqrt l
+inv = div 1.0f64 l
+put dst w mul get dst w inv
+put dst x mul get dst x inv
+put dst y mul get dst y inv
+put dst z mul get dst z inv
+ret
+end
+theta = facos cos_t
+sin_t = fsin theta
+wa = div fsin mul sub 1.0f64 t theta sin_t
+wb = mul sign div fsin mul t theta sin_t
+q_blend dst a b wa wb
+ret
+end

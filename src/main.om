@@ -1,0 +1,206 @@
+note SPDX-License-Identifier: MIT
+note omega-blender CLI: renders a BVH-accelerated, keyframe-animated 3-object scene
+note (Cube + reflective UV Sphere + Cylinder) with 2x2 supersampling anti-aliasing,
+note 1-bounce reflections, hard shadows, and Blinn-Phong shading to binary PPM (P6).
+
+text ppm_hdr "P6\n320 200\n255\n"
+global s_meta ulong 18
+global s_mats f64 21
+
+fn tri_to_obj tri_idx uint to uint
+ti = ulong tri_idx
+if lt ti 12
+ret uint 0
+end
+if lt ti 204
+ret uint 1
+end
+ret uint 2
+end
+
+fn bvh_ground_shadow ray view Ray3 verts view f64 * tris view uint * to int
+gnd = new Plane 0.0f64 1.0f64 0.0f64 1.0f64
+gh = new HitInfo 0 0.0f64 0.0f64 0.0f64
+if eq ray_plane gh ray gnd 0
+ret 0
+end
+lraw = new Vec3 -0.65f64 0.78f64 0.48f64
+ldir = new Vec3 0.0f64 0.0f64 0.0f64
+ll = v3_norm ldir lraw
+sray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+sh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+put sray ox fma get ray dx get gh t get ray ox
+put sray oy add fma get ray dy get gh t get ray oy 0.001f64
+put sray oz fma get ray dz get gh t get ray oz
+put sray dx get ldir x
+put sray dy get ldir y
+put sray dz get ldir z
+ret bvh_raycast sh sray view verts view tris
+end
+
+fn trace_sample ray view Ray3 verts view f64 * tris view uint * to uint
+mh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+rray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+rmh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+
+hit = bvh_raycast mh ray view verts view tris
+in_sh = int 0
+obj_id = uint 0
+if eq hit 1
+obj_id = tri_to_obj get mh tri_idx
+put mh tri_idx obj_id
+else
+in_sh = bvh_ground_shadow ray view verts view tris
+end
+base_c = scene_shade_hit ray mh view s_meta view s_mats in_sh
+
+note 1-bounce mirror reflection on glossy sphere (obj_id == 1).
+if and eq hit 1 eq obj_id uint 1
+v3_set nrm get mh nx get mh ny get mh nz
+scene_reflect_ray rray ray get mh t nrm
+rhit = bvh_raycast rmh rray view verts view tris
+r_sh = int 0
+if eq rhit 1
+put rmh tri_idx tri_to_obj get rmh tri_idx
+else
+r_sh = bvh_ground_shadow rray view verts view tris
+end
+refl_c = scene_shade_hit rray rmh view s_meta view s_mats r_sh
+ret color_mix base_c refl_c 0.30f64
+end
+ret base_c
+end
+
+fn main to int
+w = ulong 320
+h = ulong 200
+
+verts = new f64 453 0.0f64
+tris = new uint 756 uint 0
+
+note Materials: terracotta cube, glossy teal sphere, warm-gold cylinder.
+put s_mats 0 0.95f64
+put s_mats 1 0.48f64
+put s_mats 2 0.20f64
+put s_mats 3 0.18f64
+put s_mats 4 0.82f64
+put s_mats 5 0.15f64
+put s_mats 6 16.0f64
+put s_mats 7 0.18f64
+put s_mats 8 0.68f64
+put s_mats 9 0.78f64
+put s_mats 10 0.16f64
+put s_mats 11 0.78f64
+put s_mats 12 0.65f64
+put s_mats 13 16.0f64
+put s_mats 14 0.88f64
+put s_mats 15 0.72f64
+put s_mats 16 0.24f64
+put s_mats 17 0.18f64
+put s_mats 18 0.78f64
+put s_mats 19 0.45f64
+put s_mats 20 16.0f64
+
+anim_k = new f64 6 0.0f64
+anim_set_key edit anim_k 0 0.0f64 -10.0f64 0.0f64
+anim_set_key edit anim_k 1 2.0f64 -34.0f64 0.0f64
+cube_deg = anim_eval_hermite view anim_k 1.0f64
+
+c_verts = new f64 24 0.0f64
+c_tris = new uint 36 uint 0
+mesh_make_cube edit c_verts edit c_tris 0.85f64
+mrot = new Mat4 0.0f64
+mtrl = new Mat4 0.0f64
+mx = new Mat4 0.0f64
+m4_rotate_y mrot fdeg2rad cube_deg
+m4_translation mtrl -1.55f64 -0.15f64 0.2f64
+m4_mul mx mtrl mrot
+mesh_transform edit c_verts 8 mx
+for i ulong 24
+put verts i get c_verts i
+end
+for i ulong 36
+put tris i get c_tris i
+end
+put s_meta 0 ulong 0
+put s_meta 1 ulong 8
+put s_meta 2 ulong 0
+put s_meta 3 ulong 12
+put s_meta 4 ulong 0
+put s_meta 5 ulong 0
+
+ss_pack = or shl ulong 8 32 ulong 12
+mesh_make_uv_sphere edit verts edit tris 8 12 0.85f64 ss_pack
+for i ulong 117
+idx = mul add 8 i 3
+put verts idx add get verts idx 1.35f64
+put verts add idx 1 add get verts add idx 1 -0.15f64
+put verts add idx 2 add get verts add idx 2 0.35f64
+end
+put s_meta 6 ulong 8
+put s_meta 7 ulong 117
+put s_meta 8 ulong 12
+put s_meta 9 ulong 192
+put s_meta 10 ulong 1
+put s_meta 11 ulong 0
+
+mesh_make_cylinder edit verts edit tris 125 204 0.75f64 12
+for i ulong 26
+idx = mul add 125 i 3
+put verts add idx 1 add get verts add idx 1 -0.25f64
+put verts add idx 2 add get verts add idx 2 -1.7f64
+end
+put s_meta 12 ulong 125
+put s_meta 13 ulong 26
+put s_meta 14 ulong 204
+put s_meta 15 ulong 48
+put s_meta 16 ulong 2
+put s_meta 17 ulong 0
+
+nodes = bvh_build view verts view tris
+if eq nodes 0
+ret 3
+end
+
+pos = new Vec3 1.9f64 1.65f64 5.8f64
+tgt = new Vec3 -0.05f64 -0.25f64 -0.2f64
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+cam_look_at cam pos tgt 45.0f64 div f64 w f64 h
+
+rgb = new uchar 192000 uchar 0
+ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+fw = f64 w
+fh = f64 h
+for y ulong h
+for x ulong w
+u0 = sub mul 2.0f64 div add f64 x 0.25f64 fw 1.0f64
+u1 = sub mul 2.0f64 div add f64 x 0.75f64 fw 1.0f64
+v0 = sub 1.0f64 mul 2.0f64 div add f64 y 0.25f64 fh
+v1 = sub 1.0f64 mul 2.0f64 div add f64 y 0.75f64 fh
+cam_ray ray cam u0 v0
+c0 = trace_sample ray view verts view tris
+cam_ray ray cam u1 v0
+c1 = trace_sample ray view verts view tris
+cam_ray ray cam u0 v1
+c2 = trace_sample ray view verts view tris
+cam_ray ray cam u1 v1
+c3 = trace_sample ray view verts view tris
+c = color_avg4 c0 c1 c2 c3
+px = mul add mul y w x 3
+put rgb px uchar and shr c 16 uint 255
+put rgb add px 1 uchar and shr c 8 uint 255
+put rgb add px 2 uchar and c uint 255
+end
+end
+
+k = write 1 ppm_hdr 0 len ppm_hdr
+if ne k long len ppm_hdr
+ret 1
+end
+k = write 1 rgb 0 192000
+if ne k long 192000
+ret 2
+end
+ret 0
+end

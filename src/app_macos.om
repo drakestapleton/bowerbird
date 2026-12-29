@@ -1,0 +1,886 @@
+note SPDX-License-Identifier: MIT
+text shared_app "sharedApplication"
+text activation "setActivationPolicy:"
+text activate "activateIgnoringOtherApps:"
+text order_front "makeKeyAndOrderFront:"
+text run_app "run"
+text quit_app "terminate:"
+text is_visible "isVisible"
+text opened "Omega Blender: window visible\n"
+text runtime_error "AppKit initialization failed\n"
+global live ulong 1
+global timer ulong 2
+text ns_timer "NSTimer"
+text schedule "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"
+text invalidate "invalidate"
+text drag_move "Drag an object to move it across the view."
+text drag_turn "Drag an object left or right to rotate it around Y."
+text drag_scale "Drag up or right to enlarge an object."
+text drag_vertex "Drag an orange vertex to reshape the selected mesh. Back vertices are visible."
+text add_limit "The scene has eight objects. Delete one to make room."
+text mesh_limit "This subdivision exceeds the mesh limit of 1,024 triangles."
+text changed "Selection updated."
+text changed_undo "Undid the last edit."
+text changed_redo "Restored the edit."
+text nothing_undo "No earlier edit."
+text nothing_redo "No later edit."
+text changed_transform "Transform updated."
+text changed_mesh "Mesh updated."
+text changed_material "Material applied."
+text changed_visibility "Visibility updated."
+text changed_deleted "Object deleted."
+text changed_added "Object added. Drag it with Move to reposition it."
+text changed_reset "Scene reset. Undo restores your edits."
+text now_playing "Playing the timeline."
+text pose_set "Recorded the selected object's transform at this frame."
+text pose_clear "Removed the keyframe."
+text light_changed "Lighting and reflections updated."
+text cap_changed "MatCap selected. Render image saves the shaded model without the selection outline."
+text ink_changed "Ink print. Pick a palette, place the sun, or play the timeline to see the tide move."
+text neon_changed "Neon. The contours follow your meshes. Drag to orbit."
+text plan_changed "Blueprint. Hard edges and silhouettes update as you edit."
+text paused "Playback paused."
+text get_loc "locationInWindow"
+text convert_loc "convertPoint:fromView:"
+text scroll_y "scrollingDeltaY"
+text changed_view "Drag to orbit. Scroll to zoom."
+text new_message "Empty scene. Add a shape or import a mesh."
+text duplicate_message "Duplicated the selected mesh. Drag to reposition it."
+global drag f64 6
+global dragging ulong 2
+
+fn stop_timer idx ulong to void
+if ne get timer idx 0
+unused = send0 get timer idx invalidate
+put timer idx ulong 0
+end
+end
+
+fn start_timer idx ulong dt f64 to void
+stop_timer idx
+c = cls ns_timer
+m = sel schedule
+action = sel on_tick
+reg 64 bitcast ulong dt
+reg 16 get ui 6
+reg 24 action
+reg 32 0
+reg 40 1
+put timer idx call0 c m
+end
+
+fn finish_export complete ulong to void
+path = get saving_png 0
+if eq path 0
+ret
+end
+stop_timer 1
+put saving_png 0 ulong 0
+set1 get controls 14 title_sel ns render_name
+set1 get controls 14 set_tip ns render_name
+set1 get controls 14 set_a11y ns render_name
+if ne get film 0 0
+close_film
+status file_cancel
+if eq complete 2
+put io_result 0 ulong 1
+status gif_good
+end
+if eq complete 3
+status file_error
+end
+unused = send0 path release_obj
+ret
+end
+if eq complete 1
+ok = save_image path
+put io_result 0 ulong ok
+status file_error
+if eq ok 1
+status image_good
+if ne get cutout 0 0
+status cutout_good
+end
+end
+else
+status file_cancel
+end
+unused = send0 path release_obj
+end
+
+fn settle to void
+stop_timer 1
+if ne get timer 0 0
+ret
+end
+samples = get aa 0
+if or eq get tool_mode 0 4 eq get shading 0 2
+samples = 0
+end
+sized_frame 1440.0f64 samples 0 0
+start_timer 1 0.008f64
+end
+
+fn redraw to void
+finish_export 0
+stop_timer 1
+rebuild
+if ne get timer 0 0
+sized_frame 432.0f64 0 0 1
+else
+sized_frame 576.0f64 0 0 1
+end
+render_rows get render_state 1
+ok = finish_frame
+settle
+end
+
+fn play_toggle to void
+if eq get timer 0 0
+stop_timer 1
+start_timer 0 0.06f64
+set1 get controls 8 title_sel ns pause_name
+icon 8 ic_pause 2
+status now_playing
+else
+stop_timer 0
+set1 get controls 8 title_sel ns play_name
+icon 8 ic_play 2
+status paused
+settle
+end
+end
+
+fn stop_play to void
+if ne get timer 0 0
+play_toggle
+end
+end
+
+fn tick who ulong to void
+if eq who 0
+ret
+end
+if eq who get timer 0
+seek_frame rem add get playhead 0 3 121
+redraw
+update_frame
+update_fields
+end
+if eq who get timer 1
+rows = ulong 12
+if eq get render_state 4 1
+rows = 3
+end
+if ne get film 0 0
+rows = 48
+end
+render_rows rows
+if ne get film 0 0
+if eq get render_state 3 get render_state 1
+result = next_picture
+if ne result 1
+if eq result 2
+finish_export 2
+else
+finish_export 3
+end
+settle
+end
+end
+ret
+end
+if ne get saving_png 0 0
+msg_start
+msg_str rendering_png
+msg_num div mul get render_state 3 100 get render_state 1
+msg_str percentage
+set1 get ui 4 value_sel msg_ns
+if eq get render_state 3 get render_state 1
+finish_export 1
+settle
+end
+ret
+end
+if eq get render_state 3 get render_state 1
+stop_timer 1
+ok = finish_frame
+end
+end
+end
+
+fn select_object i ulong to void
+if lt i 8
+if ne get kind i EMPTY
+put active 0 i
+status changed
+end
+end
+end
+
+fn delete_object i ulong to void
+remember_scene
+clear_poses i
+put kind i EMPTY
+put nv i ulong 0
+put nt i ulong 0
+for j ulong 8
+slot = rem add add i 1 j 8
+if ne get kind slot EMPTY
+put active 0 slot
+break
+end
+end
+status changed_deleted
+end
+
+fn add_shape shape ulong to void
+i = free_slot
+if eq i EMPTY
+status add_limit
+ret
+end
+remember_scene
+x = fma f64 rem i 3 1.6f64 -1.6f64
+z = fma f64 div i 3 1.30f64 -1.0f64
+y = 1.16f64
+if ge i 6
+y = -0.50f64
+end
+create_object i shape x y z 0.53f64 rem add i 1 5
+put tool_mode 0 ulong 1
+status changed_added
+end
+
+fn duplicate_selected i ulong to void
+j = free_slot
+if eq j EMPTY
+status add_limit
+ret
+end
+v = new f64 V_STRIDE 0.0f64
+t = new uint T_STRIDE uint 0
+remember_scene
+copy_mesh i edit v edit t
+b = mul i 5
+k = get kind i
+if gt k 3
+k = 3
+end
+create_object j k add get tx b 0.55f64 get tx add b 1 add get tx add b 2 0.25f64 get tx add b 3 get preset i
+put tx add mul j 5 4 object_angle i
+store_mesh j view part v 0 mul get nv i 3 view part t 0 mul get nt i 3
+put tool_mode 0 ulong 1
+status duplicate_message
+end
+
+fn empty_document to void
+remember_scene
+reset_scene
+for i ulong 8
+put kind i EMPTY
+put nv i ulong 0
+put nt i ulong 0
+clear_poses i
+end
+put active 0 ulong 0
+status new_message
+end
+
+fn change_transform i ulong row ulong value f64 to void
+p = transform_index i row
+v = value
+if eq row 4
+v = fclamp value 0.01f64 100.0f64
+end
+if and eq v v ne v get tx p
+remember_scene
+put tx p fclamp v -10000.0f64 10000.0f64
+status changed_transform
+end
+end
+
+fn step_transform i ulong tag ulong to void
+row = div sub tag 20 2
+v = get tx transform_index i row
+step = 0.10f64
+if eq row 3
+step = 5.0f64
+v = object_angle i
+end
+if eq rem tag 2 0
+step = neg step
+end
+change_transform i row add v step
+end
+
+fn orbit dx f64 dy f64 zoom f64 to void
+put camera 0 add get camera 0 dx
+put camera 1 fclamp add get camera 1 dy 2.0f64 85.0f64
+put camera 2 fclamp add get camera 2 zoom 1.3f64 35.0f64
+end
+
+fn nav_button tag ulong to void
+if eq tag 1
+orbit -15.0f64 0.0f64 0.0f64
+end
+if eq tag 2
+orbit 15.0f64 0.0f64 0.0f64
+end
+if eq tag 3
+orbit 0.0f64 10.0f64 0.0f64
+end
+if eq tag 4
+orbit 0.0f64 -10.0f64 0.0f64
+end
+if eq tag 5
+orbit 0.0f64 0.0f64 -0.6f64
+end
+if eq tag 6
+orbit 0.0f64 0.0f64 0.6f64
+end
+if eq tag 19
+reset_camera
+end
+status changed_view
+end
+
+fn choose_tool t ulong to void
+last = get tool_mode 0
+put tool_mode 0 t
+status ready
+if eq t 1
+status drag_move
+end
+if eq t 2
+status drag_turn
+end
+if eq t 3
+status drag_scale
+end
+if eq t 4
+stop_play
+status drag_vertex
+end
+if eq t 5
+stop_play
+status sun_tip
+end
+for i ulong 4
+highlight add i 64 eq t i
+end
+highlight 73 eq t 4
+highlight 97 eq t 5
+if or or ge t 4 ge last 4 and ne get print_style 0 0 ne t last
+redraw
+end
+end
+
+fn dispatch tag ulong to void
+i = get active 0
+if ne get saving_png 0 0
+finish_export 0
+redraw
+if eq tag 14
+ret
+end
+end
+if eq tag 8
+play_toggle
+ret
+end
+if and ge tag 64 le tag 67
+choose_tool sub tag 64
+ret
+end
+if eq tag 73
+choose_tool 4
+ret
+end
+if eq tag 97
+if eq get tool_mode 0 5
+choose_tool 0
+else
+choose_tool 5
+end
+ret
+end
+stop_play
+if or and ge tag 88 le tag 91 and ge tag 61 le tag 63
+if eq get tool_mode 0 5
+put tool_mode 0 ulong 0
+end
+end
+if or eq tag 98 eq tag 99
+remember_scene
+idx = sub tag 90
+put art_mode idx sub 1 get art_mode idx
+if eq get art_mode 9 0
+put tool_mode 0 ulong 0
+end
+status ready
+end
+if eq tag 86
+empty_document
+end
+if eq tag 74
+remember_scene
+rocket_scene
+status ready
+end
+if eq tag 92
+remember_scene
+coast_scene
+status ready
+end
+if and ge tag 88 le tag 91
+remember_scene
+put shading 0 ulong 1
+put art_mode 2 sub tag 88
+status light_changed
+if eq tag 89
+status ink_changed
+end
+if eq tag 90
+status neon_changed
+end
+if eq tag 91
+status plan_changed
+end
+end
+if and ge tag 93 le tag 95
+remember_scene
+put art_mode 3 sub tag 93
+status ink_changed
+end
+if or le tag 6 eq tag 19
+nav_button tag
+end
+if eq tag 7
+remember_scene
+reset_scene
+status changed_reset
+end
+if eq tag 12
+put aa 0 sub 1 get aa 0
+status aa_hint
+end
+if eq tag 13
+put grid_on 0 sub 1 get grid_on 0
+status changed_view
+end
+if or or eq tag 96 eq tag 100 or or eq tag 76 eq tag 77 or and ge tag 14 le tag 16 and ge tag 28 le tag 30
+stop_timer 1
+file_action tag
+if ne get saving_png 0 0
+start_timer 1 0.004f64
+ret
+end
+redraw
+update_ui
+ret
+end
+if eq tag 17
+seek_frame rem add get playhead 0 120 121
+end
+if eq tag 18
+seek_frame rem add get playhead 0 1 121
+end
+if eq tag 33
+seek_frame ulong add get_float get controls 33 double_value 0.5f64
+redraw
+update_frame
+update_fields
+ret
+end
+if and ge tag 34 le tag 36
+add_shape sub tag 34
+end
+if eq tag 38
+put tool_mode 0 ulong 0
+status nothing_undo
+if gt get history 0 get history 2
+undo_scene 0
+status changed_undo
+end
+end
+if eq tag 39
+put tool_mode 0 ulong 0
+status nothing_redo
+if lt get history 0 get history 1
+undo_scene 1
+status changed_redo
+end
+end
+if and ge tag 40 le tag 47
+select_object get row_slot sub tag 40
+end
+if and ge tag 48 le tag 55
+idx = get row_slot sub tag 48
+if lt idx 8
+remember_scene
+put hidden idx sub 1 get hidden idx
+status changed_visibility
+end
+end
+if and ge tag 61 le tag 63
+put shading 0 sub tag 61
+status changed_view
+end
+if and ge tag 80 le tag 83
+put art_mode 0 sub tag 80
+status light_changed
+end
+if or eq tag 84 eq tag 85
+put art_mode 1 sub tag 84
+status cap_changed
+end
+if ne get kind i EMPTY
+if eq tag 87
+duplicate_selected i
+end
+if eq tag 78
+remember_scene
+record_pose i get playhead 0
+status pose_set
+end
+if eq tag 79
+remember_scene
+put poses add pose_pos i get playhead 0 3 0.0f64
+evaluate_pose i get playhead 0
+status pose_clear
+end
+if eq tag 37
+delete_object i
+end
+if or and ge tag 20 le tag 27 or eq tag 31 eq tag 32
+if ge tag 31
+step_transform i sub tag 3
+else
+step_transform i tag
+end
+end
+if and ge tag 68 le tag 72
+change_transform i sub tag 68 get_float get controls tag double_value
+end
+if eq tag 75
+remember_scene
+set_material i 5
+status changed_material
+end
+if and ge tag 56 le tag 60
+remember_scene
+set_material i sub tag 56
+status changed_material
+end
+if and ge tag 9 le tag 11
+if and eq tag 11 gt get nt i 256
+status mesh_limit
+ret
+end
+remember_scene
+if eq modify i tag 1
+status changed_mesh
+else
+status mesh_limit
+end
+end
+end
+redraw
+update_ui
+end
+
+fn edit_vertex i ulong dx f64 dy f64 to void
+vi = get vertex_target 0
+if ge vi get nv i
+ret
+end
+q = mul add get first_vertex i vi 3
+dist = div 1.0f64 get projected add q 2
+factor = div mul 0.781f64 dist mul get viewport 1 get tx add mul i 5 3
+az = fdeg2rad sub get camera 0 object_angle i
+pitch = fdeg2rad get camera 1
+mx = mul dx factor
+my = mul dy factor
+mz = mul neg my fsin pitch
+move_coincident i vi fma mx fcos az mul mz fsin az mul my fcos pitch fma mz fcos az neg mul mx fsin az
+if or eq get kind i 1 eq get kind i 2
+put kind i ulong 3
+end
+end
+
+fn move_coincident i ulong vi ulong dx f64 dy f64 dz f64 to void
+base = mul i V_STRIDE
+v = add base mul vi 3
+x = get local_v v
+y = get local_v add v 1
+z = get local_v add v 2
+for j ulong get nv i
+b = add base mul j 3
+if and lt fabs sub get local_v b x 0.000001f64 and lt fabs sub get local_v add b 1 y 0.000001f64 lt fabs sub get local_v add b 2 z 0.000001f64
+put local_v b add x dx
+put local_v add b 1 add y dy
+put local_v add b 2 add z dz
+end
+end
+end
+
+fn drag_transform dx f64 dy f64 to void
+mode = get dragging 0
+i = get active 0
+b = mul i 5
+if eq mode 0
+orbit mul dx -0.45f64 mul dy -0.35f64 0.0f64
+ret
+end
+if eq mode 1
+a = fdeg2rad get camera 0
+p = fdeg2rad get camera 1
+scale = div mul 0.78f64 get camera 2 get viewport 1
+mx = mul dx scale
+my = mul dy scale
+depth = mul neg my fsin p
+put tx b add get tx b fma mx fcos a mul depth fsin a
+put tx add b 1 fma my fcos p get tx add b 1
+put tx add b 2 add get tx add b 2 fma depth fcos a neg mul mx fsin a
+end
+if eq mode 2
+put tx add b 4 fma dx 0.7f64 get tx add b 4
+end
+if eq mode 3
+put tx add b 3 fclamp fma add dx dy 0.006f64 get tx add b 3 0.01f64 100.0f64
+end
+if eq mode 4
+edit_vertex i dx dy
+end
+end
+
+fn position_sun x f64 y f64 to void
+idx = add 2 mul 2 get art_mode 2
+height = get viewport 1
+u = div sub x mul get viewport 0 0.5f64 height
+v = sub 1.0f64 div y height
+put art_mode idx ulong fclamp fma u 1000.0f64 1000.5f64 0.0f64 2000.0f64
+put art_mode add idx 1 ulong fclamp fma v 1000.0f64 0.5f64 0.0f64 585.0f64
+end
+
+fn pointer_event action ulong event ulong to void
+if ne get saving_png 0 0
+finish_export 0
+redraw
+end
+if eq action sel on_scroll
+zoom = get_float event scroll_y
+if and eq get tool_mode 0 5 movable_sky
+idx = add 9 get art_mode 2
+radius = ulong fclamp fma zoom 1.5f64 f64 get art_mode idx 40.0f64 400.0f64
+if ne radius get art_mode idx
+remember_scene
+put art_mode idx radius
+end
+else
+orbit 0.0f64 0.0f64 mul zoom -0.055f64
+end
+redraw
+ret
+end
+converter = sel convert_loc
+unused = send0 event get_loc
+reg 16 0
+unused = call0 get ui 3 converter
+x = reg_float 64
+y = reg_float 72
+if and eq get tool_mode 0 5 movable_sky
+if eq action sel on_down
+set1 get ui 1 set_focus get ui 3
+stop_play
+remember_scene
+end
+if eq action sel on_up
+settle
+else
+position_sun x y
+redraw
+stop_timer 1
+end
+ret
+end
+if eq action sel on_down
+set1 get ui 1 set_focus get ui 3
+stop_play
+put drag 0 x
+put drag 1 y
+put dragging 1 ulong 0
+hit = pick x y
+put dragging 0 ulong 0
+if eq get tool_mode 0 4
+v = vertex_at x y
+if ne v V_STRIDE
+put vertex_target 0 v
+put dragging 0 ulong 4
+end
+ret
+end
+if ne hit EMPTY
+put dragging 0 get tool_mode 0
+if ne get tool_mode 0 0
+select_object hit
+update_ui
+end
+end
+ret
+end
+if eq action sel on_up
+if eq get dragging 1 0
+select_object pick x y
+redraw
+update_ui
+else
+settle
+update_ui
+end
+put dragging 1 ulong 0
+ret
+end
+dx = sub x get drag 0
+dy = sub y get drag 1
+if eq get dragging 1 0
+if lt add fabs dx fabs dy 2.0f64
+ret
+end
+if ne get dragging 0 0
+remember_scene
+end
+put dragging 1 ulong 1
+end
+put drag 0 x
+put drag 1 y
+drag_transform dx dy
+redraw
+stop_timer 1
+update_fields
+end
+
+fn key_action event ulong to void
+if ne and send0 event key_flags 1835008 0
+ret
+end
+k = and send0 event key_code 65535
+if eq k 49
+dispatch 8
+end
+if eq k 5
+dispatch 65
+end
+if eq k 15
+dispatch 66
+end
+if eq k 1
+dispatch 67
+end
+if eq k 53
+dispatch 64
+end
+if eq k 48
+if eq get tool_mode 0 4
+dispatch 64
+else
+dispatch 73
+end
+end
+if or eq k 51 eq k 117
+dispatch 37
+end
+if eq k 34
+dispatch 78
+end
+if and ge k 18 le k 20
+dispatch add 61 sub k 18
+end
+if eq k 123
+dispatch 17
+end
+if eq k 124
+dispatch 18
+end
+end
+
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+if eq k 2
+if or eq b sel first_mouse eq b sel accepts_focus
+ret 1
+end
+end
+put clicks k add get clicks k 1
+if eq k 0
+dispatch send0 c get_tag
+end
+if eq k 1
+if and eq get checks 0 2 eq c get ui 32
+cancel_test_panel c
+else
+tick c
+end
+end
+if ge k 3
+if eq b sel key_event
+key_action c
+else
+pointer_event b c
+end
+end
+if eq k 2
+if eq b sel on_close
+finish_export 0
+stop_timer 0
+stop_timer 1
+if eq get checks 0 0
+set1 get ui 0 quit_app 0
+end
+else
+if ne get live 0 0
+redraw
+update_marks
+end
+end
+end
+ret 0
+end
+
+fn main to int
+if eq app_init_runtime 0
+unused = write 2 runtime_error 0 len runtime_error
+ret 1
+end
+put ui 0 send0 cls ns_app shared_app
+if eq get checks 0 0
+set1 get ui 0 activation 0
+end
+register_classes
+if eq load_art 0
+unused = write 2 missing_art 0 len missing_art
+ret 3
+end
+coast_scene
+make_ui
+make_menus
+rebuild
+sized_frame 864.0f64 0 0 0
+render_rows get render_state 1
+if eq finish_frame 0
+ret 2
+end
+update_ui
+put live 0 ulong 1
+if ne get checks 0 0
+ret check_app
+end
+set1 get ui 1 order_front 0
+set1 get ui 0 activate 1
+settle
+if ne and send0 get ui 1 is_visible 1 0
+k = write 1 opened 0 len opened
+end
+unused = send0 get ui 0 run_app
+ret 0
+end

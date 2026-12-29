@@ -1,0 +1,7 @@
+$JOB/omega-blender-build/test_foundation: replacing existing signature
+PASS omega-blender foundation tests (42/42)
+$JOB/omega-blender-build/test_studio: replacing existing signature
+PASS studio geometry, keyframes, history, project validation and round trips
+out/OmegaBlender.app/Contents/MacOS/OmegaBlender.new: replacing existing signature
+out/OmegaBlender.app: replacing existing signature
+-rwxr-xr-x@ 1 user  staff   371K Dec 29 09:36 out/OmegaBlender.app/Contents/MacOS/OmegaBlender

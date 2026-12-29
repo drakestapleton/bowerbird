@@ -1,0 +1,269 @@
+note SPDX-License-Identifier: MIT
+note Little-endian 64-bit words. Version 2 adds editable skies.
+note At most 22 header words plus 8 * (10 + 605 + 9216 + 3072) words.
+text scene_magic "OMSCN002"
+global project_bytes uchar 835584
+global project_cursor ulong 1
+
+fn write_word value ulong to void
+p = get project_cursor 0
+for j ulong 8
+put project_bytes add p j uchar and shr value mul j 8 255
+end
+put project_cursor 0 add p 8
+end
+
+fn read_word to ulong
+p = get project_cursor 0
+v = ulong 0
+for j ulong 8
+v = or v shl ulong get project_bytes add p j mul j 8
+end
+put project_cursor 0 add p 8
+ret v
+end
+
+fn pack_scene to ulong
+for j ulong 8
+put project_bytes j get scene_magic j
+end
+put project_cursor 0 ulong 8
+write_word get active 0
+write_word get playhead 0
+write_word get shading 0
+write_word get grid_on 0
+write_word get aa 0
+for j ulong len art_mode
+write_word get art_mode j
+end
+for j ulong 4
+write_word bitcast ulong get camera j
+end
+for i ulong 8
+typ = get kind i
+write_word typ
+if eq typ EMPTY
+continue
+end
+write_word get hidden i
+write_word get preset i
+write_word get nv i
+write_word get nt i
+for j ulong 5
+write_word bitcast ulong get tx add mul i 5 j
+end
+for j ulong 605
+write_word bitcast ulong get poses add mul i 605 j
+end
+for j ulong mul get nv i 3
+write_word bitcast ulong get local_v add mul i V_STRIDE j
+end
+for j ulong mul get nt i 3
+write_word ulong get local_t add mul i T_STRIDE j
+end
+end
+ret get project_cursor 0
+end
+
+fn read_part i ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+typ = read_word
+if gt typ 17
+ret 0
+end
+if ne apply 0
+put kind i typ
+put nv i ulong 0
+put nt i ulong 0
+put hidden i ulong 0
+clear_poses i
+end
+if eq typ EMPTY
+ret 1
+end
+if gt add get project_cursor 0 32 n
+ret 0
+end
+off = read_word
+mat = read_word
+vc = read_word
+tc = read_word
+if or gt off 1 gt mat 5
+ret 0
+end
+if or or lt vc 3 gt vc 3072 or eq tc 0 gt tc 1024
+ret 0
+end
+need = add 610 mul 3 add vc tc
+if gt add get project_cursor 0 mul 8 need n
+ret 0
+end
+if ne apply 0
+put hidden i off
+set_material i mat
+put nv i vc
+put nt i tc
+end
+for j ulong 610
+v = bitcast f64 read_word
+if not le fabs v 1000000.0f64
+ret 0
+end
+if eq rem j 5 3
+if or eq j 3 ne v 0.0f64
+if or lt v 0.01f64 gt v 100.0f64
+ret 0
+end
+end
+end
+if ne apply 0
+if lt j 5
+put tx add mul i 5 j v
+else
+put poses add mul i 605 sub j 5 v
+end
+end
+end
+for j ulong mul vc 3
+v = bitcast f64 read_word
+if not le fabs v 1000000.0f64
+ret 0
+end
+if ne apply 0
+put local_v add mul i V_STRIDE j v
+end
+end
+for j ulong mul tc 3
+idx = read_word
+if ge idx vc
+ret 0
+end
+if ne apply 0
+put local_t add mul i T_STRIDE j uint idx
+end
+end
+ret 2
+end
+
+fn read_scene n ulong apply ulong to int
+if or lt n 160 gt n len project_bytes
+ret 0
+end
+for j ulong 7
+if ne get project_bytes j get scene_magic j
+ret 0
+end
+end
+version = get project_bytes 7
+if and ne version uchar 49 ne version uchar 50
+ret 0
+end
+if and eq version uchar 50 lt n 240
+ret 0
+end
+put project_cursor 0 ulong 8
+selected = read_word
+time = read_word
+mode = read_word
+grid = read_word
+samples = read_word
+world = read_word
+cap = read_word
+style = read_word
+palette = read_word
+if eq version uchar 49
+note Early v1 files placed camera yaw and pitch immediately after the MatCap.
+if gt palette 2
+put project_cursor 0 ulong 64
+style = 0
+palette = 0
+end
+if ne apply 0
+reset_backdrop
+end
+else
+for j ulong 8
+v = read_word
+if and lt j 4 gt v 2000
+ret 0
+end
+if and eq rem j 2 1 and lt j 4 gt v 585
+ret 0
+end
+if and or eq j 4 eq j 5 gt v 1
+ret 0
+end
+if and ge j 6 or lt v 40 gt v 400
+ret 0
+end
+if ne apply 0
+put art_mode add j 4 v
+end
+end
+end
+if or gt style 3 gt palette 2
+ret 0
+end
+if or gt world 3 gt cap 1
+ret 0
+end
+if or gt selected 7 or gt time 120 or gt mode 2 or gt grid 1 gt samples 1
+ret 0
+end
+for j ulong 4
+v = bitcast f64 read_word
+if not le fabs v 1000000.0f64
+ret 0
+end
+if and eq j 1 or lt v 2.0f64 gt v 85.0f64
+ret 0
+end
+if and eq j 2 or lt v 1.3f64 gt v 35.0f64
+ret 0
+end
+if ne apply 0
+put camera j v
+end
+end
+live_count = ulong 0
+found = ulong 0
+for i ulong 8
+ok = read_part i n apply
+if eq ok 0
+ret 0
+end
+if eq ok 2
+live_count = add live_count 1
+if eq i selected
+found = 1
+end
+end
+end
+if or ne get project_cursor 0 n and gt live_count 0 eq found 0
+ret 0
+end
+if ne apply 0
+put active 0 selected
+put playhead 0 time
+put shading 0 mode
+put aa 0 samples
+put art_mode 0 world
+put art_mode 1 cap
+put art_mode 2 style
+put art_mode 3 palette
+put grid_on 0 grid
+put tool_mode 0 ulong 0
+end
+ret 1
+end
+
+fn restore_project n ulong to int
+note Validate the entire immutable buffer before touching the current document or its history.
+if eq read_scene n 0 0
+ret 0
+end
+remember_scene
+ret read_scene n 1
+end

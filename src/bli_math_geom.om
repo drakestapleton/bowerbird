@@ -1,0 +1,157 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega geometry primitives (BLI_math_geom analog)
+
+fn ray_plane dst edit HitInfo ray view Ray3 pl view Plane to int
+denom = mul get pl nx get ray dx
+denom = fma get pl ny get ray dy denom
+denom = fma get pl nz get ray dz denom
+if lt fabs denom EPS
+put dst hit 0
+put dst t 0.0f64
+put dst u 0.0f64
+put dst v 0.0f64
+ret 0
+end
+num = mul get pl nx get ray ox
+num = fma get pl ny get ray oy num
+num = fma get pl nz get ray oz num
+num = neg add num get pl d
+t = div num denom
+if lt t 0.0f64
+put dst hit 0
+put dst t t
+put dst u 0.0f64
+put dst v 0.0f64
+ret 0
+end
+put dst hit 1
+put dst t t
+put dst u 0.0f64
+put dst v 0.0f64
+ret 1
+end
+
+note Slab test for ray vs axis-aligned bounding box.
+fn ray_aabb_slab o f64 d f64 bmin f64 bmax f64 r edit Vec2 to int
+if lt fabs d EPS
+if or lt o bmin gt o bmax
+ret 0
+end
+ret 1
+end
+inv = div 1.0f64 d
+t1 = mul sub bmin o inv
+t2 = mul sub bmax o inv
+lo = fmin t1 t2
+hi = fmax t1 t2
+put r x fmax get r x lo
+put r y fmin get r y hi
+ret 1
+end
+
+fn ray_aabb dst edit HitInfo ray view Ray3 box view Aabb3 to int
+range = new Vec2 0.0f64 1000000000000.0f64
+if eq ray_aabb_slab get ray ox get ray dx get box min_x get box max_x range 0
+put dst hit 0
+ret 0
+end
+if eq ray_aabb_slab get ray oy get ray dy get box min_y get box max_y range 0
+put dst hit 0
+ret 0
+end
+if eq ray_aabb_slab get ray oz get ray dz get box min_z get box max_z range 0
+put dst hit 0
+ret 0
+end
+if gt get range x get range y
+put dst hit 0
+ret 0
+end
+put dst hit 1
+put dst t get range x
+put dst u 0.0f64
+put dst v 0.0f64
+ret 1
+end
+
+note Moller-Trumbore ray-triangle intersection.
+note Uses one 12-element f64 scratch array (e1:0..2, e2:3..5, pv/qv:6..8, tv:9..11).
+fn ray_triangle dst edit HitInfo ray view Ray3 v0 view Vec3 v1 view Vec3 v2 view Vec3 to int
+w = new f64 12 0.0f64
+
+put w 0 sub get v1 x get v0 x
+put w 1 sub get v1 y get v0 y
+put w 2 sub get v1 z get v0 z
+put w 3 sub get v2 x get v0 x
+put w 4 sub get v2 y get v0 y
+put w 5 sub get v2 z get v0 z
+
+p0 = mul get ray dy get w 5
+p1 = mul get ray dz get w 4
+put w 6 sub p0 p1
+p0 = mul get ray dz get w 3
+p1 = mul get ray dx get w 5
+put w 7 sub p0 p1
+p0 = mul get ray dx get w 4
+p1 = mul get ray dy get w 3
+put w 8 sub p0 p1
+
+p0 = mul get w 0 get w 6
+p0 = fma get w 1 get w 7 p0
+p0 = fma get w 2 get w 8 p0
+if lt fabs p0 EPS
+put dst hit 0
+ret 0
+end
+inv_det = div 1.0f64 p0
+
+put w 9 sub get ray ox get v0 x
+put w 10 sub get ray oy get v0 y
+put w 11 sub get ray oz get v0 z
+
+p0 = mul get w 9 get w 6
+p0 = fma get w 10 get w 7 p0
+p0 = fma get w 11 get w 8 p0
+put dst u mul p0 inv_det
+if or lt get dst u 0.0f64 gt get dst u 1.0f64
+put dst hit 0
+ret 0
+end
+
+note Reuse w[6..8] as qvec = cross(tvec, e1)
+p0 = mul get w 10 get w 2
+p1 = mul get w 11 get w 1
+put w 6 sub p0 p1
+p0 = mul get w 11 get w 0
+p1 = mul get w 9 get w 2
+put w 7 sub p0 p1
+p0 = mul get w 9 get w 1
+p1 = mul get w 10 get w 0
+put w 8 sub p0 p1
+
+p0 = mul get ray dx get w 6
+p0 = fma get ray dy get w 7 p0
+p0 = fma get ray dz get w 8 p0
+put dst v mul p0 inv_det
+if lt get dst v 0.0f64
+put dst hit 0
+ret 0
+end
+p0 = add get dst u get dst v
+if gt p0 1.0f64
+put dst hit 0
+ret 0
+end
+
+p0 = mul get w 3 get w 6
+p0 = fma get w 4 get w 7 p0
+p0 = fma get w 5 get w 8 p0
+put dst t mul p0 inv_det
+if lt get dst t EPS
+put dst hit 0
+ret 0
+end
+
+put dst hit 1
+ret 1
+end

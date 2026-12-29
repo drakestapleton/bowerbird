@@ -1,0 +1,230 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega flat-array BVH acceleration structure (BLI_bvhtree analog)
+note Uses module-level global pools (up to 8192 nodes, 8192 triangles) so every API
+note function stays cleanly within OM-2's 8-slot parameter limit and 16-struct ceiling.
+note Node bounds in bvh_bounds: 6 f64s per node [min_x, min_y, min_z, max_x, max_y, max_z].
+note Node meta in bvh_meta: 4 uints per node [left_or_first, right_child, count, is_leaf].
+
+global bvh_bounds f64 49152
+global bvh_meta uint 32768
+global bvh_order uint 8192
+
+fn bvh_load_aabb dst edit Aabb3 node ulong to void
+o = mul node 6
+put dst min_x get bvh_bounds o
+put dst min_y get bvh_bounds add o 1
+put dst min_z get bvh_bounds add o 2
+put dst max_x get bvh_bounds add o 3
+put dst max_y get bvh_bounds add o 4
+put dst max_z get bvh_bounds add o 5
+ret
+end
+
+note Compute tight AABB over bvh_order[first..first+count) into bvh_bounds[node*6..].
+fn bvh_fit_node node ulong verts view f64 * tris view uint * range ulong to void
+first = shr range 32
+count = and range ulong 4294967295
+o = mul node 6
+if eq count 0
+for j ulong 6
+put bvh_bounds add o j 0.0f64
+end
+ret
+end
+t0 = ulong get bvh_order first
+mv = new Vec3 0.0f64 0.0f64 0.0f64
+to0 = mul t0 3
+mesh_get_vert mv view verts ulong get tris to0
+put bvh_bounds o get mv x
+put bvh_bounds add o 1 get mv y
+put bvh_bounds add o 2 get mv z
+put bvh_bounds add o 3 get mv x
+put bvh_bounds add o 4 get mv y
+put bvh_bounds add o 5 get mv z
+
+for i ulong count
+ti = ulong get bvh_order add first i
+t3 = mul ti 3
+for k ulong 3
+vi = ulong get tris add t3 k
+mesh_get_vert mv view verts vi
+put bvh_bounds o fmin get bvh_bounds o get mv x
+put bvh_bounds add o 1 fmin get bvh_bounds add o 1 get mv y
+put bvh_bounds add o 2 fmin get bvh_bounds add o 2 get mv z
+put bvh_bounds add o 3 fmax get bvh_bounds add o 3 get mv x
+put bvh_bounds add o 4 fmax get bvh_bounds add o 4 get mv y
+put bvh_bounds add o 5 fmax get bvh_bounds add o 5 get mv z
+end
+end
+ret
+end
+
+note Compute centroid component (axis 0=X, 1=Y, 2=Z) of triangle ti.
+fn bvh_tri_centroid verts view f64 * tris view uint * ti ulong axis ulong to f64
+t3 = mul ti 3
+v0 = mul ulong get tris t3 3
+v1 = mul ulong get tris add t3 1 3
+v2 = mul ulong get tris add t3 2 3
+s = add get verts add v0 axis add get verts add v1 axis get verts add v2 axis
+ret div s 3.0f64
+end
+
+note Build an iterative median-midpoint BVH over tris. Returns total node count (0 if empty/over capacity).
+fn bvh_build verts view f64 * tris view uint * to ulong
+n_tris = div len tris 3
+if or eq n_tris 0 gt n_tris len bvh_order
+put bvh_meta 2 uint 0
+put bvh_meta 3 uint 1
+ret 0
+end
+for i ulong n_tris
+put bvh_order i uint i
+end
+
+stk_node = new ulong 64 ulong 0
+stk_first = new ulong 64 ulong 0
+stk_count = new ulong 64 ulong 0
+sp = ulong 1
+node_cnt = ulong 1
+put stk_node 0 ulong 0
+put stk_first 0 ulong 0
+put stk_count 0 n_tris
+
+while gt sp 0 bound 8192
+sp = sub sp 1
+nd = get stk_node sp
+first = get stk_first sp
+cnt = get stk_count sp
+bvh_fit_node nd view verts view tris or shl first 32 cnt
+mo = mul nd 4
+
+if or le cnt 4 or ge add node_cnt 2 8192 ge add sp 2 64
+put bvh_meta mo uint first
+put bvh_meta add mo 1 uint 0
+put bvh_meta add mo 2 uint cnt
+put bvh_meta add mo 3 uint 1
+continue
+end
+
+bo = mul nd 6
+ex = sub get bvh_bounds add bo 3 get bvh_bounds bo
+ey = sub get bvh_bounds add bo 4 get bvh_bounds add bo 1
+ez = sub get bvh_bounds add bo 5 get bvh_bounds add bo 2
+axis = ulong 0
+mid = mul 0.5f64 add get bvh_bounds bo get bvh_bounds add bo 3
+if and ge ey ex ge ey ez
+axis = 1
+mid = mul 0.5f64 add get bvh_bounds add bo 1 get bvh_bounds add bo 4
+else
+if and ge ez ex ge ez ey
+axis = 2
+mid = mul 0.5f64 add get bvh_bounds add bo 2 get bvh_bounds add bo 5
+end
+end
+
+i = first
+j = add first cnt
+while lt i j bound 65536
+if lt bvh_tri_centroid view verts view tris ulong get bvh_order i axis mid
+i = add i 1
+else
+j = sub j 1
+tmp = get bvh_order i
+put bvh_order i get bvh_order j
+put bvh_order j tmp
+end
+end
+left_cnt = sub i first
+if or eq left_cnt 0 eq left_cnt cnt
+left_cnt = div cnt 2
+end
+right_cnt = sub cnt left_cnt
+
+lc = node_cnt
+rc = add node_cnt 1
+node_cnt = add node_cnt 2
+put bvh_meta mo uint lc
+put bvh_meta add mo 1 uint rc
+put bvh_meta add mo 2 uint 0
+put bvh_meta add mo 3 uint 0
+
+if lt add sp 2 64
+put stk_node sp lc
+put stk_first sp first
+put stk_count sp left_cnt
+sp = add sp 1
+put stk_node sp rc
+put stk_first sp add first left_cnt
+put stk_count sp right_cnt
+sp = add sp 1
+end
+end
+ret node_cnt
+end
+
+note Iterative BVH raycast against the built BVH. Returns 1 on hit, 0 on miss.
+fn bvh_raycast dst edit MeshHit ray view Ray3 verts view f64 * tris view uint * to int
+put dst hit 0
+put dst tri_idx uint 0
+put dst t 1000000000000.0f64
+put dst u 0.0f64
+put dst v 0.0f64
+put dst nx 0.0f64
+put dst ny 0.0f64
+put dst nz 0.0f64
+
+stk = new ulong 64 ulong 0
+sp = ulong 1
+put stk 0 ulong 0
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+bh = new HitInfo 0 0.0f64 0.0f64 0.0f64
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+
+while gt sp 0 bound 65536
+sp = sub sp 1
+nd = get stk sp
+bvh_load_aabb box nd
+if eq ray_aabb bh ray box 0
+continue
+end
+if ge get bh t get dst t
+continue
+end
+mo = mul nd 4
+if eq get bvh_meta add mo 3 uint 1
+first = ulong get bvh_meta mo
+cnt = ulong get bvh_meta add mo 2
+for k ulong cnt
+ti = ulong get bvh_order add first k
+t3 = mul ti 3
+mesh_get_vert v0 view verts ulong get tris t3
+mesh_get_vert v1 view verts ulong get tris add t3 1
+mesh_get_vert v2 view verts ulong get tris add t3 2
+if eq ray_triangle bh ray v0 v1 v2 1
+if lt get bh t get dst t
+put dst hit 1
+put dst tri_idx uint ti
+put dst t get bh t
+put dst u get bh u
+put dst v get bh v
+mesh_tri_normal nrm v0 v1 v2
+put dst nx get nrm x
+put dst ny get nrm y
+put dst nz get nrm z
+end
+end
+end
+else
+if lt add sp 2 64
+put stk sp ulong get bvh_meta mo
+sp = add sp 1
+put stk sp ulong get bvh_meta add mo 1
+sp = add sp 1
+end
+end
+end
+ret get dst hit
+end

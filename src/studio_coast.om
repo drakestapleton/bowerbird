@@ -1,0 +1,214 @@
+note SPDX-License-Identifier: MIT
+note The lighthouse, rock shelves, trees, architecture and birds are independent meshes.
+fn coastal_part i ulong mat ulong slices ulong to void
+begin_part i add i 11 mat slices
+end
+
+fn coast_point x f64 y f64 z f64 to void
+i = get active 0
+p = add mul i V_STRIDE mul get nv i 3
+put local_v p x
+put local_v add p 1 y
+put local_v add p 2 z
+put nv i add get nv i 1
+end
+
+fn coast_quad i ulong a ulong b ulong c ulong d ulong to void
+part_triangle i a b c
+part_triangle i a c d
+end
+
+fn coast_box x f64 y f64 z f64 w f64 h f64 d f64 to void
+i = get active 0
+p = get nv i
+v = new f64 24 0.0f64
+t = new uint 36 uint 0
+mesh_make_cube edit v edit t 1.0f64
+for j ulong 8
+q = mul j 3
+coast_point fma w get v q x fma h get v add q 1 y fma d get v add q 2 z
+end
+for j ulong 12
+q = mul j 3
+part_triangle i add p ulong get t q add p ulong get t add q 1 add p ulong get t add q 2
+end
+end
+
+fn tapered x f64 z f64 bottom f64 top f64 low f64 high f64 to void
+i = get active 0
+p = get nv i
+n = get ring_state 0
+for j ulong n
+a = div mul TAU f64 j f64 n
+sn = fsin a
+cs = fcos a
+coast_point fma sn low x bottom fma cs low z
+coast_point fma sn high x top fma cs high z
+end
+coast_point x bottom z
+coast_point x top z
+center = add p mul 2 n
+for j ulong n
+b = add p mul 2 j
+c = add p mul 2 rem add j 1 n
+coast_quad i b c add c 1 add b 1
+part_triangle i center c b
+part_triangle i add center 1 add b 1 add c 1
+end
+end
+
+fn rock x f64 z f64 w f64 d f64 top f64 phase f64 to void
+i = get active 0
+p = get nv i
+for j ulong 9
+a = fma f64 j 0.698131701f64 phase
+r = fma fsin fma f64 j 71.0f64 phase 0.19f64 1.0f64
+dx = mul w mul r fsin a
+dz = mul d mul r fcos a
+coast_point add x dx -1.09f64 add z dz
+coast_point fma 0.76f64 dx x fma fsin mul a 4.0f64 0.075f64 top fma 0.72f64 dz z
+end
+coast_point x add top 0.069f64 z
+for j ulong 9
+b = add p mul j 2
+c = add p mul rem add j 1 9 2
+coast_quad i b c add c 1 add b 1
+part_triangle i add p 18 add b 1 add c 1
+end
+end
+
+fn headland to void
+coastal_part 0 3 9
+rock 0.14f64 0.0f64 1.93f64 1.10f64 -0.28f64 0.28f64
+rock 0.36f64 0.85f64 1.2f64 0.60f64 -0.61f64 0.71f64
+rock -1.22f64 0.31f64 0.91f64 0.82f64 -0.52f64 1.16f64
+rock -1.97f64 0.73f64 0.43f64 0.47f64 -0.76f64 2.0f64
+rock 1.47f64 -0.07f64 0.76f64 0.71f64 -0.45f64 1.8f64
+rock 1.94f64 0.12f64 0.65f64 0.38f64 -0.74f64 1.0f64
+rock 2.57f64 0.5f64 0.23f64 0.24f64 -0.87f64 2.7f64
+rock -0.81f64 1.48f64 0.47f64 0.39f64 -0.85f64 0.87f64
+end
+
+fn pine x f64 y f64 z f64 scale f64 to void
+for j ulong 4
+r = mul scale fma f64 j -0.034f64 0.222f64
+h = fma f64 j mul 0.182f64 scale y
+tapered x z h fma scale 0.46f64 h r 0.002f64
+end
+end
+
+fn grove to void
+coastal_part 1 1 7
+pine 1.32f64 -0.43f64 0.16f64 1.10f64
+pine 1.00f64 -0.28f64 -0.27f64 1.41f64
+pine 1.60f64 -0.46f64 -0.28f64 0.92f64
+pine 1.87f64 -0.55f64 -0.07f64 0.57f64
+pine -1.36f64 -0.46f64 0.35f64 0.95f64
+pine -1.11f64 -0.37f64 -0.12f64 1.25f64
+pine -0.79f64 -0.26f64 -0.40f64 1.48f64
+pine -1.64f64 -0.59f64 0.44f64 0.62f64
+end
+
+fn tower_band low f64 high f64 to void
+tapered 0.32f64 0.0f64 low high fma low -0.079f64 0.375f64 fma high -0.079f64 0.375f64
+end
+
+fn beacon to void
+coastal_part 2 5 24
+tower_band -0.31f64 0.22f64
+tower_band 0.53f64 0.88f64
+tower_band 1.19f64 1.55f64
+coast_box -0.49f64 -0.056f64 0.40f64 0.36f64 0.264f64 0.32f64
+coastal_part 3 0 24
+tower_band 0.22f64 0.53f64
+tower_band 0.88f64 1.19f64
+tapered 0.32f64 0.0f64 1.998f64 2.21f64 0.36f64 0.035f64
+tapered 0.32f64 0.0f64 2.21f64 2.33f64 0.032f64 0.014f64
+for j ulong 2
+dx = -0.42f64
+if eq j 1
+dx = 0.42f64
+end
+p = get nv 3
+for k ulong 2
+depth = fma f64 k 0.77f64 0.014f64
+coast_point -0.49f64 0.50f64 depth
+coast_point add -0.49f64 dx 0.18f64 depth
+coast_point -0.49f64 0.18f64 depth
+part_triangle 3 add p mul k 3 add add p mul k 3 1 add add p mul k 3 2
+end
+coast_quad 3 p add p 1 add p 4 add p 3
+coast_quad 3 add p 1 add p 2 add p 5 add p 4
+end
+coastal_part 4 3 24
+tapered 0.32f64 0.0f64 1.482f64 1.565f64 0.31f64 0.402f64
+tapered 0.32f64 0.0f64 1.948f64 2.0f64 0.288f64 0.348f64
+put ring_state 0 ulong 6
+for j ulong 12
+a = mul f64 j 0.5235987756f64
+x = fma fsin a 0.37f64 0.32f64
+z = mul fcos a 0.37f64
+tapered x z 1.56f64 1.747f64 0.011f64 0.011f64
+end
+put ring_state 0 ulong 24
+put ring_state 1 ulong 0
+p = get nv 4
+ring 1.72f64 0.376f64
+ring 1.748f64 0.376f64
+for j ulong 48
+q = mul add p j 3
+put local_v add mul 4 V_STRIDE q add 0.32f64 get local_v add mul 4 V_STRIDE q
+end
+for j ulong 8
+a = mul f64 j 0.7853981634f64
+coast_box fma fsin a 0.246f64 0.32f64 1.77f64 mul fcos a 0.246f64 0.013f64 0.2f64 0.013f64
+end
+coast_box 0.32f64 0.003f64 0.378f64 0.09f64 0.21f64 0.028f64
+coast_box 0.32f64 0.706f64 0.316f64 0.052f64 0.118f64 0.022f64
+coast_box 0.32f64 1.337f64 0.269f64 0.049f64 0.09f64 0.019f64
+coast_box -0.49f64 -0.04f64 0.728f64 0.074f64 0.183f64 0.017f64
+coast_box -0.70f64 0.012f64 0.728f64 0.056f64 0.074f64 0.017f64
+coastal_part 5 2 24
+tapered 0.32f64 0.0f64 1.56f64 1.97f64 0.244f64 0.244f64
+end
+
+fn gull x f64 y f64 z f64 size f64 to void
+i = get active 0
+for j ulong 2
+s = size
+if eq j 0
+s = neg s
+end
+p = get nv i
+coast_point x y z
+coast_point fma s 0.41f64 x fma size 0.42f64 y z
+coast_point add x s fma size 0.28f64 y z
+coast_point fma s 0.41f64 x fma size 0.25f64 y z
+coast_quad i p add p 1 add p 2 add p 3
+end
+end
+
+fn coast_scene to void
+reset_scene
+headland
+grove
+beacon
+coastal_part 6 3 6
+gull -1.58f64 1.34f64 -0.68f64 0.20f64
+gull -1.10f64 1.15f64 -0.59f64 0.12f64
+gull -1.99f64 1.14f64 -0.76f64 0.14f64
+gull 1.94f64 1.71f64 -0.61f64 0.16f64
+gull 2.31f64 1.55f64 -0.52f64 0.095f64
+record_pose 6 0
+put tx 30 0.38f64
+put tx 31 0.19f64
+record_pose 6 60
+put tx 30 0.0f64
+put tx 31 0.0f64
+record_pose 6 120
+put active 0 ulong 2
+put art_mode 0 ulong 2
+put art_mode 2 ulong 1
+put grid_on 0 ulong 0
+reset_camera
+end

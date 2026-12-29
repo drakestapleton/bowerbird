@@ -1,0 +1,531 @@
+note SPDX-License-Identifier: MIT
+note Native file panels for interactive use. The checks exercise the same codecs in a private HOME.
+text ns_open "NSOpenPanel"
+text ns_save "NSSavePanel"
+text open_panel "openPanel"
+text save_panel "savePanel"
+text name_field "setNameFieldStringValue:"
+text modal "runModal"
+text panel_url "URL"
+text url_path "path"
+text ns_array "NSArray"
+text array_one "arrayWithObject:"
+text file_types "setAllowedFileTypes:"
+text ext_obj "obj"
+text ext_stl "stl"
+text ext_blend "blend"
+text ext_png "png"
+text ext_project "omscene"
+text project_name "Studio.omscene"
+text check_project "/omega-blender-out/Studio.omscene"
+text opened_project "Project opened. Undo restores your previous scene."
+text saved_project "Project saved with meshes, materials, transforms, camera and keyframes."
+text bad_project "Could not open this Omega Blender project. Your current scene is unchanged."
+text file_obj "Object.obj"
+text file_stl "Object.stl"
+text file_png "Render.png"
+text file_cutout "Cutout.png"
+text check_cutout "/omega-blender-out/Cutout.png"
+text check_obj "/omega-blender-out/Object.obj"
+text check_stl "/omega-blender-out/Object.stl"
+text check_blend "/omega-blender-out/scene.blend"
+text check_png "/omega-blender-out/Render.png"
+text ink_export "/omega-blender-out/Coast.png"
+text file_bad "Could not read this mesh. Use a triangulated OBJ or binary STL with up to 1,024 triangles."
+text blend_bad "Could not inspect this file. Use an uncompressed little-endian .blend up to 16 MiB."
+text file_error "Could not save the file."
+text file_good "Exported the selected mesh in local coordinates."
+text import_good "Imported a new mesh."
+text file_full "Delete an object before importing a mesh."
+text image_good "Saved the rendered image as PNG."
+text cutout_good "Saved a transparent PNG with the visible meshes."
+text file_cancel "Cancelled."
+text blend_v "Blender version "
+text blend_names "    SDNA names: "
+text blend_types "    Types: "
+text blend_structs "    Structures: "
+text ns_bitmap "NSBitmapImageRep"
+text rep_from_data "imageRepWithData:"
+text png_rep "representationUsingType:properties:"
+global io_result ulong 2
+global blend_bytes uchar 16777216
+global saving_png ulong 1
+global film ulong 6
+global saved_transform f64 40
+text ext_gif "gif"
+text gif_name "Timeline.gif"
+text check_gif "/omega-blender-out/Timeline.gif"
+text gif_good "Saved 24 frames as a looping GIF."
+text gif_progress "Rendering GIF, frame "
+text gif_total " / 24    Click Cancel render to stop."
+text image_io "/System/Library/Frameworks/ImageIO.framework/ImageIO"
+text make_destination "CGImageDestinationCreateWithData"
+text set_options "CGImageDestinationSetProperties"
+text add_picture "CGImageDestinationAddImage"
+text end_destination "CGImageDestinationFinalize"
+text release_destination "CFRelease"
+text mutable_data "NSMutableData"
+text ns_table "NSDictionary"
+text ns_number "NSNumber"
+text number_double "numberWithDouble:"
+text pair_table "dictionaryWithObject:forKey:"
+text image_ref "CGImage"
+text gif_format "com.compuserve.gif"
+text gif_options "{GIF}"
+text gif_count "LoopCount"
+text gif_delay "DelayTime"
+text rgb_space "CGColorSpaceCreateDeviceRGB"
+text bitmap_create "CGBitmapContextCreate"
+text bitmap_image "CGBitmapContextCreateImage"
+text from_cg "initWithCGImage:"
+text keep_path "copy"
+text cancel_png "Cancel render"
+text rendering_png "Rendering PNG: "
+text percentage "%    Edit the scene or click Cancel render to stop."
+
+fn choose_file tag ulong to ulong
+if eq get checks 0 1
+if eq tag 100
+ret home_path check_cutout
+end
+if eq tag 96
+ret home_path check_gif
+end
+if or eq tag 76 eq tag 77
+ret home_path check_project
+end
+if eq tag 14
+if eq get art_mode 2 1
+ret home_path ink_export
+end
+ret home_path check_png
+end
+if eq tag 30
+ret home_path check_blend
+end
+if or eq tag 15 eq tag 28
+ret home_path check_obj
+end
+ret home_path check_stl
+end
+ext = ns ext_obj
+name = ns file_obj
+if eq tag 96
+ext = ns ext_gif
+name = ns gif_name
+end
+if or eq tag 16 eq tag 29
+ext = ns ext_stl
+name = ns file_stl
+end
+if eq tag 14
+ext = ns ext_png
+name = ns file_png
+end
+if eq tag 100
+ext = ns ext_png
+name = ns file_cutout
+end
+if eq tag 30
+ext = ns ext_blend
+end
+if or eq tag 76 eq tag 77
+ext = ns ext_project
+name = ns project_name
+end
+p = ulong 0
+if or eq tag 76 and ge tag 28 le tag 30
+p = send0 cls ns_open open_panel
+else
+p = send0 cls ns_save save_panel
+set1 p name_field name
+end
+set1 p file_types send1 cls ns_array array_one ext
+if eq get checks 0 2
+test_modal p
+ret 0
+end
+if ne send0 p modal 1
+ret 0
+end
+ret send0 send0 p panel_url url_path
+end
+
+fn save_bytes data ulong path ulong to int
+if eq data 0
+ret 0
+end
+if eq and send2 data save_data path 1 1 0
+ret 0
+end
+put io_result 1 send0 data data_len
+ret 1
+end
+
+fn cutout_png to ulong
+space_fn = symbol rgb_space
+context_fn = symbol bitmap_create
+image_fn = symbol bitmap_image
+release = symbol release_destination
+if or or eq space_fn 0 eq context_fn 0 or eq image_fn 0 eq release 0
+ret 0
+end
+w = get render_state 0
+h = get render_state 1
+n = mul w h
+if gt n len coverage
+ret 0
+end
+samples = ulong 1
+if eq get render_state 4 1
+samples = 4
+end
+note Expand backwards beyond the PPM header. Misses contributed zero to premultiplied RGB.
+for j ulong n bound 2073600
+i = sub sub n 1 j
+src = add get render_state 2 mul i 3
+dst = add 64 mul i 4
+put pixels dst get pixels src
+put pixels add dst 1 get pixels add src 1
+put pixels add dst 2 get pixels add src 2
+put pixels add dst 3 uchar div mul ulong get coverage i 255 samples
+end
+space = invoke space_fn
+if eq space 0
+ret 0
+end
+reg 0 ulong libptr pixels 64 mul n 4
+reg 8 w
+reg 16 h
+reg 24 8
+reg 32 mul w 4
+reg 40 space
+reg 48 16385
+ctx = invoke context_fn
+reg 0 space
+unused = invoke release
+if eq ctx 0
+ret 0
+end
+reg 0 ctx
+img = invoke image_fn
+reg 0 ctx
+unused = invoke release
+if eq img 0
+ret 0
+end
+rep = send1 send0 cls ns_bitmap alloc from_cg img
+reg 0 img
+unused = invoke release
+if eq rep 0
+ret 0
+end
+png = send2 rep png_rep 4 0
+unused = send0 rep release_obj
+ret png
+end
+
+fn save_image path ulong to int
+if eq finish_frame 0
+ret 0
+end
+if ne get cutout 0 0
+ret save_bytes cutout_png path
+end
+n = get render_state 7
+data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+bitmap = send1 cls ns_bitmap rep_from_data data
+if eq bitmap 0
+ret 0
+end
+png = send2 bitmap png_rep 4 0
+ret save_bytes png path
+end
+
+fn gif_settings key view uchar * value f64 to ulong
+c = cls ns_number
+m = sel number_double
+reg 64 bitcast ulong value
+number = call0 c m
+entry = send2 cls ns_table pair_table number ns key
+ret send2 cls ns_table pair_table entry ns gif_options
+end
+
+fn start_film_frame to void
+seek_frame mul get film 2 5
+rebuild
+sized_frame 640.0f64 0 1 0
+msg_start
+msg_str gif_progress
+msg_num add get film 2 1
+msg_str gif_total
+set1 get ui 4 value_sel msg_ns
+end
+
+fn start_film to int
+if eq get film 5 0
+if eq framework image_io 0
+ret 0
+end
+end
+make = symbol make_destination
+props = symbol set_options
+put film 4 symbol add_picture
+put film 5 symbol end_destination
+if or or eq make 0 eq props 0 or eq get film 4 0 eq get film 5 0
+ret 0
+end
+data = make_obj cls mutable_data
+fmt = ns gif_format
+reg 0 data
+reg 8 fmt
+reg 16 24
+reg 24 0
+dst = invoke make
+if eq dst 0
+unused = send0 data release_obj
+ret 0
+end
+options = gif_settings gif_count 0.0f64
+reg 0 dst
+reg 8 options
+unused = invoke props
+put film 0 dst
+put film 1 data
+put film 2 ulong 0
+put film 3 get playhead 0
+for j ulong 40
+put saved_transform j get tx j
+end
+start_film_frame
+ret 1
+end
+
+fn next_picture to int
+if eq finish_frame 0
+ret 0
+end
+n = get render_state 7
+data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+bitmap = send1 cls ns_bitmap rep_from_data data
+img = send0 bitmap image_ref
+if eq img 0
+ret 0
+end
+options = gif_settings gif_delay 0.10f64
+reg 0 get film 0
+reg 8 img
+reg 16 options
+unused = invoke get film 4
+put film 2 add get film 2 1
+if lt get film 2 24
+start_film_frame
+ret 1
+end
+reg 0 get film 0
+if eq and invoke get film 5 1 0
+ret 0
+end
+if eq save_bytes get film 1 get saving_png 0 0
+ret 0
+end
+ret 2
+end
+
+fn close_film to void
+release = symbol release_destination
+reg 0 get film 0
+unused = invoke release
+unused = send0 get film 1 release_obj
+put film 0 ulong 0
+put playhead 0 get film 3
+for j ulong 40
+put tx j get saved_transform j
+end
+rebuild
+end
+
+fn export_selected path ulong tag ulong to int
+i = get active 0
+if eq get kind i EMPTY
+ret 0
+end
+v = new f64 V_STRIDE 0.0f64
+t = new uint T_STRIDE uint 0
+data = new uchar 262144 uchar 0
+copy_mesh i edit v edit t
+vc = mul get nv i 3
+tc = mul get nt i 3
+n = long 0
+if eq tag 15
+n = mesh_write_obj edit data view part v 0 vc view part t 0 tc
+else
+n = mesh_write_stl edit data view part v 0 vc view part t 0 tc
+end
+if le n 0
+ret 0
+end
+ret save_bytes send2 cls ns_data data_bytes ulong libptr data 0 ulong n ulong n path
+end
+
+fn import_mesh path ulong tag ulong to int
+i = free_slot
+if eq i EMPTY
+ret 0
+end
+v = new f64 V_STRIDE 0.0f64
+t = new uint T_STRIDE uint 0
+data = new uchar 262144 uchar 0
+sizes = new ulong 2 ulong 0
+n = load_bytes path ulong libptr data 0 len data len data
+if eq n 0
+ret 0
+end
+ok = int 0
+if eq tag 28
+ok = mesh_read_obj view part data 0 n edit v edit t edit sizes
+else
+ok = mesh_read_stl view part data 0 n edit v edit t edit sizes
+end
+if or eq ok 0 or eq get sizes 0 0 eq get sizes 1 0
+ret 0
+end
+for j ulong mul get sizes 0 3
+if not le fabs get v j 1000000.0f64
+ret 0
+end
+end
+remember_scene
+create_object i 3 0.0f64 0.0f64 0.0f64 1.0f64 3
+store_mesh i view part v 0 mul get sizes 0 3 view part t 0 mul get sizes 1 3
+put io_result 1 get sizes 1
+ret 1
+end
+
+fn inspect_bytes data view uchar * to int
+hdr = new BlendHeader 0 0 0 0 0 0 0
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+info = new SdnaInfo 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0
+if eq blend_read_header hdr view data 0
+ret 0
+end
+if ne get hdr endian BLEND_ENDIAN_LITTLE
+ret 0
+end
+pos = ulong get hdr header_len
+while lt pos len data bound 1000000
+if eq blend_read_bhead bh hdr view data pos 0
+ret 0
+end
+pos = get bh next_off
+if eq blend_is_dna1 bh 1
+if ne get info valid 0
+ret 0
+end
+if eq blend_parse_sdna info view data get bh data_off ulong get bh data_len 0
+ret 0
+end
+end
+if eq blend_is_endb bh 1
+if or eq get info valid 0 or ne get bh data_len 0 ne pos len data
+ret 0
+end
+msg_start
+msg_str blend_v
+msg_num ulong get hdr file_version
+msg_str blend_names
+msg_num ulong get info n_names
+msg_str blend_types
+msg_num ulong get info n_types
+msg_str blend_structs
+msg_num ulong get info n_structs
+set1 get ui 4 value_sel msg_ns
+put io_result 1 ulong get hdr file_version
+ret 1
+end
+end
+ret 0
+end
+
+fn inspect_prefix data view uchar * n ulong to int
+ret inspect_bytes part data 0 n
+end
+
+fn file_action tag ulong to void
+put io_result 0 ulong 0
+put io_result 1 ulong 0
+if and or eq tag 28 eq tag 29 eq free_slot EMPTY
+status file_full
+ret
+end
+path = choose_file tag
+if eq path 0
+status file_cancel
+ret
+end
+if or eq tag 100 or eq tag 14 eq tag 96
+if eq tag 96
+if eq start_film 0
+status file_error
+ret
+end
+else
+sized_frame 1440.0f64 1 1 0
+if eq tag 100
+put cutout 0 ulong 1
+end
+end
+put saving_png 0 send0 path keep_path
+set1 get controls 14 title_sel ns cancel_png
+set1 get controls 14 set_a11y ns cancel_png
+set1 get controls 14 set_tip ns cancel_png
+ret
+end
+ok = int 0
+if eq tag 76
+n = load_bytes path ulong libptr project_bytes 0 len project_bytes len project_bytes
+ok = restore_project n
+status bad_project
+if eq ok 1
+status opened_project
+end
+put io_result 0 ulong ok
+put io_result 1 n
+ret
+end
+if eq tag 77
+n = pack_scene
+if eq read_scene n 0 1
+ok = save_bytes send2 cls ns_data data_bytes ulong libptr project_bytes 0 n n path
+end
+status file_error
+if eq ok 1
+status saved_project
+end
+put io_result 0 ulong ok
+ret
+end
+if eq tag 30
+n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+ok = inspect_prefix view blend_bytes n
+if eq ok 0
+status blend_bad
+end
+else
+if ge tag 28
+ok = import_mesh path tag
+if eq ok 1
+status import_good
+else
+status file_bad
+end
+else
+ok = export_selected path tag
+status file_good
+if eq ok 0
+status file_error
+end
+end
+end
+put io_result 0 ulong ok
+end

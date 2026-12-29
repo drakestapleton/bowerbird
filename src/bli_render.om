@@ -1,0 +1,314 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega software ray tracer & PPM (P6) renderer (Cycles analog)
+note Renders an indexed triangle mesh + infinite ground plane with soft sky gradient,
+note Lambertian diffuse lighting, Blinn-Phong specular highlight, and hard shadows.
+
+fn cam_look_at dst edit Camera pos view Vec3 target view Vec3 fov_deg f64 aspect f64 to void
+world_up = new Vec3 0.0f64 1.0f64 0.0f64
+tmp = new Vec3 0.0f64 0.0f64 0.0f64
+fwd = new Vec3 0.0f64 0.0f64 0.0f64
+right = new Vec3 0.0f64 0.0f64 0.0f64
+up = new Vec3 0.0f64 0.0f64 0.0f64
+
+v3_sub tmp target pos
+l = v3_norm fwd tmp
+v3_cross tmp fwd world_up
+l = v3_norm right tmp
+v3_cross up right fwd
+
+put dst pos_x get pos x
+put dst pos_y get pos y
+put dst pos_z get pos z
+put dst fwd_x get fwd x
+put dst fwd_y get fwd y
+put dst fwd_z get fwd z
+put dst right_x get right x
+put dst right_y get right y
+put dst right_z get right z
+put dst up_x get up x
+put dst up_y get up y
+put dst up_z get up z
+put dst fov_scale ftan mul fdeg2rad fov_deg 0.5f64
+put dst aspect aspect
+ret
+end
+
+fn cam_ray dst edit Ray3 cam view Camera u f64 v f64 to void
+note u, v in [-1, 1] NDC screen coordinates.
+su = mul u mul get cam aspect get cam fov_scale
+sv = mul v get cam fov_scale
+dx = add get cam fwd_x add mul get cam right_x su mul get cam up_x sv
+dy = add get cam fwd_y add mul get cam right_y su mul get cam up_y sv
+dz = add get cam fwd_z add mul get cam right_z su mul get cam up_z sv
+raw = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+v3_set raw dx dy dz
+l = v3_norm nrm raw
+put dst ox get cam pos_x
+put dst oy get cam pos_y
+put dst oz get cam pos_z
+put dst dx get nrm x
+put dst dy get nrm y
+put dst dz get nrm z
+ret
+end
+
+fn color_to_u8 c f64 to uchar
+note Gamma-ish sqrt encoding from linear [0, 1] to [0, 255].
+g = fsqrt fclamp c 0.0f64 1.0f64
+ret uchar int mul g 255.0f64
+end
+
+note Shade one camera ray against the cube mesh + ground plane (y = -1.0).
+note Returns packed 0x00RRGGBB uint color.
+fn render_pixel ray view Ray3 verts view f64 * tris view uint * box view Aabb3 to uint
+mh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+gnd = new Plane 0.0f64 1.0f64 0.0f64 1.0f64
+gh = new HitInfo 0 0.0f64 0.0f64 0.0f64
+sh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+sray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+
+hit_m = mesh_raycast mh ray view verts view tris box
+hit_g = ray_plane gh ray gnd
+
+use_mesh = int 0
+if eq hit_m 1
+if eq hit_g 0
+use_mesh = 1
+end
+if eq hit_g 1
+if lt get mh t get gh t
+use_mesh = 1
+end
+end
+end
+
+note Normalized directional light direction (side-key light for strong 3-face contrast).
+lraw = new Vec3 -0.65f64 0.78f64 0.48f64
+ldir = new Vec3 0.0f64 0.0f64 0.0f64
+ll = v3_norm ldir lraw
+
+if eq use_mesh 1
+v3_set nrm get mh nx get mh ny get mh nz
+ndotl = fmax 0.0f64 v3_dot nrm ldir
+amb = 0.18f64
+diff = mul 0.82f64 ndotl
+r = uint color_to_u8 mul 0.95f64 add amb diff
+g = uint color_to_u8 mul 0.48f64 add amb diff
+b = uint color_to_u8 mul 0.20f64 add amb diff
+ret or shl r 16 or shl g 8 b
+end
+
+if eq hit_g 1
+hx = fma get ray dx get gh t get ray ox
+hy = fma get ray dy get gh t get ray oy
+hz = fma get ray dz get gh t get ray oz
+put sray ox hx
+put sray oy add hy 0.001f64
+put sray oz hz
+put sray dx get ldir x
+put sray dy get ldir y
+put sray dz get ldir z
+in_shadow = mesh_raycast sh sray view verts view tris box
+
+cx = long hx
+if lt hx 0.0f64
+cx = sub cx 1
+end
+cz = long hz
+if lt hz 0.0f64
+cz = sub cz 1
+end
+chk = rem add cx cz 2
+base = 0.28f64
+if eq chk 0
+base = 0.46f64
+end
+shade = 0.90f64
+if eq in_shadow 1
+shade = 0.28f64
+end
+val = mul base shade
+r = uint color_to_u8 val
+g = uint color_to_u8 mul val 1.02f64
+b = uint color_to_u8 mul val 1.08f64
+ret or shl r 16 or shl g 8 b
+end
+
+note Sky vertical gradient
+st = fclamp fma get ray dy 0.5f64 0.5f64 0.0f64 1.0f64
+r = uint color_to_u8 flerp 0.72f64 0.14f64 st
+g = uint color_to_u8 flerp 0.80f64 0.28f64 st
+b = uint color_to_u8 flerp 0.92f64 0.58f64 st
+ret or shl r 16 or shl g 8 b
+end
+
+note Shade a single scene ray hit (or ground/sky) using material table `mats`.
+note Returns packed 0x00RRGGBB uint color.
+fn scene_shade_hit ray view Ray3 mh view MeshHit meta view ulong * mats view f64 * in_shadow int to uint
+gnd = new Plane 0.0f64 1.0f64 0.0f64 1.0f64
+gh = new HitInfo 0 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+hraw = new Vec3 0.0f64 0.0f64 0.0f64
+hvec = new Vec3 0.0f64 0.0f64 0.0f64
+hit_g = ray_plane gh ray gnd
+
+use_mesh = int 0
+if eq get mh hit 1
+if eq hit_g 0
+use_mesh = 1
+end
+if eq hit_g 1
+if lt get mh t get gh t
+use_mesh = 1
+end
+end
+end
+
+lraw = new Vec3 -0.65f64 0.78f64 0.48f64
+ldir = new Vec3 0.0f64 0.0f64 0.0f64
+ll = v3_norm ldir lraw
+
+if eq use_mesh 1
+obj_idx = ulong get mh tri_idx
+mat_idx = get meta add mul obj_idx 6 4
+mo = mul mat_idx 7
+v3_set nrm get mh nx get mh ny get mh nz
+ndotl = fmax 0.0f64 v3_dot nrm ldir
+
+note Blinn-Phong half-vector specular highlight.
+v3_set hraw sub get ldir x get ray dx sub get ldir y get ray dy sub get ldir z get ray dz
+ll = v3_norm hvec hraw
+ndoth = fmax 0.0f64 v3_dot nrm hvec
+spec_p = mul ndoth ndoth
+spec_p = mul spec_p spec_p
+spec_p = mul spec_p spec_p
+spec_p = mul spec_p spec_p
+spec = mul get mats add mo 5 spec_p
+
+base_lit = add get mats add mo 3 mul get mats add mo 4 ndotl
+r = uint color_to_u8 add mul get mats mo base_lit spec
+g = uint color_to_u8 add mul get mats add mo 1 base_lit spec
+b = uint color_to_u8 add mul get mats add mo 2 base_lit spec
+ret or shl r 16 or shl g 8 b
+end
+
+if eq hit_g 1
+hx = fma get ray dx get gh t get ray ox
+hz = fma get ray dz get gh t get ray oz
+cx = long hx
+if lt hx 0.0f64
+cx = sub cx 1
+end
+cz = long hz
+if lt hz 0.0f64
+cz = sub cz 1
+end
+chk = rem add cx cz 2
+base = 0.28f64
+if eq chk 0
+base = 0.46f64
+end
+shade = 0.90f64
+if eq in_shadow 1
+shade = 0.28f64
+end
+val = mul base shade
+r = uint color_to_u8 val
+g = uint color_to_u8 mul val 1.02f64
+b = uint color_to_u8 mul val 1.08f64
+ret or shl r 16 or shl g 8 b
+end
+
+st = fclamp fma get ray dy 0.5f64 0.5f64 0.0f64 1.0f64
+r = uint color_to_u8 flerp 0.72f64 0.14f64 st
+g = uint color_to_u8 flerp 0.80f64 0.28f64 st
+b = uint color_to_u8 flerp 0.92f64 0.58f64 st
+ret or shl r 16 or shl g 8 b
+end
+
+note Compute ground-plane shadow flag for a ray against the full multi-object scene.
+fn scene_ground_shadow ray view Ray3 meta view ulong * verts view f64 * tris view uint * to int
+gnd = new Plane 0.0f64 1.0f64 0.0f64 1.0f64
+gh = new HitInfo 0 0.0f64 0.0f64 0.0f64
+if eq ray_plane gh ray gnd 0
+ret 0
+end
+lraw = new Vec3 -0.65f64 0.78f64 0.48f64
+ldir = new Vec3 0.0f64 0.0f64 0.0f64
+ll = v3_norm ldir lraw
+sray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+sh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+put sray ox fma get ray dx get gh t get ray ox
+put sray oy add fma get ray dy get gh t get ray oy 0.001f64
+put sray oz fma get ray dz get gh t get ray oz
+put sray dx get ldir x
+put sray dy get ldir y
+put sray dz get ldir z
+ret scene_raycast sh sray view meta view verts view tris
+end
+
+note Build reflected ray from incoming ray `ray`, hit distance `t`, and unit normal `nrm`.
+fn scene_reflect_ray dst edit Ray3 ray view Ray3 t f64 nrm view Vec3 to void
+d_in = new Vec3 0.0f64 0.0f64 0.0f64
+r_dir = new Vec3 0.0f64 0.0f64 0.0f64
+v3_set d_in get ray dx get ray dy get ray dz
+v3_reflect r_dir d_in nrm
+px = fma get ray dx t get ray ox
+py = fma get ray dy t get ray oy
+pz = fma get ray dz t get ray oz
+put dst ox fma get nrm x 0.001f64 px
+put dst oy fma get nrm y 0.001f64 py
+put dst oz fma get nrm z 0.001f64 pz
+put dst dx get r_dir x
+put dst dy get r_dir y
+put dst dz get r_dir z
+ret
+end
+
+note Blend two packed 0x00RRGGBB colors: (1 - k)*a + k*b.
+fn color_mix ca uint cb uint k f64 to uint
+ar = f64 and shr ca 16 uint 255
+ag = f64 and shr ca 8 uint 255
+ab = f64 and ca uint 255
+br = f64 and shr cb 16 uint 255
+bg = f64 and shr cb 8 uint 255
+bb = f64 and cb uint 255
+r = uint int fclamp flerp ar br k 0.0f64 255.0f64
+g = uint int fclamp flerp ag bg k 0.0f64 255.0f64
+b = uint int fclamp flerp ab bb k 0.0f64 255.0f64
+ret or shl r 16 or shl g 8 b
+end
+
+note Average 4 packed 0x00RRGGBB colors (used for 2x2 supersampling anti-aliasing).
+fn color_avg4 c0 uint c1 uint c2 uint c3 uint to uint
+r = shr add add and shr c0 16 uint 255 and shr c1 16 uint 255 add and shr c2 16 uint 255 and shr c3 16 uint 255 2
+g = shr add add and shr c0 8 uint 255 and shr c1 8 uint 255 add and shr c2 8 uint 255 and shr c3 8 uint 255 2
+b = shr add add and c0 uint 255 and c1 uint 255 add and c2 uint 255 and c3 uint 255 2
+ret or shl r 16 or shl g 8 b
+end
+
+note Render full frame into packed RGB buffer (width * height * 3 bytes).
+note Derives height from len rgb / (width * 3) and computes mesh AABB internally.
+fn render_frame rgb edit uchar * width ulong cam view Camera verts view f64 * tris view uint * to void
+height = div len rgb mul width 3
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view verts div len verts 3
+ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+fw = f64 width
+fh = f64 height
+for y ulong height
+v = sub 1.0f64 mul 2.0f64 div add f64 y 0.5f64 fh
+for x ulong width
+u = sub mul 2.0f64 div add f64 x 0.5f64 fw 1.0f64
+cam_ray ray cam u v
+c = render_pixel ray view verts view tris box
+px = mul add mul y width x 3
+put rgb px uchar and shr c 16 uint 255
+put rgb add px 1 uchar and shr c 8 uint 255
+put rgb add px 2 uchar and c uint 255
+end
+end
+ret
+end

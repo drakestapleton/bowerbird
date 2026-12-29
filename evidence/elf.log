@@ -1,0 +1,4 @@
+foundation-a64linux: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+foundation-x86linux: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+studio-a64linux:     ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+studio-x86linux:     ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header

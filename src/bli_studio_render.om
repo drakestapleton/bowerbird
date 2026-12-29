@@ -1,0 +1,210 @@
+note SPDX-License-Identifier: MIT
+note Omega Blender studio renderer: PBR-lite shading, smooth normals, Schlick Fresnel,
+note satin reflective studio grid floor, Blender-orange selection rim glow, and
+note equirectangular Omega Diffusion environment map sampling.
+
+global g_env_rgb uchar 98304
+global g_env_ok ulong 1
+
+fn env_bilerp_chan x0 ulong y0 ulong x1 ulong y1 ulong ch ulong tx f64 ty f64 to f64
+o00 = add mul add mul y0 256 x0 3 ch
+o10 = add mul add mul y0 256 x1 3 ch
+o01 = add mul add mul y1 256 x0 3 ch
+o11 = add mul add mul y1 256 x1 3 ch
+v0 = flerp f64 get g_env_rgb o00 f64 get g_env_rgb o10 tx
+v1 = flerp f64 get g_env_rgb o01 f64 get g_env_rgb o11 tx
+ret flerp v0 v1 ty
+end
+
+note Bilinear equirectangular sampling of 256 x 128 Omega Diffusion environment map.
+fn studio_sample_env dx f64 dy f64 dz f64 to uint
+if eq get g_env_ok 0 1
+u = fclamp add 0.5f64 mul INV_TAU fatan2 dz dx 0.0f64 1.0f64
+v = fclamp sub 0.5f64 mul INV_PI fatan2 dy fsqrt fmax 0.000001f64 add mul dx dx mul dz dz 0.0f64 1.0f64
+fx = mul u 255.0f64
+fy = mul v 127.0f64
+x0 = ulong fx
+y0 = ulong fy
+x1 = add x0 1
+if gt x1 255
+x1 = 255
+end
+y1 = add y0 1
+if gt y1 127
+y1 = 127
+end
+tx = sub fx f64 x0
+ty = sub fy f64 y0
+r = uint int fclamp env_bilerp_chan x0 y0 x1 y1 0 tx ty 0.0f64 255.0f64
+g = uint int fclamp env_bilerp_chan x0 y0 x1 y1 1 tx ty 0.0f64 255.0f64
+b = uint int fclamp env_bilerp_chan x0 y0 x1 y1 2 tx ty 0.0f64 255.0f64
+ret or shl r 16 or shl g 8 b
+end
+
+note Fallback: luxury dark studio cyclorama with warm amber left softbox & cool cyan right rim.
+t = fclamp fma dy 0.65f64 0.35f64 0.0f64 1.0f64
+br = flerp 0.16f64 0.05f64 t
+bg = flerp 0.18f64 0.07f64 t
+bb = flerp 0.28f64 0.16f64 t
+note Left warm amber softbox lobe
+l_a = fmax 0.0f64 add mul dx -0.75f64 mul dy 0.45f64
+l_a = mul l_a mul l_a l_a
+br = fma 0.85f64 l_a br
+bg = fma 0.42f64 l_a bg
+bb = fma 0.10f64 l_a bb
+note Right cool cyan softbox lobe
+l_b = fmax 0.0f64 add mul dx 0.78f64 mul dy 0.35f64
+l_b = mul l_b mul l_b l_b
+br = fma 0.10f64 l_b br
+bg = fma 0.52f64 l_b bg
+bb = fma 0.78f64 l_b bb
+
+r = uint color_to_u8 br
+g = uint color_to_u8 bg
+b = uint color_to_u8 bb
+ret or shl r 16 or shl g 8 b
+end
+
+note Decode a packed 0x00RRGGBB uint color into linear-ish [0, 1] Vec3.
+fn unpack_rgb dst edit Vec3 c uint to void
+r = div f64 and shr c 16 uint 255 255.0f64
+g = div f64 and shr c 8 uint 255 255.0f64
+b = div f64 and c uint 255 255.0f64
+put dst x mul r r
+put dst y mul g g
+put dst z mul b b
+ret
+end
+
+note Pack linear [0, 1] RGB floats to gamma-encoded 0x00RRGGBB uint.
+fn pack_rgb r f64 g f64 b f64 to uint
+ru = uint color_to_u8 r
+gu = uint color_to_u8 g
+bu = uint color_to_u8 b
+ret or shl ru 16 or shl gu 8 bu
+end
+
+note Compute subtle Fresnel-faded studio floor grid color at world hit (hx, hz).
+fn studio_floor_color hx f64 hz f64 dist f64 in_sh int to uint
+note Smooth distance fade into studio horizon (indigo-slate)
+fade = fclamp mul dist 0.055f64 0.0f64 1.0f64
+fade = mul fade fade
+note Crisp anti-aliased grid line mask every 1.0 unit
+fx = fabs sub hx f64 long hx
+if gt fx 0.5f64
+fx = sub 1.0f64 fx
+end
+fz = fabs sub hz f64 long hz
+if gt fz 0.5f64
+fz = sub 1.0f64 fz
+end
+line = int 0
+if or lt fx 0.025f64 lt fz 0.025f64
+line = 1
+end
+base_r = 0.065f64
+base_g = 0.072f64
+base_b = 0.095f64
+if eq line 1
+base_r = 0.14f64
+base_g = 0.17f64
+base_b = 0.24f64
+end
+note Highlight world X/Z axes softly (red/green subtle studio cue like Blender!)
+if lt fabs hz 0.03f64
+base_r = 0.42f64
+base_g = 0.12f64
+base_b = 0.12f64
+end
+if lt fabs hx 0.03f64
+base_r = 0.12f64
+base_g = 0.36f64
+base_b = 0.18f64
+end
+if eq in_sh 1
+base_r = mul base_r 0.28f64
+base_g = mul base_g 0.28f64
+base_b = mul base_b 0.32f64
+end
+note Subtle radial studio spotlight under origin
+spot = fclamp sub 1.0f64 mul add mul hx hx mul hz hz 0.022f64 0.0f64 1.0f64
+spot = fma spot 0.85f64 0.40f64
+note Softly blend distant studio floor into the real Omega Diffusion horizon!
+base_r = flerp mul base_r spot 0.025f64 fade
+base_g = flerp mul base_g spot 0.032f64 fade
+base_b = flerp mul base_b spot 0.052f64 fade
+ret pack_rgb base_r base_g base_b
+end
+
+note Shade a primary or reflected hit on a scene object with:
+note   - Dual key/fill studio lighting (warm key left-high + cool rim right)
+note   - Schlick Fresnel environment reflection mixing
+note   - Crisp Blinn-Phong specular highlight
+note   - Optional Blender-orange Fresnel selection rim glow (when `is_sel == 1`)
+fn studio_shade_obj ray view Ray3 nrm view Vec3 mats view f64 * mat_idx ulong flags ulong to uint
+mo = mul mat_idx 7
+out_c = new Vec3 0.0f64 0.0f64 0.0f64
+lvec = new Vec3 0.0f64 0.0f64 0.0f64
+tmp = new Vec3 0.0f64 0.0f64 0.0f64
+vdir = new Vec3 0.0f64 0.0f64 0.0f64
+v3_set vdir neg get ray dx neg get ray dy neg get ray dz
+
+ndotv = fmax 0.0f64 v3_dot nrm vdir
+omv = sub 1.0f64 ndotv
+
+note Warm key light (-0.68, 0.72, 0.48)
+v3_set tmp -0.68f64 0.72f64 0.48f64
+ll = v3_norm lvec tmp
+d1 = fmax 0.0f64 v3_dot nrm lvec
+d1 = mul d1 get mats add mo 4
+
+note Key specular
+v3_set tmp add get lvec x get vdir x add get lvec y get vdir y add get lvec z get vdir z
+ll = v3_norm lvec tmp
+sp1 = fmax 0.0f64 v3_dot nrm lvec
+sp1 = mul sp1 sp1
+sp1 = mul sp1 sp1
+sp1 = mul sp1 sp1
+sp1 = mul sp1 sp1
+sp1 = mul sp1 sp1
+sp1 = mul sp1 mul get mats add mo 5 1.6f64
+
+note Cool rim fill light (0.78, 0.38, -0.52)
+v3_set tmp 0.78f64 0.38f64 -0.52f64
+ll = v3_norm lvec tmp
+d2 = mul 0.36f64 fmax 0.0f64 v3_dot nrm lvec
+
+amb = fma get nrm y 0.08f64 get mats add mo 3
+lr_k = add amb fma d1 1.05f64 mul d2 0.35f64
+lg_k = add amb fma d1 0.96f64 mul d2 0.65f64
+lb_k = add amb fma d1 0.88f64 mul d2 1.05f64
+put out_c x fma get mats mo lr_k mul sp1 1.05f64
+put out_c y fma get mats add mo 1 lg_k mul sp1 0.96f64
+put out_c z fma get mats add mo 2 lb_k mul sp1 0.90f64
+
+note Mix real Omega Diffusion environment reflection via Schlick Fresnel
+if eq and shr flags 1 1 1
+v3_set tmp get ray dx get ray dy get ray dz
+v3_reflect lvec tmp nrm
+env_c = studio_sample_env get lvec x get lvec y get lvec z
+unpack_rgb tmp env_c
+fres = mul omv mul omv mul omv mul omv omv
+rk = fclamp fma fres 0.90f64 mul get mats add mo 5 0.35f64 0.0f64 0.78f64
+put out_c x flerp get out_c x get tmp x rk
+put out_c y flerp get out_c y get tmp y rk
+put out_c z flerp get out_c z get tmp z rk
+end
+
+note Crisp Blender-orange selection outline / Fresnel rim glow on active object!
+if eq and flags 1 1
+rim = mul omv omv
+rim = mul rim rim
+if gt rim 0.14f64
+put out_c x fma rim 1.45f64 get out_c x
+put out_c y fma rim 0.62f64 get out_c y
+put out_c z fma rim 0.08f64 get out_c z
+end
+end
+
+ret pack_rgb get out_c x get out_c y get out_c z
+end

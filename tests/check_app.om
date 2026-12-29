@@ -1,0 +1,846 @@
+note SPDX-License-Identifier: MIT
+text cache_rep "bitmapImageRepForCachingDisplayInRect:"
+text cache_draw "cacheDisplayInRect:toBitmapImageRep:"
+text layout_now "layoutSubtreeIfNeeded"
+text snapshot_path "/omega-blender-out/studio.png"
+text wire_path "/omega-blender-out/wire.png"
+text full_path "/omega-blender-out/collection.png"
+text model_path "/omega-blender-out/rocket.png"
+text sunset_path "/omega-blender-out/dusk.png"
+text clay_path "/omega-blender-out/clay.png"
+text paint_path "/omega-blender-out/paint.png"
+text metal_file "/omega-blender-out/material.blend"
+text checked_art "PASS four lighting environments, two MatCaps and rendered pixel differences\n"
+text ink_path "/omega-blender-out/ink.png"
+text neon_path "/omega-blender-out/neon.png"
+text plan_path "/omega-blender-out/blueprint.png"
+text ember_path "/omega-blender-out/ember.png"
+text indigo_path "/omega-blender-out/indigo.png"
+text checked_styles "PASS seven-part coast, moving gulls, Ink, Neon, Blueprint, Pacific, Ember, Indigo and style reload\n"
+text checked_project "PASS project reload, animated transform, mesh, material, visibility, camera, undo and malformed input rejection\n"
+text checked_real "PASS ambientCG Metal049A Blender 402 metadata with DNA1 and ENDB\n"
+text menu_perform "performActionForItemAtIndex:"
+text current_focus "firstResponder"
+text event_from_cg "eventWithCGEvent:"
+text make_cg "CGEventCreate"
+text set_cg_type "CGEventSetType"
+text set_cg_int "CGEventSetIntegerValueField"
+text cg_release "CFRelease"
+text checked_input "PASS scroll zoom, keyboard tools, menu actions, new and duplicate\n"
+text edit_path "/omega-blender-out/vertices.png"
+text click_sel "performClick:"
+text hit_test "hitTest:"
+text event_class "NSEvent"
+text make_mouse "mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"
+text win_number "windowNumber"
+text send_event "sendEvent:"
+text finish_launch "finishLaunching"
+text event_type "type"
+text event_win "window"
+text ns_loop "NSRunLoop"
+text current_loop "currentRunLoop"
+text ns_date "NSDate"
+text date_after "dateWithTimeIntervalSinceNow:"
+text run_until "runUntilDate:"
+text title_read "title"
+text string_read "stringValue"
+text equals "isEqualToString:"
+text size_window "setContentSize:"
+text close_window "close"
+text get_image "image"
+text check_title "PASS labels, viewport image, hit tests, progressive render\n"
+text check_mouse "PASS AppKit mouse selection, orbit, move, rotate, scale, undo/redo\n"
+text check_list "PASS eight objects, capacity, row selection, hide, delete, slot reuse, empty scene\n"
+text check_edit "PASS isolated mesh edit, transform field, materials, shading, resize\n"
+text check_files "PASS OBJ/STL round trips, selected mesh, 684-byte reset STL, synthetic .blend and truncation\n"
+text check_play "PASS timer playback, timeline scrub, pause, PNG readback, close callback\n"
+text check_done "OMEGA_BLENDER_APP_CHECK PASS actions="
+text check_end " render_ok=1\n"
+text check_failure "OMEGA_BLENDER_APP_CHECK FAIL code="
+text newline "\n"
+text blend_start "BLENDER17-01v0500DATA"
+text dna_code "DNA1"
+text dna_name "SDNANAME"
+text dna_type "TYPE"
+text dna_int "int"
+text dna_len "TLEN"
+text dna_str "STRC"
+text dna_end "ENDB"
+text actual_png "pixelsWide"
+text height_png "pixelsHigh"
+text gif_source "CGImageSourceCreateWithData"
+text gif_frames "CGImageSourceGetCount"
+text checked_film "PASS GIF cancellation, no partial file, 24 frames, 640x400 readback and restored playhead and transforms\n"
+text sun_path "/omega-blender-out/sunset.png"
+text plain_path "/omega-blender-out/plain.png"
+text checked_sky "PASS sun drag and scroll, undo/redo, sky reload, scenery switch, moving and stationary water, loop seam\n"
+text color_at "colorAtX:y:"
+text alpha_read "alphaComponent"
+text checked_cutout "PASS transparent PNG via File menu, 1440x900, clear corner and opaque center\n"
+text test_panel_var "OMEGA_BLENDER_CHECK_PANELS"
+text delay_action "performSelector:withObject:afterDelay:inModes:"
+text modal_mode "NSModalPanelRunLoopMode"
+text cancel_action "cancel:"
+text checked_panels "PASS native project Open and Save panels visible, cancelled and scene preserved\n"
+text coast_neon "/omega-blender-out/coast-neon.png"
+text coast_studio "/omega-blender-out/coast-studio.png"
+text sunset_project "/omega-blender-out/Sunset.omscene"
+text neon_project "/omega-blender-out/Neon.omscene"
+text checked_start "PASS visible launch, Coast in four styles at one camera pose, 1544 vertices, 2608 triangles\n"
+fn snapshot path view uchar * to int
+cv = get ui 2
+unused = send0 cv layout_now
+m = sel cache_rep
+unused = send0 cv bounds
+rep = call0 cv m
+if eq rep 0
+ret 0
+end
+m = sel cache_draw
+unused = send0 cv bounds
+reg 16 rep
+unused = call0 cv m
+png = send2 rep png_rep 4 0
+ret write_data png path
+end
+
+fn expect ok bool code int to void
+if not ok
+msg_start
+msg_str check_failure
+msg_num ulong code
+msg_str newline
+w = write 2 message 0 get mpos 0
+exit code
+end
+end
+
+fn click tag ulong to void
+before = get clicks 0
+set1 get controls tag click_sel 0
+expect eq get clicks 0 add before 1 53
+end
+
+fn cancel_test_panel p ulong to void
+put ui 33 and send0 p is_visible 1
+set1 p cancel_action 0
+end
+
+fn test_modal p ulong to void
+expect ne p 0 190
+put ui 32 p
+put ui 33 ulong 0
+modes = send1 cls ns_array array_one ns modal_mode
+action = sel on_tick
+m = sel delay_action
+reg 16 action
+reg 24 p
+reg 32 modes
+reg 64 bitcast ulong 0.75f64
+unused = call0 get ui 6 m
+expect eq send0 p modal 0 191
+put ui 32 ulong 0
+expect eq get ui 33 1 192
+end
+
+fn check_panels to void
+put checks 0 ulong 2
+click 76
+expect and eq get io_result 0 0 eq object_count 7 193
+click 77
+expect and eq get io_result 0 0 eq get kind 2 13 194
+put checks 0 ulong 1
+w = write 1 checked_panels 0 len checked_panels
+end
+
+fn control_at x f64 y f64 to ulong
+m = sel hit_test
+rect x y 0.0f64 0.0f64
+ret call0 get ui 2 m
+end
+
+fn pump seconds f64 to void
+loop = send0 cls ns_loop current_loop
+c = cls ns_date
+m = sel date_after
+reg 64 bitcast ulong seconds
+deadline = call0 c m
+set1 loop run_until deadline
+end
+
+fn wait_render to void
+for i ulong 600
+if eq get timer 1 0
+break
+end
+pump 0.05f64
+end
+expect eq get timer 1 0 95
+end
+
+fn sample_frame to ulong
+sum = ulong 0
+for j ulong 800
+sum = add sum mul add j 1 ulong get pixels add get render_state 2 mul j 4763
+end
+ret sum
+end
+
+fn check_launch to void
+expect and eq object_count 7 eq get kind 2 13 135
+expect and eq get art_mode 2 1 eq get art_mode 3 0 136
+expect and eq get counts 0 1544 eq get counts 1 2608 195
+settle
+wait_render
+expect eq snapshot ink_path 1 137
+ink = sample_frame
+click 90
+wait_render
+expect eq snapshot coast_neon 1 196
+neon = sample_frame
+click 88
+wait_render
+expect eq snapshot coast_studio 1 197
+studio = sample_frame
+click 91
+wait_render
+expect eq snapshot plan_path 1 147
+plan = sample_frame
+expect and ne ink plan and ne ink neon ne ink studio 198
+expect and ne neon plan and ne neon studio ne plan studio 199
+expect and eq get camera 0 17.0f64 eq get camera 2 6.89f64 200
+click 89
+wait_render
+expect eq sample_frame ink 201
+w = write 1 checked_start 0 len checked_start
+end
+
+fn check_styles to void
+wait_render
+ink = sample_frame
+click 94
+wait_render
+expect eq snapshot ember_path 1 138
+ember = sample_frame
+expect ne ink ember 139
+click 95
+wait_render
+expect eq snapshot indigo_path 1 140
+expect and ne sample_frame ink ne sample_frame ember 141
+click 77
+expect eq get io_result 0 1 142
+click 74
+click 76
+expect and eq get art_mode 2 1 eq get art_mode 3 2 143
+expect and eq get kind 6 17 eq get active 0 2 144
+test_seek 60.0f64
+expect eq get tx 30 0.38f64 145
+test_seek 0.0f64
+expect eq get tx 30 0.0f64 146
+click 91
+wait_render
+plan = sample_frame
+expect ne plan ink 148
+click 74
+click 90
+wait_render
+expect eq snapshot neon_path 1 149
+neon = sample_frame
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project neon_project 1 202
+click 7
+click 76
+wait_render
+expect and eq get art_mode 2 2 eq sample_frame neon 203
+click 89
+wait_render
+expect ne sample_frame neon 150
+click 88
+expect eq get art_mode 2 0 151
+w = write 1 checked_styles 0 len checked_styles
+end
+
+fn check_artwork to void
+expect and eq object_count 6 eq get kind 0 4 94
+settle
+wait_render
+expect eq get art_mode 0 3 97
+expect eq snapshot model_path 1 96
+night = sample_frame
+click 82
+wait_render
+expect eq snapshot sunset_path 1 98
+dusk = sample_frame
+expect ne dusk night 99
+click 81
+wait_render
+box = sample_frame
+expect ne box dusk 100
+click 80
+wait_render
+expect ne sample_frame box 101
+click 61
+wait_render
+expect eq snapshot clay_path 1 102
+clay = sample_frame
+click 85
+wait_render
+expect eq snapshot paint_path 1 103
+expect ne sample_frame clay 104
+click 84
+click 62
+click 83
+w = write 1 checked_art 0 len checked_art
+n = load_bytes home_path metal_file ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+if gt n 0
+expect eq inspect_prefix view blend_bytes n 1 105
+expect eq get io_result 1 402 106
+w = write 1 checked_real 0 len checked_real
+end
+end
+
+fn check_settled to void
+expect eq get g_env_ok 0 1 11
+expect ne send0 get ui 3 get_image 0 12
+expect eq and send1 send0 get controls 14 title_read equals ns render_name 1 1 13
+expect eq and send1 send0 get ui 13 string_read equals ns preset_clay 1 1 14
+expect eq control_at 1075.0f64 662.0f64 get controls 14 15
+expect eq control_at 615.0f64 330.0f64 get ui 3 16
+expect eq control_at 966.0f64 568.0f64 get controls 41 17
+settle
+for j ulong 200
+if eq get timer 1 0
+break
+end
+pump 0.05f64
+end
+expect eq get timer 1 0 18
+expect eq get render_state 0 1440 19
+expect eq get render_state 3 900 20
+expect ge get render_state 8 2 21
+expect eq snapshot snapshot_path 1 22
+w = write 1 check_title 0 len check_title
+end
+
+fn mouse_event typ ulong x f64 y f64 to void
+c = cls event_class
+m = sel make_mouse
+num = send0 get ui 1 win_number
+reg 16 typ
+reg 24 0
+reg 32 num
+reg 40 0
+reg 48 1
+reg 56 1
+rect x y 0.0f64 0.0f64
+reg 88 ulong bitcast uint 1.0f32
+event = call0 c m
+expect ne event 0 23
+expect eq send0 event event_type typ 86
+expect eq send0 event event_win get ui 1 87
+set1 get ui 0 send_event event
+end
+
+fn drag_test x f64 y f64 to void
+mouse_event 1 615.0f64 330.0f64
+mouse_event 6 x y
+mouse_event 2 x y
+end
+
+fn check_gestures to void
+expect eq pick 615.0f64 232.0f64 1 82
+down_count = get clicks 3
+up_count = get clicks 4
+mouse_event 1 615.0f64 330.0f64
+expect eq get clicks 3 add down_count 1 83
+mouse_event 2 615.0f64 330.0f64
+expect eq get clicks 4 add up_count 1 84
+expect eq get active 0 1 24
+drag_test 655.0f64 310.0f64
+expect and eq get camera 0 -2.0f64 eq get camera 1 31.0f64 25
+click 19
+click 65
+before = get tx 5
+drag_test 680.0f64 352.0f64
+expect gt get tx 5 before 26
+click 38
+expect eq get tx 5 before 27
+click 39
+expect gt get tx 5 before 28
+click 38
+click 66
+drag_test 649.0f64 330.0f64
+expect gt get tx 9 20.0f64 29
+click 67
+drag_test 645.0f64 360.0f64
+expect gt get tx 8 1.2f64 30
+click 7
+w = write 1 check_mouse 0 len check_mouse
+end
+
+fn check_vertex to void
+click 73
+expect ne send0 get controls 73 get_image 0 88
+expect eq get tool_mode 0 4 89
+x = mul div get projected 0 get projection_size 0 get viewport 0
+y = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
+expect eq vertex_at x sub y 98.0f64 0 90
+v = get local_v 0
+mouse_event 1 x y
+mouse_event 6 add x 48.0f64 add y 80.0f64
+mouse_event 2 add x 48.0f64 add y 80.0f64
+expect ne get local_v 0 v 91
+wait_render
+expect eq snapshot edit_path 1 92
+click 38
+expect eq get local_v 0 v 93
+click 64
+end
+
+fn test_event typ ulong idx ulong val ulong to ulong
+make = symbol make_cg
+setter = symbol set_cg_type
+attr = symbol set_cg_int
+free_event = symbol cg_release
+expect and ne make 0 and ne setter 0 and ne attr 0 ne free_event 0 125
+reg 0 0
+cg = invoke make
+expect ne cg 0 126
+reg 0 cg
+reg 8 typ
+unused = invoke setter
+reg 0 cg
+reg 8 idx
+reg 16 val
+unused = invoke attr
+if eq typ 22
+reg 0 cg
+reg 8 96
+reg 16 20
+unused = invoke attr
+end
+e = send1 cls event_class event_from_cg cg
+reg 0 cg
+unused = invoke free_event
+expect eq send0 e event_type typ 127
+ret e
+end
+
+fn sample_water to ulong
+w = get render_state 0
+h = get render_state 1
+v = ulong 0
+for j ulong 60
+row = add div mul 3 h 4 j
+q = add get render_state 2 mul add mul row w 120 3
+v = add v mul add j 1 ulong get pixels q
+end
+ret v
+end
+
+fn check_sky to void
+click 92
+wait_render
+still = sample_water
+test_seek 30.0f64
+wait_render
+expect ne sample_water still 168
+click 98
+wait_render
+expect eq sample_water still 169
+click 98
+test_seek 120.0f64
+wait_render
+expect eq sample_water still 170
+expect eq control_at 369.0f64 122.0f64 get controls 97 171
+click 94
+click 97
+expect eq get tool_mode 0 5 172
+mouse_event 1 262.0f64 470.0f64
+mouse_event 6 621.0f64 449.0f64
+mouse_event 2 621.0f64 449.0f64
+expect and eq get art_mode 4 1350 eq get art_mode 5 350 173
+expect eq get camera 0 17.0f64 174
+set1 get ui 3 on_scroll test_event 22 11 2
+radius = get art_mode 10
+expect and gt radius 165 eq get camera 2 6.89f64 175
+click 38
+expect eq get art_mode 10 165 176
+click 38
+expect eq get art_mode 4 684 177
+click 39
+click 39
+wait_render
+expect eq snapshot sun_path 1 178
+click 77
+expect eq get io_result 0 1 179
+expect eq write_data send1 cls ns_data data_from home_path check_project sunset_project 1 204
+click 74
+click 76
+expect and eq get art_mode 10 radius eq get art_mode 4 1350 180
+click 99
+wait_render
+expect eq snapshot plain_path 1 181
+expect and eq get art_mode 9 0 ne sample_water still 182
+click 99
+click 90
+expect and eq get art_mode 6 1265 eq get art_mode 11 253 183
+click 97
+mouse_event 1 270.0f64 476.0f64
+mouse_event 2 270.0f64 476.0f64
+expect and eq get art_mode 6 700 eq get art_mode 7 300 184
+click 64
+w = write 1 checked_sky 0 len checked_sky
+end
+
+fn check_input to void
+expect eq send0 get ui 1 current_focus get ui 3 128
+d = get camera 2
+set1 get ui 3 on_scroll test_event 22 11 2
+expect lt get camera 2 d 129
+click 19
+set1 send0 get ui 1 current_focus key_event test_event 10 9 5
+expect eq get tool_mode 0 1 130
+set1 send0 get ui 1 current_focus key_event test_event 10 9 48
+expect eq get tool_mode 0 4 131
+set1 get ui 30 menu_perform 2
+expect and eq object_count 4 eq get active 0 3 132
+set1 get ui 29 menu_perform 0
+expect eq object_count 0 133
+set1 get ui 30 menu_perform 0
+expect eq object_count 4 134
+click 7
+w = write 1 checked_input 0 len checked_input
+end
+
+fn check_collection to void
+click 34
+click 35
+click 36
+click 35
+click 35
+expect and eq object_count 8 eq get active 0 7 31
+expect eq get counts 1 4632 32
+click 34
+expect eq object_count 8 33
+for i ulong 8
+click add 40 i
+expect eq get active 0 i 34
+end
+wait_render
+expect eq snapshot full_path 1 35
+click 55
+expect and eq get hidden 7 1 eq get counts 1 3608 36
+click 55
+click 41
+click 37
+expect and eq get kind 1 EMPTY eq get row_slot 1 2 37
+click 36
+expect and eq get active 0 1 eq get kind 1 2 38
+expect eq and send1 send0 get controls 41 title_read equals ns sphere_name 1 0 39
+for i ulong 8
+click 37
+end
+expect and eq object_count 0 eq get counts 1 0 40
+expect eq pick 615.0f64 232.0f64 EMPTY 41
+click 34
+expect eq get counts 1 12 42
+click 7
+w = write 1 check_list 0 len check_list
+end
+
+fn send_control tag ulong to void
+set1 get ui 6 on_action get controls tag
+end
+
+fn test_seek time f64 to void
+set_float get controls 33 set_double time
+send_control 33
+end
+
+fn check_project_io to void
+click 7
+click 34
+click 11
+click 58
+click 48
+click 2
+click 82
+click 78
+test_seek 120.0f64
+set_float get controls 68 set_double 2.4f64
+send_control 68
+click 78
+test_seek 60.0f64
+expect eq fapprox get tx 15 0.4f64 0.0001f64 1 107
+click 77
+expect and eq get io_result 0 1 gt get io_result 1 40000 108
+n = get io_result 1
+v = get local_v add mul V_STRIDE 3 3
+click 74
+expect eq get kind 0 4 109
+click 76
+expect and eq get io_result 0 1 eq get io_result 1 n 110
+expect and eq get active 0 3 eq get playhead 0 60 111
+expect and eq get nt 3 48 eq get preset 3 2 112
+expect and eq get hidden 0 1 eq get camera 0 31.0f64 113
+expect and eq get art_mode 0 2 eq get local_v add mul V_STRIDE 3 3 v 114
+test_seek 120.0f64
+expect eq fapprox get tx 15 2.4f64 0.0001f64 1 115
+click 79
+expect eq get tx 15 -1.6f64 116
+click 38
+expect eq get poses add pose_pos 3 120 0 2.4f64 117
+p = get history 0
+expect eq restore_project sub n 1 0 118
+put project_bytes sub n 33 uchar 255
+expect eq restore_project n 0 119
+expect and eq get history 0 p eq object_count 4 120
+click 7
+w = write 1 checked_project 0 len checked_project
+end
+
+fn check_editing to void
+click 34
+click 11
+click 10
+expect and eq get nt 0 12 eq get nt 3 48 43
+expect eq get nv 3 26 44
+v = new f64 78 0.0f64
+t = new uint 144 uint 0
+copy_mesh 3 edit v edit t
+expect gt mesh_signed_volume view v view t 48 2.5f64 45
+click 9
+click 60
+expect and eq get preset 3 4 eq get preset 0 0 46
+set_float get controls 70 set_double -1.25f64
+send_control 70
+expect eq get tx 17 -1.25f64 47
+click 32
+expect gt get tx 18 0.6f64 48
+click 61
+expect eq get shading 0 0 49
+click 63
+expect eq get shading 0 2 50
+click 13
+expect eq get grid_on 0 0 54
+click 12
+expect eq get aa 0 1 55
+click 12
+click 7
+click 63
+m = sel size_window
+rect 1292.0f64 754.0f64 0.0f64 0.0f64
+unused = call0 get ui 1 m
+viewport_size
+expect and eq get viewport 0 992.0f64 eq get viewport 1 608.0f64 56
+expect eq control_at 1203.0f64 730.0f64 get controls 14 57
+stop_timer 1
+sized_frame 1440.0f64 0 0 0
+render_rows get render_state 1
+expect eq finish_frame 1 58
+expect eq snapshot wire_path 1 59
+rect 1164.0f64 686.0f64 0.0f64 0.0f64
+unused = call0 get ui 1 m
+click 7
+w = write 1 check_edit 0 len check_edit
+end
+
+fn bytes_at dst edit uchar * p ulong data view uchar * to void
+for i ulong len data
+put dst add p i get data i
+end
+end
+
+fn check_inspector to void
+buf = new uchar 413 uchar 0
+bytes_at edit buf 0 blend_start
+put buf 34 uchar 1
+bytes_at edit buf 305 dna_code
+put buf 321 uchar 44
+bytes_at edit buf 337 dna_name
+put buf 345 uchar 1
+put buf 349 uchar 97
+bytes_at edit buf 353 dna_type
+put buf 357 uchar 1
+bytes_at edit buf 361 dna_int
+bytes_at edit buf 365 dna_len
+put buf 369 uchar 4
+bytes_at edit buf 373 dna_str
+bytes_at edit buf 381 dna_end
+expect eq write_buffer ulong libptr buf 0 413 413 check_blend 1 60
+click 30
+expect and eq get io_result 0 1 eq get io_result 1 500 61
+expect eq inspect_bytes view part buf 0 412 0 62
+put buf 305 uchar 88
+expect eq inspect_bytes view buf 0 63
+end
+
+fn check_io to void
+click 11
+click 10
+click 15
+expect eq get io_result 0 1 64
+click 16
+expect and eq get io_result 0 1 eq get io_result 1 2484 65
+click 28
+expect and eq get nv 3 26 eq get nt 3 48 66
+click 29
+expect and eq get nv 4 144 eq get nt 4 48 67
+click 9
+click 16
+expect eq get io_result 1 2484 68
+click 41
+click 16
+expect eq get io_result 1 51284 69
+click 7
+click 15
+expect and eq get io_result 0 1 gt get io_result 1 200 70
+click 16
+expect eq get io_result 1 684 71
+buf = new uchar 1024 uchar 0
+expect eq load_bytes home_path check_stl ulong libptr buf 0 1024 1024 684 72
+expect eq stl_get_u32_le view buf 80 uint 12 73
+check_inspector
+w = write 1 check_files 0 len check_files
+end
+
+fn wait_export to void
+for j ulong 1200
+if eq get saving_png 0 0
+break
+end
+pump 0.05f64
+end
+expect eq get saving_png 0 0 152
+expect and eq get io_result 0 1 gt get io_result 1 10000 79
+end
+
+fn check_alpha to void
+click 74
+click 90
+set1 get ui 29 menu_perform 4
+expect and ne get saving_png 0 0 eq get cutout 0 1 185
+wait_export
+data = send1 cls ns_data data_from home_path check_cutout
+rep = send1 cls ns_bitmap rep_from_data data
+expect and eq send0 rep actual_png 1440 eq send0 rep height_png 900 186
+corner = send2 rep color_at 1 1
+center = send2 rep color_at 720 450
+expect and ne corner 0 ne center 0 187
+expect eq get_float corner alpha_read 0.0f64 188
+expect eq get_float center alpha_read 1.0f64 189
+w = write 1 checked_cutout 0 len checked_cutout
+end
+
+fn check_film to void
+click 92
+test_seek 30.0f64
+before = get tx 30
+expect eq control_at 323.0f64 62.0f64 get controls 96 153
+click 96
+expect and ne get film 0 0 eq get playhead 0 0 154
+for j ulong 100
+if gt get film 2 0
+break
+end
+pump 0.05f64
+end
+expect and gt get film 2 0 lt get film 2 24 155
+click 14
+expect and eq get film 0 0 eq get saving_png 0 0 156
+expect and eq get playhead 0 30 eq get tx 30 before 157
+expect eq send1 cls ns_data data_from home_path check_gif 0 158
+click 96
+wait_export
+expect and eq get film 0 0 eq get film 2 24 159
+expect and eq get playhead 0 30 eq get tx 30 before 160
+data = send1 cls ns_data data_from home_path check_gif
+rep = send1 cls ns_bitmap rep_from_data data
+expect and eq send0 rep actual_png 640 eq send0 rep height_png 400 161
+create = symbol gif_source
+count = symbol gif_frames
+release = symbol cg_release
+expect and ne create 0 and ne count 0 ne release 0 162
+reg 0 data
+reg 8 0
+src = invoke create
+expect ne src 0 163
+reg 0 src
+expect eq invoke count 24 164
+reg 0 src
+unused = invoke release
+w = write 1 checked_film 0 len checked_film
+end
+
+fn check_playback to void
+click 18
+expect eq get playhead 0 1 74
+click 17
+expect eq get playhead 0 0 75
+set_float get controls 33 set_double 60.0f64
+send_control 33
+expect eq get playhead 0 60 76
+click 8
+pump 0.32f64
+expect gt get playhead 0 60 77
+click 8
+expect eq get timer 0 0 78
+click 74
+click 14
+expect ne get saving_png 0 0 121
+pump 0.05f64
+expect gt get render_state 3 0 122
+click 14
+expect and eq get saving_png 0 0 eq get io_result 0 0 123
+expect eq send1 cls ns_data data_from home_path check_png 0 124
+click 14
+wait_export
+data = send1 cls ns_data data_from home_path check_png
+rep = send1 cls ns_bitmap rep_from_data data
+expect and eq send0 rep actual_png 1440 eq send0 rep height_png 900 80
+click 92
+click 14
+wait_export
+data = send1 cls ns_data data_from home_path ink_export
+expect ne data 0 165
+rep = send1 cls ns_bitmap rep_from_data data
+expect and eq send0 rep actual_png 1440 eq send0 rep height_png 900 166
+before = get clicks 2
+unused = send0 get ui 1 close_window
+expect and gt get clicks 2 before eq get timer 1 0 81
+w = write 1 check_play 0 len check_play
+end
+
+fn check_app to int
+expect eq prepare_check_folder 1 167
+unused = send0 get ui 0 finish_launch
+set1 get ui 1 order_front 0
+expect eq and send0 get ui 1 is_visible 1 1 85
+check_launch
+if ne named 6 test_panel_var 0
+check_panels
+end
+check_alpha
+check_film
+check_sky
+click 92
+check_styles
+check_artwork
+check_project_io
+click 7
+check_gestures
+check_input
+check_settled
+check_vertex
+check_collection
+check_editing
+check_io
+check_playback
+msg_start
+msg_str check_done
+msg_num get clicks 0
+msg_str check_end
+w = write 1 message 0 get mpos 0
+ret 0
+end

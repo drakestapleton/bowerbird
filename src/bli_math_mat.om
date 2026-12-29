@@ -1,0 +1,309 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega 4x4 column-major matrix math (BLI_math_matrix analog)
+note Element (row, col) is stored at m[col * 4 + row].
+
+fn m4_zero dst edit Mat4 to void
+for i ulong 16
+put dst m i 0.0f64
+end
+ret
+end
+
+fn m4_identity dst edit Mat4 to void
+m4_zero dst
+put dst m 0 1.0f64
+put dst m 5 1.0f64
+put dst m 10 1.0f64
+put dst m 15 1.0f64
+ret
+end
+
+fn m4_copy dst edit Mat4 a view Mat4 to void
+for i ulong 16
+put dst m i get a m i
+end
+ret
+end
+
+fn m4_get a view Mat4 row ulong col ulong to f64
+idx = add mul col 4 row
+ret get a m idx
+end
+
+fn m4_set dst edit Mat4 row ulong col ulong val f64 to void
+idx = add mul col 4 row
+put dst m idx val
+ret
+end
+
+fn m4_mul dst edit Mat4 a view Mat4 b view Mat4 to void
+for col ulong 4
+for row ulong 4
+s = 0.0f64
+for k ulong 4
+ak = get a m add mul k 4 row
+bk = get b m add mul col 4 k
+s = fma ak bk s
+end
+put dst m add mul col 4 row s
+end
+end
+ret
+end
+
+fn m4_transpose dst edit Mat4 a view Mat4 to void
+for col ulong 4
+for row ulong 4
+put dst m add mul row 4 col get a m add mul col 4 row
+end
+end
+ret
+end
+
+fn m4_translation dst edit Mat4 tx f64 ty f64 tz f64 to void
+m4_identity dst
+put dst m 12 tx
+put dst m 13 ty
+put dst m 14 tz
+ret
+end
+
+fn m4_scale dst edit Mat4 sx f64 sy f64 sz f64 to void
+m4_zero dst
+put dst m 0 sx
+put dst m 5 sy
+put dst m 10 sz
+put dst m 15 1.0f64
+ret
+end
+
+fn m4_rotate_x dst edit Mat4 angle f64 to void
+c = fcos angle
+s = fsin angle
+m4_identity dst
+put dst m 5 c
+put dst m 6 s
+put dst m 9 neg s
+put dst m 10 c
+ret
+end
+
+fn m4_rotate_y dst edit Mat4 angle f64 to void
+c = fcos angle
+s = fsin angle
+m4_identity dst
+put dst m 0 c
+put dst m 2 neg s
+put dst m 8 s
+put dst m 10 c
+ret
+end
+
+fn m4_rotate_z dst edit Mat4 angle f64 to void
+c = fcos angle
+s = fsin angle
+m4_identity dst
+put dst m 0 c
+put dst m 1 s
+put dst m 4 neg s
+put dst m 5 c
+ret
+end
+
+fn m4_transform_point dst edit Vec3 mat view Mat4 p view Vec3 to void
+px = get p x
+py = get p y
+pz = get p z
+w = fma get mat m 11 pz get mat m 15
+w = fma get mat m 7 py w
+w = fma get mat m 3 px w
+x = fma get mat m 8 pz get mat m 12
+x = fma get mat m 4 py x
+x = fma get mat m 0 px x
+y = fma get mat m 9 pz get mat m 13
+y = fma get mat m 5 py y
+y = fma get mat m 1 px y
+z = fma get mat m 10 pz get mat m 14
+z = fma get mat m 6 py z
+z = fma get mat m 2 px z
+if gt fabs w EPS
+inv = div 1.0f64 w
+put dst x mul x inv
+put dst y mul y inv
+put dst z mul z inv
+ret
+end
+put dst x x
+put dst y y
+put dst z z
+ret
+end
+
+fn m4_transform_dir dst edit Vec3 mat view Mat4 d view Vec3 to void
+dx = get d x
+dy = get d y
+dz = get d z
+x = fma get mat m 4 dy mul get mat m 8 dz
+x = fma get mat m 0 dx x
+y = fma get mat m 5 dy mul get mat m 9 dz
+y = fma get mat m 1 dx y
+z = fma get mat m 6 dy mul get mat m 10 dz
+z = fma get mat m 2 dx z
+put dst x x
+put dst y y
+put dst z z
+ret
+end
+
+fn m4_perspective dst edit Mat4 fovy f64 aspect f64 znear f64 zfar f64 to void
+f = div 1.0f64 ftan mul fovy 0.5f64
+inv_nf = div 1.0f64 sub znear zfar
+m4_zero dst
+put dst m 0 div f aspect
+put dst m 5 f
+put dst m 10 mul add zfar znear inv_nf
+put dst m 11 -1.0f64
+put dst m 14 mul mul 2.0f64 mul zfar znear inv_nf
+ret
+end
+
+note Orthographic projection from Aabb3 (min_x=left, min_y=bottom, min_z=znear, max_x=right, max_y=top, max_z=zfar).
+fn m4_ortho dst edit Mat4 b view Aabb3 to void
+left = get b min_x
+right = get b max_x
+bottom = get b min_y
+top = get b max_y
+znear = get b min_z
+zfar = get b max_z
+m4_zero dst
+inv_rl = div 1.0f64 sub right left
+inv_tb = div 1.0f64 sub top bottom
+inv_fn = div 1.0f64 sub zfar znear
+put dst m 0 mul 2.0f64 inv_rl
+put dst m 5 mul 2.0f64 inv_tb
+put dst m 10 mul -2.0f64 inv_fn
+put dst m 12 mul neg add right left inv_rl
+put dst m 13 mul neg add top bottom inv_tb
+put dst m 14 mul neg add zfar znear inv_fn
+put dst m 15 1.0f64
+ret
+end
+
+note Helper: 2x2 minor a[i0]*a[i1] - a[i2]*a[i3].
+fn m4_det2 a view Mat4 i0 ulong i1 ulong i2 ulong i3 ulong to f64
+x = mul get a m i0 get a m i1
+y = mul get a m i2 get a m i3
+ret sub x y
+end
+
+note Invert 4x4 matrix via adjugate / cofactor expansion. Returns 1 on success, 0 if singular.
+fn m4_invert dst edit Mat4 a view Mat4 to int
+s = new f64 6 0.0f64
+c = new f64 6 0.0f64
+put s 0 m4_det2 a 0 5 4 1
+put s 1 m4_det2 a 0 6 4 2
+put s 2 m4_det2 a 0 7 4 3
+put s 3 m4_det2 a 1 6 5 2
+put s 4 m4_det2 a 1 7 5 3
+put s 5 m4_det2 a 2 7 6 3
+
+put c 5 m4_det2 a 10 15 14 11
+put c 4 m4_det2 a 9 15 13 11
+put c 3 m4_det2 a 9 14 13 10
+put c 2 m4_det2 a 8 15 12 11
+put c 1 m4_det2 a 8 14 12 10
+put c 0 m4_det2 a 8 13 12 9
+
+det = mul get s 0 get c 5
+det = sub det mul get s 1 get c 4
+det = add det mul get s 2 get c 3
+det = add det mul get s 3 get c 2
+det = sub det mul get s 4 get c 1
+det = add det mul get s 5 get c 0
+if lt fabs det EPS
+m4_zero dst
+ret 0
+end
+inv = div 1.0f64 det
+
+v = mul get a m 5 get c 5
+v = sub v mul get a m 6 get c 4
+v = add v mul get a m 7 get c 3
+put dst m 0 mul v inv
+
+v = mul neg get a m 1 get c 5
+v = add v mul get a m 2 get c 4
+v = sub v mul get a m 3 get c 3
+put dst m 1 mul v inv
+
+v = mul get a m 13 get s 5
+v = sub v mul get a m 14 get s 4
+v = add v mul get a m 15 get s 3
+put dst m 2 mul v inv
+
+v = mul neg get a m 9 get s 5
+v = add v mul get a m 10 get s 4
+v = sub v mul get a m 11 get s 3
+put dst m 3 mul v inv
+
+v = mul neg get a m 4 get c 5
+v = add v mul get a m 6 get c 2
+v = sub v mul get a m 7 get c 1
+put dst m 4 mul v inv
+
+v = mul get a m 0 get c 5
+v = sub v mul get a m 2 get c 2
+v = add v mul get a m 3 get c 1
+put dst m 5 mul v inv
+
+v = mul neg get a m 12 get s 5
+v = add v mul get a m 14 get s 2
+v = sub v mul get a m 15 get s 1
+put dst m 6 mul v inv
+
+v = mul get a m 8 get s 5
+v = sub v mul get a m 10 get s 2
+v = add v mul get a m 11 get s 1
+put dst m 7 mul v inv
+
+v = mul get a m 4 get c 4
+v = sub v mul get a m 5 get c 2
+v = add v mul get a m 7 get c 0
+put dst m 8 mul v inv
+
+v = mul neg get a m 0 get c 4
+v = add v mul get a m 1 get c 2
+v = sub v mul get a m 3 get c 0
+put dst m 9 mul v inv
+
+v = mul get a m 12 get s 4
+v = sub v mul get a m 13 get s 2
+v = add v mul get a m 15 get s 0
+put dst m 10 mul v inv
+
+v = mul neg get a m 8 get s 4
+v = add v mul get a m 9 get s 2
+v = sub v mul get a m 11 get s 0
+put dst m 11 mul v inv
+
+v = mul neg get a m 4 get c 3
+v = add v mul get a m 5 get c 1
+v = sub v mul get a m 6 get c 0
+put dst m 12 mul v inv
+
+v = mul get a m 0 get c 3
+v = sub v mul get a m 1 get c 1
+v = add v mul get a m 2 get c 0
+put dst m 13 mul v inv
+
+v = mul neg get a m 12 get s 3
+v = add v mul get a m 13 get s 1
+v = sub v mul get a m 14 get s 0
+put dst m 14 mul v inv
+
+v = mul get a m 8 get s 3
+v = sub v mul get a m 9 get s 1
+v = add v mul get a m 10 get s 0
+put dst m 15 mul v inv
+ret 1
+end

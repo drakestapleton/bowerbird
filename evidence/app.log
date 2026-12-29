@@ -1,0 +1,20 @@
+PASS visible launch, Coast in four styles at one camera pose, 1544 vertices, 2608 triangles
+PASS native project Open and Save panels visible, cancelled and scene preserved
+PASS transparent PNG via File menu, 1440x900, clear corner and opaque center
+PASS GIF cancellation, no partial file, 24 frames, 640x400 readback and restored playhead and transforms
+PASS sun drag and scroll, undo/redo, sky reload, scenery switch, moving and stationary water, loop seam
+PASS seven-part coast, moving gulls, Ink, Neon, Blueprint, Pacific, Ember, Indigo and style reload
+PASS four lighting environments, two MatCaps and rendered pixel differences
+PASS ambientCG Metal049A Blender 402 metadata with DNA1 and ENDB
+PASS project reload, animated transform, mesh, material, visibility, camera, undo and malformed input rejection
+PASS AppKit mouse selection, orbit, move, rotate, scale, undo/redo
+PASS scroll zoom, keyboard tools, menu actions, new and duplicate
+PASS labels, viewport image, hit tests, progressive render
+PASS eight objects, capacity, row selection, hide, delete, slot reuse, empty scene
+PASS isolated mesh edit, transform field, materials, shading, resize
+PASS OBJ/STL round trips, selected mesh, 684-byte reset STL, synthetic .blend and truncation
+PASS timer playback, timeline scrub, pause, PNG readback, close callback
+OMEGA_BLENDER_APP_CHECK PASS actions=162 render_ok=1
+real 66.13
+user 45.14
+sys 1.15

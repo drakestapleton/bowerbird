@@ -1,0 +1,188 @@
+note SPDX-License-Identifier: MIT
+note Clean-room Pure Seeded Omega mesh modifiers (Mirror, Laplacian Smooth, Subdivide).
+
+note Mirror a mesh in-place across axis (0=X, 1=Y, 2=Z) and flip triangle winding
+note to preserve outward face orientation.
+fn mod_mirror verts edit f64 * tris edit uint * axis ulong to void
+n_verts = div len verts 3
+for i ulong n_verts
+idx = add mul i 3 axis
+put verts idx neg get verts idx
+end
+n_tris = div len tris 3
+for i ulong n_tris
+o = mul i 3
+tmp = get tris add o 1
+put tris add o 1 get tris add o 2
+put tris add o 2 tmp
+end
+ret
+end
+
+note Helper: accumulate cotangent-weighted neighbor contribution for triangle vertex a opposite (b, c).
+fn smooth_cot_edge sums edit f64 * wsum edit f64 * verts view f64 * a_b ulong c_val ulong to void
+a = shr a_b 32
+b = and a_b ulong 4294967295
+c = c_val
+va = new Vec3 0.0f64 0.0f64 0.0f64
+vb = new Vec3 0.0f64 0.0f64 0.0f64
+vc = new Vec3 0.0f64 0.0f64 0.0f64
+e1 = new Vec3 0.0f64 0.0f64 0.0f64
+e2 = new Vec3 0.0f64 0.0f64 0.0f64
+cr = new Vec3 0.0f64 0.0f64 0.0f64
+mesh_get_vert va view verts a
+mesh_get_vert vb view verts b
+mesh_get_vert vc view verts c
+v3_sub e1 va vc
+v3_sub e2 vb vc
+v3_cross cr e1 e2
+area2 = v3_len cr
+w = 0.0f64
+if gt area2 EPS
+w = fmax 0.0f64 div v3_dot e1 e2 area2
+end
+if le w 0.0f64
+ret
+end
+ao = mul a 3
+bo = mul b 3
+put sums ao fma get verts bo w get sums ao
+put sums add ao 1 fma get verts add bo 1 w get sums add ao 1
+put sums add ao 2 fma get verts add bo 2 w get sums add ao 2
+put wsum a add get wsum a w
+put sums bo fma get verts ao w get sums bo
+put sums add bo 1 fma get verts add ao 1 w get sums add bo 1
+put sums add bo 2 fma get verts add ao 2 w get sums add bo 2
+put wsum b add get wsum b w
+ret
+end
+
+note Apply one pass of cotangent-weighted Laplace-Beltrami smoothing:
+note   v' = (1 - lambda)*v + lambda*(sum w_ij * v_j / sum w_ij)
+note Right-angle quad diagonals have cot(90 deg) = 0, so triangulated cubes smooth symmetrically.
+fn mod_smooth dst_verts edit f64 * src_verts view f64 * tris view uint * lambda f64 to void
+n_verts = div len src_verts 3
+n_tris = div len tris 3
+sums = new f64 9216 0.0f64
+wsum = new f64 3072 0.0f64
+if gt n_verts len wsum
+ret
+end
+for i ulong n_tris
+o = mul i 3
+i0 = ulong get tris o
+i1 = ulong get tris add o 1
+i2 = ulong get tris add o 2
+note Edge (i0, i1) opposite i2; (i1, i2) opposite i0; (i2, i0) opposite i1.
+smooth_cot_edge edit sums edit wsum view src_verts or shl i0 32 i1 i2
+smooth_cot_edge edit sums edit wsum view src_verts or shl i1 32 i2 i0
+smooth_cot_edge edit sums edit wsum view src_verts or shl i2 32 i0 i1
+end
+for i ulong n_verts
+wt = get wsum i
+bo = mul i 3
+if le wt EPS
+put dst_verts bo get src_verts bo
+put dst_verts add bo 1 get src_verts add bo 1
+put dst_verts add bo 2 get src_verts add bo 2
+else
+inv = div 1.0f64 wt
+ax = mul get sums bo inv
+ay = mul get sums add bo 1 inv
+az = mul get sums add bo 2 inv
+put dst_verts bo flerp get src_verts bo ax lambda
+put dst_verts add bo 1 flerp get src_verts add bo 1 ay lambda
+put dst_verts add bo 2 flerp get src_verts add bo 2 az lambda
+end
+end
+ret
+end
+
+note Helper: find existing vertex matching (x, y, z) within 1e-5, or append it.
+note Uses counts[0] as current vertex count, counts[1] as max_verts capacity.
+note Returns vertex index, or counts[1] + 1 on overflow.
+fn subdiv_find_or_add dst_verts edit f64 * counts edit ulong * x f64 y f64 z f64 to ulong
+n = get counts 0
+cap = get counts 1
+for i ulong n
+b = mul i 3
+dx = fabs sub get dst_verts b x
+dy = fabs sub get dst_verts add b 1 y
+dz = fabs sub get dst_verts add b 2 z
+if and lt dx 0.00001f64 and lt dy 0.00001f64 lt dz 0.00001f64
+ret i
+end
+end
+if ge n cap
+ret add cap 1
+end
+mesh_set_vert edit dst_verts n x y z
+put counts 0 add n 1
+ret n
+end
+
+note Welded 1-to-4 midpoint triangle subdivision (watertight, manifold, volume preserving).
+note Deduplicates shared vertices & midpoints within 1e-5 so subsequent Smooth/modifiers never tear the mesh.
+note Writes into dst_verts (cube 8v/12t -> 26v/48t) and dst_tris (needs 4*n_tris tris).
+note Returns new triangle count, or 0 if output buffers are too small.
+fn mod_subdivide dst_verts edit f64 * dst_tris edit uint * src_verts view f64 * src_tris view uint * to ulong
+n_tris = div len src_tris 3
+need_t = mul n_tris 4
+max_v = div len dst_verts 3
+if or eq n_tris 0 gt mul need_t 3 len dst_tris
+ret 0
+end
+
+counts = new ulong 2 ulong 0
+put counts 0 ulong 0
+put counts 1 max_v
+
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+m01 = new Vec3 0.0f64 0.0f64 0.0f64
+m12 = new Vec3 0.0f64 0.0f64 0.0f64
+m20 = new Vec3 0.0f64 0.0f64 0.0f64
+
+for i ulong n_tris
+so = mul i 3
+mesh_get_vert v0 view src_verts ulong get src_tris so
+mesh_get_vert v1 view src_verts ulong get src_tris add so 1
+mesh_get_vert v2 view src_verts ulong get src_tris add so 2
+v3_lerp m01 v0 v1 0.5f64
+v3_lerp m12 v1 v2 0.5f64
+v3_lerp m20 v2 v0 0.5f64
+
+i0 = subdiv_find_or_add edit dst_verts edit counts get v0 x get v0 y get v0 z
+if gt i0 max_v
+ret 0
+end
+i1 = subdiv_find_or_add edit dst_verts edit counts get v1 x get v1 y get v1 z
+if gt i1 max_v
+ret 0
+end
+i2 = subdiv_find_or_add edit dst_verts edit counts get v2 x get v2 y get v2 z
+if gt i2 max_v
+ret 0
+end
+im01 = subdiv_find_or_add edit dst_verts edit counts get m01 x get m01 y get m01 z
+if gt im01 max_v
+ret 0
+end
+im12 = subdiv_find_or_add edit dst_verts edit counts get m12 x get m12 y get m12 z
+if gt im12 max_v
+ret 0
+end
+im20 = subdiv_find_or_add edit dst_verts edit counts get m20 x get m20 y get m20 z
+if gt im20 max_v
+ret 0
+end
+
+bt = mul i 4
+mesh_set_tri edit dst_tris bt uint i0 uint im01 uint im20
+mesh_set_tri edit dst_tris add bt 1 uint im01 uint i1 uint im12
+mesh_set_tri edit dst_tris add bt 2 uint im20 uint im12 uint i2
+mesh_set_tri edit dst_tris add bt 3 uint im01 uint im12 uint im20
+end
+ret need_t
+end

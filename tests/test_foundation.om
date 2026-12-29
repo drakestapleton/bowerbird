@@ -1,0 +1,1353 @@
+note SPDX-License-Identifier: MIT
+note Native self-test suite for omega-blender foundation (Pure Seeded Omega)
+
+text ok_msg "PASS omega-blender foundation tests (42/42)\n"
+text fail_msg "FAIL omega-blender foundation test\n"
+
+fn test_scalar to int
+if ne fapprox fsin 0.0f64 0.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox fcos 0.0f64 1.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox fsin HALF_PI 1.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox fcos HALF_PI 0.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox fsin PI 0.0f64 0.00000001 1
+ret 0
+end
+if ne fapprox fcos PI -1.0f64 0.00000001 1
+ret 0
+end
+if ne fapprox fsin fdeg2rad 30.0f64 0.5f64 0.000000001 1
+ret 0
+end
+if ne fapprox fatan2 1.0f64 1.0f64 mul 0.25f64 PI 0.000000001 1
+ret 0
+end
+if ne fapprox facos 0.0f64 HALF_PI 0.000000001 1
+ret 0
+end
+if ne fapprox fclamp 5.0f64 0.0f64 2.0f64 2.0f64 0.000000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_vec_cross to int
+va = new Vec3 1.0f64 0.0f64 0.0f64
+vb = new Vec3 0.0f64 1.0f64 0.0f64
+vc = new Vec3 0.0f64 0.0f64 0.0f64
+v3_cross vc va vb
+if ne fapprox get vc x 0.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox get vc y 0.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox get vc z 1.0f64 0.000000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_vec_norm to int
+vn_in = new Vec3 3.0f64 4.0f64 0.0f64
+vn_out = new Vec3 0.0f64 0.0f64 0.0f64
+vlen = v3_norm vn_out vn_in
+if ne fapprox vlen 5.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox get vn_out x 0.6f64 0.000000001 1
+ret 0
+end
+if ne fapprox get vn_out y 0.8f64 0.000000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mat_invert_and_xform to int
+mt = new Mat4 0.0f64
+mr = new Mat4 0.0f64
+ms = new Mat4 0.0f64
+mtr = new Mat4 0.0f64
+mall = new Mat4 0.0f64
+minv = new Mat4 0.0f64
+mid = new Mat4 0.0f64
+m4_translation mt 3.0f64 -2.0f64 5.0f64
+m4_rotate_z mr HALF_PI
+m4_scale ms 2.0f64 4.0f64 0.5f64
+m4_mul mtr mt mr
+m4_mul mall mtr ms
+
+ok_inv = m4_invert minv mall
+if ne ok_inv 1
+ret 0
+end
+m4_mul mid mall minv
+for col ulong 4
+for row ulong 4
+expected = 0.0f64
+if eq col row
+expected = 1.0f64
+end
+val = m4_get mid row col
+if eq fapprox val expected 0.0000001 0
+ret 0
+end
+end
+end
+ret 1
+end
+
+fn test_mat_xform_pt to int
+mt = new Mat4 0.0f64
+mr = new Mat4 0.0f64
+ms = new Mat4 0.0f64
+mtr = new Mat4 0.0f64
+mall = new Mat4 0.0f64
+m4_translation mt 3.0f64 -2.0f64 5.0f64
+m4_rotate_z mr HALF_PI
+m4_scale ms 2.0f64 4.0f64 0.5f64
+m4_mul mtr mt mr
+m4_mul mall mtr ms
+
+pt = new Vec3 1.0f64 0.0f64 0.0f64
+pt_out = new Vec3 0.0f64 0.0f64 0.0f64
+m4_transform_point pt_out mall pt
+note S(1,0,0) = (2,0,0), Rz(90)(2,0,0) = (0,2,0), T(0,2,0) = (3,0,5)
+if ne fapprox get pt_out x 3.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get pt_out y 0.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get pt_out z 5.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mat_singular to int
+msing = new Mat4 0.0f64
+msing_inv = new Mat4 0.0f64
+m4_zero msing
+if ne m4_invert msing_inv msing 0
+ret 0
+end
+ret 1
+end
+
+fn test_mat_transpose to int
+a = new Mat4 0.0f64
+mt = new Mat4 0.0f64
+m4_identity a
+m4_set a 0 3 7.0f64
+m4_set a 2 1 -3.0f64
+m4_transpose mt a
+if ne fapprox m4_get mt 3 0 7.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox m4_get mt 1 2 -3.0f64 0.000000001 1
+ret 0
+end
+if ne fapprox m4_get mt 0 3 0.0f64 0.000000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mat_ortho to int
+box = new Aabb3 -2.0f64 -1.0f64 0.0f64 2.0f64 1.0f64 10.0f64
+m = new Mat4 0.0f64
+p_in = new Vec3 2.0f64 1.0f64 -10.0f64
+p_out = new Vec3 0.0f64 0.0f64 0.0f64
+m4_ortho m box
+m4_transform_point p_out m p_in
+if ne fapprox get p_out x 1.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get p_out y 1.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get p_out z 1.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mat_perspective to int
+m = new Mat4 0.0f64
+p_near = new Vec3 0.0f64 0.0f64 -1.0f64
+p_far = new Vec3 0.0f64 0.0f64 -10.0f64
+p_out = new Vec3 0.0f64 0.0f64 0.0f64
+m4_perspective m HALF_PI 2.0f64 1.0f64 10.0f64
+if ne fapprox m4_get m 0 0 0.5f64 0.0000001 1
+ret 0
+end
+if ne fapprox m4_get m 1 1 1.0f64 0.0000001 1
+ret 0
+end
+m4_transform_point p_out m p_near
+if ne fapprox get p_out z -1.0f64 0.0000001 1
+ret 0
+end
+m4_transform_point p_out m p_far
+if ne fapprox get p_out z 1.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_quat_parity to int
+axis_z = new Vec3 0.0f64 0.0f64 1.0f64
+qz = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+qm = new Mat4 0.0f64
+q_from_axis_angle qz axis_z HALF_PI
+q_to_mat4 qm qz
+px_in = new Vec3 1.0f64 0.0f64 0.0f64
+px_q = new Vec3 0.0f64 0.0f64 0.0f64
+px_m = new Vec3 0.0f64 0.0f64 0.0f64
+q_rotate_v3 px_q qz px_in
+m4_transform_dir px_m qm px_in
+if ne fapprox get px_q x 0.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get px_q y 1.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get px_q x get px_m x 0.0000001 1
+ret 0
+end
+if ne fapprox get px_q y get px_m y 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_quat_mul to int
+note Two 90-degree Z rotations compose to a 180-degree Z rotation: (1,0,0) -> (-1,0,0).
+axis_z = new Vec3 0.0f64 0.0f64 1.0f64
+qa = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+qb = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+qc = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+q_from_axis_angle qa axis_z HALF_PI
+q_from_axis_angle qb axis_z HALF_PI
+q_mul qc qa qb
+px_in = new Vec3 1.0f64 0.0f64 0.0f64
+px_out = new Vec3 0.0f64 0.0f64 0.0f64
+q_rotate_v3 px_out qc px_in
+if ne fapprox get px_out x -1.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get px_out y 0.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_quat_slerp to int
+axis_z = new Vec3 0.0f64 0.0f64 1.0f64
+qz = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+qa = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+qm_mid = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+q_from_axis_angle qz axis_z HALF_PI
+q_identity qa
+q_slerp qm_mid qa qz 0.5f64
+px_in = new Vec3 1.0f64 0.0f64 0.0f64
+pm = new Vec3 0.0f64 0.0f64 0.0f64
+q_rotate_v3 pm qm_mid px_in
+inv_s2 = 0.7071067811865475f64
+if ne fapprox get pm x inv_s2 0.000001 1
+ret 0
+end
+if ne fapprox get pm y inv_s2 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_geom_hits to int
+ray = new Ray3 0.0f64 0.0f64 5.0f64 0.0f64 0.0f64 -1.0f64
+pl = new Plane 0.0f64 0.0f64 1.0f64 0.0f64
+box = new Aabb3 -1.0f64 -1.0f64 -1.0f64 1.0f64 1.0f64 1.0f64
+t0 = new Vec3 -2.0f64 -1.0f64 0.0f64
+t1 = new Vec3 2.0f64 -1.0f64 0.0f64
+t2 = new Vec3 0.0f64 2.0f64 0.0f64
+h = new HitInfo 0 0.0f64 0.0f64 0.0f64
+
+if ne ray_plane h ray pl 1
+ret 0
+end
+if ne fapprox get h t 5.0f64 0.0000001 1
+ret 0
+end
+if ne ray_aabb h ray box 1
+ret 0
+end
+if ne fapprox get h t 4.0f64 0.0000001 1
+ret 0
+end
+if ne ray_triangle h ray t0 t1 t2 1
+ret 0
+end
+if ne fapprox get h t 5.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_geom_misses to int
+ray_miss = new Ray3 0.0f64 0.0f64 5.0f64 0.0f64 0.0f64 1.0f64
+pl = new Plane 0.0f64 0.0f64 1.0f64 0.0f64
+t0 = new Vec3 -2.0f64 -1.0f64 0.0f64
+t1 = new Vec3 2.0f64 -1.0f64 0.0f64
+t2 = new Vec3 0.0f64 2.0f64 0.0f64
+h = new HitInfo 0 0.0f64 0.0f64 0.0f64
+if ne ray_plane h ray_miss pl 0
+ret 0
+end
+if ne ray_triangle h ray_miss t0 t1 t2 0
+ret 0
+end
+ret 1
+end
+
+note Helper to write ASCII 'BLENDER' at buf[0..6].
+fn write_blender_magic buf edit uchar * to void
+put buf 0 uchar 66
+put buf 1 uchar 76
+put buf 2 uchar 69
+put buf 3 uchar 78
+put buf 4 uchar 68
+put buf 5 uchar 69
+put buf 6 uchar 82
+ret
+end
+
+fn test_blend_v0_small8 to int
+note 'BLENDER-v305' + SmallBHead8('DATA', len=4, old=0x1234, sdna=7, nr=1) + 4B payload + ENDB
+buf = new uchar 64 uchar 0
+write_blender_magic edit buf
+put buf 7 uchar 45
+put buf 8 uchar 118
+put buf 9 uchar 51
+put buf 10 uchar 48
+put buf 11 uchar 53
+note BHead at 12: code='DATA', len=4, old=0x1234, sdna=7, nr=1
+put buf 12 uchar 68
+put buf 13 uchar 65
+put buf 14 uchar 84
+put buf 15 uchar 65
+put buf 16 uchar 4
+put buf 20 uchar 52
+put buf 21 uchar 18
+put buf 28 uchar 7
+put buf 32 uchar 1
+note ENDB at 40 (12 + 24 + 4)
+put buf 40 uchar 69
+put buf 41 uchar 78
+put buf 42 uchar 68
+put buf 43 uchar 66
+
+hdr = new BlendHeader 0 0 0 0 0 0 0
+if ne blend_read_header hdr view buf 1
+ret 0
+end
+if ne get hdr file_version 305
+ret 0
+end
+if ne get hdr pointer_size 8
+ret 0
+end
+if ne get hdr endian BLEND_ENDIAN_LITTLE
+ret 0
+end
+if ne get hdr bhead_type BHEAD_TYPE_SMALL8
+ret 0
+end
+
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+if ne blend_read_bhead bh hdr view buf 12 1
+ret 0
+end
+if ne get bh code blend_make_id uchar 68 uchar 65 uchar 84 uchar 65
+ret 0
+end
+if ne get bh data_len 4
+ret 0
+end
+if ne get bh old 4660
+ret 0
+end
+if ne get bh sdna_nr 7
+ret 0
+end
+if ne get bh nr 1
+ret 0
+end
+if ne get bh next_off 40
+ret 0
+end
+
+if ne blend_read_bhead bh hdr view buf get bh next_off 1
+ret 0
+end
+if ne blend_is_endb bh 1
+ret 0
+end
+ret 1
+end
+
+fn test_blend_v0_bhead4_be to int
+note 'BLENDER_V279' + big-endian BHead4('GLOB', len=8, old=0x01020304, sdna=3, nr=2)
+buf = new uchar 40 uchar 0
+write_blender_magic edit buf
+put buf 7 uchar 95
+put buf 8 uchar 86
+put buf 9 uchar 50
+put buf 10 uchar 55
+put buf 11 uchar 57
+put buf 12 uchar 71
+put buf 13 uchar 76
+put buf 14 uchar 79
+put buf 15 uchar 66
+put buf 19 uchar 8
+put buf 20 uchar 1
+put buf 21 uchar 2
+put buf 22 uchar 3
+put buf 23 uchar 4
+put buf 27 uchar 3
+put buf 31 uchar 2
+
+hdr = new BlendHeader 0 0 0 0 0 0 0
+if ne blend_read_header hdr view buf 1
+ret 0
+end
+if ne get hdr file_version 279
+ret 0
+end
+if ne get hdr pointer_size 4
+ret 0
+end
+if ne get hdr endian BLEND_ENDIAN_BIG
+ret 0
+end
+if ne get hdr bhead_type BHEAD_TYPE_4
+ret 0
+end
+
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+if ne blend_read_bhead bh hdr view buf 12 1
+ret 0
+end
+if ne get bh data_len 8
+ret 0
+end
+if ne get bh old 16909060
+ret 0
+end
+if ne get bh sdna_nr 3
+ret 0
+end
+if ne get bh nr 2
+ret 0
+end
+ret 1
+end
+
+fn test_blend_v1_large8 to int
+note 'BLENDER17-01v0500' + LargeBHead8('ENDB', sdna=0, old=0, len=0, nr=0)
+buf = new uchar 49 uchar 0
+write_blender_magic edit buf
+put buf 7 uchar 49
+put buf 8 uchar 55
+put buf 9 uchar 45
+put buf 10 uchar 48
+put buf 11 uchar 49
+put buf 12 uchar 118
+put buf 13 uchar 48
+put buf 14 uchar 53
+put buf 15 uchar 48
+put buf 16 uchar 48
+put buf 17 uchar 69
+put buf 18 uchar 78
+put buf 19 uchar 68
+put buf 20 uchar 66
+
+hdr = new BlendHeader 0 0 0 0 0 0 0
+if ne blend_read_header hdr view buf 1
+ret 0
+end
+if ne get hdr header_len 17
+ret 0
+end
+if ne get hdr file_version 500
+ret 0
+end
+if ne get hdr format_version 1
+ret 0
+end
+if ne get hdr bhead_type BHEAD_TYPE_LARGE8
+ret 0
+end
+
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+if ne blend_read_bhead bh hdr view buf 17 1
+ret 0
+end
+if ne blend_is_endb bh 1
+ret 0
+end
+ret 1
+end
+
+fn test_blend_negative_controls to int
+hdr = new BlendHeader 0 0 0 0 0 0 0
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+
+note 1. Too short buffer
+tiny = new uchar 8 uchar 0
+if ne blend_read_header hdr view tiny 0
+ret 0
+end
+
+note 2. Bad magic
+bad = new uchar 16 uchar 65
+if ne blend_read_header hdr view bad 0
+ret 0
+end
+
+note 3. Valid v0 header, but BHead len claims 999 bytes past EOF
+ovf = new uchar 40 uchar 0
+write_blender_magic edit ovf
+put ovf 7 uchar 45
+put ovf 8 uchar 118
+put ovf 9 uchar 51
+put ovf 10 uchar 48
+put ovf 11 uchar 48
+put ovf 12 uchar 68
+put ovf 13 uchar 65
+put ovf 14 uchar 84
+put ovf 15 uchar 65
+put ovf 16 uchar 231
+put ovf 17 uchar 3
+if ne blend_read_header hdr view ovf 1
+ret 0
+end
+if ne blend_read_bhead bh hdr view ovf 12 0
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_cube_volume to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+vol = mesh_signed_volume view verts view tris 12
+if ne fapprox vol 8.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_aabb_and_xform to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+mt = new Mat4 0.0f64
+m4_translation mt 5.0f64 0.0f64 0.0f64
+mesh_transform edit verts 8 mt
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view verts 8
+if ne fapprox get box min_x 4.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get box max_x 6.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_raycast_hit_miss to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view verts 8
+ray_hit = new Ray3 0.0f64 0.0f64 5.0f64 0.0f64 0.0f64 -1.0f64
+ray_miss = new Ray3 5.0f64 5.0f64 5.0f64 0.0f64 0.0f64 -1.0f64
+mh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+if ne mesh_raycast mh ray_hit view verts view tris box 1
+ret 0
+end
+if ne fapprox get mh t 4.0f64 0.0000001 1
+ret 0
+end
+if ne fapprox get mh nz 1.0f64 0.0000001 1
+ret 0
+end
+if ne mesh_raycast mh ray_miss view verts view tris box 0
+ret 0
+end
+ret 1
+end
+
+fn test_render_smoke to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view verts 8
+pos = new Vec3 2.5f64 2.0f64 4.0f64
+tgt = new Vec3 0.0f64 0.0f64 0.0f64
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+cam_look_at cam pos tgt 45.0f64 1.3333333333f64
+rgb = new uchar 576 uchar 0
+render_frame edit rgb 16 cam view verts view tris
+note Center pixel should hit the warm cube (R > B); top-left corner should hit sky (B > R).
+cx_off = mul add mul ulong 6 16 8 3
+if le int get rgb cx_off int get rgb add cx_off 2
+ret 0
+end
+if le int get rgb 2 int get rgb 0
+ret 0
+end
+ret 1
+end
+
+fn test_sdna_valid to int
+note Minimal valid SDNA: NAME=['a'], TYPE=['int'], TLEN=[4], STRC count=0.
+buf = new uchar 48 uchar 0
+note 'SDNA'
+put buf 0 uchar 83
+put buf 1 uchar 68
+put buf 2 uchar 78
+put buf 3 uchar 65
+note 'NAME'
+put buf 4 uchar 78
+put buf 5 uchar 65
+put buf 6 uchar 77
+put buf 7 uchar 69
+note n_names = 1
+put buf 8 uchar 1
+note name[0] = "a\0", padded to 4-byte align at 16
+put buf 12 uchar 97
+put buf 13 uchar 0
+note 'TYPE' at 16
+put buf 16 uchar 84
+put buf 17 uchar 89
+put buf 18 uchar 80
+put buf 19 uchar 69
+note n_types = 1
+put buf 20 uchar 1
+note type[0] = "int\0" at 24..27
+put buf 24 uchar 105
+put buf 25 uchar 110
+put buf 26 uchar 116
+put buf 27 uchar 0
+note 'TLEN' at 28
+put buf 28 uchar 84
+put buf 29 uchar 76
+put buf 30 uchar 69
+put buf 31 uchar 78
+note tlen[0] = 4 (uint16 LE), aligned to 36
+put buf 32 uchar 4
+put buf 33 uchar 0
+note 'STRC' at 36
+put buf 36 uchar 83
+put buf 37 uchar 84
+put buf 38 uchar 82
+put buf 39 uchar 67
+note n_structs = 0
+put buf 40 uchar 0
+
+info = new SdnaInfo 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0
+if ne blend_parse_sdna info view buf 0 44 1
+ret 0
+end
+if ne get info n_names uint 1
+ret 0
+end
+if ne get info n_types uint 1
+ret 0
+end
+if ne sdna_type_len info view buf uint 0 4
+ret 0
+end
+if ne sdna_type_len info view buf uint 1 -1
+ret 0
+end
+ret 1
+end
+
+fn test_sdna_negative_controls to int
+info = new SdnaInfo 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0
+note 1. Bad magic
+bad = new uchar 32 uchar 65
+if ne blend_parse_sdna info view bad 0 32 0
+ret 0
+end
+note 2. Valid SDNA+NAME+TYPE+TLEN header, truncated before STRC
+trunc = new uchar 36 uchar 0
+put trunc 0 uchar 83
+put trunc 1 uchar 68
+put trunc 2 uchar 78
+put trunc 3 uchar 65
+put trunc 4 uchar 78
+put trunc 5 uchar 65
+put trunc 6 uchar 77
+put trunc 7 uchar 69
+put trunc 8 uchar 1
+put trunc 12 uchar 97
+put trunc 16 uchar 84
+put trunc 17 uchar 89
+put trunc 18 uchar 80
+put trunc 19 uchar 69
+put trunc 20 uchar 1
+put trunc 24 uchar 105
+put trunc 28 uchar 84
+put trunc 29 uchar 76
+put trunc 30 uchar 69
+put trunc 31 uchar 78
+if ne blend_parse_sdna info view trunc 0 34 0
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_plane to int
+verts = new f64 12 0.0f64
+tris = new uint 6 uint 0
+mesh_make_plane edit verts edit tris 2.0f64
+v0 = new Vec3 0.0f64 0.0f64 0.0f64
+v1 = new Vec3 0.0f64 0.0f64 0.0f64
+v2 = new Vec3 0.0f64 0.0f64 0.0f64
+nrm = new Vec3 0.0f64 0.0f64 0.0f64
+mesh_get_vert v0 view verts ulong get tris 0
+mesh_get_vert v1 view verts ulong get tris 1
+mesh_get_vert v2 view verts ulong get tris 2
+mesh_tri_normal nrm v0 v1 v2
+if ne fapprox get nrm y 1.0f64 0.0000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_sphere_and_cylinder to int
+note UV sphere (6 stacks, 8 slices): 7*9 = 63 verts, 96 tris.
+sv = new f64 189 0.0f64
+st = new uint 288 uint 0
+ss = or shl ulong 6 32 ulong 8
+mesh_make_uv_sphere edit sv edit st 0 0 1.0f64 ss
+svol = mesh_signed_volume view sv view st 96
+if le svol 3.2f64
+ret 0
+end
+if ge svol 4.5f64
+ret 0
+end
+
+note Closed cylinder (12 segs, r=1, h=2): 26 verts, 48 tris. Exact vol = 2*pi ~= 6.283.
+cv = new f64 78 0.0f64
+ct = new uint 144 uint 0
+mesh_make_cylinder edit cv edit ct 0 0 1.0f64 12
+cvol = mesh_signed_volume view cv view ct 48
+if le cvol 5.5f64
+ret 0
+end
+if ge cvol 6.5f64
+ret 0
+end
+ret 1
+end
+
+fn test_mesh_vertex_normals_and_obj to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+vnrms = new f64 24 0.0f64
+mesh_make_cube edit verts edit tris 1.0f64
+mesh_compute_vertex_normals edit vnrms view verts view tris
+n0 = new Vec3 0.0f64 0.0f64 0.0f64
+mesh_get_vert n0 view vnrms 0
+if ne fapprox v3_len n0 1.0f64 0.000001 1
+ret 0
+end
+
+obj = new uchar 1024 uchar 0
+written = mesh_write_obj edit obj view verts view tris
+if le written 64
+ret 0
+end
+note Must start with "v " (118, 32)
+if ne int get obj 0 118
+ret 0
+end
+if ne int get obj 1 32
+ret 0
+end
+
+note Negative control: buffer too small must return -1
+tiny_obj = new uchar 8 uchar 0
+if ne mesh_write_obj edit tiny_obj view verts view tris -1
+ret 0
+end
+ret 1
+end
+
+fn test_scene_multi_object to int
+note Two cubes along Z: obj 0 at z = -2, obj 1 at z = 0 (closer to camera at z = 5).
+verts = new f64 48 0.0f64
+tris = new uint 72 uint 0
+meta = new ulong 12 ulong 0
+c_v = new f64 24 0.0f64
+c_t = new uint 36 uint 0
+mt = new Mat4 0.0f64
+
+mesh_make_cube edit c_v edit c_t 0.5f64
+m4_translation mt 0.0f64 0.0f64 -2.0f64
+mesh_transform edit c_v 8 mt
+for i ulong 24
+put verts i get c_v i
+end
+for i ulong 36
+put tris i get c_t i
+end
+scene_set_obj edit meta 0 0 8 0 12 0
+
+mesh_make_cube edit c_v edit c_t 0.5f64
+for i ulong 24
+put verts add 24 i get c_v i
+end
+for i ulong 36
+put tris add 36 i add get c_t i uint 8
+end
+scene_set_obj edit meta 1 8 8 12 12 1
+
+ray = new Ray3 0.0f64 0.0f64 5.0f64 0.0f64 0.0f64 -1.0f64
+mh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+if ne scene_raycast mh ray view meta view verts view tris 1
+ret 0
+end
+if ne get mh tri_idx uint 1
+ret 0
+end
+if ne fapprox get mh t 4.5f64 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_obj_roundtrip to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+obj = new uchar 1024 uchar 0
+written = mesh_write_obj edit obj view verts view tris
+if le written 64
+ret 0
+end
+in_v = new f64 24 0.0f64
+in_t = new uint 36 uint 0
+counts = new ulong 2 ulong 0
+if ne mesh_read_obj view obj edit in_v edit in_t edit counts 1
+ret 0
+end
+if ne get counts 0 8
+ret 0
+end
+if ne get counts 1 12
+ret 0
+end
+vol = mesh_signed_volume view in_v view in_t 12
+if ne fapprox vol 8.0f64 0.0001 1
+ret 0
+end
+ret 1
+end
+
+fn test_obj_import_negative to int
+in_v = new f64 12 0.0f64
+in_t = new uint 12 uint 0
+counts = new ulong 2 ulong 0
+note Face with 0 index (OBJ is 1-based) must fail.
+bad = new uchar 16 uchar 0
+put bad 0 uchar 102
+put bad 1 uchar 32
+put bad 2 uchar 48
+put bad 3 uchar 32
+put bad 4 uchar 49
+put bad 5 uchar 32
+put bad 6 uchar 50
+put bad 7 uchar 10
+if ne mesh_read_obj view bad edit in_v edit in_t edit counts 0
+ret 0
+end
+ret 1
+end
+
+fn test_stl_export to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+stl = new uchar 700 uchar 0
+written = mesh_write_stl edit stl view verts view tris
+if ne written 684
+ret 0
+end
+note LE uint32 triangle count at offset 80 must equal 12.
+if ne int get stl 80 12
+ret 0
+end
+if ne int get stl 81 0
+ret 0
+end
+note Overflow refusal
+tiny = new uchar 100 uchar 0
+if ne mesh_write_stl edit tiny view verts view tris -1
+ret 0
+end
+ret 1
+end
+
+fn test_bvh_parity to int
+sv = new f64 189 0.0f64
+st = new uint 288 uint 0
+ss = or shl ulong 6 32 ulong 8
+mesh_make_uv_sphere edit sv edit st 0 0 1.0f64 ss
+nodes = bvh_build view sv view st
+if le nodes 1
+ret 0
+end
+
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view sv 63
+ray_hit = new Ray3 0.0f64 0.1f64 4.0f64 0.0f64 0.0f64 -1.0f64
+ray_miss = new Ray3 3.0f64 3.0f64 4.0f64 0.0f64 0.0f64 -1.0f64
+mh_bf = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mh_bvh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+
+if ne mesh_raycast mh_bf ray_hit view sv view st box 1
+ret 0
+end
+if ne bvh_raycast mh_bvh ray_hit view sv view st 1
+ret 0
+end
+if ne fapprox get mh_bf t get mh_bvh t 0.0000001 1
+ret 0
+end
+if ne bvh_raycast mh_bvh ray_miss view sv view st 0
+ret 0
+end
+ret 1
+end
+
+fn test_anim_curves to int
+keys = new f64 9 0.0f64
+note (t=0, v=0, s=0), (t=2, v=10, s=0), (t=4, v=6, s=0)
+anim_set_key edit keys 0 0.0f64 0.0f64 0.0f64
+anim_set_key edit keys 1 2.0f64 10.0f64 0.0f64
+anim_set_key edit keys 2 4.0f64 6.0f64 0.0f64
+
+if ne fapprox anim_eval_linear view keys -1.0f64 0.0f64 0.000001 1
+ret 0
+end
+if ne fapprox anim_eval_linear view keys 1.0f64 5.0f64 0.000001 1
+ret 0
+end
+if ne fapprox anim_eval_linear view keys 5.0f64 6.0f64 0.000001 1
+ret 0
+end
+note Hermite with zero end slopes at u=0.5 gives exactly (v0 + v1)/2 = 5.0.
+if ne fapprox anim_eval_hermite view keys 1.0f64 5.0f64 0.000001 1
+ret 0
+end
+note Hermite with zero end slopes at u=0.25 gives h00=2/64-3/16+1=27/32... Wait: 2*(1/64)-3*(1/16)+1 = 27/32? No: 2/64 - 12/64 + 64/64 = 54/64; h01=10/64 -> 10/64 * 10 = 1.5625.
+if ne fapprox anim_eval_hermite view keys 0.5f64 1.5625f64 0.000001 1
+ret 0
+end
+p = new Vec3 0.0f64 0.0f64 0.0f64
+anim_eval_vec3_linear p view keys view keys view keys 1.0f64
+if ne fapprox get p y 5.0f64 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_stl_roundtrip to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+stl = new uchar 700 uchar 0
+written = mesh_write_stl edit stl view verts view tris
+if ne written 684
+ret 0
+end
+in_v = new f64 108 0.0f64
+in_t = new uint 36 uint 0
+counts = new ulong 2 ulong 0
+if ne mesh_read_stl view stl edit in_v edit in_t edit counts 1
+ret 0
+end
+if ne get counts 0 36
+ret 0
+end
+if ne get counts 1 12
+ret 0
+end
+vol = mesh_signed_volume view in_v view in_t 12
+if ne fapprox vol 8.0f64 0.0001 1
+ret 0
+end
+note Truncated buffer must fail.
+tiny = new uchar 64 uchar 0
+if ne mesh_read_stl view tiny edit in_v edit in_t edit counts 0
+ret 0
+end
+ret 1
+end
+
+fn test_mod_mirror to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+mt = new Mat4 0.0f64
+m4_translation mt 3.0f64 0.0f64 0.0f64
+mesh_transform edit verts 8 mt
+mod_mirror edit verts edit tris 0
+box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mesh_compute_aabb box view verts 8
+if ne fapprox get box min_x -4.0f64 0.000001 1
+ret 0
+end
+if ne fapprox get box max_x -2.0f64 0.000001 1
+ret 0
+end
+vol = mesh_signed_volume view verts view tris 12
+if ne fapprox vol 8.0f64 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_mod_smooth to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+sm = new f64 24 0.0f64
+mesh_make_cube edit verts edit tris 1.0f64
+mod_smooth edit sm view verts view tris 0.5f64
+note With cotangent weights, all 8 cube corners shrink strictly symmetrically:
+note each corner has 3 true neighbors (cot(45)=1) and diagonals have cot(90)=0.
+note avg of 3 neighbors is (+/- 1/3, +/- 1/3, +/- 1/3); at lambda=0.5 -> +/- 2/3.
+for i ulong 8
+b = mul i 3
+if ne fapprox fabs get sm b 0.6666666667f64 0.0001 1
+ret 0
+end
+if ne fapprox fabs get sm add b 1 0.6666666667f64 0.0001 1
+ret 0
+end
+if ne fapprox fabs get sm add b 2 0.6666666667f64 0.0001 1
+ret 0
+end
+end
+ret 1
+end
+
+fn test_mod_subdivide to int
+verts = new f64 24 0.0f64
+tris = new uint 36 uint 0
+dv = new f64 216 0.0f64
+dt = new uint 144 uint 0
+mesh_make_cube edit verts edit tris 1.0f64
+nt = mod_subdivide edit dv edit dt view verts view tris
+if ne nt 48
+ret 0
+end
+vol = mesh_signed_volume view dv view dt 48
+if ne fapprox vol 8.0f64 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_depsgraph_topo_and_cycle to int
+note DAG: 0 -> 1, 0 -> 2, 1 -> 2 (unique topological order: 0, 1, 2).
+adj = new uint 9 uint 0
+put adj 1 uint 1
+put adj 2 uint 1
+put adj 5 uint 1
+order = new uint 3 uint 0
+if ne deps_topo_sort edit order view adj 3 1
+ret 0
+end
+if ne get order 0 uint 0
+ret 0
+end
+if ne get order 1 uint 1
+ret 0
+end
+if ne get order 2 uint 2
+ret 0
+end
+
+note Dirty propagation from node 1 marks 1 and 2, NOT 0.
+dirty = new uint 3 uint 0
+deps_mark_dirty edit dirty view adj 1 3
+if ne get dirty 0 uint 0
+ret 0
+end
+if ne get dirty 1 uint 1
+ret 0
+end
+if ne get dirty 2 uint 1
+ret 0
+end
+
+note Add back-edge 2 -> 0 to create a cycle; topo sort must refuse (return 0).
+put adj 6 uint 1
+if ne deps_topo_sort edit order view adj 3 0
+ret 0
+end
+ret 1
+end
+
+fn test_depsgraph_mod_stack to int
+cv = new f64 24 0.0f64
+ct = new uint 36 uint 0
+mv = new f64 24 0.0f64
+mt = new uint 36 uint 0
+sv = new f64 216 0.0f64
+st = new uint 144 uint 0
+mesh_make_cube edit cv edit ct 1.0f64
+deps_set_mod_op MOD_MIRROR_X
+nt1 = deps_apply_mod edit mv edit mt view cv view ct
+if ne nt1 12
+ret 0
+end
+deps_set_mod_op MOD_SUBDIVIDE
+nt2 = deps_apply_mod edit sv edit st view mv view mt
+if ne nt2 48
+ret 0
+end
+vol = mesh_signed_volume view sv view st 48
+if ne fapprox vol 8.0f64 0.000001 1
+ret 0
+end
+ret 1
+end
+
+fn test_aa_and_reflect to int
+note Reflecting ray (1, -1, 0) normalized against +Y normal gives (1, +1, 0) normalized.
+ray = new Ray3 0.0f64 1.0f64 0.0f64 0.7071067811865475f64 -0.7071067811865475f64 0.0f64
+nrm = new Vec3 0.0f64 1.0f64 0.0f64
+dst = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+scene_reflect_ray dst ray 1.4142135623730951f64 nrm
+if ne fapprox get dst dx 0.7071067811865475f64 0.000001 1
+ret 0
+end
+if ne fapprox get dst dy 0.7071067811865475f64 0.000001 1
+ret 0
+end
+avg = color_avg4 uint 16711680 uint 65280 uint 255 uint 0
+note R=63, G=63, B=63
+if ne and shr avg 16 uint 255 uint 63
+ret 0
+end
+if ne and shr avg 8 uint 255 uint 63
+ret 0
+end
+if ne and avg uint 255 uint 63
+ret 0
+end
+ret 1
+end
+
+fn test_mod_subdivide_then_smooth to int
+cv = new f64 24 0.0f64
+ct = new uint 36 uint 0
+dv = new f64 78 0.0f64
+sm = new f64 78 0.0f64
+dt = new uint 144 uint 0
+mesh_make_cube edit cv edit ct 1.0f64
+note Welded 1-to-4 subdivide on cube MUST fit in exactly 26 verts (78 f64s) and 48 tris.
+nt = mod_subdivide edit dv edit dt view cv view ct
+if ne nt 48
+ret 0
+end
+vol_sub = mesh_signed_volume view dv view dt 48
+if ne fapprox vol_sub 8.0f64 0.000001 1
+ret 0
+end
+note Smooth after welded subdivide must remain watertight and symmetric with positive volume.
+mod_smooth edit sm view dv view dt 0.5f64
+vol_sm = mesh_signed_volume view sm view dt 48
+if le vol_sm 4.0f64
+ret 0
+end
+if ge vol_sm 7.9f64
+ret 0
+end
+note Check all 8 corner vertices (vertices where all 3 |coords| match ref = max |coord| > 0.5)
+note shrunk symmetrically.
+corner_cnt = int 0
+ref = fmax fabs get sm 0 fmax fabs get sm 1 fabs get sm 2
+for i ulong 26
+b = mul i 3
+ax = fabs get sm b
+ay = fabs get sm add b 1
+az = fabs get sm add b 2
+if and eq fapprox ax ref 0.0001 1 and eq fapprox ay ref 0.0001 1 eq fapprox az ref 0.0001 1
+corner_cnt = add corner_cnt 1
+end
+end
+if ne corner_cnt 8
+ret 0
+end
+ret 1
+end
+
+fn test_sdna_unaligned_v1 to int
+note Blender 5.0 v1 header (17 B) + LargeBHead8 (32 B) places SDNA at offset 49 (49 % 4 == 1).
+note Verifies blend_parse_sdna aligns sections relative to payload start, not buf[0].
+buf = new uchar 125 uchar 0
+put buf 0 uchar 66
+put buf 1 uchar 76
+put buf 2 uchar 69
+put buf 3 uchar 78
+put buf 4 uchar 68
+put buf 5 uchar 69
+put buf 6 uchar 82
+put buf 7 uchar 49
+put buf 8 uchar 55
+put buf 9 uchar 45
+put buf 10 uchar 48
+put buf 11 uchar 49
+put buf 12 uchar 118
+put buf 13 uchar 48
+put buf 14 uchar 53
+put buf 15 uchar 48
+put buf 16 uchar 48
+put buf 17 uchar 68
+put buf 18 uchar 78
+put buf 19 uchar 65
+put buf 20 uchar 49
+put buf 33 uchar 44
+put buf 49 uchar 83
+put buf 50 uchar 68
+put buf 51 uchar 78
+put buf 52 uchar 65
+put buf 53 uchar 78
+put buf 54 uchar 65
+put buf 55 uchar 77
+put buf 56 uchar 69
+put buf 57 uchar 1
+put buf 61 uchar 97
+put buf 65 uchar 84
+put buf 66 uchar 89
+put buf 67 uchar 80
+put buf 68 uchar 69
+put buf 69 uchar 1
+put buf 73 uchar 105
+put buf 74 uchar 110
+put buf 75 uchar 116
+put buf 77 uchar 84
+put buf 78 uchar 76
+put buf 79 uchar 69
+put buf 80 uchar 78
+put buf 81 uchar 4
+put buf 85 uchar 83
+put buf 86 uchar 84
+put buf 87 uchar 82
+put buf 88 uchar 67
+put buf 93 uchar 69
+put buf 94 uchar 78
+put buf 95 uchar 68
+put buf 96 uchar 66
+hdr = new BlendHeader 0 0 0 0 0 0 0
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+sdna = new SdnaInfo 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0
+if ne blend_read_header hdr view buf 1
+ret 0
+end
+if ne get hdr header_len 17
+ret 0
+end
+if ne blend_read_bhead bh hdr view buf 17 1
+ret 0
+end
+if ne get bh data_off 49
+ret 0
+end
+if ne blend_parse_sdna sdna view buf get bh data_off ulong get bh data_len 1
+ret 0
+end
+if ne sdna_type_len sdna view buf uint 0 4
+ret 0
+end
+if ne blend_read_bhead bh hdr view buf get bh next_off 1
+ret 0
+end
+if ne blend_is_endb bh 1
+ret 0
+end
+ret 1
+end
+
+fn main to int
+passed = int 0
+passed = add passed test_scalar
+passed = add passed test_vec_cross
+passed = add passed test_vec_norm
+passed = add passed test_mat_invert_and_xform
+passed = add passed test_mat_xform_pt
+passed = add passed test_mat_singular
+passed = add passed test_mat_transpose
+passed = add passed test_mat_ortho
+passed = add passed test_mat_perspective
+passed = add passed test_quat_parity
+passed = add passed test_quat_mul
+passed = add passed test_quat_slerp
+passed = add passed test_geom_hits
+passed = add passed test_geom_misses
+passed = add passed test_blend_v0_small8
+passed = add passed test_blend_v0_bhead4_be
+passed = add passed test_blend_v1_large8
+passed = add passed test_blend_negative_controls
+passed = add passed test_mesh_cube_volume
+passed = add passed test_mesh_aabb_and_xform
+passed = add passed test_mesh_raycast_hit_miss
+passed = add passed test_render_smoke
+passed = add passed test_sdna_valid
+passed = add passed test_sdna_negative_controls
+passed = add passed test_mesh_plane
+passed = add passed test_mesh_sphere_and_cylinder
+passed = add passed test_mesh_vertex_normals_and_obj
+passed = add passed test_scene_multi_object
+passed = add passed test_obj_roundtrip
+passed = add passed test_obj_import_negative
+passed = add passed test_stl_export
+passed = add passed test_bvh_parity
+passed = add passed test_anim_curves
+passed = add passed test_stl_roundtrip
+passed = add passed test_mod_mirror
+passed = add passed test_mod_smooth
+passed = add passed test_mod_subdivide
+passed = add passed test_depsgraph_topo_and_cycle
+passed = add passed test_depsgraph_mod_stack
+passed = add passed test_aa_and_reflect
+passed = add passed test_mod_subdivide_then_smooth
+passed = add passed test_sdna_unaligned_v1
+if eq passed 42
+k = write 1 ok_msg 0 len ok_msg
+ret 0
+end
+k = write 2 fail_msg 0 len fail_msg
+ret sub 100 passed
+end

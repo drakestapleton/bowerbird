@@ -1,0 +1,702 @@
+note SPDX-License-Identifier: MIT
+note All view modes share one camera, mesh and hit test. Overlays stay out of file renders.
+global pixels uchar 12583040
+global owners uchar 4194304
+global render_state ulong 9
+global viewport f64 2
+global last_hit uchar 1
+global cutout ulong 1
+global coverage uchar 2073600
+global projected f64 73728
+global depth_buffer f64 4194304
+global face_buffer uint 4194304
+global weight_u f32 4194304
+global weight_v f32 4194304
+global projection_size f64 2
+global shadow_height f64 147456
+global shadow_owner ulong 147456
+global raster_ok ulong 1
+global ray_index ulong 1
+global view_forward f64 3
+global vertex_target ulong 2
+text ppm_a "P6\n"
+text ppm_b "\n255\n"
+text image_data "initWithData:"
+text no_image "Could not display the viewport image."
+
+fn make_camera aspect f64 cam edit Camera to void
+yaw = fdeg2rad get camera 0
+pitch = fdeg2rad get camera 1
+d = get camera 2
+r = mul d fcos pitch
+pos = new Vec3 mul r fsin yaw add mul d fsin pitch get camera 3 mul r fcos yaw
+target = new Vec3 0.0f64 get camera 3 -0.15f64
+cam_look_at cam pos target 43.0f64 aspect
+put camera_axes 0 get cam right_x
+put camera_axes 1 get cam right_y
+put camera_axes 2 get cam right_z
+put camera_axes 3 get cam up_x
+put camera_axes 4 get cam up_y
+put camera_axes 5 get cam up_z
+end
+
+fn pick x f64 y f64 to ulong
+if eq get counts 1 0
+ret EMPTY
+end
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+mh = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+w = get viewport 0
+h = get viewport 1
+make_camera div w h cam
+cam_ray ray cam sub div mul x 2.0f64 w 1.0f64 sub div mul y 2.0f64 h 1.0f64
+if eq bvh_raycast mh ray view world_v view world_t 1
+ret get tri_owner ulong get mh tri_idx
+end
+ret EMPTY
+end
+
+fn normal_channel p ulong channel ulong u f64 v f64 to f64
+a = add mul ulong get world_t p 3 channel
+b = add mul ulong get world_t add p 1 3 channel
+c = add mul ulong get world_t add p 2 3 channel
+ret fma get vertex_normals a sub 1.0f64 add u v fma get vertex_normals b u mul get vertex_normals c v
+end
+
+fn surface_normal i ulong dst edit Vec3 ray view Ray3 mh view MeshHit to void
+k = get kind i
+raw = new Vec3 0.0f64 0.0f64 0.0f64
+if and ge k 4 le k 10
+p = mul ulong get mh tri_idx 3
+u = get mh u
+v = get mh v
+v3_set raw normal_channel p 0 u v normal_channel p 1 u v normal_channel p 2 u v
+l = v3_norm dst raw
+ret
+end
+if or eq k 1 and eq k 2 lt fabs get mh ny 0.7f64
+b = mul i 5
+x = sub fma get ray dx get mh t get ray ox get tx b
+y = sub fma get ray dy get mh t get ray oy get tx add b 1
+z = sub fma get ray dz get mh t get ray oz get tx add b 2
+if eq k 2
+y = 0.0f64
+end
+v3_set raw x y z
+l = v3_norm dst raw
+else
+v3_set dst get mh nx get mh ny get mh nz
+end
+end
+
+note Smooth contact falloff follows each visible object. No hard horizon or aliased distant lines.
+fn ambient_floor x f64 z f64 to f64
+light = 1.0f64
+for i ulong 8
+if or eq get kind i EMPTY ne get hidden i 0
+continue
+end
+if ge get kind i 4
+if eq get kind i 10
+d = mul 0.43f64 add mul x x mul z z
+light = mul light fclamp sub d 0.30f64 0.15f64 1.0f64
+end
+continue
+end
+b = mul i 5
+s = get tx add b 3
+dx = sub div sub x get tx b s 0.16f64
+dz = add div sub z get tx add b 2 s 0.12f64
+height = fmax 0.0f64 sub add get tx add b 1 1.0f64 mul s 0.83f64
+d = add mul dx dx mul dz dz
+q = add 1.0f64 fma d 0.83f64 mul height 2.1f64
+light = mul light sub 1.0f64 div 0.96f64 mul q q
+end
+ret light
+end
+
+fn grid_distance x f64 to f64
+a = fabs x
+ret fabs sub a f64 ulong add a 0.5f64
+end
+
+fn backdrop x f64 z f64 dist f64 to uint
+fade = fclamp div sub 19.0f64 dist 12.0f64 0.0f64 1.0f64
+spot = div 1.0f64 fma add mul x x mul z z 0.047f64 1.0f64
+br = fma 0.074f64 spot 0.022f64
+bg = fma 0.095f64 spot 0.032f64
+bb = fma 0.136f64 spot 0.052f64
+if and eq get grid_on 0 1 eq get render_state 5 0
+pixel = div mul dist 0.85f64 f64 get render_state 1
+fw = fmax 0.006f64 pixel
+dw = fmin grid_distance x mul grid_distance z fmin 1.0f64 div 4.5f64 dist
+line = mul fade fclamp sub 1.0f64 div dw fw 0.0f64 1.0f64
+br = fma line 0.048f64 br
+bg = fma line 0.053f64 bg
+bb = fma line 0.067f64 bb
+br = fma fade mul 0.19f64 fmax 0.0f64 sub 1.0f64 div fabs z mul fw 2.4f64 br
+bg = fma fade mul 0.12f64 fmax 0.0f64 sub 1.0f64 div fabs x mul fw 1.5f64 bg
+end
+light = ambient_floor x z
+ret pack_rgb mul br light mul bg light mul bb light
+end
+
+fn reflected base uint distance f64 weight f64 ray view Ray3 normal view Vec3 to uint
+rr = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+hit = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+n = new Vec3 0.0f64 0.0f64 0.0f64
+scene_reflect_ray rr ray distance normal
+if eq bvh_raycast hit rr view world_v view world_t 1
+oi = get tri_owner ulong get hit tri_idx
+surface_normal oi n rr hit
+rc = studio_shade_obj rr n view mats oi 0
+ret color_mix base rc weight
+end
+ret base
+end
+
+note Project the visible mesh once per frame. Interpolate reciprocal depth in screen space.
+fn project_points cam view Camera to void
+put projection_size 0 f64 get render_state 0
+put projection_size 1 f64 get render_state 1
+put view_forward 0 get cam fwd_x
+put view_forward 1 get cam fwd_y
+put view_forward 2 get cam fwd_z
+w = mul f64 get render_state 0 0.5f64
+h = mul f64 get render_state 1 0.5f64
+f = div h get cam fov_scale
+for i ulong get counts 0
+b = mul i 3
+x = sub get world_v b get cam pos_x
+y = sub get world_v add b 1 get cam pos_y
+z = sub get world_v add b 2 get cam pos_z
+d = fma x get cam fwd_x fma y get cam fwd_y mul z get cam fwd_z
+if le d 0.001f64
+put raster_ok 0 ulong 0
+ret
+end
+sx = fma x get cam right_x fma y get cam right_y mul z get cam right_z
+sy = fma x get cam up_x fma y get cam up_y mul z get cam up_z
+put projected b fma sx div f d w
+put projected add b 1 sub h mul sy div f d
+put projected add b 2 div 1.0f64 d
+end
+end
+
+fn raster_span ti ulong a ulong b ulong c ulong y ulong lo ulong hi ulong inv f64 to void
+ay = get projected add a 1
+ax = get projected a
+dy = sub add f64 y 0.5f64 ay
+u_step = mul inv sub get projected add c 1 ay
+v_step = mul inv sub ay get projected add b 1
+u_base = mul inv mul dy sub ax get projected c
+v_base = mul inv mul dy sub get projected b ax
+row = mul y get render_state 0
+for x ulong sub hi lo
+dx = sub add f64 add x lo 0.5f64 ax
+u = fma dx u_step u_base
+v = fma dx v_step v_base
+if or lt u -0.0000001f64 or lt v -0.0000001f64 gt add u v 1.0000001f64
+continue
+end
+q = add row add x lo
+d = mul sub 1.0f64 add u v get projected add a 2
+d = fma u get projected add b 2 fma v get projected add c 2 d
+if gt d get depth_buffer q
+put depth_buffer q d
+put face_buffer q uint add ti 1
+put weight_u q f32 div mul u get projected add b 2 d
+put weight_v q f32 div mul v get projected add c 2 d
+end
+end
+end
+
+fn raster_triangle ti ulong to void
+p = mul ti 3
+a = mul ulong get world_t p 3
+b = mul ulong get world_t add p 1 3
+c = mul ulong get world_t add p 2 3
+ax = get projected a
+ay = get projected add a 1
+bx = get projected b
+by = get projected add b 1
+cx = get projected c
+cy = get projected add c 1
+area = sub mul sub bx ax sub cy ay mul sub by ay sub cx ax
+if lt fabs area 0.00000001f64
+ret
+end
+lo = ulong fmax 0.0f64 fmin ax fmin bx cx
+hi = ulong fclamp add 1.0f64 fmax ax fmax bx cx 0.0f64 f64 get render_state 0
+top = ulong fmax 0.0f64 fmin ay fmin by cy
+bottom = ulong fclamp add 1.0f64 fmax ay fmax by cy 0.0f64 f64 get render_state 1
+if or ge lo hi ge top bottom
+ret
+end
+for row ulong sub bottom top
+raster_span ti a b c add top row lo hi div 1.0f64 area
+end
+end
+
+fn project_scene cam view Camera to void
+put raster_ok 0 ulong 1
+project_points cam
+if eq get raster_ok 0 0
+ret
+end
+for j ulong mul get render_state 0 get render_state 1 bound 4194304
+put depth_buffer j 0.0f64
+put face_buffer j uint 0
+end
+for i ulong get counts 1
+raster_triangle i
+end
+end
+
+note Render a small orthographic view from the key light using the same scan converter.
+fn project_shadows to void
+w = get render_state 0
+h = get render_state 1
+put render_state 0 ulong 384
+put render_state 1 ulong 384
+for j ulong 147456
+put depth_buffer j 0.0f64
+put face_buffer j uint 0
+end
+for j ulong get counts 0
+p = mul j 3
+y = get world_v add p 1
+put projected p fma 48.0f64 fma y 0.54f64 get world_v p 192.0f64
+put projected add p 1 fma 48.0f64 fma y -0.37f64 get world_v add p 2 192.0f64
+put projected add p 2 add y 16.0f64
+end
+for j ulong get counts 1
+raster_triangle j
+end
+for j ulong 147456
+put shadow_height j sub get depth_buffer j 16.0f64
+id = ulong get face_buffer j
+if eq id 0
+put shadow_owner j EMPTY
+else
+put shadow_owner j get tri_owner sub id 1
+end
+end
+put render_state 0 w
+put render_state 1 h
+end
+
+fn shadow_lighting base uint owner ulong x f64 y f64 z f64 to uint
+if ne get render_state 6 0
+ret base
+end
+u = fma 48.0f64 fma y 0.54f64 x 192.0f64
+v = fma 48.0f64 fma y -0.37f64 z 192.0f64
+if or or lt u 4.0f64 lt v 4.0f64 or ge u 380.0f64 ge v 380.0f64
+ret base
+end
+note Interpolate the edges of the filter as a surface crosses a shadow texel.
+q = add mul sub ulong v 4 384 sub ulong u 4
+fu = sub u f64 ulong u
+fv = sub v f64 ulong v
+amount = 0.0f64
+for j ulong 9
+wy = fmax 0.0f64 sub 1.0f64 mul 0.25f64 fabs sub f64 j add 3.5f64 fv
+for k ulong 9
+b = add q add mul j 384 k
+if ne get shadow_owner b owner
+gap = sub get shadow_height b y
+if gt gap 0.012f64
+wx = fmax 0.0f64 sub 1.0f64 mul 0.25f64 fabs sub f64 k add 3.5f64 fu
+bias = fmin 1.0f64 mul 12.0f64 sub gap 0.012f64
+amount = fma mul wx wy div bias fma gap 0.36f64 1.0f64 amount
+end
+end
+end
+end
+ret color_mix base uint 0x0b1320 mul amount 0.026f64
+end
+
+fn primary_hit hit edit MeshHit ray view Ray3 to int
+if eq get raster_ok 0 0
+ret bvh_raycast hit ray view world_v view world_t
+end
+q = get ray_index 0
+id = get face_buffer q
+if eq id uint 0
+ret 0
+end
+ti = sub id uint 1
+put hit tri_idx ti
+dp = fma get ray dx get view_forward 0 fma get ray dy get view_forward 1 mul get ray dz get view_forward 2
+put hit t div 1.0f64 mul dp get depth_buffer q
+idx = mul ulong ti 3
+put hit u f64 get weight_u q
+put hit v f64 get weight_v q
+put hit nx get face_normals idx
+put hit ny get face_normals add idx 1
+put hit nz get face_normals add idx 2
+ret 1
+end
+
+fn trace ray view Ray3 to uint
+mode = get shading 0
+hit = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+n = new Vec3 0.0f64 1.0f64 0.0f64
+if gt get counts 1 0
+if eq primary_hit hit ray 1
+i = get tri_owner ulong get hit tri_idx
+put last_hit 0 uchar i
+if ne get cutout 0 0
+idx = get ray_index 0
+put coverage idx add get coverage idx uchar 1
+end
+if eq get raster_ok 0 0
+put face_buffer get ray_index 0 add get hit tri_idx uint 1
+end
+if eq mode 2
+ret uint 0x26303f
+end
+surface_normal i n ray hit
+if eq mode 0
+ret cap_sample get n x get n y get n z
+end
+if ne get print_style 0 0
+facing = neg fma get n x get ray dx fma get n y get ray dy mul get n z get ray dz
+ret print_surface i get n x get n y get n z facing
+end
+base = studio_shade_obj ray n view mats i 2
+t = get hit t
+hx = fma get ray dx t get ray ox
+hy = fma get ray dy t get ray oy
+hz = fma get ray dz t get ray oz
+base = surface_finish base i hx hy hz
+if gt get n y -0.35f64
+base = shadow_lighting base i hx hy hz
+end
+spec = get mats add mul i 7 5
+if and gt spec 0.48f64 eq get render_state 6 0
+ret reflected base get hit t mul spec 0.19f64 ray n
+end
+ret base
+end
+end
+if ne get cutout 0 0
+ret uint 0
+end
+if ne get print_style 0 0
+ret print_backdrop
+end
+sky = uint 0x2a2f39
+outdoor = and eq mode 1 ge get art_mode 0 2
+if outdoor
+sky = studio_sky get ray dx get ray dy get ray dz
+end
+if ge get ray dy -0.001f64
+ret sky
+end
+d = div add get ray oy 1.0f64 neg get ray dy
+if gt d 65.0f64
+ret sky
+end
+if and outdoor gt d 12.0f64
+ret sky
+end
+x = fma get ray dx d get ray ox
+z = fma get ray dz d get ray oz
+fc = backdrop x z d
+if outdoor
+blend = fclamp mul sub d 6.2f64 0.18f64 0.0f64 1.0f64
+fc = color_mix fc sky mul mul blend blend sub 3.0f64 mul 2.0f64 blend
+end
+if and eq mode 1 and gt get counts 1 0 and lt d 12.0f64 eq get render_state 6 0
+fc = shadow_lighting fc EMPTY x -1.0f64 z
+ret reflected fc d 0.052f64 ray n
+end
+ret fc
+end
+
+fn sample_pixel x ulong y ulong cam view Camera to uint
+ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+du = div 2.0f64 f64 get render_state 0
+dv = div 2.0f64 f64 get render_state 1
+u = fma add f64 x 0.5f64 du -1.0f64
+v = sub 1.0f64 mul add f64 y 0.5f64 dv
+if eq get render_state 4 0
+cam_ray ray cam u v
+ret trace ray
+end
+ux = mul du 0.25f64
+vy = mul dv 0.25f64
+cam_ray ray cam sub u ux sub v vy
+a = trace ray
+cam_ray ray cam add u ux sub v vy
+b = trace ray
+cam_ray ray cam sub u ux add v vy
+c = trace ray
+cam_ray ray cam add u ux add v vy
+ret color_avg4 a b c trace ray
+end
+
+fn paint index ulong rgb uint to void
+o = add get render_state 2 mul index 3
+put pixels o uchar and shr rgb 16 255
+put pixels add o 1 uchar and shr rgb 8 255
+put pixels add o 2 uchar and rgb 255
+end
+
+note Vertex mode exposes the selected mesh through the surface, including back vertices.
+fn vertex_at x f64 y f64 to ulong
+id = get active 0
+if or eq get kind id EMPTY or ne get hidden id 0 eq get raster_ok 0 0
+ret V_STRIDE
+end
+w = get projection_size 0
+h = get projection_size 1
+dist = 100.0f64
+best = V_STRIDE
+for j ulong get nv id
+q = mul add get first_vertex id j 3
+dx = sub mul div get projected q w get viewport 0 x
+dy = sub mul sub 1.0f64 div get projected add q 1 h get viewport 1 y
+d = fma dx dx mul dy dy
+if lt d dist
+best = j
+dist = d
+end
+end
+ret best
+end
+
+fn vertex_marks to void
+i = get active 0
+if or ne get tool_mode 0 4 or eq get raster_ok 0 0 or eq get kind i EMPTY ne get hidden i 0
+ret
+end
+w = get render_state 0
+h = get render_state 1
+r = ulong fmax 2.0f64 mul 3.2f64 div f64 w get viewport 0
+for j ulong get nv i
+q = mul add get first_vertex i j 3
+x = ulong get projected q
+y = ulong get projected add q 1
+if or or lt x r lt y r or ge x sub w r ge y sub h r
+continue
+end
+for b ulong add mul r 2 1
+for a ulong add mul r 2 1
+dx = sub f64 a f64 r
+dy = sub f64 b f64 r
+d = fma dx dx mul dy dy
+idx = add mul add sub y r b w add sub x r a
+if le d f64 mul r r
+paint idx uint 0x1b202b
+if le d f64 mul sub r 1 sub r 1
+paint idx uint 0xffb25a
+end
+end
+end
+end
+end
+end
+
+fn outline to void
+w = get render_state 0
+h = get render_state 1
+id = uchar get active 0
+if eq get kind ulong id EMPTY
+ret
+end
+r = ulong 1
+if ge w 720
+r = 2
+end
+for y ulong sub h mul r 2
+for x ulong sub w mul r 2
+j = add mul add y r w add x r
+if and eq get shading 0 2 ne get owners j uchar 9
+face = get face_buffer j
+if or ne get face_buffer sub j 1 face ne get face_buffer sub j w face
+if and eq get owners j id eq get render_state 5 0
+paint j uint 0xffb35a
+else
+paint j uint 0xa6bfda
+end
+end
+end
+if or ne get owners j id eq get render_state 5 1
+continue
+end
+if or ne get owners sub j r id or ne get owners add j r id or ne get owners sub j mul w r id ne get owners add j mul w r id
+paint j uint 0xffa449
+end
+end
+end
+end
+
+fn crease a ulong b ulong to bool
+if ne get owners a get owners b
+ret eq int 1 1
+end
+fa = ulong get face_buffer a
+fb = ulong get face_buffer b
+if or eq fa fb or eq fa 0 eq fb 0
+ret eq int 1 0
+end
+p = mul sub fa 1 3
+q = mul sub fb 1 3
+d = mul get face_normals p get face_normals q
+d = fma get face_normals add p 1 get face_normals add q 1 d
+d = fma get face_normals add p 2 get face_normals add q 2 d
+ret lt d 0.79f64
+end
+
+fn styled_edges to void
+w = get render_state 0
+h = get render_state 1
+style = get print_style 0
+r = ulong 1
+if and ge h 600 ne style 3
+r = 2
+end
+for y ulong sub h mul r 2
+for x ulong sub w mul r 2
+j = add mul add y r w add x r
+id = get owners j
+if eq id uchar 9
+continue
+end
+if or crease j sub j r or crease j sub j mul w r or ne id get owners add j r ne id get owners add j mul w r
+line = get paper_colors 2
+if eq style 2
+line = uint 0xff5dbb
+if or eq get preset ulong id 5 eq get preset ulong id 1
+line = uint 0x75ffff
+end
+if eq get preset ulong id 2
+line = uint 0xffdb73
+end
+end
+if eq style 3
+line = uint 0xc3efff
+end
+if and ne get cutout 0 0 eq get render_state 4 1
+line = color_mix uint 0 line mul f64 get coverage j 0.25f64
+end
+paint j line
+end
+end
+end
+end
+
+fn start_frame w ulong h ulong ssaa ulong save ulong draft ulong to void
+put cutout 0 ulong 0
+choose_lighting
+set_palette
+put print_style 0 ulong 0
+if eq get shading 0 1
+put print_style 0 get art_mode 2
+end
+prepare_sky
+put render_state 0 w
+put render_state 1 h
+put render_state 3 ulong 0
+put render_state 4 ssaa
+if eq get shading 0 2
+put render_state 4 ulong 0
+end
+put render_state 5 save
+put render_state 6 draft
+msg_start
+msg_str ppm_a
+msg_num w
+msg_byte uchar 32
+msg_num h
+msg_str ppm_b
+put render_state 2 get mpos 0
+for i ulong get mpos 0
+put pixels i get message i
+end
+end
+
+fn render_rows rows ulong to void
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+w = get render_state 0
+h = get render_state 1
+make_camera div f64 w f64 h cam
+if eq get render_state 3 0
+put raster_ok 0 ulong 0
+if and eq get render_state 6 0 and eq get shading 0 1 eq get print_style 0 0
+project_shadows
+end
+if or eq get render_state 4 0 and eq get render_state 5 0 eq get shading 0 2
+project_scene cam
+end
+end
+for j ulong rows
+y = get render_state 3
+if ge y h
+break
+end
+for x ulong w
+i = add mul y w x
+put ray_index 0 i
+put last_hit 0 uchar 9
+if ne get cutout 0 0
+put coverage i uchar 0
+end
+if ne get print_style 0 0
+print_pixel x y w h
+end
+if eq get raster_ok 0 0
+put face_buffer i uint 0
+end
+paint i sample_pixel x y cam
+put owners i get last_hit 0
+end
+put render_state 3 add y 1
+end
+end
+
+fn finish_frame to int
+n = add get render_state 2 mul 3 mul get render_state 0 get render_state 1
+if ne get print_style 0 0
+styled_edges
+end
+if eq get render_state 5 1
+if eq get shading 0 2
+outline
+end
+put render_state 7 n
+ret 1
+end
+if or eq get print_style 0 0 and gt get tool_mode 0 0 le get tool_mode 0 4
+outline
+end
+vertex_marks
+data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+img = send1 send0 cls ns_image alloc image_data data
+if eq img 0
+status no_image
+ret 0
+end
+set1 get ui 3 image_sel img
+unused = send0 img release_obj
+put render_state 8 add get render_state 8 1
+ret 1
+end
+
+fn viewport_size to void
+unused = send0 get ui 3 bounds
+put viewport 0 fmax 1.0f64 reg_float 80
+put viewport 1 fmax 1.0f64 reg_float 88
+end
+
+fn sized_frame longest f64 ssaa ulong save ulong draft ulong to void
+viewport_size
+w = get viewport 0
+h = get viewport 1
+s = div longest fmax w h
+start_frame ulong fmax 8.0f64 fma w s 0.5f64 ulong fmax 8.0f64 fma h s 0.5f64 ssaa save draft
+end

@@ -1,0 +1,134 @@
+note SPDX-License-Identifier: MIT
+note A zero output follows the last node. Explicit sockets are one-based.
+note A muted operation forwards A, including its copy count. Keep its B link,
+note amount, keys and opcode intact for switching back.
+fn output_socket i ulong to ulong
+socket = get graph_output i
+if eq socket 0
+ret get graph_size i
+end
+ret socket
+end
+
+fn active_opcode p ulong to ulong
+if ne get graph_muted div p 4 uchar 0
+ret 0
+end
+ret ulong get graph p
+end
+
+fn switch_node i ulong index ulong mute bool to int
+if or eq index 0 gt index get graph_size i
+ret 0
+end
+remember_scene
+if mute
+q = div node_pos i sub index 1 4
+put graph_muted q sub uchar 1 get graph_muted q
+else
+if or eq get graph_output i index eq index get graph_size i
+index = 0
+end
+put graph_output i index
+end
+ret 1
+end
+
+note Copy to the end with independent animation, retaining the two input links.
+fn clone_node i ulong index ulong to int
+n = get graph_size i
+if or eq index 0 gt index n
+ret 0
+end
+node = sub index 1
+first = amount_index i node 0
+count = sub amount_index i index 0 first
+total = get amount_count i
+if eq reserve_amounts i add total count 0
+ret 0
+end
+if eq reserve_graph add n 1 0
+ret 0
+end
+remember_scene
+p = node_pos i node
+q = node_pos i n
+for k ulong 4
+put graph add q k get graph add p k
+end
+put graph_muted div q 4 get graph_muted div p 4
+for k ulong count bound 121
+a = amount_pos i add first k
+b = amount_pos i add total k
+put amount_keys b f64 n
+put amount_keys add b 1 get amount_keys add a 1
+put amount_keys add b 2 get amount_keys add a 2
+end
+put amount_count i add total count
+put graph_size i add n 1
+put graph_output i ulong 0
+ret 1
+end
+
+fn unlink_node i ulong index ulong to void
+n = get graph_size i
+drop_amounts i sub index 1
+source = get graph add node_pos i sub index 1 1
+socket = get graph_output i
+if eq socket index
+socket = ulong source
+else
+if gt socket index
+socket = sub socket 1
+end
+end
+if eq socket sub n 1
+socket = 0
+end
+put graph_output i socket
+for j ulong sub n index bound 1073741823
+p = node_pos i add index j
+put graph_muted sub div p 4 1 get graph_muted div p 4
+for k ulong 4
+v = get graph add p k
+if or eq k 1 eq k 2
+if eq v f64 index
+v = source
+end
+if gt v f64 index
+v = sub v 1.0f64
+end
+end
+put graph sub add p k 4 v
+end
+end
+put graph_size i sub n 1
+end
+
+fn read_branch_options i ulong count ulong n ulong apply ulong to int
+if gt add get project_cursor 0 add 16 mul count 8 n
+ret 0
+end
+socket = read_word
+bend = bitcast f64 read_word
+if gt socket count
+ret 0
+end
+if not and ge bend 0.0f64 le bend 1.0f64
+ret 0
+end
+if ne apply 0
+put graph_output i socket
+put cloth_bend i bend
+end
+for j ulong count bound 1073741823
+muted = read_word
+if gt muted 1
+ret 0
+end
+if ne apply 0
+put graph_muted div node_pos i j 4 uchar muted
+end
+end
+ret 1
+end

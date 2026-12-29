@@ -6,7 +6,7 @@ end
 
 fn coast_point x f64 y f64 z f64 to void
 i = get active 0
-p = add mul i V_STRIDE mul get nv i 3
+p = add get vertex_base i mul get nv i 3
 put local_v p x
 put local_v add p 1 y
 put local_v add p 2 z
@@ -157,7 +157,7 @@ ring 1.72f64 0.376f64
 ring 1.748f64 0.376f64
 for j ulong 48
 q = mul add p j 3
-put local_v add mul 4 V_STRIDE q add 0.32f64 get local_v add mul 4 V_STRIDE q
+put local_v add get vertex_base 4 q add 0.32f64 get local_v add get vertex_base 4 q
 end
 for j ulong 8
 a = mul f64 j 0.7853981634f64

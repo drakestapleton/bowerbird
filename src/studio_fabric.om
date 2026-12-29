@@ -1,0 +1,445 @@
+note SPDX-License-Identifier: MIT
+global fabric_rest f64 *
+global fabric_previous f64 *
+global fabric_free f64 *
+global fabric_edges ulong *
+global fabric_length f64 *
+global fabric_boxes ulong *
+note Shared vertex field for joint overrides, node masks and cloth anchors.
+fn vertex_weight i ulong j ulong to f64
+if eq get painted i 0
+ret 0.0f64
+end
+ret get influence add div get vertex_base i 3 j
+end
+
+fn paint_weight i ulong j ulong bone ulong value f64 to void
+base = div get vertex_base i 3
+if eq get painted i 0
+for k ulong get nv i bound 4294967295
+put influence add base k 0.0f64
+put influence_bone add base k uint 0
+end
+put painted i ulong 1
+end
+put influence add base j value
+put influence_bone add base j uint bone
+end
+
+fn write_weights i ulong to void
+write_word get painted i
+if ne get painted i 0
+for j ulong get nv i bound 4294967295
+p = add div get vertex_base i 3 j
+write_word ulong get influence_bone p
+write_word bitcast ulong get influence p
+end
+end
+end
+
+fn read_weights i ulong vertices ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+enabled = read_word
+if eq enabled 0
+ret 1
+end
+if or ne enabled 1 gt vertices div sub n get project_cursor 0 16
+ret 0
+end
+if ne apply 0
+put painted i ulong 1
+end
+for j ulong vertices bound 4294967295
+bone = read_word
+v = bitcast f64 read_word
+if or ge bone get project_need 2 not and ge v 0.0f64 le v 1.0f64
+ret 0
+end
+if ne apply 0
+p = add div get vertex_base i 3 j
+put influence_bone p uint bone
+put influence p v
+end
+end
+ret 1
+end
+
+note Position based dynamics. Replay from the evaluated mesh to make reverse scrubs deterministic.
+fn cloth_enabled i ulong to bool
+mode = get fx add mul i FX_SIZE 3
+ret or eq mode 3.0f64 eq mode 4.0f64
+end
+
+note Self-contact uses a sparse grid rebuilt on each constraint pass. Each particle
+note has radius at most a fifth of its shortest incident nonzero rest edge.
+global fold_bucket ulong *
+global fold_next ulong *
+global fold_cell long *
+global fold_radius f64 *
+global fold_mask ulong 1
+global fold_width f64 1
+
+fn prepare_folds start ulong vertices ulong edges ulong to int
+cap = ulong 16
+while lt cap mul vertices 2 bound 34
+cap = mul cap 2
+end
+a = enlarge fold_bucket cap
+b = enlarge fold_next vertices
+c = enlarge fold_cell mul vertices 3
+d = enlarge fold_radius vertices
+if ne or or a b or c d 0
+ret 0
+end
+put fold_mask 0 sub cap 1
+for j ulong vertices bound 4294967295
+put fold_radius j 0.0f64
+end
+for j ulong edges bound 6442450941
+r = mul 0.2f64 get fabric_length j
+if le r EPS
+continue
+end
+for k ulong 2
+v = div sub get fabric_edges add mul j 2 k start 3
+if or eq get fold_radius v 0.0f64 lt r get fold_radius v
+put fold_radius v r
+end
+end
+end
+width = 0.000001f64
+for j ulong vertices bound 4294967295
+width = fmax width mul 2.0f64 get fold_radius j
+end
+put fold_width 0 width
+ret 1
+end
+
+fn fold_hash x long y long z long to ulong
+note Negative cells need their bit patterns. A numeric conversion to ulong traps.
+h = xor mul bitcast ulong x 73856093 mul bitcast ulong y 19349663
+ret and xor h mul bitcast ulong z 83492791 get fold_mask 0
+end
+
+fn separate_fold start ulong a ulong b ulong to void
+left = mul a 3
+right = mul b 3
+u = add start left
+v = add start right
+wa = get fabric_free a
+wb = get fabric_free b
+r = add get fold_radius a get fold_radius b
+distance = fabric_distance u v
+if or ge distance r le add wa wb EPS
+ret
+end
+axis = new f64 3 0.0f64
+length = distance
+if gt distance EPS
+for k ulong 3
+put axis k sub get world_v add u k get world_v add v k
+end
+else
+length = 0.0f64
+for k ulong 3
+delta = sub get fabric_rest add left k get fabric_rest add right k
+length = fma delta delta length
+put axis k delta
+end
+length = fsqrt length
+if le length EPS
+put axis 2 1.0f64
+length = 1.0f64
+end
+end
+scale = div sub r distance mul length add wa wb
+for k ulong 3
+step = mul get axis k scale
+put world_v add u k fma wa step get world_v add u k
+put world_v add v k fma neg wb step get world_v add v k
+end
+end
+
+fn fold_neighbours start ulong j ulong x long y long z long to void
+entry = get fold_bucket fold_hash x y z
+while ne entry 0 bound 4294967295
+other = sub entry 1
+p = mul other 3
+if and eq get fold_cell p x and eq get fold_cell add p 1 y eq get fold_cell add p 2 z
+separate_fold start j other
+end
+entry = get fold_next other
+end
+end
+
+fn fold_contacts start ulong vertices ulong to void
+for j ulong add get fold_mask 0 1 bound 8589934592
+put fold_bucket j ulong 0
+end
+for j ulong vertices bound 4294967295
+if eq get fold_radius j 0.0f64
+continue
+end
+p = mul j 3
+for k ulong 3
+v = div get world_v add start add p k get fold_width 0
+cell = long fclamp v -1.0e18f64 1.0e18f64
+if lt v f64 cell
+cell = sub cell long 1
+end
+put fold_cell add p k cell
+end
+x = get fold_cell p
+y = get fold_cell add p 1
+z = get fold_cell add p 2
+for t ulong 27
+fold_neighbours start j add x sub long rem t 3 long 1 add y sub long rem div t 3 3 long 1 add z sub long div t 9 long 1
+end
+key = fold_hash x y z
+put fold_next j get fold_bucket key
+put fold_bucket key add j 1
+end
+end
+
+fn fabric_distance a ulong b ulong to f64
+x = sub get world_v a get world_v b
+y = sub get world_v add a 1 get world_v add b 1
+z = sub get world_v add a 2 get world_v add b 2
+ret fsqrt fma x x fma y y mul z z
+end
+
+fn reserve_fabric vertices ulong edges ulong to int
+a = enlarge fabric_rest mul vertices 3
+b = enlarge fabric_previous mul vertices 3
+c = enlarge fabric_free vertices
+d = enlarge fabric_edges mul edges 2
+e = enlarge fabric_length edges
+if ne or or a b or c or d e 0
+ret 0
+end
+ret 1
+end
+
+fn fabric_setup i ulong start ulong vertices ulong edges ulong to int
+if eq reserve_fabric vertices edges 0
+ret 0
+end
+for j ulong vertices bound 4294967295
+put fabric_free j sub 1.0f64 vertex_weight i rem j get nv i
+for k ulong 3
+p = add mul j 3 k
+put fabric_rest p get world_v add start p
+put fabric_previous p get world_v add start p
+end
+end
+for j ulong edges bound 6442450941
+q = add mul get first_triangle i 3 j
+next = add q 1
+if eq rem j 3 2
+next = sub q 2
+end
+u = mul ulong get world_t q 3
+v = mul ulong get world_t next 3
+put fabric_edges mul j 2 u
+put fabric_edges add mul j 2 1 v
+put fabric_length j fabric_distance u v
+end
+if eq prepare_bends i edges 0
+ret 0
+end
+if eq get fx add mul i FX_SIZE 3 4.0f64
+ret prepare_folds start vertices edges
+end
+ret 1
+end
+
+fn fabric_constraint start ulong j ulong stiffness f64 to void
+a = get fabric_edges mul j 2
+b = get fabric_edges add mul j 2 1
+wa = get fabric_free div sub a start 3
+wb = get fabric_free div sub b start 3
+length = fabric_distance a b
+if or le length EPS le add wa wb EPS
+ret
+end
+c = mul stiffness div sub length get fabric_length j mul length add wa wb
+for k ulong 3
+x = add a k
+y = add b k
+delta = mul c sub get world_v y get world_v x
+put world_v x fma wa delta get world_v x
+put world_v y fma neg wb delta get world_v y
+end
+end
+
+fn fabric_box q ulong i ulong to void
+axis = ulong 0
+shift = 1.0e30f64
+for k ulong 3
+x = get world_v add q k
+low = sub body_min i k x
+high = sub body_max i k x
+if or ge low 0.0f64 le high 0.0f64
+ret
+end
+if lt neg low fabs shift
+axis = k
+shift = low
+end
+if lt high fabs shift
+axis = k
+shift = high
+end
+end
+put world_v add q axis add get world_v add q axis shift
+end
+
+fn fabric_integrate i ulong start ulong vertices ulong t ulong to void
+accel = new f64 3 0.0f64
+b = mul i FX_SIZE
+param = mul i 3
+dt = div 1.0f64 48.0f64
+drag = div 1.0f64 fma dt get body_params add param 2 1.0f64
+wind = div fma 0.25f64 fsin mul 0.13f64 f64 t 1.0f64 get body_params param
+put accel 0 mul wind get fx add b 4
+put accel 1 fma wind get fx add b 5 -9.81f64
+put accel 2 mul wind get body_params add param 1
+fabric_predict start vertices dt drag view accel
+end
+
+fn fabric_predict start ulong vertices ulong dt f64 drag f64 accel view f64 * to void
+for j ulong vertices bound 4294967295
+if eq get fabric_free j 0.0f64
+continue
+end
+for k ulong 3
+p = add mul j 3 k
+q = add start p
+x = get world_v q
+v = sub x get fabric_previous p
+put fabric_previous p x
+put world_v q fma mul dt dt get accel k fma drag v x
+end
+end
+end
+
+fn fabric_step i ulong start ulong vertices ulong edges ulong boxes ulong t ulong to void
+fabric_integrate i start vertices t
+for pass ulong 3
+for j ulong edges bound 6442450941
+fabric_constraint start j 1.0f64
+end
+for j ulong get bend_count 0 bound 3221225470
+fabric_constraint start add edges j get cloth_bend i
+end
+if eq get fx add mul i FX_SIZE 3 4.0f64
+fold_contacts start vertices
+end
+for j ulong vertices bound 4294967295
+w = get fabric_free j
+if eq w 0.0f64
+continue
+end
+p = mul j 3
+q = add start p
+if lt w 1.0f64
+for k ulong 3
+put world_v add q k flerp get fabric_rest add p k get world_v add q k w
+end
+end
+for k ulong boxes bound 4294967295
+fabric_box q get fabric_boxes k
+end
+if lt get world_v add q 1 -1.0f64
+v = sub get world_v add q 1 get fabric_previous add p 1
+put world_v add q 1 -1.0f64
+put fabric_previous add p 1 fma get fx add mul i FX_SIZE 6 fmin v 0.0f64 -1.0f64
+end
+end
+end
+end
+
+fn simulate_fabric to int
+if eq get playhead 0 0
+ret 1
+end
+boxes = ulong 0
+rc = enlarge fabric_boxes get visible_count 0
+if ne rc 0
+ret 0
+end
+for k ulong get visible_count 0 bound 4294967295
+i = get visible_ids k
+if eq get fx add mul i FX_SIZE 3 2.0f64
+put fabric_boxes boxes i
+boxes = add boxes 1
+end
+end
+for k ulong get visible_count 0 bound 4294967295
+i = get visible_ids k
+if not cloth_enabled i
+continue
+end
+start = mul get first_vertex i 3
+vertices = evaluated_vertices i
+edges = mul evaluated_triangles i 3
+if eq fabric_setup i start vertices edges 0
+ret 0
+end
+for t ulong mul get playhead 0 2
+fabric_step i start vertices edges boxes t
+end
+end
+ret 1
+end
+
+note A triangulated panel with a fixed left seam. All points and pin weights remain editable.
+fn add_fabric cols ulong rows ulong to int
+if or eq cols 0 eq rows 0
+ret 0
+end
+if or gt cols 2147483647 gt rows 2147483647
+ret 0
+end
+i = free_slot
+if eq i NO_SLOT
+ret 0
+end
+stride = add cols 1
+vc = mul stride add rows 1
+tc = mul 2 mul cols rows
+if eq prepare_mesh vc tc 0
+ret 0
+end
+if eq reserve_mesh i vc tc 0
+ret 0
+end
+for y ulong add rows 1 bound 2147483648
+for x ulong stride bound 2147483648
+u = div f64 x f64 cols
+v = div f64 y f64 rows
+idx = work_point fma 3.2f64 u -1.6f64 fma 1.8f64 v -0.9f64 mul 0.04f64 fsin mul u 12.0f64
+if and ne x 0 ne y 0
+base = sub sub idx stride 1
+work_triangle base add base 1 idx
+work_triangle base idx sub idx 1
+end
+end
+end
+remember_scene
+create_object i 3 0.0f64 1.35f64 0.0f64 1.0f64 1
+if eq commit_mesh i 0
+ret 0
+end
+for y ulong add rows 1 bound 2147483648
+paint_weight i mul y stride 0 1.0f64
+end
+p = mul i FX_SIZE
+put fx add p 3 3.0f64
+put fx add p 4 8.0f64
+put body_params add mul i 3 1 5.0f64
+put body_params add mul i 3 2 1.2f64
+ret 1
+end

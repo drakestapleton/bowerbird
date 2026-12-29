@@ -12,7 +12,7 @@ put ring_state 2 ulong 0
 end
 
 fn part_triangle i ulong a ulong b ulong c ulong to void
-p = add mul i T_STRIDE mul get nt i 3
+p = add get triangle_base i mul get nt i 3
 put local_t p uint a
 put local_t add p 1 uint b
 put local_t add p 2 uint c
@@ -34,7 +34,7 @@ if eq get ring_state 2 1
 y = sub 0.81f64 z
 z = h
 end
-p = add mul i V_STRIDE mul add start j 3
+p = add get vertex_base i mul add start j 3
 put local_v p fma cs x mul sn z
 put local_v add p 1 y
 put local_v add p 2 fma cs z neg mul sn x

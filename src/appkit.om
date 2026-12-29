@@ -4,7 +4,7 @@ global regs uchar 128
 global cstr uchar 512
 global runtime ulong 8
 global ui ulong 64
-global controls ulong 128
+global controls ulong 256
 global clicks ulong 5
 global message uchar 512
 global mpos ulong 1

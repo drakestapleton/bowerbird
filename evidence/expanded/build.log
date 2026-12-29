@@ -1,0 +1,90 @@
+PASS omega-blender foundation tests (42/42)
+PASS studio geometry, keyframes, history, project validation and round trips
+PASS 300 objects, 13720 triangles, owner 299, large v3 restore, history, invalid graph and linked poses
+PASS bone interpolation, weighted vertices, graph branching, floor bounce, reverse seek and unchanged base mesh
+PASS concave OBJ, relative indices, exponents, rejected bad indices, 65536 triangles on one mesh, save, undo and reload
+PASS two-link IK reach and clamping, fixed collider, dynamic contacts, reverse seek, array and ring topology, socket reroute and history
+PASS 17-bone chain, endpoint, interpolated angles, mixed v4 scene, invalid UTF-8 and material rejection, face topology and undo
+PASS unequal mass impact, Z damping, all 121 baked poses on two objects, hidden body, v5 reload, malformed mass, undo and redo
+PASS nested Join, branch offsets, scale, animated orbit, repeated Mix, unused large array, independent instance indices and reload
+PASS cloth pins, wind, rest lengths, reverse scrubbing, floor and box collision, v7 reload, damaged weight and bone rejection
+PASS painted joint override, extrusion, storage relocation, undo, masked branches, indexed copies and animated fields
+PASS two morph targets with distinct keys, painted subdivision across shared edges, mirror, inset, reload and undo
+PASS XZY matrix, inverse, mixed v8 restore, exact animated scales, physics bake, undo and damaged scale rejection
+PASS sparse node keys, out-of-order insertion, replace, erase, copy, v9 reload, invalid time and amount, static copy counts
+PASS 121 frames of rig, transformed cloth and keyed graph baked to editable shapes, every vertex compared, cancel, undo and redo
+PASS sparse multi-joint skinning, growth, locked weights, shared midpoint, extrusion, undo, independent duplicate and corrupt v10 rejection
+PASS 3D bind parity, branching, sibling isolation, XYZ interpolation, spatial IK, mixed v11, invalid parent rejection and undo
+PASS cloth self-contact: coincidence, pinned point, negative grid boundary, unequal mobility, replay, reload and v11 rejection
+PASS group field, snapping, sphere projection, jitter, Grid, Helix, two keyed rotation axes, v12 round trip and old-version rejection
+PASS local split, midpoint morph, painted and group interpolation, diagonal rotation, signed volume, boundary, nonmanifold, undo and animated rig reflection
+PASS retime mixed keys, sorted sparse node tracks, IK chain and XYZ pose, object isolation, interpolation, v13 reload, occupied target, undo and redo
+PASS triangular and quad boundary fill, winding, volume, group and shape preservation, closed mesh and duplicate rejection, undo and redo
+PASS cloth bending: 107 interior springs, pinned seam, self-contact, repeatable reverse seeking, v14 reload and zero stiffness fallback
+PASS graph output, muted Join and Array demand, cloned animation, deleted links, slot growth, v14 reload, malformed output, stiffness and flag rejection
+PASS translated poses: rotated parent, independent child, mirror, mixed retime, v15 reload, invalid offset and v11 cleanup
+Fixture: action.raw
+Fixture: objects / vertices / triangles: 6 3042 5808 
+PASS Blender 4.02: six meshes, owner Z location mapped to Y, evaluated keys, project reload
+Fixture: cubes.raw
+Fixture: objects / vertices / triangles: 3 24 36 
+PASS Blender 3.00: shared mesh split into three positioned cubes, golden OBJ vertex, names restored from v4
+Fixture: cubesphere.raw
+Fixture: objects / vertices / triangles: 1 386 768 
+PASS Blender 2.62: Cube, 386 vertices, 768 triangles, basis and relative target, shape animation, v6 reload, malformed target rejected
+Fixture: curves.raw
+Fixture: objects / vertices / triangles: 1 8 12 
+PASS Blender location F-curve: ten upstream reference values, held endpoints, constant and linear modes, invalid time and cyclic links rejected
+Fixture: euler.raw
+Fixture: objects / vertices / triangles: 2 1014 1936 
+PASS Blender 2.92: ten input Euler angles, five filtered reference angles, unchanged orientation, undo and v8 reload
+Fixture: extreme.raw
+Fixture: objects / vertices / triangles: 1 8 12 
+PASS Blender location F-curve: ten upstream reference values, held endpoints, constant and linear modes, invalid time and cyclic links rejected
+Fixture: groups.raw
+Fixture: objects / vertices / triangles: 1 8 12 
+PASS Blender 5.00: both named groups on all eight vertices, locked normalization, v10 reload, malformed memberships and cyclic list rejected
+Fixture: hier.raw
+Fixture: objects / vertices / triangles: 13 104 156 
+PASS Blender 2.78: 13 cubes, Cube.012 world translation (1,3,4) and rotated basis, parent cycle rejected
+Fixture: ik.raw
+Fixture: objects / vertices / triangles: 4 204 272 
+PASS Blender 2.78 IK: four armatures, 34 named bones, parent offsets, rest vertices, XYZ skinning, v11 reload, invalid parent and sibling cycle rejection
+Fixture: modifier.raw
+Fixture: objects / vertices / triangles: 16 8112 15488 
+PASS Blender modifier inputs: 16 distinct base meshes, 8112 vertices, 15488 triangles, named groups and project reload
+Fixture: pose.raw
+Fixture: objects / vertices / triangles: 1 18 24 
+Pose: bones / rotation tracks / location tracks: 3 3 0 
+PASS Blender 2.79 pose: three named quaternion tracks, 121 frames, rest import, undo, v11 reload, invalid channel and cyclic pose rejection
+Fixture: remap.raw
+Fixture: objects / vertices / triangles: 6 1021 1976 
+PASS Blender 5.01: six separately resolved mesh data blocks, shared action slots, unassigned slot, shape curve, reload and cross-ID rejection
+PASS edited Blender 5.01 fixture: animated parent, translated inverse, scaled and rotated child, 121 world-space points, reload and shear rejection
+Fixture: rotation.raw
+Fixture: objects / vertices / triangles: 2 1014 1936 
+Pose: bones / rotation tracks / location tracks: 10 8 2 
+PASS Blender 5.02 pose: slotted action, quaternion, XYZ, ZYX, axis-angle, 360 degree turn, partial channels, location-only bone, v15 reload and bad axis rejection
+Fixture: scale.raw
+Fixture: objects / vertices / triangles: 7 140 252 
+PASS Blender 3.00: all seven scaled spheres have outward winding; mirrored and rotated vertex matches upstream OBJ
+Fixture: sculpt.raw
+Fixture: objects / vertices / triangles: 1 6146 12288 
+PASS Blender 4.03 sculpting: 6146 vertices, 12288 triangles, armature modifier, group binding, pose, key, v11 reload, undo, renamed group and corrupt links
+Fixture: slots.raw
+Fixture: objects / vertices / triangles: 1 507 968 
+PASS Blender 4.04: assigned action slot, quaternion orientation, strip offset, inactive slot isolation, broken array rejection and reload
+Fixture: startup.raw
+Fixture: objects / vertices / triangles: 1 8 12 
+PASS Blender startup: name, material, quaternion, axis-angle, six Euler orders and invalid rotation rejection
+PASS Blender startup: 8 vertices, 12 triangles, centered unit half-extents, corrupt index and truncation rejected, undo restored Coast
+Fixture: suz.raw
+Fixture: objects / vertices / triangles: 1 505 968 
+PASS Blender 3.00: Monkey, 505 vertices, 968 triangles, malformed polygon rejected
+Fixture: textures.raw
+Fixture: objects / vertices / triangles: 4 32 48 
+PASS Blender 3.02: four named meshes and 48 triangles; external texture graphs skipped
+Fixture: visibility.raw
+Fixture: objects / vertices / triangles: 1 42 56 
+PASS Blender 5.04 compact SDNA: seven rest bones without Mesh schema, named hierarchy and v11 reload
+-rwxr-xr-x@ 1 user  staff   916K Dec 29 11:41 $JOB/ten/app/OmegaBlender.app/Contents/MacOS/OmegaBlender

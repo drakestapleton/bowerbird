@@ -1,0 +1,1079 @@
+note SPDX-License-Identifier: MIT
+note Parent is one-based (zero at a root). Head and tail are in mesh rest space.
+note X and Y rotation and three rest-space pose offsets share the Z rotation key mask.
+global rig_base ulong *
+global rig_capacity ulong *
+global rig_end ulong 1
+global rig_data f64 *
+global rig_world f64 *
+global saved_spatial f64 *
+
+fn joint_count i ulong to ulong
+if ne get rig_count i 0
+ret get rig_count i
+end
+ret add get extensions i 2
+end
+
+fn reserve_rig_slots cap ulong to int
+a = enlarge rig_base cap
+b = enlarge rig_capacity cap
+c = enlarge rig_count cap
+if ne or a or b c 0
+ret 0
+end
+ret 1
+end
+
+fn rig_pos i ulong j ulong to ulong
+ret mul add get rig_base i j RIG_STRIDE
+end
+
+fn bone_track i ulong j ulong k ulong to ulong
+ret add rig_pos i j add 7 mul k JOINT_WORDS
+end
+
+fn reserve_rig i ulong count ulong to int
+if le count get rig_capacity i
+ret 1
+end
+if gt count 4294967295
+ret 0
+end
+cap = ulong 2
+while lt cap count bound 32
+cap = mul cap 2
+end
+start = get rig_end 0
+size = add start cap
+if gt size div 1152921504606846975 RIG_STRIDE
+ret 0
+end
+a = enlarge rig_data mul size RIG_STRIDE
+b = enlarge rig_world mul cap 16
+c = enlarge joints mul cap 4
+if ne or a or b c 0
+ret 0
+end
+for j ulong mul get rig_count i RIG_STRIDE bound 1152921504606846975
+put rig_data add mul start RIG_STRIDE j get rig_data add rig_pos i 0 j
+end
+put rig_base i start
+put rig_capacity i cap
+put rig_end 0 size
+ret 1
+end
+
+fn copy_rig i ulong dst ulong to void
+put rig_count dst get rig_count i
+for j ulong mul get rig_count i RIG_STRIDE bound 1152921504606846975
+put rig_data add rig_pos dst 0 j get rig_data add rig_pos i 0 j
+end
+end
+
+fn has_joint_offsets i ulong to bool
+for j ulong get rig_count i bound 4294967295
+base = bone_track i j 2
+for k ulong sub RIG_STRIDE BONE_WORDS
+if ne get rig_data add base k 0.0f64
+ret true
+end
+end
+end
+ret false
+end
+
+fn stored_bone_words to ulong
+if ge get project_version 0 15
+ret RIG_STRIDE
+end
+ret BONE_WORDS
+end
+
+fn write_rig i ulong to void
+write_word get rig_count i
+for j ulong get rig_count i bound 4294967295
+for k ulong stored_bone_words bound 617
+write_word bitcast ulong get rig_data add rig_pos i j k
+end
+end
+end
+
+fn valid_parent v f64 j ulong to bool
+if not and ge v 0.0f64 le v f64 j
+ret false
+end
+ret eq v f64 ulong v
+end
+
+fn read_rig i ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+count = read_word
+if eq count 0
+ret 1
+end
+if and ne count get project_need 2 not and eq count 1 eq get project_need 2 2
+ret 0
+end
+size = stored_bone_words
+if gt count div sub n get project_cursor 0 mul size 8
+ret 0
+end
+if eq reserve_rig i count 0
+ret 0
+end
+for j ulong count bound 4294967295
+for k ulong RIG_STRIDE
+v = 0.0f64
+if lt k size
+v = bitcast f64 read_word
+end
+if not le fabs v 1000000.0f64
+ret 0
+end
+if eq k 0
+if not valid_parent v j
+ret 0
+end
+end
+if and and ge k 7 lt k BONE_WORDS gt fabs v 360.0f64
+ret 0
+end
+if ne apply 0
+put rig_data add rig_pos i j k v
+end
+end
+end
+if ne apply 0
+put rig_count i count
+end
+ret 1
+end
+
+fn key_spatial i ulong t ulong to void
+for j ulong get rig_count i bound 4294967295
+for k ulong RIG_TRACKS
+p = bone_track i j k
+put rig_data add p add 1 t get rig_data p
+end
+end
+end
+
+fn evaluate_spatial i ulong lo ulong hi ulong u f64 to void
+for j ulong get rig_count i bound 4294967295
+for k ulong RIG_TRACKS
+p = bone_track i j k
+put rig_data p flerp get rig_data add p add lo 1 get rig_data add p add hi 1 u
+end
+end
+end
+
+fn film_spatial i ulong restore bool to void
+for j ulong get rig_count i bound 4294967295
+for k ulong RIG_TRACKS
+p = bone_track i j k
+q = add mul add get rig_base i j RIG_TRACKS k
+if restore
+put rig_data p get saved_spatial q
+else
+put saved_spatial q get rig_data p
+end
+end
+end
+end
+
+note Conjugate local rotations by X reflection: Y and Z angles change sign.
+fn mirror_rig i ulong to void
+for j ulong get rig_count i bound 4294967295
+p = rig_pos i j
+put rig_data add p 1 neg get rig_data add p 1
+put rig_data add p 4 neg get rig_data add p 4
+q = bone_track i j 1
+r = bone_track i j 2
+for t ulong JOINT_WORDS
+put rig_data add q t neg get rig_data add q t
+put rig_data add r t neg get rig_data add r t
+end
+end
+for j ulong add get extensions i 2 bound 4294967295
+set_joint_angle i j neg joint_angle i j
+for t ulong 121
+if lt j 2
+q = add bone_key i t add 1 j
+put fx q neg get fx q
+else
+q = add extra_angle i sub j 2 add 1 t
+put chain_data q neg get chain_data q
+end
+end
+end
+end
+
+fn read_parent dst edit Mat4 parent ulong to void
+if eq parent 0
+m4_identity dst
+ret
+end
+for k ulong 16
+put dst m k get rig_world add mul sub parent 1 16 k
+end
+end
+
+note Compose parent * T(head + offset) * Rz * Ry * Rx * T(-head).
+fn forward_spatial i ulong to void
+parent = new Mat4 0.0f64
+step = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+rot = new Mat4 0.0f64
+for j ulong get rig_count i bound 4294967295
+p = rig_pos i j
+read_parent parent ulong get rig_data p
+m4_rotate_z step fdeg2rad joint_angle i j
+m4_rotate_y tmp fdeg2rad get rig_data bone_track i j 1
+m4_mul rot step tmp
+m4_rotate_x step fdeg2rad get rig_data bone_track i j 0
+m4_mul tmp rot step
+for k ulong 3
+d = add get rig_data add p add k 1 get rig_data bone_track i j add 2 k
+for a ulong 3
+d = fma neg get tmp m add mul a 4 k get rig_data add p add a 1 d
+end
+put tmp m add k 12 d
+end
+m4_mul rot parent tmp
+for k ulong 16
+put rig_world add mul j 16 k get rot m k
+end
+end
+end
+
+fn rig_component j ulong k ulong x f64 y f64 z f64 to f64
+p = add mul j 16 k
+ret fma get rig_world p x fma get rig_world add p 4 y fma get rig_world add p 8 z get rig_world add p 12
+end
+
+fn rig_point i ulong j ulong endpoint ulong k ulong to f64
+p = add rig_pos i j add 1 mul endpoint 3
+ret rig_component j k get rig_data p get rig_data add p 1 get rig_data add p 2
+end
+
+note Cyclic coordinate descent. Rotate the selected tip about each parent-frame axis in X, Y, Z order.
+global ik_end f64 3
+global ik_target f64 3
+global ik_axis f64 3
+global ik_pivot f64 3
+
+fn hinge_axis i ulong j ulong k ulong to void
+if eq k 0
+for t ulong 3
+put ik_axis t get rig_world add mul j 16 t
+end
+ret
+end
+parent = new Mat4 0.0f64
+read_parent parent ulong get rig_data rig_pos i j
+angle = fdeg2rad joint_angle i j
+for t ulong 3
+value = get parent m add t 8
+if eq k 1
+value = fma neg fsin angle get parent m t mul fcos angle get parent m add t 4
+end
+put ik_axis t value
+end
+end
+
+fn turn_hinge i ulong j ulong k ulong to void
+hinge_axis i j k
+u = new f64 3 0.0f64
+v = new f64 3 0.0f64
+along = 0.0f64
+for t ulong 3
+a = sub get ik_end t get ik_pivot t
+put u t a
+put v t sub get ik_target t get ik_pivot t
+along = fma a get ik_axis t along
+end
+cross = new f64 3 0.0f64
+sn = 0.0f64
+cs = 0.0f64
+for t ulong 3
+a = rem add t 1 3
+b = rem add t 2 3
+w = sub mul get ik_axis a get u b mul get ik_axis b get u a
+put cross t w
+sn = fma w get v t sn
+cs = fma sub get u t mul along get ik_axis t get v t cs
+end
+if lt add fabs sn fabs cs 0.00000000000001f64
+ret
+end
+delta = fatan2 sn cs
+if eq k 2
+set_joint_angle i j frad2deg fwrap_pi add fdeg2rad joint_angle i j delta
+else
+p = bone_track i j k
+put rig_data p frad2deg fwrap_pi add fdeg2rad get rig_data p delta
+end
+for t ulong 3
+d = mul along get ik_axis t
+r = fma fsin delta get cross t fma fcos delta sub get u t d d
+put ik_end t add get ik_pivot t r
+end
+end
+
+fn solve_spatial i ulong tip ulong x f64 y f64 z f64 to void
+put ik_target 0 x
+put ik_target 1 y
+put ik_target 2 z
+for pass ulong 32
+forward_spatial i
+error = 0.0f64
+for k ulong 3
+v = rig_point i tip 1 k
+put ik_end k v
+d = sub v get ik_target k
+error = fma d d error
+end
+if lt error 0.000000000001f64
+break
+end
+j = tip
+for step ulong add tip 1 bound 4294967295
+for k ulong 3
+put ik_pivot k rig_point i j 0 k
+end
+for k ulong 3
+turn_hinge i j k
+end
+parent = ulong get rig_data rig_pos i j
+if eq parent 0
+break
+end
+j = sub parent 1
+end
+end
+forward_spatial i
+end
+
+fn skin_spatial i ulong vertex ulong to void
+v = member_vertex i vertex
+x = get signals 0
+y = get signals 1
+z = get signals 2
+sum = new f64 3 0.0f64
+total = 0.0f64
+if ne get group_count i 0
+for t ulong get member_count v bound 4294967295
+q = add get member_base v t
+j = ulong get member_group q
+if ge j get rig_count i
+continue
+end
+w = get member_value q
+total = add total w
+for k ulong 3
+put sum k fma w rig_component j k x y z get sum k
+end
+end
+end
+weight = vertex_weight i vertex
+for k ulong 3
+u = get signals k
+if gt total 0.0f64
+u = div get sum k total
+end
+if gt weight 0.0f64
+j = ulong get influence_bone v
+if lt j get rig_count i
+u = flerp u rig_component j k x y z weight
+end
+end
+put signals k u
+end
+end
+
+note Materialize the same bind pivots and adjacent-bone weights used by the original procedural chain.
+fn make_spatial i ulong to int
+if or ne get rig_count i 0 eq get fx mul i FX_SIZE 0.0f64
+ret 0
+end
+n = joint_count i
+if or eq reserve_rig i n 0 eq reserve_groups i n 0
+ret 0
+end
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+if eq reserve_row v add get member_count v 2 0
+ret 0
+end
+end
+measure_bind i
+h = fmax 0.000001f64 sub get bind_bounds 4 get bind_bounds 1
+cx = mul 0.5f64 add get bind_bounds 0 get bind_bounds 3
+cz = mul 0.5f64 add get bind_bounds 2 get bind_bounds 5
+remember_scene
+for j ulong n bound 4294967295
+p = rig_pos i j
+for k ulong RIG_STRIDE
+put rig_data add p k 0.0f64
+end
+put rig_data p f64 j
+for k ulong 2
+q = add p mul k 3
+put rig_data add q 1 cx
+put rig_data add q 2 fma h div f64 add j k f64 n get bind_bounds 1
+put rig_data add q 3 cz
+end
+if ge j get group_count i
+q = add get group_base i j
+put group_lock q uchar 0
+put group_names mul q NAME_BYTES uchar 0
+end
+end
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+if eq get group_count i 0
+put member_count v ulong 0
+end
+bound_weight = false
+for k ulong get member_count v bound 4294967295
+p = add get member_base v k
+if and lt ulong get member_group p n gt get member_value p 0.0f64
+bound_weight = true
+end
+end
+if bound_weight
+continue
+end
+y = sub get local_v add mul v 3 1 get bind_bounds 1
+along = mul div y h f64 n
+right = ulong fclamp add along 0.5f64 1.0f64 f64 sub n 1
+w = fclamp fma sub along f64 right 2.5f64 0.5f64 0.0f64 1.0f64
+ok = assign_member v sub right 1 sub 1.0f64 w
+ok = assign_member v right w
+end
+if lt get group_count i n
+put group_count i n
+end
+put rig_count i n
+ret 1
+end
+
+fn add_child i ulong parent ulong to int
+n = get rig_count i
+if ge parent n
+ret 0
+end
+if or eq reserve_rig i add n 1 0 eq reserve_groups i add n 1 0
+ret 0
+end
+if eq reserve_chain i sub n 1 0
+ret 0
+end
+src = rig_pos i parent
+p = rig_pos i n
+for k ulong 3
+q = add src add k 1
+t = sub mul 2.0f64 get rig_data add q 3 get rig_data q
+if not le fabs t 1000000.0f64
+ret 0
+end
+end
+remember_scene
+if gt n 1
+ok = extend_chain i
+end
+for k ulong RIG_STRIDE
+put rig_data add p k 0.0f64
+end
+put rig_data p f64 add parent 1
+for k ulong 3
+q = add src add k 1
+t = get rig_data add q 3
+put rig_data add p add k 1 t
+put rig_data add p add k 4 sub mul 2.0f64 t get rig_data q
+end
+if eq get group_count i 0
+for j ulong get nv i bound 4294967295
+put member_count member_vertex i j ulong 0
+end
+end
+while le get group_count i n bound 4294967295
+g = add get group_base i get group_count i
+put group_names mul g NAME_BYTES uchar 0
+put group_lock g uchar 0
+put group_count i add get group_count i 1
+end
+put rig_count i add n 1
+ret 1
+end
+
+note Blender armature IDs use a forest of sibling lists, each with a separate child list.
+text arm_type "bArmature"
+text bone_type "Bone"
+text arm_roots "bonebase"
+text bone_children "childbase"
+text bone_head "arm_head[3]"
+text bone_tail "arm_tail[3]"
+global arm_layout ulong 10
+global bone_blocks ulong *
+global bone_parents ulong *
+global bone_addresses ulong *
+
+fn arm_schema to int
+arm = dna_find arm_type
+bone = dna_find bone_type
+if or eq arm NO_SLOT eq bone NO_SLOT
+ret 0
+end
+put arm_layout 0 get dna_sizes arm
+put arm_layout 1 field_position arm arm_roots 16
+put arm_layout 2 get dna_sizes bone
+put arm_layout 3 field_position bone dna_next 8
+put arm_layout 4 field_position bone dna_prev 8
+put arm_layout 5 field_position bone dna_parent 8
+put arm_layout 6 field_position bone bone_children 16
+put arm_layout 7 field_position bone bone_head 12
+put arm_layout 8 field_position bone bone_tail 12
+put arm_layout 9 field_position bone dna_group_name 64
+for k ulong 10
+if eq get arm_layout k NO_SLOT
+ret 0
+end
+end
+a = enlarge bone_blocks get blend_blocks 0
+b = enlarge bone_parents get blend_blocks 0
+c = enlarge bone_addresses get blend_blocks 0
+if ne or a or b c 0
+ret 0
+end
+ret 1
+end
+
+fn arm_tree arm ulong to ulong
+count = ulong 0
+for parent ulong add get blend_blocks 0 1 bound 16777216
+if gt parent count
+break
+end
+list = add arm get arm_layout 1
+owner = ulong 0
+if ne parent 0
+list = add get bone_blocks sub parent 1 get arm_layout 6
+owner = get bone_addresses sub parent 1
+end
+prev = ulong 0
+refpos = list
+while ne raw_ptr refpos 0 bound 1000000
+if ge count get blend_blocks 0
+ret NO_SLOT
+end
+bone = data_block refpos get arm_layout 2
+if eq bone 0
+ret NO_SLOT
+end
+if or ne raw_ptr add bone get arm_layout 4 prev ne raw_ptr add bone get arm_layout 5 owner
+ret NO_SLOT
+end
+prev = raw_ptr refpos
+put bone_addresses count prev
+put bone_blocks count bone
+put bone_parents count parent
+count = add count 1
+refpos = add bone get arm_layout 3
+end
+if ne prev raw_ptr add list 8
+ret NO_SLOT
+end
+end
+ret count
+end
+
+note Only bind a single enabled armature modifier driven by vertex groups.
+note Unrelated modifiers, envelope, multi-modifier and masked stacks remain mesh imports.
+text mod_type "ModifierData"
+text arm_mod_type "ArmatureModifierData"
+text mod_list "modifiers"
+text mod_mode "mode"
+text mod_target "*object"
+text mod_flags "deformflag"
+text mod_multi "multi"
+text mod_mask "defgrp_name[64]"
+global skin_schema ulong 12
+global bone_table ulong *
+global bone_mask ulong 1
+global group_remap ulong *
+
+fn resolve_skin to void
+put skin_schema 0 NO_SLOT
+base = dna_find mod_type
+data = dna_find arm_mod_type
+if or eq base NO_SLOT eq data NO_SLOT
+ret
+end
+put skin_schema 1 get dna_sizes base
+put skin_schema 2 get dna_sizes data
+put skin_schema 3 field_position base dna_next 8
+put skin_schema 4 field_position base dna_prev 8
+put skin_schema 5 field_position base legacy_type 4
+put skin_schema 6 field_position base mod_mode 4
+put skin_schema 7 field_position data mod_target 8
+put skin_schema 8 field_position data mod_flags 2
+put skin_schema 9 field_position data mod_multi 2
+put skin_schema 10 field_position data mod_mask 64
+put skin_schema 11 field_position dna_find bone_type dna_flag 4
+for j ulong 11
+if eq get skin_schema add j 1 NO_SLOT
+ret
+end
+end
+put skin_schema 0 field_position dna_find dna_object mod_list 16
+end
+
+fn skin_modifier o ulong to ulong
+if eq get skin_schema 0 NO_SLOT
+ret 0
+end
+list = add o get skin_schema 0
+refpos = list
+prev = ulong 0
+chosen = ulong 0
+for j ulong get blend_blocks 0 bound 16777216
+addr = raw_ptr refpos
+if eq addr 0
+if ne prev raw_ptr add list 8
+ret NO_SLOT
+end
+ret chosen
+end
+item = data_block refpos get skin_schema 1
+if eq item 0
+ret NO_SLOT
+end
+if ne raw_ptr add item get skin_schema 4 prev
+ret NO_SLOT
+end
+if and eq raw_u32 add item get skin_schema 5 8 ne and raw_u32 add item get skin_schema 6 1 0
+if eq data_block refpos get skin_schema 2 0
+ret NO_SLOT
+end
+if or ne chosen 0 ne raw_short add item get skin_schema 8 1
+ret 0
+end
+if or ne raw_short add item get skin_schema 9 0 ne get blend_bytes add item get skin_schema 10 uchar 0
+ret 0
+end
+chosen = item
+end
+prev = addr
+refpos = add item get skin_schema 3
+end
+ret NO_SLOT
+end
+
+fn same_bind_name a ulong b ulong to bool
+for k ulong 64
+c = get blend_bytes add a k
+if ne c get blend_bytes add b k
+ret false
+end
+if eq c uchar 0
+ret true
+end
+end
+ret false
+end
+
+fn name_bucket pos ulong to ulong
+h = ulong 0
+for k ulong 64
+c = ulong get blend_bytes add pos k
+if eq c 0
+break
+end
+h = add mul h 131 c
+end
+h = and h get bone_mask 0
+while ne get bone_table h 0 bound 16777216
+j = sub get bone_table h 1
+if same_bind_name pos add get bone_blocks j get arm_layout 9
+break
+end
+h = and add h 1 get bone_mask 0
+end
+ret h
+end
+
+note Blender group order is independent of bone order. Reserve one slot per
+note joint and retain groups unrelated to the armature after the joints.
+fn bind_names i ulong n ulong groups ulong apply ulong to ulong
+cap = ulong 2
+while lt cap mul n 2 bound 32
+cap = mul cap 2
+end
+a = enlarge bone_table cap
+b = enlarge group_remap groups
+c = enlarge member_seen n
+if ne or a or b c 0
+ret NO_SLOT
+end
+put bone_mask 0 sub cap 1
+for j ulong cap bound 16777216
+put bone_table j ulong 0
+end
+for j ulong n
+if eq bone_name i j 0 0
+ret NO_SLOT
+end
+put member_seen j ulong 0
+block = get bone_blocks j
+if ne and raw_u32 add block get skin_schema 11 4096 0
+continue
+end
+h = name_bucket add block get arm_layout 9
+if ne get bone_table h 0
+ret NO_SLOT
+end
+put bone_table h add j 1
+end
+total = n
+matches = ulong 0
+for g ulong groups
+h = name_bucket add get source_groups g get weight_layout 4
+entry = get bone_table h
+if eq entry 0
+put group_remap g total
+total = add total 1
+else
+joint = sub entry 1
+if ne get member_seen joint 0
+ret NO_SLOT
+end
+put member_seen joint ulong 1
+put group_remap g joint
+matches = add matches 1
+end
+end
+if eq matches 0
+ret 0
+end
+if eq reserve_groups i total 0
+ret NO_SLOT
+end
+if ne apply 0
+for j ulong n
+ok = bone_name i j 1
+end
+for g ulong groups
+ok = import_group_name add get group_base i get group_remap g get source_groups g 1
+end
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+for k ulong get member_count v bound 4294967295
+q = add get member_base v k
+put member_group q uint get group_remap ulong get member_group q
+end
+end
+put group_count i total
+end
+ret total
+end
+
+fn bind_rest i ulong n ulong arm view Mat4 mesh view Mat4 apply ulong to int
+if gt n 2
+if eq reserve_chain i sub n 2 0
+ret 0
+end
+end
+if eq reserve_rig i n 0
+ret 0
+end
+point = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong n
+p = rig_pos i j
+if ne apply 0
+if ge j 2
+ok = extend_chain i
+end
+put rig_data p f64 get bone_parents j
+for t ulong sub RIG_STRIDE 7
+put rig_data add p add 7 t 0.0f64
+end
+end
+for k ulong 2
+if not bone_vertex point arm add get bone_blocks j get arm_layout add 7 k
+ret 0
+end
+x = add get point x sub get arm m 12 get mesh m 12
+y = add get point y sub get arm m 14 get mesh m 14
+z = sub get point z sub get arm m 13 get mesh m 13
+if not and le fabs x 1000000.0f64 and le fabs y 1000000.0f64 le fabs z 1000000.0f64
+ret 0
+end
+if ne apply 0
+q = add p mul k 3
+put rig_data add q 1 x
+put rig_data add q 2 y
+put rig_data add q 3 z
+end
+end
+end
+if ne apply 0
+put rig_count i n
+put fx mul i FX_SIZE 1.0f64
+end
+ret 1
+end
+
+fn import_skin i ulong o ulong mesh view Mat4 groups ulong apply ulong to int
+item = skin_modifier o
+if eq item NO_SLOT
+ret 0
+end
+if or eq item 0 ne and get curve_channels 0 6 0
+ret 1
+end
+address = raw_ptr add item get skin_schema 7
+if eq address 0
+ret 1
+end
+target_obj = file_block address get schema_fields 13 16975
+if or eq target_obj 0 eq arm_schema 0
+ret 0
+end
+data = file_block raw_ptr add target_obj get schema_fields 14 get arm_layout 0 21057
+if eq data 0
+ret 0
+end
+n = arm_tree data
+if eq n NO_SLOT
+ret 0
+end
+if eq n 0
+ret 1
+end
+mat = new Mat4 0.0f64
+if eq object_pose mat target_obj 0
+ret 0
+end
+mapped = bind_names i n groups apply
+if eq mapped NO_SLOT
+ret 0
+end
+if eq mapped 0
+ret 1
+end
+if eq bind_rest i n mat mesh apply 0
+ret 0
+end
+ret import_pose i target_obj n mat apply
+end
+
+fn bone_vertex dst edit Vec3 mat view Mat4 src ulong to bool
+v = new Vec3 raw_float src raw_float add src 4 raw_float add src 8
+m4_transform_dir dst mat v
+y = get dst y
+put dst y get dst z
+put dst z neg y
+ret and le fabs get dst x 1000000.0f64 and le fabs get dst y 1000000.0f64 le fabs get dst z 1000000.0f64
+end
+
+note Build a pickable, editable octahedron bound to each bone. Its first two vertices are the rest endpoints.
+fn bone_mesh head view Vec3 tail view Vec3 to int
+d = new Vec3 0.0f64 0.0f64 0.0f64
+u = new Vec3 0.0f64 0.0f64 0.0f64
+v = new Vec3 0.0f64 0.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 0.0f64
+helper = new Vec3 0.0f64 0.0f64 1.0f64
+v3_sub c tail head
+length = v3_norm d c
+if not gt length EPS
+ret 0
+end
+if gt fabs get d z 0.9f64
+v3_set helper 1.0f64 0.0f64 0.0f64
+end
+v3_cross c d helper
+unused = v3_norm u c
+v3_cross v d u
+v3_lerp c head tail 0.2f64
+base = work_point get head x get head y get head z
+tip = work_point get tail x get tail y get tail z
+r = mul 0.105f64 length
+for k ulong 4
+if eq k 2
+r = neg r
+end
+if eq rem k 2 0
+v3_scale helper u r
+else
+v3_scale helper v r
+end
+v3_add d helper c
+v3_copy helper d
+if not and le fabs get helper x 1000000.0f64 and le fabs get helper y 1000000.0f64 le fabs get helper z 1000000.0f64
+ret 0
+end
+a = work_point get helper x get helper y get helper z
+b = add add base 2 rem add k 1 4
+work_triangle base b a
+work_triangle tip a b
+end
+ret 1
+end
+
+fn build_arm_mesh count ulong mat view Mat4 to int
+if eq prepare_mesh mul count 6 mul count 8 0
+ret 0
+end
+head = new Vec3 0.0f64 0.0f64 0.0f64
+tail = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong count
+bone = get bone_blocks j
+if not bone_vertex head mat add bone get arm_layout 7
+ret 0
+end
+if not bone_vertex tail mat add bone get arm_layout 8
+ret 0
+end
+if eq bone_mesh head tail 0
+ret 0
+end
+end
+ret 1
+end
+
+fn bone_name i ulong j ulong apply ulong to int
+pos = add get bone_blocks j get arm_layout 9
+for k ulong 64
+c = get blend_bytes add pos k
+if eq c uchar 0
+if or eq k 0 not valid_label k
+ret 0
+end
+if ne apply 0
+g = add get group_base i j
+put group_lock g uchar 0
+for t ulong k
+put group_names add mul g NAME_BYTES t get label_buf t
+end
+put group_names add mul g NAME_BYTES k uchar 0
+end
+ret 1
+end
+put label_buf k c
+end
+ret 0
+end
+
+fn rig_storage i ulong count ulong to int
+if eq reserve_slots add i 1 0
+ret 0
+end
+if eq reserve_mesh i mul count 6 mul count 8 0
+ret 0
+end
+if gt count 2
+if eq reserve_chain i sub count 2 0
+ret 0
+end
+end
+if or eq reserve_groups i count 0 eq reserve_rig i count 0
+ret 0
+end
+for j ulong mul count 6 bound 6000000
+if eq reserve_row member_vertex i j 1 0
+ret 0
+end
+end
+ret 1
+end
+
+fn publish_arm i ulong o ulong count ulong mat view Mat4 to int
+create_object i 3 get mat m 12 get mat m 14 neg get mat m 13 1.0f64 rem i 5
+import_object_name i o
+if eq commit_mesh i 0
+ret 0
+end
+put rig_count i count
+put group_count i count
+put fx mul i FX_SIZE 1.0f64
+for j ulong count
+if ge j 2
+ok = extend_chain i
+end
+p = rig_pos i j
+put rig_data p f64 get bone_parents j
+for k ulong 6
+put rig_data add p add k 1 get work_v add mul j 18 k
+v = member_vertex i add mul j 6 k
+put member_count v ulong 1
+put member_group get member_base v uint j
+put member_value get member_base v 1.0f64
+end
+for k ulong sub RIG_STRIDE 7
+put rig_data add p add k 7 0.0f64
+end
+end
+ret 1
+end
+
+fn import_armatures apply ulong to ulong
+if eq arm_schema 0
+ret 0
+end
+mat = new Mat4 0.0f64
+n = ulong 0
+for j ulong get blend_blocks 0
+p = mul j 4
+if ne get blend_index add p 3 16975
+continue
+end
+if lt get blend_index add p 2 get schema_fields 13
+ret 0
+end
+o = get blend_index add p 1
+arm = file_block raw_ptr add o get schema_fields 14 get arm_layout 0 21057
+if eq arm 0
+continue
+end
+put import_stage 0 add n 1
+put import_stage 1 ulong 10
+count = arm_tree arm
+if eq count NO_SLOT
+ret 0
+end
+if eq count 0
+continue
+end
+put import_stage 1 ulong 11
+if eq object_pose mat o 0
+ret 0
+end
+put import_stage 1 ulong 12
+if eq build_arm_mesh count mat 0
+ret 0
+end
+if eq apply 0
+if eq rig_storage n count 0
+ret 0
+end
+else
+if eq publish_arm n o count mat 0
+ret 0
+end
+end
+for k ulong count
+if eq bone_name n k apply 0
+ret 0
+end
+end
+if eq import_pose n o count mat apply 0
+ret 0
+end
+n = add n 1
+end
+ret n
+end

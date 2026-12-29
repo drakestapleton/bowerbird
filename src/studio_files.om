@@ -29,14 +29,39 @@ text check_cutout "/omega-blender-out/Cutout.png"
 text check_obj "/omega-blender-out/Object.obj"
 text check_stl "/omega-blender-out/Object.stl"
 text check_blend "/omega-blender-out/scene.blend"
+text check_synthetic "/omega-blender-out/metadata.blend"
 text check_png "/omega-blender-out/Render.png"
 text ink_export "/omega-blender-out/Coast.png"
-text file_bad "Could not read this mesh. Use a triangulated OBJ or binary STL with up to 1,024 triangles."
-text blend_bad "Could not inspect this file. Use an uncompressed little-endian .blend up to 16 MiB."
+text file_bad "Could not read this mesh. Use an OBJ or a binary STL up to 16 MiB."
+text world_filename "Scene.obj"
+text check_world "/omega-blender-out/Scene.obj"
+text world_good "Exported the visible scene at the current frame in world coordinates."
+text blend_bad "Could not inspect this file. Use a little-endian .blend up to 16 MiB after decompression."
+text blend_loaded "Imported mesh objects. Other Blender data was skipped. Undo restores the previous scene."
+text arm_loaded "Imported rest armatures with editable joints. Blender pose constraints were skipped."
+text arm_rejected "No supported rest armatures found. The current document is unchanged."
+text check_arms "/omega-blender-out/ik.blend"
+text check_rotations "/omega-blender-out/rotation.blend"
+text rotations_loaded "Imported pose animation. Bone scale, constraints and unsupported tracks were skipped."
+text rotations_rejected "No supported pose tracks found. The current document is unchanged."
+text binding_loaded "Imported a weighted mesh with editable rest joints. Other Blender data was skipped."
+text blend_rejected "Unsupported or invalid Blender meshes. The current document is unchanged."
+text zstd_unavailable "The compression library is unavailable. Open an uncompressed copy of the file."
+text gzip_library "/usr/lib/libz.1.dylib"
+text gzip_init "inflateInit2_"
+text gzip_inflate "inflate"
+text gzip_end "inflateEnd"
+text gzip_version "zlibVersion"
+global gzip_handle ulong 1
+global zstream uchar 112
+text zstd_library "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib"
+text zstd_decode "ZSTD_decompress"
+global zstd_handle ulong 1
+global compressed_bytes uchar 16777216
 text file_error "Could not save the file."
-text file_good "Exported the selected mesh in local coordinates."
+text file_good "Exported the selected mesh at the current frame in local coordinates."
 text import_good "Imported a new mesh."
-text file_full "Delete an object before importing a mesh."
+text file_full "Could not reserve memory for another mesh."
 text image_good "Saved the rendered image as PNG."
 text cutout_good "Saved a transparent PNG with the visible meshes."
 text file_cancel "Cancelled."
@@ -48,10 +73,12 @@ text ns_bitmap "NSBitmapImageRep"
 text rep_from_data "imageRepWithData:"
 text png_rep "representationUsingType:properties:"
 global io_result ulong 2
-global blend_bytes uchar 16777216
 global saving_png ulong 1
 global film ulong 6
-global saved_transform f64 40
+global saved_transform f64 *
+global file_chunk uchar 65536
+text copy_range "getBytes:range:"
+text append_chunk "appendBytes:length:"
 text ext_gif "gif"
 text gif_name "Timeline.gif"
 text check_gif "/omega-blender-out/Timeline.gif"
@@ -85,6 +112,15 @@ text percentage "%    Edit the scene or click Cancel render to stop."
 
 fn choose_file tag ulong to ulong
 if eq get checks 0 1
+if eq tag 172
+ret home_path usd_path
+end
+if eq tag 173
+ret home_path usd_motion_path
+end
+if eq tag 123
+ret home_path check_world
+end
 if eq tag 100
 ret home_path check_cutout
 end
@@ -101,7 +137,16 @@ end
 ret home_path check_png
 end
 if eq tag 30
+ret home_path check_synthetic
+end
+if eq tag 122
 ret home_path check_blend
+end
+if eq tag 216
+ret home_path check_arms
+end
+if eq tag 234
+ret home_path check_rotations
 end
 if or eq tag 15 eq tag 28
 ret home_path check_obj
@@ -110,6 +155,16 @@ ret home_path check_stl
 end
 ext = ns ext_obj
 name = ns file_obj
+if or eq tag 172 eq tag 173
+ext = ns usd_ext
+name = ns usd_file
+if eq tag 173
+name = ns usd_movie
+end
+end
+if eq tag 123
+name = ns world_filename
+end
 if eq tag 96
 ext = ns ext_gif
 name = ns gif_name
@@ -126,7 +181,7 @@ if eq tag 100
 ext = ns ext_png
 name = ns file_cutout
 end
-if eq tag 30
+if or armature_file tag or eq tag 30 eq tag 122
 ext = ns ext_blend
 end
 if or eq tag 76 eq tag 77
@@ -134,7 +189,7 @@ ext = ns ext_project
 name = ns project_name
 end
 p = ulong 0
-if or eq tag 76 and ge tag 28 le tag 30
+if or armature_file tag or eq tag 122 or eq tag 76 and ge tag 28 le tag 30
 p = send0 cls ns_open open_panel
 else
 p = send0 cls ns_save save_panel
@@ -149,6 +204,10 @@ if ne send0 p modal 1
 ret 0
 end
 ret send0 send0 p panel_url url_path
+end
+
+fn armature_file tag ulong to bool
+ret or eq tag 216 eq tag 234
 end
 
 fn save_bytes data ulong path ulong to int
@@ -263,6 +322,14 @@ set1 get ui 4 value_sel msg_ns
 end
 
 fn start_film to int
+r = enlarge saved_transform mul slot_count 12
+s = enlarge saved_angles div get chain_end 0 JOINT_WORDS
+u = enlarge saved_influence div get shape_end 0 SHAPE_HEAD
+a = enlarge saved_amount div len graph 4
+bones = enlarge saved_spatial mul get rig_end 0 RIG_TRACKS
+if ne or bones or or r s or u a 0
+ret 0
+end
 if eq get film 5 0
 if eq framework image_io 0
 ret 0
@@ -294,8 +361,27 @@ put film 0 dst
 put film 1 data
 put film 2 ulong 0
 put film 3 get playhead 0
-for j ulong 40
+for j ulong mul slot_count 5 bound 21474836475
 put saved_transform j get tx j
+put saved_transform add mul slot_count 7 j get axes j
+end
+for j ulong slot_count bound 4294967295
+b = add mul slot_count 5 mul j 2
+put saved_transform b get fx add mul j FX_SIZE 1
+put saved_transform add b 1 get fx add mul j FX_SIZE 2
+film_spatial j false
+for k ulong get graph_size j bound 1073741823
+q = node_pos j k
+put saved_amount div q 4 get graph add q 3
+end
+for k ulong get extensions j bound 4294967293
+p = extra_angle j k
+put saved_angles div p JOINT_WORDS get chain_data p
+end
+for k ulong get shape_count j bound 4294967295
+p = shape_pos j k
+put saved_influence div p SHAPE_HEAD get shape_data p
+end
 end
 start_film_frame
 ret 1
@@ -339,10 +425,125 @@ unused = invoke release
 unused = send0 get film 1 release_obj
 put film 0 ulong 0
 put playhead 0 get film 3
-for j ulong 40
+for j ulong mul slot_count 5 bound 21474836475
 put tx j get saved_transform j
+put axes j get saved_transform add mul slot_count 7 j
+end
+for j ulong slot_count bound 4294967295
+b = add mul slot_count 5 mul j 2
+put fx add mul j FX_SIZE 1 get saved_transform b
+put fx add mul j FX_SIZE 2 get saved_transform add b 1
+film_spatial j true
+for k ulong get graph_size j bound 1073741823
+q = node_pos j k
+put graph add q 3 get saved_amount div q 4
+end
+for k ulong get extensions j bound 4294967293
+p = extra_angle j k
+put chain_data p get saved_angles div p JOINT_WORDS
+end
+for k ulong get shape_count j bound 4294967295
+p = shape_pos j k
+put shape_data p get saved_influence div p SHAPE_HEAD
+end
 end
 rebuild
+end
+
+fn flush_mesh data ulong address ulong n ulong to void
+if ne n 0
+unused = send2 data append_chunk address n
+end
+end
+
+fn write_obj_part data ulong first ulong object_id ulong to void
+chunk = new uchar 65536 uchar 0
+p = ulong 0
+if ne object_id NO_SLOT
+p = obj_put_byte edit chunk p uchar 111
+p = obj_put_byte edit chunk p uchar 32
+p = obj_put_uint edit chunk p add object_id 1
+p = obj_put_byte edit chunk p uchar 10
+end
+for j ulong 2
+for k ulong get work_size j bound 4294967295
+if gt add p 128 len chunk
+flush_mesh data ulong libptr chunk 0 p p
+p = 0
+end
+if eq j 0
+p = obj_put_byte edit chunk p uchar 118
+else
+p = obj_put_byte edit chunk p uchar 102
+end
+for t ulong 3
+q = add mul k 3 t
+p = obj_put_byte edit chunk p uchar 32
+if eq j 0
+p = obj_put_f64 edit chunk p get work_v q
+else
+p = obj_put_uint edit chunk p add add first 1 ulong get work_t q
+end
+end
+p = obj_put_byte edit chunk p uchar 10
+end
+end
+flush_mesh data ulong libptr chunk 0 p p
+end
+
+fn write_stl_part data ulong to void
+v = new f64 9 0.0f64
+t = new uint 3 uint 0
+record = new uchar 134 uchar 0
+chunk = new uchar 65536 uchar 0
+put t 1 uint 1
+put t 2 uint 2
+stl_put_u32_le edit chunk 80 uint get work_size 1
+p = ulong 84
+for j ulong get work_size 1 bound 2147483647
+for k ulong 3
+q = mul 3 ulong get work_t add mul j 3 k
+for axis ulong 3
+put v add mul k 3 axis get work_v add q axis
+end
+end
+unused = mesh_write_stl edit record view v view t
+for k ulong 50
+put chunk add p k get record add 84 k
+end
+p = add p 50
+if gt add p 50 len chunk
+flush_mesh data ulong libptr chunk 0 p p
+p = 0
+end
+end
+flush_mesh data ulong libptr chunk 0 p p
+end
+
+fn scene_obj path ulong to int
+if or eq get counts 1 0 ne get geometry_error 0 0
+ret 0
+end
+data = make_obj cls mutable_data
+for i ulong slot_count bound 4294967295
+if or eq get kind i EMPTY ne get hidden i 0
+continue
+end
+if eq prepare_mesh evaluated_vertices i evaluated_triangles i 0
+unused = send0 data release_obj
+ret 0
+end
+first = get first_vertex i
+for j ulong mul evaluated_vertices i 3 bound 12884901885
+put work_v j get world_v add mul first 3 j
+end
+copy_topology i
+put work_size 0 evaluated_vertices i
+write_obj_part data first i
+end
+ok = save_bytes data path
+unused = send0 data release_obj
+ret ok
 end
 
 fn export_selected path ulong tag ulong to int
@@ -350,56 +551,51 @@ i = get active 0
 if eq get kind i EMPTY
 ret 0
 end
-v = new f64 V_STRIDE 0.0f64
-t = new uint T_STRIDE uint 0
-data = new uchar 262144 uchar 0
-copy_mesh i edit v edit t
-vc = mul get nv i 3
-tc = mul get nt i 3
-n = long 0
-if eq tag 15
-n = mesh_write_obj edit data view part v 0 vc view part t 0 tc
-else
-n = mesh_write_stl edit data view part v 0 vc view part t 0 tc
-end
-if le n 0
+if has_effects i
+if eq evaluated_local i 0
 ret 0
 end
-ret save_bytes send2 cls ns_data data_bytes ulong libptr data 0 ulong n ulong n path
+else
+if eq stage_source i 0 0 0
+ret 0
+end
+end
+data = make_obj cls mutable_data
+if eq tag 15
+write_obj_part data 0 NO_SLOT
+else
+write_stl_part data
+end
+ok = save_bytes data path
+unused = send0 data release_obj
+ret ok
 end
 
 fn import_mesh path ulong tag ulong to int
 i = free_slot
-if eq i EMPTY
+if eq i NO_SLOT
 ret 0
 end
-v = new f64 V_STRIDE 0.0f64
-t = new uint T_STRIDE uint 0
-data = new uchar 262144 uchar 0
-sizes = new ulong 2 ulong 0
-n = load_bytes path ulong libptr data 0 len data len data
+n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
 if eq n 0
 ret 0
 end
 ok = int 0
 if eq tag 28
-ok = mesh_read_obj view part data 0 n edit v edit t edit sizes
+ok = parse_obj view part blend_bytes 0 n
 else
-ok = mesh_read_stl view part data 0 n edit v edit t edit sizes
+ok = parse_stl view part blend_bytes 0 n
 end
-if or eq ok 0 or eq get sizes 0 0 eq get sizes 1 0
+if eq ok 0
 ret 0
 end
-for j ulong mul get sizes 0 3
-if not le fabs get v j 1000000.0f64
+if eq reserve_mesh i get work_size 0 get work_size 1 0
 ret 0
-end
 end
 remember_scene
 create_object i 3 0.0f64 0.0f64 0.0f64 1.0f64 3
-store_mesh i view part v 0 mul get sizes 0 3 view part t 0 mul get sizes 1 3
-put io_result 1 get sizes 1
-ret 1
+put io_result 1 get work_size 1
+ret commit_mesh i
 end
 
 fn inspect_bytes data view uchar * to int
@@ -451,19 +647,164 @@ fn inspect_prefix data view uchar * n ulong to int
 ret inspect_bytes part data 0 n
 end
 
+note OM-2 resizable pools cannot be passed to host functions. Stage one chunk per call.
+fn transfer_project data ulong n ulong loading ulong to void
+p = ulong 0
+while lt p n bound 4294967295
+count = sub n p
+if gt count len file_chunk
+count = len file_chunk
+end
+if ne loading 0
+unused = send3 data copy_range ulong libptr file_chunk 0 count p count
+for j ulong count
+put project_bytes add p j get file_chunk j
+end
+else
+for j ulong count
+put file_chunk j get project_bytes add p j
+end
+unused = send2 data append_chunk ulong libptr file_chunk 0 count count
+end
+p = add p count
+end
+end
+
+fn load_project path ulong to ulong
+data = send1 cls ns_data data_from path
+if eq data 0
+ret 0
+end
+n = send0 data data_len
+r = enlarge project_bytes n
+if ne r 0
+ret 0
+end
+transfer_project data n 1
+ret n
+end
+
+fn compression_symbol handle ulong name view uchar * to ulong
+reg 0 handle
+reg 8 pack_c name
+ret invoke ulong libfn 1
+end
+
+note LP64 z_stream on macOS. Inflate a single gzip member, including its CRC and size trailer.
+fn stream_set offset ulong word ulong to void
+for j ulong 8
+put zstream add offset j uchar and shr word mul 8 j 255
+end
+end
+
+fn stream_get offset ulong to ulong
+word = ulong 0
+for j ulong 8
+word = or word shl ulong get zstream add offset j mul 8 j
+end
+ret word
+end
+
+fn decode_gzip n ulong to ulong
+if eq get gzip_handle 0 0
+put gzip_handle 0 framework gzip_library
+end
+h = get gzip_handle 0
+if eq h 0
+ret NO_SLOT
+end
+zinit = compression_symbol h gzip_init
+zrun = compression_symbol h gzip_inflate
+zfinish = compression_symbol h gzip_end
+zversion = compression_symbol h gzip_version
+if or or eq zinit 0 eq zrun 0 or eq zfinish 0 eq zversion 0
+ret NO_SLOT
+end
+for j ulong len zstream
+put zstream j uchar 0
+end
+stream_set 0 ulong libptr compressed_bytes 0 n
+stream_set 8 n
+stream_set 24 ulong libptr blend_bytes 0 len blend_bytes
+stream_set 32 len blend_bytes
+ptr = ulong libptr zstream 0 len zstream
+v = invoke zversion
+reg 0 ptr
+reg 8 31
+reg 16 v
+reg 24 len zstream
+if ne invoke zinit 0
+ret 0
+end
+reg 0 ptr
+reg 8 4
+result = invoke zrun
+reg 0 ptr
+ended = invoke zfinish
+if or ne ended 0 or ne result 1 ne stream_get 16 n
+ret 0
+end
+ret stream_get 40
+end
+
+note Optional host decompression only. Use the installed library by absolute path, never execute a file command.
+fn read_blender_file path ulong to ulong
+n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+if lt n 4
+ret 0
+end
+gzip = eq raw_short 0 35615
+if and not gzip ne raw_u32 0 4247762216
+ret n
+end
+for j ulong n bound 16777216
+put compressed_bytes j get blend_bytes j
+end
+if gzip
+ret decode_gzip n
+end
+if eq get zstd_handle 0 0
+put zstd_handle 0 framework zstd_library
+end
+if eq get zstd_handle 0 0
+ret NO_SLOT
+end
+decode_fn = compression_symbol get zstd_handle 0 zstd_decode
+if eq decode_fn 0
+ret NO_SLOT
+end
+reg 0 ulong libptr blend_bytes 0 len blend_bytes
+reg 8 len blend_bytes
+reg 16 ulong libptr compressed_bytes 0 n
+reg 24 n
+out_size = invoke decode_fn
+if gt out_size len blend_bytes
+ret 0
+end
+ret out_size
+end
+
 fn file_action tag ulong to void
 put io_result 0 ulong 0
 put io_result 1 ulong 0
-if and or eq tag 28 eq tag 29 eq free_slot EMPTY
+if or eq tag 28 eq tag 29
+if eq free_slot NO_SLOT
 status file_full
 ret
+end
 end
 path = choose_file tag
 if eq path 0
 status file_cancel
 ret
 end
-if or eq tag 100 or eq tag 14 eq tag 96
+if or or eq tag 172 eq tag 173 or eq tag 100 or eq tag 14 eq tag 96
+if or eq tag 172 eq tag 173
+if eq usd_start path eq tag 173 0
+status usd_error
+ret
+end
+else
 if eq tag 96
 if eq start_film 0
 status file_error
@@ -475,6 +816,7 @@ if eq tag 100
 put cutout 0 ulong 1
 end
 end
+end
 put saving_png 0 send0 path keep_path
 set1 get controls 14 title_sel ns cancel_png
 set1 get controls 14 set_a11y ns cancel_png
@@ -482,8 +824,17 @@ set1 get controls 14 set_tip ns cancel_png
 ret
 end
 ok = int 0
+if eq tag 123
+ok = scene_obj path
+put io_result 0 ulong ok
+status file_error
+if eq ok 1
+status world_good
+end
+ret
+end
 if eq tag 76
-n = load_bytes path ulong libptr project_bytes 0 len project_bytes len project_bytes
+n = load_project path
 ok = restore_project n
 status bad_project
 if eq ok 1
@@ -496,7 +847,10 @@ end
 if eq tag 77
 n = pack_scene
 if eq read_scene n 0 1
-ok = save_bytes send2 cls ns_data data_bytes ulong libptr project_bytes 0 n n path
+data = make_obj cls mutable_data
+transfer_project data n 0
+ok = save_bytes data path
+unused = send0 data release_obj
 end
 status file_error
 if eq ok 1
@@ -505,11 +859,39 @@ end
 put io_result 0 ulong ok
 ret
 end
-if eq tag 30
-n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+if or armature_file tag or eq tag 30 eq tag 122
+n = read_blender_file path
+if eq n NO_SLOT
+status zstd_unavailable
+ret
+end
+if or eq tag 122 armature_file tag
+ok = import_selection n armature_file tag ne tag 216
+status blend_rejected
+if eq tag 216
+status arm_rejected
+end
+if eq tag 234
+status rotations_rejected
+end
+if eq ok 1
+status blend_loaded
+if ne get rig_count 0 0
+status binding_loaded
+if eq tag 216
+status arm_loaded
+end
+end
+if ne pose_import_count 0
+status rotations_loaded
+end
+put io_result 1 object_count
+end
+else
 ok = inspect_prefix view blend_bytes n
 if eq ok 0
 status blend_bad
+end
 end
 else
 if ge tag 28

@@ -1,0 +1,1289 @@
+note SPDX-License-Identifier: MIT
+note Read an uncompressed, hash-checked upstream fixture from standard input.
+text blend_pass "PASS Blender startup: 8 vertices, 12 triangles, centered unit half-extents, corrupt index and truncation rejected, undo restored Coast\n"
+text cube_name_test "Cube"
+text driven_name "action_constraint_action_owner"
+text three_jump "Three-Channel-Jump"
+text one_jump "One-Channel-Jumps"
+text euler_ok "PASS Blender 2.92: ten input Euler angles, five filtered reference angles, unchanged orientation, undo and v8 reload\n"
+text motion_ok "PASS Blender location F-curve: ten upstream reference values, held endpoints, constant and linear modes, invalid time and cyclic links rejected\n"
+text owner_ok "PASS Blender 4.02: six meshes, owner Z location mapped to Y, evaluated keys, project reload\n"
+text child_name "Cube.012"
+text positioned_name "CubeNonOriginRotated"
+text monkey_name "Monkey"
+text flipped_name "SphereNonUniMirrorRotated"
+text textured_name "Cube4Tex"
+text morph_pass "PASS Blender 2.62: Cube, 386 vertices, 768 triangles, basis and relative target, shape animation, v6 reload, malformed target rejected\n"
+text scale_pass "PASS Blender 3.00: all seven scaled spheres have outward winding; mirrored and rotated vertex matches upstream OBJ\n"
+text textured_pass "PASS Blender 3.02: four named meshes and 48 triangles; external texture graphs skipped\n"
+text hierarchy_pass "PASS Blender 2.78: 13 cubes, Cube.012 world translation (1,3,4) and rotated basis, parent cycle rejected\n"
+text positioned_pass "PASS Blender 3.00: shared mesh split into three positioned cubes, golden OBJ vertex, names restored from v4\n"
+text monkey_pass "PASS Blender 3.00: Monkey, 505 vertices, 968 triangles, malformed polygon rejected\n"
+text pose_pass "PASS Blender startup: name, material, quaternion, axis-angle, six Euler orders and invalid rotation rejection\n"
+text weight_pass "PASS Blender 5.00: both named groups on all eight vertices, locked normalization, v10 reload, malformed memberships and cyclic list rejected\n"
+text group_one "Group 1"
+text library_name "Library Suzanne"
+text slots_ok "PASS Blender 4.04: assigned action slot, quaternion orientation, strip offset, inactive slot isolation, broken array rejection and reload\n"
+text remap_name "obj_animated"
+text slotless_name "obj_no_slot_before"
+text animated_shape "obj_shapekeys"
+text remap_ok "PASS Blender 5.01: six separately resolved mesh data blocks, shared action slots, unassigned slot, shape curve, reload and cross-ID rejection\n"
+text arms_ok "PASS Blender 2.78 IK: four armatures, 34 named bones, parent offsets, rest vertices, XYZ skinning, v11 reload, invalid parent and sibling cycle rejection\n"
+text rejected_label "Rejected fixture at mesh, stage, vertices, faces, channels: "
+
+fn find_named name view uchar * to ulong
+for i ulong slot_count bound 4294967295
+if or eq get kind i EMPTY ne name_length i len name
+continue
+end
+match = true
+for j ulong len name
+if ne get object_names add mul i NAME_BYTES j get name j
+match = false
+end
+end
+if match
+ret i
+end
+end
+ret NO_SLOT
+end
+
+fn fixture_object slot ulong to ulong
+n = ulong 0
+for i ulong get blend_blocks 0
+p = mul i 4
+if ne get blend_index add p 3 16975
+continue
+end
+o = get blend_index add p 1
+if ne file_block raw_ptr add o get schema_fields 14 get schema_fields 1 17741 0
+if eq n slot
+ret p
+end
+n = add n 1
+end
+end
+ret NO_SLOT
+end
+
+fn fixture_value pos ulong value ulong size ulong to void
+for j ulong size
+put blend_bytes add pos j uchar and shr value mul j 8 255
+end
+end
+
+fn fixture_float pos ulong value f64 to void
+fixture_value pos ulong bitcast uint f32 value 4
+end
+
+fn check_hierarchy n ulong slot ulong to int
+if or ne object_count 13 ne get counts 1 156
+ret 50
+end
+b = mul slot 5
+if or gt fabs sub get tx b 1.0f64 0.0001f64 gt fabs sub get tx add b 1 3.0f64 0.0001f64
+ret 51
+end
+if gt fabs sub get tx add b 2 4.0f64 0.0001f64
+ret 52
+end
+p = fixture_object slot
+o = get blend_index add p 1
+mat = new Mat4 0.0f64
+if eq object_pose mat o 0
+ret 53
+end
+if or gt fabs sub get mat m 0 0.343134f64 0.0001f64 gt fabs sub get mat m 2 0.485243f64 0.0001f64
+ret 54
+end
+if gt fabs add get mat m 1 0.804238f64 0.0001f64
+ret 55
+end
+before = get history 0
+fixture_value add o get schema_fields 30 get blend_index p 8
+if ne import_blend n 0
+ret 56
+end
+if or ne object_count 13 ne get history 0 before
+ret 57
+end
+w = write 1 hierarchy_pass 0 len hierarchy_pass
+ret 0
+end
+
+fn check_positioned slot ulong to int
+if or ne object_count 3 or ne get counts 0 24 ne get counts 1 36
+ret 58
+end
+note Blender's cubes_positioned.obj was written with global_scale = 2. The material pointer is null.
+p = mul get first_vertex slot 3
+if gt fabs sub mul get world_v p 2.0f64 13.090771f64 0.00001f64
+ret 59
+end
+if or gt fabs sub mul get world_v add p 1 2.0f64 1.121320f64 0.00001f64 gt fabs add mul get world_v add p 2 2.0f64 1.090770f64 0.00001f64
+ret 75
+end
+if eq get vertex_base 0 get vertex_base 1
+ret 60
+end
+value = get mats mul slot 7
+n = pack_scene
+if ne get project_bytes 7 uchar 52
+ret 61
+end
+reset_scene
+if ne restore_project n 1
+ret 62
+end
+if or ne find_named positioned_name slot ne get mats mul slot 7 value
+ret 63
+end
+w = write 1 positioned_pass 0 len positioned_pass
+ret 0
+end
+
+fn check_monkey n ulong to int
+if or ne object_count 1 ne get counts 0 505
+ret 64
+end
+if ne get counts 1 968
+ret 65
+end
+fixture_value add get mesh_parts 5 get schema_fields 49 2 4
+if ne import_blend n 0
+ret 66
+end
+w = write 1 monkey_pass 0 len monkey_pass
+ret 0
+end
+
+fn check_rotations n ulong to int
+if ne find_named cube_name_test 0
+ret 67
+end
+if or ne get preset 0 CUSTOM_MAT gt fabs sub get mats 0 0.8f64 0.00001f64
+ret 76
+end
+o = get blend_index add fixture_object 0 1
+mode = add o get schema_fields 18
+mat = new Mat4 0.0f64
+if or eq get schema_fields 27 NO_SLOT or eq get schema_fields 28 NO_SLOT eq get schema_fields 29 NO_SLOT
+ret 68
+end
+for j ulong 6
+fixture_value mode add j 1 2
+if eq object_pose mat o 0
+ret 69
+end
+end
+fixture_value mode 0 2
+p = add o get schema_fields 27
+fixture_float p 1.0f64
+fixture_float add p 4 0.0f64
+fixture_float add p 8 0.0f64
+fixture_float add p 12 1.0f64
+if eq object_pose mat o 0
+ret 70
+end
+if or gt fabs get mat m 0 0.00001f64 gt fabs sub get mat m 1 1.0f64 0.00001f64
+ret 71
+end
+fixture_value mode 65535 2
+p = add o get schema_fields 28
+fixture_float p 1.0f64
+fixture_float add p 4 0.0f64
+fixture_float add p 8 0.0f64
+fixture_float add o get schema_fields 29 HALF_PI
+if eq object_pose mat o 0
+ret 72
+end
+if gt fabs sub get mat m 6 1.0f64 0.00001f64
+ret 73
+end
+fixture_value mode 10 2
+if ne import_blend n 0
+ret 74
+end
+fixture_value mode 1 2
+w = write 1 pose_pass 0 len pose_pass
+ret 0
+end
+text summary_label "Fixture: objects / vertices / triangles: "
+fn print_count count ulong to void
+digits = new uchar 22 uchar 32
+p = ulong 21
+for j ulong 20
+p = sub p 1
+put digits p uchar add 48 rem count 10
+count = div count 10
+if eq count 0
+break
+end
+end
+w = write 1 digits p sub 22 p
+end
+
+fn check_scaled slot ulong to int
+v = new f64 60 0.0f64
+t = new uint 108 uint 0
+if or ne object_count 7 or ne get counts 0 140 ne get counts 1 252
+ret 77
+end
+for i ulong 7
+if or ne get nv i 20 ne get nt i 36
+ret 78
+end
+copy_mesh i edit v edit t
+if le mesh_signed_volume view v view t 36 0.0f64
+ret 79
+end
+end
+p = mul get first_vertex slot 3
+if gt fabs sub get world_v p 3.524584f64 0.00001f64
+ret 80
+end
+if or gt fabs sub get world_v add p 1 0.303109f64 0.00001f64 gt fabs add get world_v add p 2 0.476554f64 0.00001f64
+ret 81
+end
+w = write 1 scale_pass 0 len scale_pass
+ret 0
+end
+
+fn check_shape_file n ulong to int
+if or ne find_named cube_name_test 0 or ne get shape_count 0 1 ne get counts 1 768
+ret 82
+end
+p = shape_pos 0 0
+put shape_data p 0.0f64
+key_shapes 0 0 true
+rebuild
+xyz = new f64 3 0.0f64
+sq = 0.0f64
+for k ulong 3
+put xyz k get world_v k
+sq = fma get local_v add get vertex_base 0 k get local_v add get vertex_base 0 k sq
+end
+if gt fabs sub sq 27.0f64 0.00001f64
+ret 83
+end
+put shape_data p 1.0f64
+key_shapes 0 80 true
+rebuild
+sq = 0.0f64
+for k ulong 3
+d = sub get world_v k get tx k
+sq = fma d d sq
+put xyz k mul 0.5f64 add get xyz k get world_v k
+end
+if gt fabs sub sq mul 3.0f64 mul 2.979009f64 2.979009f64 0.00005f64
+ret 84
+end
+size = pack_scene
+if ne get project_bytes 7 uchar 54
+ret 85
+end
+reset_scene
+if eq restore_project size 0
+ret 86
+end
+seek_frame 40
+rebuild
+for k ulong 3
+if gt fabs sub get world_v k get xyz k EPS
+ret 87
+end
+end
+o = get blend_index add fixture_object 0 1
+m = file_block raw_ptr add o get schema_fields 14 get schema_fields 1 17741
+rec = key_record m
+basis = data_block add rec get schema_fields 58 get schema_fields 57
+target = data_block add basis get schema_fields 62 get schema_fields 57
+fixture_value add target get schema_fields 61 385 4
+if or ne import_blend n 0 ne get shape_data shape_pos 0 0 0.5f64
+ret 88
+end
+w = write 1 morph_pass 0 len morph_pass
+ret 0
+end
+
+fn check_action slot ulong to int
+if or ne object_count 6 ne get counts 1 5808
+ret 105
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 106
+end
+seek_frame 1
+p = add mul slot 5 1
+if gt fabs get tx p 0.00001f64
+ret 107
+end
+seek_frame 20
+if gt fabs sub get tx p 5.0f64 0.00001f64
+ret 108
+end
+w = write 1 owner_ok 0 len owner_ok
+ret 0
+end
+
+note Independent Blender regression values from tests/python/bl_animation_fcurves.py.
+fn check_location n ulong to int
+ref = new f64 10 0.0f64
+put ref 9 1.0f64
+if eq get curve_layout 1 283
+put ref 1 0.019638698548078537f64
+put ref 2 0.0878235399723053f64
+put ref 3 0.21927043795585632f64
+put ref 4 0.41515052318573f64
+put ref 5 0.6332430243492126f64
+put ref 6 0.8106040954589844f64
+put ref 7 0.924369215965271f64
+put ref 8 0.9830065965652466f64
+else
+put ref 1 0.004713400732725859f64
+put ref 2 0.022335870191454887f64
+put ref 3 0.06331237405538559f64
+put ref 4 0.16721539199352264f64
+put ref 5 0.8327845335006714f64
+put ref 6 0.9366875886917114f64
+put ref 7 0.9776642322540283f64
+put ref 8 0.9952865839004517f64
+end
+if ne get poses 3 1.0f64
+ret 91
+end
+for j ulong 10
+seek_frame add j 1
+if gt fabs sub get tx 0 get ref j 0.000002f64
+ret add int j 92
+end
+end
+seek_frame 120
+if ne get tx 0 1.0f64
+ret 102
+end
+o = get blend_index add fixture_object 0 1
+act = motion_action o
+ptr = raw_ptr add act get curve_layout 7
+c = data_block add act get curve_layout 7 get curve_layout 4
+key = data_block add c get curve_layout 11 get curve_layout 5
+put blend_bytes add key get curve_layout 14 uchar 0
+if eq import_blend n 0
+ret 109
+end
+seek_frame 9
+if ne get tx 0 0.0f64
+ret 110
+end
+put blend_bytes add key get curve_layout 14 uchar 1
+if eq import_blend n 0
+ret 111
+end
+seek_frame 4
+if gt fabs sub get tx 0 div 1.0f64 3.0f64 EPS
+ret 112
+end
+fixture_value add c get curve_layout 8 ptr 8
+if ne import_blend n 0
+ret 113
+end
+fixture_value add c get curve_layout 8 0 8
+fixture_float add add key get curve_layout 13 12 10.0f64
+if or ne import_blend n 0 ne get playhead 0 4
+ret 114
+end
+w = write 1 motion_ok 0 len motion_ok
+ret 0
+end
+
+fn euler_match i ulong t ulong x f64 y f64 z f64 to bool
+seek_frame t
+b = mul i 5
+if gt fabs sub get axes add b 3 x 0.001f64
+ret false
+end
+if gt fabs add get axes add b 4 y 0.001f64
+ret false
+end
+ret lt fabs sub object_angle i z 0.001f64
+end
+
+note Input and filtered angle references from Blender's EulerFilterTest in bl_animation_fcurves.py.
+fn check_euler i ulong to int
+j = find_named one_jump
+if or eq j NO_SLOT or ne get counts 0 1014 ne get counts 1 1936
+ret 115
+end
+if not euler_match i 22 -87.5742f64 69.1701f64 -92.3918f64
+ret 116
+end
+if not euler_match i 23 81.3266f64 111.422f64 76.5996f64
+ret 117
+end
+old = new f64 9 0.0f64
+prepare_axes i
+for k ulong 9
+put old k get axis_basis k
+end
+if not filter_euler i
+ret 118
+end
+if not euler_match i 23 -98.6734f64 68.5783f64 -103.4f64
+ret 119
+end
+prepare_axes i
+for k ulong 9
+if gt fabs sub get old k get axis_basis k 0.000001f64
+ret 120
+end
+end
+undo_scene 0
+if not euler_match i 23 81.3266f64 111.422f64 76.5996f64
+ret 121
+end
+b = mul j 5
+seek_frame 15
+if gt fabs sub get axes add b 3 360.0f64 0.001f64
+ret 122
+end
+seek_frame 16
+if gt fabs sub get axes add b 3 720.0f64 0.001f64
+ret 123
+end
+seek_frame 21
+if gt fabs add get axes add b 4 396.0f64 0.001f64
+ret 124
+end
+seek_frame 22
+if gt fabs add get axes add b 4 72.0f64 0.001f64
+ret 125
+end
+if not filter_euler j
+ret 126
+end
+n = pack_scene
+reset_scene
+if or ne get project_bytes 7 uchar 56 eq restore_project n 0
+ret 127
+end
+seek_frame 16
+if gt fabs sub get axes add b 3 360.0f64 0.001f64
+ret 128
+end
+seek_frame 22
+if gt fabs add get axes add b 4 432.0f64 0.001f64
+ret 129
+end
+w = write 1 euler_ok 0 len euler_ok
+ret 0
+end
+
+fn check_memberships n ulong to int
+if or ne get group_count 0 2 ne get nv 0 8
+ret 91
+end
+base = get group_base 0
+for k ulong len group_one
+if ne get group_names add mul add base 1 NAME_BYTES k get group_one k
+ret 92
+end
+end
+for j ulong 8
+v = member_vertex 0 j
+if or ne group_value v 0 0.375f64 ne group_value v 1 0.125f64
+ret 93
+end
+end
+put group_lock base uchar 1
+put group_lock add base 1 uchar 1
+if ne normalize_groups 0 0
+ret 94
+end
+put group_lock base uchar 0
+if eq normalize_groups 0 0
+ret 95
+end
+if ne group_value member_vertex 0 0 0 0.875f64
+ret 96
+end
+undo_scene 0
+put group_lock add base 1 uchar 0
+if eq normalize_groups 0 0
+ret 97
+end
+size = pack_scene
+reset_scene
+if or ne get project_bytes 6 uchar 49 eq restore_project size 0
+ret 98
+end
+for j ulong 8
+v = member_vertex 0 j
+if or ne group_value v 0 0.75f64 ne group_value v 1 0.25f64
+ret 99
+end
+end
+o = get blend_index add fixture_object 0 1
+m = file_block raw_ptr add o get schema_fields 14 get schema_fields 1 17741
+d = deform_layer m
+if or eq d 0 eq d NO_SLOT
+ret 100
+end
+p = data_block add d get weight_layout 7 16
+q = add p get weight_layout 11
+fixture_float q 1.25f64
+if ne import_blend n 0
+ret 131
+end
+fixture_float q 0.375f64
+id = add add p get weight_layout 9 get weight_layout 10
+fixture_value id 0 4
+if ne import_blend n 0
+ret 132
+end
+fixture_value id 1 4
+head = raw_ptr add m get weight_layout 14
+first = data_block add m get weight_layout 14 get weight_layout 1
+fixture_value add first get weight_layout 2 head 8
+if or ne import_blend n 0 ne group_value member_vertex 0 0 0 0.75f64
+ret 133
+end
+w = write 1 weight_pass 0 len weight_pass
+ret 0
+end
+
+fn check_slot_orientation to bool
+q = new Quat 0.9188772f64 0.1065601f64 -0.3698055f64 0.08691105f64
+unit = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+v = new Vec3 1.0f64 2.0f64 3.0f64
+outdir = new Vec3 0.0f64 0.0f64 0.0f64
+length = q_norm unit q
+q_rotate_v3 outdir unit v
+prepare_axes 0
+if gt fabs sub axis_vector 0 1.0f64 3.0f64 -2.0f64 get outdir x 0.00001f64
+ret false
+end
+if gt fabs sub axis_vector 1 1.0f64 3.0f64 -2.0f64 get outdir z 0.00001f64
+ret false
+end
+ret lt fabs add axis_vector 2 1.0f64 3.0f64 -2.0f64 get outdir y 0.00001f64
+end
+
+fn check_slots n ulong to int
+if or eq get layered 0 NO_SLOT ne get curve_channels 0 3
+ret 134
+end
+seek_frame 1
+if ne get tx 0 -2.0f64
+ret 135
+end
+seek_frame 20
+if ne get tx 0 2.0f64
+ret 136
+end
+seek_frame 10
+if or gt fabs add get tx 0 0.1577489f64 0.000001f64 not check_slot_orientation
+ret 137
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 138
+end
+if not check_slot_orientation
+ret 139
+end
+o = get blend_index add fixture_object 0 1
+adt = data_block add o get curve_layout 0 get curve_layout 2
+act = motion_action o
+layer = array_record pointer_array act 5 0 get layered 7
+strip = array_record pointer_array layer 9 0 get layered 11
+fixture_float add strip get layered 16 5.0f64
+if eq import_blend n 0
+ret 140
+end
+seek_frame 15
+if or not check_slot_orientation gt fabs add get tx 0 0.1577489f64 0.000001f64
+ret 141
+end
+addr = add adt get layered 0
+handle = raw_u32 addr
+fixture_value addr 0 4
+if eq import_blend n 0
+ret 142
+end
+if ne get poses add pose_pos 0 10 3 0.0f64
+ret 143
+end
+fixture_value addr handle 4
+fixture_value add strip get layered 13 999 4
+if ne import_blend n 0
+ret 144
+end
+fixture_value add strip get layered 13 0 4
+fixture_value add act get layered 17 0 8
+if ne import_blend n 0
+ret 145
+end
+w = write 1 slots_ok 0 len slots_ok
+ret 0
+end
+
+fn mesh_for_slot i ulong to ulong
+o = get blend_index add fixture_object i 1
+ret file_block raw_ptr add o get schema_fields 14 get schema_fields 1 17741
+end
+
+text motion_tree_ok "PASS edited Blender 5.01 fixture: animated parent, translated inverse, scaled and rotated child, 121 world-space points, reload and shear rejection\n"
+fn verify_child i ulong j ulong to bool
+expected = new f64 3 0.0f64
+for t ulong 121
+seek_frame t
+if ne get poses add pose_pos j t 3 1.0f64
+ret false
+end
+prepare_axes i
+for k ulong 3
+put expected k add get tx add mul i 5 k axis_vector k 0.5f64 4.0f64 -4.25f64
+end
+prepare_axes j
+for k ulong 3
+actual = add get tx add mul j 5 k axis_vector k 1.0f64 0.0f64 0.0f64
+if gt fabs sub actual get expected k 0.0001f64
+ret false
+end
+end
+end
+ret true
+end
+
+fn test_child_motion n ulong i ulong j ulong to int
+child = get blend_index add fixture_object j 1
+parent = get blend_index fixture_object i
+fixture_value add child get schema_fields 30 parent 8
+fixture_value add child get schema_fields 32 0 2
+fixture_value add child get schema_fields 18 1 2
+inv = add child get schema_fields 31
+for k ulong 16
+v = 0.0f64
+if eq rem k 5 0
+v = 1.0f64
+end
+fixture_float add inv mul k 4 v
+end
+fixture_float add inv 48 -0.5f64
+fixture_float add inv 52 0.25f64
+fixture_float add inv 56 1.0f64
+for k ulong 3
+fixture_float add add child get schema_fields 15 mul k 4 f64 add k 1
+fixture_float add add child get schema_fields 16 mul k 4 0.0f64
+fixture_float add add child get schema_fields 17 mul k 4 1.0f64
+end
+fixture_float add add child get schema_fields 16 8 1.57079632679f64
+fixture_float add child get schema_fields 17 2.0f64
+if eq import_blend n 0
+ret 215
+end
+if not verify_child i j
+ret 216
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 217
+end
+if not verify_child i j
+ret 218
+end
+before = get history 0
+fixture_float add inv 16 0.5f64
+if ne import_blend n 0
+ret 219
+end
+if or ne get history 0 before not verify_child i j
+ret 220
+end
+w = write 1 motion_tree_ok 0 len motion_tree_ok
+ret 0
+end
+
+fn check_remap n ulong to int
+if or ne object_count 6 or ne get counts 0 1021 ne get counts 1 1976
+ret 146
+end
+i = find_named remap_name
+j = find_named slotless_name
+k = find_named animated_shape
+if or eq i NO_SLOT or eq j NO_SLOT eq k NO_SLOT
+ret 147
+end
+if or ne get nv 1 482 or ne get nv k 507 ne get shape_count k 1
+ret 148
+end
+for t ulong 121
+if or ne get poses add pose_pos i t 3 1.0f64 ne get poses add pose_pos j t 3 0.0f64
+ret 149
+end
+seek_frame t
+u = fclamp div sub f64 t 1.0f64 23.0f64 0.0f64 1.0f64
+expected = mul mul u u sub 3.0f64 mul 2.0f64 u
+if gt fabs sub get shape_data shape_pos k 0 expected 0.000002f64
+ret 150
+end
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 151
+end
+seek_frame 24
+if ne get shape_data shape_pos k 0 1.0f64
+ret 152
+end
+seek_frame 1
+if ne get shape_data shape_pos k 0 0.0f64
+ret 153
+end
+a = mesh_for_slot i
+b = mesh_for_slot j
+offset = add get schema_fields 19 get schema_fields 21
+if ne raw_ptr add a offset raw_ptr add b offset
+ret 154
+end
+pa = attribute_layer a dna_positions 96
+pb = attribute_layer b dna_positions 96
+if or eq pa pb or eq pa 0 eq pb 0
+ret 155
+end
+fixture_float pa 0.125f64
+if eq import_blend n 0
+ret 156
+end
+if or ne get local_v get vertex_base i 0.125f64 eq get local_v get vertex_base j 0.125f64
+ret 157
+end
+old = raw_ptr add b get schema_fields 7
+fixture_value add b get schema_fields 7 raw_ptr add a get schema_fields 7 8
+if or ne import_blend n 0 ne get local_v get vertex_base i 0.125f64
+ret 158
+end
+w = write 1 remap_ok 0 len remap_ok
+fixture_value add b get schema_fields 7 old 8
+ret test_child_motion n i j
+end
+
+fn check_arm_file n ulong to int
+if or ne object_count 4 or ne get counts 0 204 ne get counts 1 272
+ret 160
+end
+if or or ne get rig_count 0 16 ne get rig_count 1 2 or ne get rig_count 2 6 ne get rig_count 3 10
+ret 161
+end
+for i ulong 4
+if ne get rig_count i get group_count i
+ret 162
+end
+for j ulong get rig_count i
+if eq group_length add get group_base i j 0
+ret 163
+end
+for k ulong 6
+v = add mul j 6 k
+if ne group_value member_vertex i v j 1.0f64
+ret 164
+end
+for a ulong 3
+q = add mul v 3 a
+x = get world_v add mul get first_vertex i 3 q
+y = add get local_v add get vertex_base i q get tx add mul i 5 a
+if gt fabs sub x y 0.000001f64
+ret 165
+end
+end
+end
+end
+end
+if ne get rig_data rig_pos 1 1 1.0f64
+ret 166
+end
+key_bones 1 0 1.0f64
+put rig_data bone_track 1 0 0 90.0f64
+put rig_data bone_track 1 1 1 -30.0f64
+set_joint_angle 1 1 40.0f64
+key_bones 1 60 1.0f64
+seek_frame 30
+rebuild
+if or ne get rig_data bone_track 1 0 0 45.0f64 ne get rig_data bone_track 1 1 1 -15.0f64
+ret 167
+end
+forward_spatial 1
+for k ulong 3
+if gt fabs sub rig_point 1 0 1 k rig_point 1 1 0 k 0.00001f64
+ret 168
+end
+end
+size = pack_scene
+reset_scene
+if or ne get project_bytes 7 uchar 49 eq restore_project size 0
+ret 169
+end
+seek_frame 60
+if or ne joint_angle 1 1 40.0f64 ne get rig_data bone_track 1 0 0 90.0f64
+ret 170
+end
+put project_cursor 0 sub size mul 8 add 4 mul 10 BONE_WORDS
+write_word bitcast ulong 1.0f64
+if ne restore_project size 0
+ret 171
+end
+bone = get bone_blocks 0
+fixture_value add bone get arm_layout 3 get bone_addresses 0 8
+if or ne import_document n true 0 ne get rig_count 3 10
+ret 172
+end
+w = write 1 arms_ok 0 len arms_ok
+ret 0
+end
+
+text skin_ok "PASS Blender 4.03 sculpting: 6146 vertices, 12288 triangles, armature modifier, group binding, pose, key, v11 reload, undo, renamed group and corrupt links\n"
+text visibility_ok "PASS Blender 5.04 compact SDNA: seven rest bones without Mesh schema, named hierarchy and v11 reload\n"
+text mod_objects "testMonkeyArmatureDefault"
+text stack_ok "PASS Blender modifier inputs: 16 distinct base meshes, 8112 vertices, 15488 triangles, named groups and project reload\n"
+
+fn check_skin_file n ulong to int
+if or ne get rig_count 0 1 or ne get group_count 0 1 ne get counts 1 12288
+ret 173
+end
+if or ne group_length get group_base 0 4 ne get fx 0 1.0f64
+ret 174
+end
+weighted = ulong 0
+for j ulong get nv 0
+if gt group_value member_vertex 0 j 0 0.0f64
+weighted = add weighted 1
+end
+for k ulong 3
+q = add mul j 3 k
+if gt fabs sub get world_v q add get tx k get local_v add get vertex_base 0 q EPS
+ret 175
+end
+end
+end
+if eq weighted 0
+ret 176
+end
+key_bones 0 0 1.0f64
+set_joint_angle 0 0 90.0f64
+key_bones 0 20 1.0f64
+seek_frame 20
+rebuild
+changed = ulong 0
+for j ulong get nv 0
+q = mul j 3
+x = get local_v add get vertex_base 0 q
+y = get local_v add get vertex_base 0 add q 1
+expected = x
+if gt group_value member_vertex 0 j 0 0.0f64
+expected = sub add get rig_data add rig_pos 0 0 1 get rig_data add rig_pos 0 0 2 y
+end
+if gt fabs sub get world_v q add expected get tx 0 0.00001f64
+ret 177
+end
+if gt fabs sub x expected 0.1f64
+changed = add changed 1
+end
+end
+if eq changed 0
+ret 178
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 179
+end
+seek_frame 10
+if ne joint_angle 0 0 45.0f64
+ret 180
+end
+o = get blend_index add fixture_object 0 1
+modpos = skin_modifier o
+if or eq modpos 0 eq modpos NO_SLOT
+ret 181
+end
+namepos = add get source_groups 0 get weight_layout 4
+first = get blend_bytes namepos
+put blend_bytes namepos uchar 88
+if or eq import_blend n 0 ne get rig_count 0 0
+ret 182
+end
+undo_scene 0
+if or ne get rig_count 0 1 ne joint_angle 0 0 45.0f64
+ret 183
+end
+put blend_bytes namepos first
+target_pos = add modpos get skin_schema 7
+addr = raw_ptr target_pos
+fixture_value target_pos 1234567 8
+if or ne import_blend n 0 ne joint_angle 0 0 45.0f64
+ret 184
+end
+fixture_value target_pos addr 8
+fixture_value add modpos get skin_schema 3 raw_ptr add o get skin_schema 0 8
+if or ne import_blend n 0 ne get nv 0 6146
+ret 185
+end
+w = write 1 skin_ok 0 len skin_ok
+ret 0
+end
+
+fn check_compact_arm to int
+if or ne get rig_count 0 7 or ne get counts 0 42 ne get counts 1 56
+ret 186
+end
+if or ne get schema_fields 1 NO_SLOT ne name_length 0 8
+ret 187
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 188
+end
+if or ne get group_count 0 7 ne get rig_count 0 7
+ret 189
+end
+w = write 1 visibility_ok 0 len visibility_ok
+ret 0
+end
+
+text pose_legacy_ok "PASS Blender 2.79 pose: three named quaternion tracks, 121 frames, rest import, undo, v11 reload, invalid channel and cyclic pose rejection\n"
+text pose_modern_ok "PASS Blender 5.02 pose: slotted action, quaternion, XYZ, ZYX, axis-angle, 360 degree turn, partial channels, location-only bone, v15 reload and bad axis rejection\n"
+text pose_loc_name "bone_no_rotation_keys"
+text pose_counts "Pose: bones / rotation tracks / location tracks: "
+text pose_quat_name "bone_quat"
+text pose_bake_name "bone_quat_to_xyz_bake"
+text pose_xyz_name "bone_xyz"
+text pose_zyx_name "bone_zyx"
+text pose_axis_name "bone_axis_angle"
+text pose_turn_name "bone_euler_rotation_360"
+text pose_partial_name "bone_partially_keyed"
+
+fn find_bone name view uchar * to ulong
+for j ulong get rig_count 0
+if match_dna add get bone_blocks j get arm_layout 9 view name
+ret j
+end
+end
+ret NO_SLOT
+end
+
+fn same_joint_rotation a ulong b ulong to bool
+if or eq a NO_SLOT eq b NO_SLOT
+ret false
+end
+for k ulong 12
+if gt fabs sub get rig_world add mul a 16 k get rig_world add mul b 16 k 0.0001f64
+ret false
+end
+end
+ret true
+end
+
+fn test_rotations_file n ulong to int
+if or ne object_count 2 ne get counts 0 1014
+ret 193
+end
+if eq import_selection n true true 0
+ret 194
+end
+w = write 1 pose_counts 0 len pose_counts
+print_count get rig_count 0
+print_count get pose_import_state 1
+print_count get pose_import_state 2
+put label_buf 0 uchar 10
+w = write 1 label_buf 0 1
+if or ne get rig_count 0 10 or ne get pose_import_state 1 8 ne get pose_import_state 2 2
+ret 195
+end
+q = find_bone pose_quat_name
+other = find_bone pose_bake_name
+xyz = find_bone pose_xyz_name
+zyx = find_bone pose_zyx_name
+axis = find_bone pose_axis_name
+turn = find_bone pose_turn_name
+partial = find_bone pose_partial_name
+moving = find_bone pose_loc_name
+if eq moving NO_SLOT
+ret 221
+end
+if or eq partial NO_SLOT eq turn NO_SLOT
+ret 196
+end
+for k ulong 121
+seek_frame k
+forward_spatial 0
+if not same_joint_rotation q other
+ret 197
+end
+if and le k 21 eq rem k 5 1
+if not same_joint_rotation q xyz
+ret 198
+end
+if not same_joint_rotation q zyx
+ret 199
+end
+if not same_joint_rotation q axis
+ret 200
+end
+end
+if eq k 11
+if gt get rig_world add mul turn 16 5 -0.99f64
+ret 201
+end
+end
+if eq k 21
+if lt get rig_world add mul turn 16 5 0.99f64
+ret 202
+end
+end
+end
+size = pack_scene
+if ne get project_version 0 15
+ret 203
+end
+offset = get rig_data bone_track 0 moving 2
+undo_scene 0
+if or ne object_count 2 eq restore_project size 0
+ret 204
+end
+if ne get rig_data bone_track 0 moving 2 offset
+ret 222
+end
+seek_frame 11
+forward_spatial 0
+if gt get rig_world add mul turn 16 5 -0.99f64
+ret 205
+end
+changed = false
+for k ulong 3
+curve = get location_curves add mul moving 3 k
+if ne curve 0
+pos = add curve get curve_layout 9
+fixture_value pos 3 4
+if ne import_selection n true true 0
+ret 223
+end
+fixture_value pos k 4
+changed = true
+break
+end
+end
+if not changed
+ret 224
+end
+w = write 1 pose_modern_ok 0 len pose_modern_ok
+ret 0
+end
+
+fn test_pose_file n ulong to int
+w = write 1 pose_counts 0 len pose_counts
+print_count get rig_count 0
+print_count get pose_import_state 1
+print_count get pose_import_state 2
+put label_buf 0 uchar 10
+w = write 1 label_buf 0 1
+if or ne get rig_count 0 3 ne pose_import_count 3
+ret 206
+end
+seen = new ulong 3 ulong 0
+initial = new f64 48 0.0f64
+for t ulong 121
+seek_frame t
+forward_spatial 0
+if ne get fx bone_key 0 t 1.0f64
+ret 207
+end
+for k ulong 48
+if eq t 0
+put initial k get rig_world k
+end
+if gt fabs sub get initial k get rig_world k 0.001f64
+put seen div k 16 ulong 1
+end
+end
+end
+if ne add get seen 0 add get seen 1 get seen 2 3
+ret 208
+end
+size = pack_scene
+if eq import_document n true 0
+ret 209
+end
+if or ne pose_import_count 0 ne get fx bone_key 0 1 0.0f64
+ret 210
+end
+undo_scene 0
+if or ne get fx bone_key 0 1 1.0f64 ne get playhead 0 120
+ret 211
+end
+if eq restore_project size 0
+ret 212
+end
+before = get history 0
+p = add get pose_curves 0 get curve_layout 9
+fixture_value p 4 4
+if or ne import_blend n 0 ne get history 0 before
+ret 213
+end
+fixture_value p 0 4
+p = add get pose_source 0 get pose_layout 4
+fixture_value p raw_ptr add get pose_source 0 get pose_layout 5 8
+if or ne import_blend n 0 ne get history 0 before
+ret 214
+end
+w = write 1 pose_legacy_ok 0 len pose_legacy_ok
+ret 0
+end
+
+fn main to int
+n = ulong 0
+while lt n len blend_bytes bound 16777216
+r = read 0 blend_bytes n sub len blend_bytes n
+if lt r 0
+ret 1
+end
+if eq r 0
+break
+end
+n = add n ulong r
+end
+coast_scene
+if eq import_blend n 0
+w = write 1 rejected_label 0 len rejected_label
+print_count get import_stage 0
+print_count get import_stage 1
+print_count get mesh_parts 0
+print_count get mesh_parts 1
+print_count get curve_channels 0
+put label_buf 0 uchar 10
+w = write 1 label_buf 0 1
+ret 2
+end
+rebuild
+w = write 1 summary_label 0 len summary_label
+print_count object_count
+print_count get counts 0
+print_count get counts 1
+put label_buf 0 uchar 10
+w = write 1 label_buf 0 1
+jump = find_named three_jump
+if eq get curve_layout 1 279
+ret test_pose_file n
+end
+if eq get curve_layout 1 502
+ret test_rotations_file n
+end
+if eq get counts 0 6146
+ret check_skin_file n
+end
+if eq get schema_fields 1 NO_SLOT
+ret check_compact_arm
+end
+if ne find_named mod_objects NO_SLOT
+if or ne object_count 16 or ne get counts 0 8112 ne get counts 1 15488
+ret 190
+end
+idx = find_named mod_objects
+if or eq get group_count idx 0 ne get nv idx 507
+ret 191
+end
+size = pack_scene
+reset_scene
+if or eq restore_project size 0 ne object_count 16
+ret 192
+end
+w = write 1 stack_ok 0 len stack_ok
+ret 0
+end
+if ne get rig_count 0 0
+ret check_arm_file n
+end
+if ne find_named remap_name NO_SLOT
+ret check_remap n
+end
+if ne find_named library_name NO_SLOT
+ret check_slots n
+end
+if eq get curve_layout 1 500
+ret check_memberships n
+end
+if ne jump NO_SLOT
+ret check_euler jump
+end
+if or eq get curve_layout 1 283 eq get curve_layout 1 291
+ret check_location n
+end
+owner = find_named driven_name
+if ne owner NO_SLOT
+ret check_action owner
+end
+child = find_named child_name
+if ne child NO_SLOT
+ret check_hierarchy n child
+end
+positioned = find_named positioned_name
+if ne positioned NO_SLOT
+ret check_positioned positioned
+end
+if ne find_named monkey_name NO_SLOT
+ret check_monkey n
+end
+scaled = find_named flipped_name
+if ne scaled NO_SLOT
+ret check_scaled scaled
+end
+if ne find_named textured_name NO_SLOT
+if or ne object_count 4 or ne get counts 0 32 ne get counts 1 48
+ret 89
+end
+for k ulong 4
+if eq name_length k 0
+ret 90
+end
+end
+w = write 1 textured_pass 0 len textured_pass
+ret 0
+end
+if and eq object_count 1 eq get counts 0 386
+ret check_shape_file n
+end
+if or ne object_count 1 or ne get counts 0 8 ne get counts 1 12
+ret 3
+end
+for j ulong 24
+if eq fapprox fabs get world_v j 1.0f64 0.00001f64 0
+ret 4
+end
+end
+rotation_result = check_rotations n
+if ne rotation_result 0
+ret rotation_result
+end
+if ne import_blend sub n 1 0
+ret 5
+end
+put blend_bytes get mesh_parts 4 uchar 255
+if ne import_blend n 0
+ret 6
+end
+if ne object_count 1
+ret 7
+end
+undo_scene 0
+if or ne object_count 7 ne get kind 2 13
+ret 8
+end
+w = write 1 blend_pass 0 len blend_pass
+ret 0
+end

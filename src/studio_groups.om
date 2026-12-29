@@ -1,0 +1,453 @@
+note SPDX-License-Identifier: MIT
+note Vertex groups are independent of the legacy brush mask used for pins and procedural fields.
+note Names and locks follow the object. Sparse memberships follow its source vertex indices.
+global group_base ulong *
+global group_capacity ulong *
+global group_end ulong 1
+global group_names uchar *
+global group_lock uchar *
+global member_seen ulong *
+global member_end ulong 1
+global member_group uint *
+global member_value f64 *
+global group_brush ulong 3
+
+fn painting_group i ulong to bool
+ret and eq get group_brush 0 1 and eq get group_brush 1 i lt get group_brush 2 get group_count i
+end
+
+fn brush_color_value i ulong j ulong to f64
+if painting_group i
+ret group_value member_vertex i j get group_brush 2
+end
+ret vertex_weight i j
+end
+
+fn append_group i ulong to int
+n = get group_count i
+if eq reserve_groups i add n 1 0
+ret 0
+end
+remember_scene
+if eq n 0
+for j ulong get nv i bound 4294967295
+put member_count member_vertex i j ulong 0
+end
+end
+p = add get group_base i n
+put group_names mul p NAME_BYTES uchar 0
+put group_lock p uchar 0
+put group_count i add n 1
+ret 1
+end
+
+fn reserve_group_slots cap ulong to int
+a = enlarge group_base cap
+b = enlarge group_count cap
+c = enlarge group_capacity cap
+if ne or or a b c 0
+ret 0
+end
+ret 1
+end
+
+fn reserve_members cap ulong to int
+a = enlarge member_base cap
+b = enlarge member_count cap
+c = enlarge member_capacity cap
+if ne or or a b c 0
+ret 0
+end
+ret 1
+end
+
+fn member_vertex i ulong v ulong to ulong
+ret add div get vertex_base i 3 v
+end
+
+fn copy_group src ulong dst ulong to void
+put group_lock dst get group_lock src
+for j ulong NAME_BYTES
+c = get group_names add mul src NAME_BYTES j
+put group_names add mul dst NAME_BYTES j c
+if eq c uchar 0
+break
+end
+end
+end
+
+fn reserve_groups i ulong count ulong to int
+if le count get group_capacity i
+ret 1
+end
+if gt count 4294967295
+ret 0
+end
+cap = ulong 2
+while lt cap count bound 32
+cap = mul cap 2
+end
+start = get group_end 0
+size = add start cap
+if gt size div 1152921504606846975 NAME_BYTES
+ret 0
+end
+a = enlarge group_names mul size NAME_BYTES
+b = enlarge group_lock size
+if ne or a b 0
+ret 0
+end
+for j ulong get group_count i bound 4294967295
+copy_group add get group_base i j add start j
+end
+put group_base i start
+put group_capacity i cap
+put group_end 0 size
+ret 1
+end
+
+fn reserve_row v ulong count ulong to int
+if le count get member_capacity v
+ret 1
+end
+cap = ulong 2
+while lt cap count bound 33
+cap = mul cap 2
+end
+start = get member_end 0
+size = add start cap
+if gt size 1152921504606846975
+ret 0
+end
+a = enlarge member_group size
+b = enlarge member_value size
+if ne or a b 0
+ret 0
+end
+for k ulong get member_count v bound 4294967295
+q = add get member_base v k
+put member_group add start k get member_group q
+put member_value add start k get member_value q
+end
+put member_base v start
+put member_capacity v cap
+put member_end 0 size
+ret 1
+end
+
+fn group_value v ulong g ulong to f64
+for j ulong get member_count v bound 4294967295
+q = add get member_base v j
+if eq ulong get member_group q g
+ret get member_value q
+end
+end
+ret 0.0f64
+end
+
+note Callers preallocate before editing topology or committing an imported file.
+fn assign_member v ulong g ulong value f64 to int
+n = get member_count v
+for j ulong n bound 4294967295
+q = add get member_base v j
+if eq ulong get member_group q g
+put member_value q value
+ret 1
+end
+end
+if eq reserve_row v add n 1 0
+ret 0
+end
+q = add get member_base v n
+put member_group q uint g
+put member_value q value
+put member_count v add n 1
+ret 1
+end
+
+fn copy_row src ulong dst ulong to void
+put member_count dst get member_count src
+for k ulong get member_count src bound 4294967295
+p = add get member_base src k
+q = add get member_base dst k
+put member_group q get member_group p
+put member_value q get member_value p
+end
+end
+
+fn prepare_group_copy i ulong dst ulong to int
+if eq get group_count i 0
+ret 1
+end
+if eq reserve_groups dst get group_count i 0
+ret 0
+end
+for j ulong get nv i bound 4294967295
+if eq reserve_row member_vertex dst j get member_count member_vertex i j 0
+ret 0
+end
+end
+ret 1
+end
+
+fn copy_groups i ulong dst ulong to void
+put group_count dst get group_count i
+if eq get group_count i 0
+ret
+end
+for k ulong get group_count i bound 4294967295
+copy_group add get group_base i k add get group_base dst k
+end
+for j ulong get nv i bound 4294967295
+copy_row member_vertex i j member_vertex dst j
+end
+end
+
+fn midway_groups i ulong v ulong a ulong b ulong to int
+dst = member_vertex i v
+left = member_vertex i a
+right = member_vertex i b
+put member_count dst ulong 0
+if eq reserve_row dst add get member_count left get member_count right 0
+ret 0
+end
+for j ulong 2
+src = left
+if ne j 0
+src = right
+end
+for k ulong get member_count src bound 4294967295
+p = add get member_base src k
+g = ulong get member_group p
+value = fma 0.5f64 get member_value p group_value dst g
+if eq assign_member dst g value 0
+ret 0
+end
+end
+end
+ret 1
+end
+
+fn normalize_row i ulong v ulong publish bool to bool
+locked = 0.0f64
+unlocked = 0.0f64
+for j ulong get member_count v bound 4294967295
+p = add get member_base v j
+g = add get group_base i ulong get member_group p
+if eq get group_lock g uchar 0
+unlocked = add unlocked get member_value p
+else
+locked = add locked get member_value p
+end
+end
+if eq unlocked 0.0f64
+ret false
+end
+target = fmax 0.0f64 sub 1.0f64 locked
+if eq target unlocked
+ret false
+end
+if publish
+for j ulong get member_count v bound 4294967295
+p = add get member_base v j
+g = add get group_base i ulong get member_group p
+if eq get group_lock g uchar 0
+put member_value p mul target div get member_value p unlocked
+end
+end
+end
+ret true
+end
+
+fn normalize_groups i ulong to int
+if eq get group_count i 0
+ret 0
+end
+changed = int 0
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+if normalize_row i v false
+if eq changed 0
+remember_scene
+changed = 1
+end
+ok = normalize_row i v true
+end
+end
+ret changed
+end
+
+note Use the weighted mean of all bound joints. Unbound vertices keep automatic skinning.
+fn blend_joint p ulong x f64 dy f64 h f64 weight f64 to void
+c = get chain_pose add p 2
+s = get chain_pose add p 3
+put signals 0 fma weight fma h get chain_pose p fma x c neg mul dy s get signals 0
+put signals 1 fma weight fma h get chain_pose add p 1 fma x s mul dy c get signals 1
+end
+
+fn group_pose i ulong vertex ulong x f64 y f64 h f64 to bool
+v = member_vertex i vertex
+n = add get extensions i 2
+total = 0.0f64
+put signals 0 0.0f64
+put signals 1 0.0f64
+for k ulong get member_count v bound 4294967295
+q = add get member_base v k
+j = ulong get member_group q
+if ge j n
+continue
+end
+weight = get member_value q
+blend_joint mul j 4 x sub y mul h div f64 j f64 n h weight
+total = add total weight
+end
+if eq total 0.0f64
+ret false
+end
+put signals 0 div get signals 0 total
+put signals 1 div get signals 1 total
+ret true
+end
+
+fn group_length p ulong to ulong
+for j ulong NAME_BYTES
+if eq get group_names add mul p NAME_BYTES j uchar 0
+ret j
+end
+end
+ret 0
+end
+
+fn group_words i ulong to ulong
+if eq get group_count i 0
+ret 1
+end
+words = add 1 get nv i
+for j ulong get group_count i bound 4294967295
+words = add words add 2 group_length add get group_base i j
+end
+for j ulong get nv i bound 4294967295
+words = add words mul 2 get member_count member_vertex i j
+end
+ret words
+end
+
+fn write_groups i ulong to void
+write_word get group_count i
+if eq get group_count i 0
+ret
+end
+for j ulong get group_count i bound 4294967295
+p = add get group_base i j
+write_word ulong get group_lock p
+n = group_length p
+write_word n
+for k ulong n
+write_word ulong get group_names add mul p NAME_BYTES k
+end
+end
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+write_word get member_count v
+for k ulong get member_count v bound 4294967295
+p = add get member_base v k
+write_word ulong get member_group p
+write_word bitcast ulong get member_value p
+end
+end
+end
+
+fn read_group_name p ulong n ulong apply ulong to int
+if gt add get project_cursor 0 16 n
+ret 0
+end
+lock = read_word
+size = read_word
+if or gt lock 1 or ge size NAME_BYTES gt add get project_cursor 0 mul size 8 n
+ret 0
+end
+for k ulong size
+c = read_word
+if gt c 255
+ret 0
+end
+put label_buf k uchar c
+end
+if not valid_label size
+ret 0
+end
+if ne apply 0
+put group_lock p uchar lock
+for k ulong size
+put group_names add mul p NAME_BYTES k get label_buf k
+end
+put group_names add mul p NAME_BYTES size uchar 0
+end
+ret 1
+end
+
+fn read_groups i ulong vc ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+count = read_word
+if eq count 0
+ret 1
+end
+if or gt count 4294967295 gt add get project_cursor 0 add mul count 16 mul vc 8 n
+ret 0
+end
+if eq apply 0
+if eq reserve_mesh i vc 0 0
+ret 0
+end
+if eq reserve_groups i count 0
+ret 0
+end
+else
+put group_count i count
+end
+r = enlarge member_seen count
+if ne r 0
+ret 0
+end
+for j ulong count bound 4294967295
+put member_seen j ulong 0
+if eq read_group_name add get group_base i j n apply 0
+ret 0
+end
+end
+for j ulong vc bound 4294967295
+if gt add get project_cursor 0 8 n
+ret 0
+end
+size = read_word
+if or gt size count gt add get project_cursor 0 mul size 16 n
+ret 0
+end
+v = member_vertex i j
+if eq reserve_row v size 0
+ret 0
+end
+if ne apply 0
+put member_count v size
+end
+for k ulong size bound 4294967295
+g = read_word
+weight = bitcast f64 read_word
+if or ge g count not and ge weight 0.0f64 le weight 1.0f64
+ret 0
+end
+if eq get member_seen g add j 1
+ret 0
+end
+put member_seen g add j 1
+if ne apply 0
+q = add get member_base v k
+put member_group q uint g
+put member_value q weight
+end
+end
+end
+ret 1
+end

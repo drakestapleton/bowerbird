@@ -1,0 +1,862 @@
+note SPDX-License-Identifier: MIT
+note Mesh operations use a shared, growing workspace. Publish only after validating all indices.
+global work_v f64 *
+global work_t uint *
+global work_size ulong 2
+global weld_map ulong *
+global weld_mask ulong 1
+global smooth_weight f64 *
+global edge_ends ulong *
+note Selected triangle in the source mesh. Generated copies share the edit.
+global face_selection ulong 3
+global face_amount f64 1
+
+fn selected_face i ulong to bool
+ret and eq get face_selection 0 i lt get face_selection 1 get nt i
+end
+
+fn staged_corner face ulong k ulong to ulong
+ret ulong get work_t add mul face 3 rem k 3
+end
+
+fn replace_tri face ulong a ulong b ulong c ulong to void
+p = mul face 3
+put work_t p uint a
+put work_t add p 1 uint b
+put work_t add p 2 uint c
+end
+
+fn tri_direction dst edit Vec3 base ulong a ulong b ulong c ulong to void
+u = new Vec3 0.0f64 0.0f64 0.0f64
+v = new Vec3 0.0f64 0.0f64 0.0f64
+w = new Vec3 0.0f64 0.0f64 0.0f64
+mesh_position u base a
+mesh_position v base b
+mesh_position w base c
+mesh_tri_normal dst u v w
+end
+
+note Rotate only across two consistently wound faces forming a convex quadrilateral.
+fn rotate_diagonal i ulong face ulong other ulong edge ulong opposite ulong to int
+a = staged_corner face edge
+b = staged_corner face add edge 1
+c = staged_corner face add edge 2
+d = staged_corner other add opposite 2
+if eq c d
+ret 0
+end
+for j ulong get nt i bound 2147483647
+for k ulong 3
+if eq staged_corner j k c
+if or eq staged_corner j add k 1 d eq staged_corner j add k 2 d
+ret 0
+end
+end
+end
+end
+before = new Vec3 0.0f64 0.0f64 0.0f64
+after = new Vec3 0.0f64 0.0f64 0.0f64
+base = get vertex_base i
+tri_direction before base a b c
+tri_direction after base b a d
+if le v3_dot before after EPS
+ret 0
+end
+tri_direction after base c d b
+if le v3_dot before after EPS
+ret 0
+end
+tri_direction after base d c a
+if le v3_dot before after EPS
+ret 0
+end
+replace_tri face c d b
+replace_tri other d c a
+remember_scene
+ret commit_mesh i
+end
+
+note Split the adjacent face too, so both sides use the same vertex and attributes.
+fn split_diagonal i ulong face ulong other ulong edge ulong opposite ulong to int
+a = staged_corner face edge
+b = staged_corner face add edge 1
+c = staged_corner face add edge 2
+u = mul a 3
+v = mul b 3
+x = mul 0.5f64 add get work_v u get work_v v
+y = mul 0.5f64 add get work_v add u 1 get work_v add v 1
+z = mul 0.5f64 add get work_v add u 2 get work_v add v 2
+mid = work_point x y z
+replace_tri face a mid c
+work_triangle mid b c
+if ne other NO_SLOT
+d = staged_corner other add opposite 2
+replace_tri other b mid d
+work_triangle mid a d
+end
+vc = get work_size 0
+if eq reserve_mesh i vc get work_size 1 0
+ret 0
+end
+if eq reserve_shapes i get shape_count i vc 0
+ret 0
+end
+if ne get group_count i 0
+if eq midway_groups i mid a b 0
+ret 0
+end
+end
+remember_scene
+expand_targets i vc
+interpolate_attributes i mid a b
+ret commit_mesh i
+end
+
+fn edit_edge i ulong face ulong edge ulong rotate bool to int
+if or ge face get nt i ge edge 3
+ret 0
+end
+if eq stage_source i 1 2 0
+ret 0
+end
+a = staged_corner face edge
+b = staged_corner face add edge 1
+c = staged_corner face add edge 2
+normal = new Vec3 0.0f64 0.0f64 0.0f64
+tri_direction normal get vertex_base i a b c
+if lt v3_len normal 0.5f64
+ret 0
+end
+other = NO_SLOT
+opposite = ulong 0
+for j ulong get nt i bound 2147483647
+if eq j face
+continue
+end
+for k ulong 3
+u = staged_corner j k
+v = staged_corner j add k 1
+if and eq u a eq v b
+ret 0
+end
+if and eq u b eq v a
+if ne other NO_SLOT
+ret 0
+end
+other = j
+opposite = k
+end
+end
+end
+if rotate
+if eq other NO_SLOT
+ret 0
+end
+ret rotate_diagonal i face other edge opposite
+end
+ret split_diagonal i face other edge opposite
+end
+
+fn stage_source i ulong extra_v ulong extra_t ulong to int
+if eq prepare_mesh add get nv i extra_v add get nt i extra_t 0
+ret 0
+end
+for j ulong mul get nv i 3 bound 12884901885
+put work_v j get local_v add get vertex_base i j
+end
+for j ulong mul get nt i 3 bound 6442450941
+put work_t j get local_t add get triangle_base i j
+end
+put work_size 0 get nv i
+put work_size 1 get nt i
+ret 1
+end
+
+fn stage_cap i ulong p ulong distance f64 inset f64 to int
+a = new Vec3 0.0f64 0.0f64 0.0f64
+b = new Vec3 0.0f64 0.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 0.0f64
+n = new Vec3 0.0f64 0.0f64 0.0f64
+base = get vertex_base i
+mesh_position a base ulong get work_t p
+mesh_position b base ulong get work_t add p 1
+mesh_position c base ulong get work_t add p 2
+mesh_tri_normal n a b c
+if lt v3_len n 0.5f64
+ret 0
+end
+cx = div add add get a x get b x get c x 3.0f64
+cy = div add add get a y get b y get c y 3.0f64
+cz = div add add get a z get b z get c z 3.0f64
+start = get work_size 0
+for k ulong 3
+next = rem add k 1 3
+u = ulong get work_t add p k
+v = ulong get work_t add p next
+q = mul u 3
+x = fma distance get n x flerp get work_v q cx inset
+y = fma distance get n y flerp get work_v add q 1 cy inset
+z = fma distance get n z flerp get work_v add q 2 cz inset
+if not and le fabs x 1000000.0f64 and le fabs y 1000000.0f64 le fabs z 1000000.0f64
+ret 0
+end
+tip = work_point x y z
+work_triangle u v add start next
+work_triangle u add start next tip
+end
+for k ulong 3
+put work_t add p k uint add start k
+end
+ret 1
+end
+
+fn edit_face i ulong face ulong op ulong amount f64 to int
+if or ge face get nt i or lt op 144 gt op 147
+ret 0
+end
+if and eq op 146 eq get nt i 1
+ret 0
+end
+if eq stage_source i 3 6 0
+ret 0
+end
+p = mul face 3
+if eq op 144
+if not and gt fabs amount EPS le fabs amount 1000000.0f64
+ret 0
+end
+if eq stage_cap i p amount 0.0f64 0
+ret 0
+end
+end
+if eq op 145
+if not and gt amount 0.0f64 lt amount 1.0f64
+ret 0
+end
+if eq stage_cap i p 0.0f64 amount 0
+ret 0
+end
+end
+if eq op 146
+last = sub get nt i 1
+for k ulong 3
+put work_t add p k get work_t add mul last 3 k
+end
+put work_size 1 last
+end
+if eq op 147
+tmp = get work_t add p 1
+put work_t add p 1 get work_t add p 2
+put work_t add p 2 tmp
+end
+if eq reserve_mesh i get work_size 0 get work_size 1 0
+ret 0
+end
+if eq reserve_shapes i get shape_count i get work_size 0 0
+ret 0
+end
+if and ne get group_count i 0 lt op 146
+for k ulong 3
+src = member_vertex i ulong get local_t add add get triangle_base i p k
+dst = member_vertex i add get nv i k
+if eq reserve_row dst get member_count src 0
+ret 0
+end
+copy_row src dst
+end
+end
+remember_scene
+if and ne get shape_count i 0 lt op 146
+expand_targets i get work_size 0
+for j ulong get shape_count i bound 4294967295
+base = expanded_delta i j
+for k ulong 3
+sum = 0.0f64
+for t ulong 3
+id = ulong get local_t add add get triangle_base i p t
+sum = add sum get shape_data add add base mul id 3 k
+end
+for t ulong 3
+id = ulong get local_t add add get triangle_base i p t
+delta = get shape_data add add base mul id 3 k
+if eq op 145
+delta = flerp delta div sum 3.0f64 amount
+end
+put shape_data add add base mul add get nv i t 3 k delta
+end
+end
+end
+end
+if and ne get painted i 0 lt op 146
+for k ulong 3
+base = div get vertex_base i 3
+src = add base ulong get local_t add add get triangle_base i p k
+dst = add add base get nv i k
+put influence dst get influence src
+put influence_bone dst get influence_bone src
+end
+end
+ret commit_mesh i
+end
+
+fn prepare_mesh vc ulong tc ulong to int
+if or gt vc 4294967295 gt tc 2147483647
+ret 0
+end
+a = enlarge work_v mul vc 3
+b = enlarge work_t mul tc 3
+if ne or a b 0
+ret 0
+end
+put work_size 0 ulong 0
+put work_size 1 ulong 0
+ret 1
+end
+
+fn commit_mesh i ulong to int
+vc = get work_size 0
+tc = get work_size 1
+if or lt vc 3 eq tc 0
+ret 0
+end
+if eq reserve_mesh i vc tc 0
+ret 0
+end
+for j ulong mul vc 3 bound 12884901885
+put local_v add get vertex_base i j get work_v j
+end
+for j ulong mul tc 3 bound 6442450941
+put local_t add get triangle_base i j get work_t j
+end
+put nv i vc
+put nt i tc
+ret 1
+end
+
+fn work_triangle a ulong b ulong c ulong to void
+n = get work_size 1
+p = mul n 3
+put work_t p uint a
+put work_t add p 1 uint b
+put work_t add p 2 uint c
+put work_size 1 add n 1
+end
+
+fn copy_topology i ulong to void
+base = mul get first_triangle i 3
+for j ulong mul evaluated_triangles i 3 bound 6442450941
+put work_t j sub get world_t add base j uint get first_vertex i
+end
+put work_size 1 evaluated_triangles i
+end
+
+fn work_point x f64 y f64 z f64 to ulong
+n = get work_size 0
+p = mul n 3
+put work_v p x
+put work_v add p 1 y
+put work_v add p 2 z
+put work_size 0 add n 1
+ret n
+end
+
+note Weld coincident seam vertices and shared midpoints in one position table.
+fn weld_cell x f64 to ulong
+ret ulong fma add x 1000001.0f64 1000000.0f64 0.5f64
+end
+
+fn weld_point x f64 y f64 z f64 to ulong
+mask = get weld_mask 0
+h = xor mul weld_cell x 73856093 mul weld_cell y 19349663
+h = xor h mul weld_cell z 83492791
+h = and xor h shr h 17 mask
+while ne get weld_map h 0 bound 8589934592
+i = sub get weld_map h 1
+p = mul i 3
+if eq weld_cell x weld_cell get work_v p
+if and eq weld_cell y weld_cell get work_v add p 1 eq weld_cell z weld_cell get work_v add p 2
+ret i
+end
+end
+h = and add h 1 mask
+end
+v = work_point x y z
+put weld_map h add v 1
+ret v
+end
+
+fn mesh_mid a ulong b ulong to ulong
+x = mul 0.5f64 add get local_v a get local_v b
+y = mul 0.5f64 add get local_v add a 1 get local_v add b 1
+z = mul 0.5f64 add get local_v add a 2 get local_v add b 2
+ret weld_point x y z
+end
+
+fn refine_face a ulong b ulong c ulong to void
+ab = mesh_mid a b
+bc = mesh_mid b c
+ca = mesh_mid c a
+work_triangle mesh_mid a a ab ca
+work_triangle ab mesh_mid b b bc
+work_triangle ca bc mesh_mid c c
+work_triangle ab bc ca
+end
+
+note Preserve coincident vertices with different attributes. Share a midpoint only across the same edge.
+fn edge_midpoint a ulong b ulong to ulong
+if gt a b
+tmp = a
+a = b
+b = tmp
+end
+mask = get weld_mask 0
+h = and xor mul a 73856093 mul b 19349663 mask
+while ne get weld_map h 0 bound 8589934592
+idx = sub get weld_map h 1
+p = mul idx 2
+if and eq get edge_ends p a eq get edge_ends add p 1 b
+ret idx
+end
+h = and add h 1 mask
+end
+p = mul get work_size 0 2
+put edge_ends p a
+put edge_ends add p 1 b
+u = mul a 3
+v = mul b 3
+x = mul 0.5f64 add get work_v u get work_v v
+y = mul 0.5f64 add get work_v add u 1 get work_v add v 1
+z = mul 0.5f64 add get work_v add u 2 get work_v add v 2
+idx = work_point x y z
+put weld_map h add idx 1
+ret idx
+end
+
+fn refine_indexed i ulong to int
+n = get nt i
+old = get nv i
+capacity = add old mul n 3
+if eq prepare_mesh capacity mul n 4 0
+ret 0
+end
+rc = enlarge edge_ends mul capacity 2
+if ne rc 0
+ret 0
+end
+for j ulong mul old 3 bound 12884901885
+put work_v j get local_v add get vertex_base i j
+end
+put work_size 0 old
+for j ulong n bound 536870911
+q = add get triangle_base i mul j 3
+a = ulong get local_t q
+b = ulong get local_t add q 1
+c = ulong get local_t add q 2
+ab = edge_midpoint a b
+bc = edge_midpoint b c
+ca = edge_midpoint c a
+work_triangle a ab ca
+work_triangle ab b bc
+work_triangle ca bc c
+work_triangle ab bc ca
+end
+vc = get work_size 0
+if eq reserve_mesh i vc get work_size 1 0
+ret 0
+end
+if eq reserve_shapes i get shape_count i vc 0
+ret 0
+end
+if ne get group_count i 0
+for j ulong sub vc old bound 4294967295
+v = add old j
+if eq midway_groups i v get edge_ends mul v 2 get edge_ends add mul v 2 1 0
+ret 0
+end
+end
+end
+expand_targets i vc
+for j ulong sub vc old bound 4294967295
+v = add old j
+interpolate_attributes i v get edge_ends mul v 2 get edge_ends add mul v 2 1
+end
+ret commit_mesh i
+end
+
+fn interpolate_attributes i ulong v ulong a ulong b ulong to void
+if ne get painted i 0
+base = div get vertex_base i 3
+u = add base a
+w = add base b
+put influence add base v mul 0.5f64 add get influence u get influence w
+if gt get influence w get influence u
+u = w
+end
+put influence_bone add base v get influence_bone u
+end
+for j ulong get shape_count i bound 4294967295
+base = expanded_delta i j
+for k ulong 3
+q = add base k
+put shape_data add q mul v 3 mul 0.5f64 add get shape_data add q mul a 3 get shape_data add q mul b 3
+end
+end
+end
+
+fn refine_mesh i ulong to int
+n = get nt i
+if eq prepare_mesh mul n 6 mul n 4 0
+ret 0
+end
+size = ulong 1
+while lt size mul n 12 bound 33
+size = mul size 2
+end
+r = enlarge weld_map size
+if ne r 0
+ret 0
+end
+put weld_mask 0 sub size 1
+for j ulong size bound 8589934592
+put weld_map j ulong 0
+end
+if or ne get group_count i 0 or ne get painted i 0 ne get shape_count i 0
+ret refine_indexed i
+end
+base = get vertex_base i
+for j ulong n bound 536870911
+q = add get triangle_base i mul j 3
+a = add base mul ulong get local_t q 3
+b = add base mul ulong get local_t add q 1 3
+c = add base mul ulong get local_t add q 2 3
+refine_face a b c
+end
+ret commit_mesh i
+end
+
+fn mesh_position dst edit Vec3 base ulong j ulong to void
+p = add base mul j 3
+v3_set dst get local_v p get local_v add p 1 get local_v add p 2
+end
+
+fn accumulate_edge base ulong a ulong b ulong weight f64 to void
+for k ulong 3
+p = add mul a 3 k
+q = add add base mul b 3 k
+put work_v p fma get local_v q weight get work_v p
+end
+put smooth_weight a add get smooth_weight a weight
+end
+
+fn smooth_edge base ulong a ulong b ulong c ulong to void
+u = new Vec3 0.0f64 0.0f64 0.0f64
+v = new Vec3 0.0f64 0.0f64 0.0f64
+w = new Vec3 0.0f64 0.0f64 0.0f64
+e = new Vec3 0.0f64 0.0f64 0.0f64
+f = new Vec3 0.0f64 0.0f64 0.0f64
+mesh_position u base a
+mesh_position v base b
+mesh_position w base c
+v3_sub e u w
+v3_sub f v w
+v3_cross w e f
+area = v3_len w
+if le area EPS
+ret
+end
+weight = fmax 0.0f64 div v3_dot e f area
+accumulate_edge base a b weight
+accumulate_edge base b a weight
+end
+
+fn smooth_mesh i ulong to int
+n = get nv i
+r = enlarge smooth_weight n
+if or ne r 0 eq prepare_mesh n 0 0
+ret 0
+end
+for j ulong n bound 4294967295
+put smooth_weight j 0.0f64
+unused = work_point 0.0f64 0.0f64 0.0f64
+end
+base = get vertex_base i
+for j ulong get nt i bound 2147483647
+p = add get triangle_base i mul j 3
+a = ulong get local_t p
+b = ulong get local_t add p 1
+c = ulong get local_t add p 2
+smooth_edge base a b c
+smooth_edge base b c a
+smooth_edge base c a b
+end
+for j ulong n bound 4294967295
+wt = get smooth_weight j
+if gt wt EPS
+for k ulong 3
+p = add mul j 3 k
+q = add base p
+put local_v q flerp get local_v q div get work_v p wt 0.35f64
+end
+end
+end
+ret 1
+end
+
+fn modify i ulong action ulong to int
+if eq action 11
+ret refine_mesh i
+end
+if eq action 10
+ret smooth_mesh i
+end
+if ne action 9
+ret 0
+end
+mirror_rig i
+for j ulong get shape_count i bound 4294967295
+p = add shape_pos i j SHAPE_HEAD
+for k ulong get nv i bound 4294967295
+q = add p mul k 3
+put shape_data q neg get shape_data q
+end
+end
+for j ulong get nv i bound 4294967295
+p = add get vertex_base i mul j 3
+put local_v p neg get local_v p
+end
+for j ulong get nt i bound 2147483647
+p = add get triangle_base i mul j 3
+v = get local_t add p 1
+put local_t add p 1 get local_t add p 2
+put local_t add p 2 v
+end
+ret 1
+end
+
+note Project a face onto its dominant plane, then clip ears in the supplied winding.
+global face_loop ulong *
+global flat_face f64 *
+
+fn prepare_face n ulong to int
+a = enlarge face_loop n
+b = enlarge flat_face mul n 2
+if ne or a b 0
+ret 0
+end
+ret 1
+end
+
+fn plane_area n ulong axis ulong to f64
+u = rem add axis 1 3
+v = rem add axis 2 3
+area = 0.0f64
+prev = mul get face_loop sub n 1 3
+for j ulong n bound 4294967295
+q = mul get face_loop j 3
+area = add area mul sub get work_v add prev u get work_v add q u add get work_v add prev v get work_v add q v
+prev = q
+end
+ret area
+end
+
+fn face_turn a ulong b ulong c ulong to f64
+x = get flat_face mul a 2
+y = get flat_face add mul a 2 1
+dx = sub get flat_face mul b 2 x
+dy = sub get flat_face add mul b 2 1 y
+ret sub mul dx sub get flat_face add mul c 2 1 y mul dy sub get flat_face mul c 2 x
+end
+
+fn ear_clear n ulong a ulong b ulong c ulong sign f64 to bool
+if le mul sign face_turn a b c 0.0f64
+ret false
+end
+for j ulong n bound 4294967295
+if or eq j a or eq j b eq j c
+continue
+end
+if and ge mul sign face_turn a b j 0.0f64 ge mul sign face_turn b c j 0.0f64
+if ge mul sign face_turn c a j 0.0f64
+ret false
+end
+end
+end
+ret true
+end
+
+fn triangulate_face n ulong to int
+if lt n 3
+ret 0
+end
+if eq n 3
+work_triangle get face_loop 0 get face_loop 1 get face_loop 2
+ret 1
+end
+axis = ulong 0
+area = plane_area n 0
+for t ulong 2
+s = plane_area n add t 1
+if gt fabs s fabs area
+axis = add t 1
+area = s
+end
+end
+if eq area 0.0f64
+ret 0
+end
+for j ulong n bound 4294967295
+base = mul get face_loop j 3
+put flat_face mul j 2 get work_v add base rem add axis 1 3
+put flat_face add mul j 2 1 get work_v add base rem add axis 2 3
+end
+while gt n 3 bound 4294967295
+found = false
+for a ulong n bound 4294967295
+b = rem add a 1 n
+c = rem add a 2 n
+if ear_clear n a b c fsign area
+work_triangle get face_loop a get face_loop b get face_loop c
+n = sub n 1
+for k ulong sub n b bound 4294967295
+t = add b k
+put face_loop t get face_loop add t 1
+put flat_face mul t 2 get flat_face add mul t 2 2
+put flat_face add mul t 2 1 get flat_face add mul t 2 3
+end
+found = true
+break
+end
+end
+if not found
+ret 0
+end
+end
+work_triangle get face_loop 0 get face_loop 1 get face_loop 2
+ret 1
+end
+
+fn parse_face buf view uchar * p ulong to int
+n = len buf
+idx = new ulong 1 ulong 0
+count = ulong 0
+while lt p n bound 16777216
+p = io_skip_spaces view buf p n
+if eq p n
+break
+end
+c = get buf p
+if or eq c uchar 35 or eq c uchar 10 eq c uchar 13
+break
+end
+relative = eq c uchar 45
+if relative
+p = add p 1
+end
+p = io_parse_obj_idx view buf p n edit idx
+v = get idx 0
+if or gt p n or eq v 0 gt v get work_size 0
+ret 0
+end
+if relative
+v = add 1 sub get work_size 0 v
+end
+if ge count len face_loop
+if eq prepare_face add mul count 2 16 0
+ret 0
+end
+end
+put face_loop count sub v 1
+count = add count 1
+end
+if gt mul add get work_size 1 count 3 len work_t
+r = enlarge work_t add 96 mul add get work_size 1 count 6
+if ne r 0
+ret 0
+end
+end
+ret triangulate_face count
+end
+
+fn parse_vertex buf view uchar * p ulong to int
+value = new f64 1 0.0f64
+pt = new f64 3 0.0f64
+for j ulong 3
+p = io_parse_f64 view buf p len buf edit value
+if or gt p len buf not le fabs get value 0 1000000.0f64
+ret 0
+end
+if lt p len buf
+c = get buf p
+if not or eq io_is_space c 1 or eq c uchar 10 eq c uchar 13
+ret 0
+end
+end
+put pt j get value 0
+end
+if ge mul get work_size 0 3 len work_v
+r = enlarge work_v add 96 mul get work_size 0 6
+if ne r 0
+ret 0
+end
+end
+unused = work_point get pt 0 get pt 1 get pt 2
+ret 1
+end
+
+fn parse_obj buf view uchar * to int
+put work_size 0 ulong 0
+put work_size 1 ulong 0
+n = len buf
+p = ulong 0
+while lt p n bound 16777216
+p = io_skip_spaces view buf p n
+if ge add p 1 n
+break
+end
+if eq io_is_space get buf add p 1 1
+c = get buf p
+if eq c uchar 118
+if eq parse_vertex view buf add p 2 0
+ret 0
+end
+end
+if eq c uchar 102
+if eq parse_face view buf add p 2 0
+ret 0
+end
+end
+end
+p = io_skip_line view buf p n
+end
+if eq get work_size 1 0
+ret 0
+end
+ret 1
+end
+
+fn parse_stl buf view uchar * to int
+if lt len buf 84
+ret 0
+end
+n = ulong stl_get_u32_le view buf 80
+if or eq n 0 ne add 84 mul n 50 len buf
+ret 0
+end
+if eq prepare_mesh mul n 3 n 0
+ret 0
+end
+for j ulong n bound 4294967295
+p = add 96 mul j 50
+for k ulong 9
+v = stl_get_f32_le view buf add p mul k 4
+if not le fabs v 1000000.0f64
+ret 0
+end
+put work_v add mul j 9 k v
+end
+q = mul j 3
+work_triangle q add q 1 add q 2
+end
+put work_size 0 mul n 3
+ret 1
+end

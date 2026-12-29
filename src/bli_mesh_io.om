@@ -11,7 +11,7 @@ end
 
 fn io_skip_spaces buf view uchar * pos ulong n ulong to ulong
 p = pos
-while lt p n bound 262144
+while lt p n bound 16777216
 if eq io_is_space get buf p 0
 break
 end
@@ -22,10 +22,10 @@ end
 
 fn io_skip_line buf view uchar * pos ulong n ulong to ulong
 p = pos
-while lt p n bound 262144
+while lt p n bound 16777216
 b = int get buf p
 p = add p 1
-if eq b 10
+if or eq b 10 eq b 13
 break
 end
 end
@@ -49,7 +49,7 @@ end
 
 val = 0.0f64
 digits = int 0
-while lt p n bound 262144
+while lt p n bound 16777216
 b = int get buf p
 if or lt b 48 gt b 57
 break
@@ -63,7 +63,7 @@ if lt p n
 if eq int get buf p 46
 p = add p 1
 scale = 0.1f64
-while lt p n bound 262144
+while lt p n bound 16777216
 b = int get buf p
 if or lt b 48 gt b 57
 break
@@ -76,6 +76,43 @@ end
 end
 end
 
+if lt p n
+c = get buf p
+if or eq c uchar 69 eq c uchar 101
+p = add p 1
+down = false
+if lt p n
+c = get buf p
+down = eq c uchar 45
+if or down eq c uchar 43
+p = add p 1
+end
+end
+start = p
+power = ulong 0
+while lt p n bound 16777216
+c = get buf p
+if or lt c uchar 48 gt c uchar 57
+break
+end
+power = add mul power 10 sub ulong c 48
+if gt power 308
+ret add n 1
+end
+p = add p 1
+end
+if eq p start
+ret add n 1
+end
+for j ulong power
+if down
+val = mul val 0.1f64
+else
+val = mul val 10.0f64
+end
+end
+end
+end
 if eq neg_flag 1
 val = neg val
 end
@@ -91,7 +128,7 @@ fn io_parse_obj_idx buf view uchar * pos ulong n ulong dst edit ulong * to ulong
 p = io_skip_spaces view buf pos n
 v = ulong 0
 digits = int 0
-while lt p n bound 262144
+while lt p n bound 16777216
 b = int get buf p
 if or lt b 48 gt b 57
 break
@@ -104,7 +141,13 @@ digits = add digits 1
 p = add p 1
 end
 note Skip optional /vt/vn suffix on this token.
-while lt p n bound 262144
+if lt p n
+b = int get buf p
+if not or or eq b 47 eq b 32 or eq b 9 or eq b 10 eq b 13
+ret add n 1
+end
+end
+while lt p n bound 16777216
 b = int get buf p
 if or eq b 32 or eq b 9 or eq b 10 eq b 13
 break

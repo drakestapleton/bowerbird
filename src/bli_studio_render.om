@@ -5,6 +5,7 @@ note equirectangular Omega Diffusion environment map sampling.
 
 global g_env_rgb uchar 98304
 global g_env_ok ulong 1
+global mats f64 *
 
 fn env_bilerp_chan x0 ulong y0 ulong x1 ulong y1 ulong ch ulong tx f64 ty f64 to f64
 o00 = add mul add mul y0 256 x0 3 ch
@@ -141,7 +142,7 @@ note   - Dual key/fill studio lighting (warm key left-high + cool rim right)
 note   - Schlick Fresnel environment reflection mixing
 note   - Crisp Blinn-Phong specular highlight
 note   - Optional Blender-orange Fresnel selection rim glow (when `is_sel == 1`)
-fn studio_shade_obj ray view Ray3 nrm view Vec3 mats view f64 * mat_idx ulong flags ulong to uint
+fn studio_shade_obj ray view Ray3 nrm view Vec3 mat_idx ulong flags ulong to uint
 mo = mul mat_idx 7
 out_c = new Vec3 0.0f64 0.0f64 0.0f64
 lvec = new Vec3 0.0f64 0.0f64 0.0f64

@@ -88,11 +88,11 @@ ret or shl uint get data q 16 or shl uint get data add q 1 8 uint get data add q
 end
 
 fn panorama data view uchar * u f64 v f64 to uint
-fx = mul 2048.0f64 u
+px = mul 2048.0f64 u
 fy = mul 1022.0f64 fclamp v 0.0f64 1.0f64
-x = and ulong fx 2047
+x = and ulong px 2047
 y = mul ulong fy 2048
-f = sub fx f64 ulong fx
+f = sub px f64 ulong px
 q = add y x
 r = add y and add x 1 2047
 a = color_mix rgb_at view data q rgb_at view data r f
@@ -134,17 +134,15 @@ if and ne get preset i 2 ne get preset i 4
 ret base
 end
 p = mul i 5
-x = sub x get tx p
-y = sub y get tx add p 1
-z = sub z get tx add p 2
-sc = div 290.0f64 get tx add p 3
-a = fdeg2rad object_angle i
-cs = fcos a
-sn = fsin a
-lx = fma x cs neg mul z sn
-lz = fma z cs mul x sn
-q = mul 512 and ulong mul sc fabs fma lx 0.32f64 y 511
-r = and ulong mul sc fabs fma lz 0.71f64 lx 511
+x = sub x add get tx p get motion mul i 3
+y = sub y add get tx add p 1 get motion add mul i 3 1
+z = sub z add get tx add p 2 get motion add mul i 3 2
+p = mul i 9
+lx = texture_axis p x y z
+ly = texture_axis add p 3 x y z
+lz = texture_axis add p 6 x y z
+q = mul 512 and ulong mul 290.0f64 fabs fma lx 0.32f64 ly 511
+r = and ulong mul 290.0f64 fabs fma lz 0.71f64 lx 511
 rough = div f64 get metal_grain add q r 255.0f64
 ret color_mix base uint 0xe1e7f2 mul 0.105f64 rough
 end

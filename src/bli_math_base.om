@@ -78,6 +78,10 @@ ret mul r p
 end
 
 fn fcos x f64 to f64
+note Zero rotation is the identity, including when several transform nodes are composed.
+if eq x 0.0f64
+ret 1.0f64
+end
 ret fsin add x HALF_PI
 end
 

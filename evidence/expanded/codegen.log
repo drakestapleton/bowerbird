@@ -1,0 +1,6 @@
+$JOB/portable/omega-blender-build/a64linux-foundation: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$JOB/portable/omega-blender-build/a64linux-studio: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$JOB/portable/omega-blender-build/a64linux-blend: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$JOB/portable/omega-blender-build/x86linux-foundation: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+$JOB/portable/omega-blender-build/x86linux-studio: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+$JOB/portable/omega-blender-build/x86linux-blend: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header

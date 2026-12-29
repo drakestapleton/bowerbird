@@ -11,10 +11,14 @@ const SELECTED uint 0x294972
 const GOLD uint 0xffac59
 global parent_view ulong 1
 global anchor ulong 1
-global tiles ulong 128
+global tiles ulong 256
 global row_bg ulong 8
 global row_dot ulong 8
 global row_slot ulong 8
+text prev_page "Previous objects"
+text next_page "Next objects"
+text prev_symbol "chevron.left"
+text next_symbol "chevron.right"
 global marks ulong 121
 text ns_window "NSWindow"
 text ns_box "NSBox"
@@ -81,8 +85,8 @@ text mesh_name "Mesh"
 text del_name "Delete selected object"
 text undo_name "Undo"
 text redo_name "Redo"
-text scene_name "Scene collection"
-text transform_name "Transform"
+text scene_name "Collection"
+text transform_name "Transform..."
 text material_name "Material"
 text modifier_name "Modifiers"
 text preset_clay "Terracotta"
@@ -185,6 +189,8 @@ text ic_reset "arrow.counterclockwise"
 text ic_axis "move.3d"
 text ic_aa "sparkles"
 text key_title "Set key"
+text timing_title "Keys"
+text timing_help "Move, copy or delete all keys at a frame for the selected object."
 text clear_title "Remove keyframe"
 text ic_key "diamond.fill"
 text ic_clear "minus.diamond"
@@ -245,6 +251,14 @@ text backdrop_tip "Switch between scenery and a plain background"
 text ic_sun "sun.max"
 text ic_motion "water.waves"
 text ic_scenery "photo"
+text shape_button "Shape keys"
+text brush_name "Paint vertex weights"
+text brush_icon "paintbrush.pointed.fill"
+text edit_name "Object name"
+text edit_color "Edit"
+text custom_title "Custom"
+text face_title "Select a face"
+text face_icon "triangle"
 
 fn color rgb uint to ulong
 m = sel color_rgba
@@ -387,6 +401,8 @@ square 65 move_name ic_move 12.0f64 564.0f64
 square 66 turn_name ic_turn 12.0f64 530.0f64
 square 67 scale_name ic_scale 12.0f64 496.0f64
 square 73 vertex_name ic_vertex 12.0f64 462.0f64
+square 143 face_title face_icon 12.0f64 428.0f64
+square 174 brush_name brush_icon 12.0f64 394.0f64
 put ui 28 panel 51.0f64 579.0f64 151.0f64 47.0f64 PANEL 6.0f64
 unused = label perspective 60.0f64 604.0f64 140.0f64 1
 put ui 5 label empty_label 60.0f64 583.0f64 140.0f64 0
@@ -454,6 +470,8 @@ square 79 clear_title ic_clear 258.0f64 48.0f64
 btn 96 gif_title 298.0f64 48.0f64 64.0f64 28.0f64 FIELD
 set1 get controls 96 set_tip ns gif_tip
 icon 96 ic_gif 2
+btn 222 timing_title 368.0f64 48.0f64 54.0f64 28.0f64 FIELD
+set1 get controls 222 set_tip ns timing_help
 for j ulong 121
 put marks j panel 0.0f64 39.0f64 4.0f64 5.0f64 GOLD 2.0f64
 end
@@ -463,7 +481,7 @@ set_float s max_value 120.0f64
 set1 s continuous 1
 set1 s set_a11y ns frame_name
 bind_action s 33
-place s 376.0f64 50.0f64 328.0f64 24.0f64
+place s 430.0f64 50.0f64 274.0f64 24.0f64
 put anchor 0 ulong 1
 put ui 7 label empty_label 720.0f64 52.0f64 136.0f64 2
 put ui 8 label empty_label 876.0f64 3.0f64 280.0f64 2
@@ -471,8 +489,10 @@ end
 
 fn build_list to void
 put anchor 0 ulong 9
-unused = label scene_name 880.0f64 608.0f64 160.0f64 1
-put ui 9 label empty_label 1058.0f64 607.0f64 50.0f64 2
+unused = label scene_name 880.0f64 608.0f64 105.0f64 1
+put ui 9 label empty_label 986.0f64 607.0f64 64.0f64 2
+square 101 prev_page prev_symbol 1051.0f64 603.0f64
+square 102 next_page next_symbol 1085.0f64 603.0f64
 square 37 del_name ic_del 1119.0f64 603.0f64
 sc = make_obj cls ns_scroll
 set1 sc draws_bg 0
@@ -538,8 +558,18 @@ unused = panel 864.0f64 26.0f64 300.0f64 612.0f64 PANEL 0.0f64
 build_list
 put anchor 0 ulong 9
 rule 470.0f64
-unused = label transform_name 880.0f64 442.0f64 110.0f64 1
-put ui 12 label empty_label 1014.0f64 442.0f64 136.0f64 3
+btn 184 transform_name 880.0f64 439.0f64 93.0f64 24.0f64 FIELD
+unused = panel 978.0f64 439.0f64 171.0f64 24.0f64 STRIP 4.0f64
+editor = make_obj cls ns_label
+put ui 12 editor
+set1 editor set_bordered 0
+set1 editor draws_bg 0
+set1 editor set_font get ui 21
+set1 editor set_text color GOLD
+set1 editor set_a11y ns edit_name
+set1 editor set_tip ns edit_name
+bind_action editor 137
+place editor 983.0f64 442.0f64 161.0f64 18.0f64
 transform_row 0 x_name 410.0f64
 transform_row 1 y_name 381.0f64
 transform_row 2 z_name 352.0f64
@@ -547,7 +577,8 @@ transform_row 3 rot_name 323.0f64
 transform_row 4 scale_name 294.0f64
 rule 282.0f64
 unused = label material_name 880.0f64 255.0f64 105.0f64 1
-put ui 13 label empty_label 1014.0f64 255.0f64 136.0f64 0
+put ui 13 label empty_label 982.0f64 255.0f64 90.0f64 0
+btn 138 edit_color 1086.0f64 253.0f64 63.0f64 23.0f64 FIELD
 swatch 0 preset_clay 0xdb6539
 swatch 1 preset_teal 0x279bb3
 swatch 2 preset_gold 0xdd9c3f
@@ -556,6 +587,7 @@ swatch 4 preset_silver 0xb8c4d4
 swatch 5 preset_pearl 0xf7f2df
 rule 209.0f64
 unused = label modifier_name 880.0f64 182.0f64 170.0f64 1
+btn 164 shape_button 1038.0f64 178.0f64 111.0f64 25.0f64 FIELD
 btn 9 mirror_name 880.0f64 148.0f64 84.0f64 28.0f64 FIELD
 btn 10 smooth_name 969.0f64 148.0f64 84.0f64 28.0f64 FIELD
 btn 11 subd_name 1058.0f64 148.0f64 91.0f64 28.0f64 FIELD
@@ -601,12 +633,25 @@ canvas_tools
 build_timeline
 inspector
 header
+build_effect_panel
+build_surface_panel
+build_face_panel
+build_shape_panel
+build_axes_panel
+build_brush
+build_timing
 set1 win initial_focus get ui 3
 set1 win set_delegate get ui 6
 end
 
 fn display_name i ulong to void
 k = get kind i
+if and ne k EMPTY gt name_length i 0
+for j ulong name_length i
+msg_byte get object_names add mul i NAME_BYTES j
+end
+ret
+end
 if eq k 11
 msg_str shore_name
 ret
@@ -677,13 +722,20 @@ msg_str mesh_name
 end
 if or ge i 3 ne k i
 msg_str dot
+if lt i 9
 msg_byte uchar 48
+end
+if lt i 99
 msg_byte uchar 48
+end
 msg_num add i 1
 end
 end
 
 fn mat_name p ulong to ulong
+if eq p CUSTOM_MAT
+ret ns custom_title
+end
 if eq p 5
 ret ns preset_pearl
 end
@@ -708,7 +760,7 @@ eye = get controls add 48 j
 bg = get row_bg j
 dot_view = get row_dot j
 off = ulong 0
-if eq i EMPTY
+if eq i NO_SLOT
 off = 1
 end
 put row_slot j i
@@ -732,7 +784,11 @@ set1 bg set_fill color SELECTED
 else
 set1 bg set_fill color PANEL
 end
+if eq get preset i CUSTOM_MAT
+set1 dot_view set_fill surface_color i
+else
 set1 dot_view set_fill send0 get tiles swatch_tag get preset i fill_color
+end
 msg_start
 display_name i
 name = msg_ns
@@ -781,25 +837,76 @@ end
 ret 1
 end
 
+fn selected_rank to ulong
+n = ulong 0
+for i ulong get active 0 bound 4294967295
+if ne get kind i EMPTY
+n = add n 1
+end
+end
+ret n
+end
+
+fn page_objects tag ulong to void
+page = div selected_rank 8
+if eq tag 101
+if eq page 0
+ret
+end
+page = sub page 1
+else
+page = add page 1
+end
+n = ulong 0
+for i ulong slot_count bound 4294967295
+if ne get kind i EMPTY
+if eq n mul page 8
+put active 0 i
+redraw
+ret
+end
+n = add n 1
+end
+end
+end
+
 fn update_list to void
 doc = get ui 10
 n = object_count
+skip = mul div selected_rank 8 8
+rows = sub n skip
+if gt rows 8
+rows = 8
+end
+set1 get controls 101 set_enabled enabled_count skip
+set1 get controls 102 set_enabled enabled_count sub sub n skip rows
 step = 21.0f64
 if ge n 7
 step = 18.0f64
 end
-h = fmax 126.0f64 mul step f64 n
+h = fmax 126.0f64 mul step f64 rows
 frame doc 0.0f64 0.0f64 270.0f64 h
 msg_start
-msg_num n
+if gt n 8
+msg_num add 1 div skip 8
 msg_str slash
-msg_num 8
+msg_num div add n 7 8
+else
+msg_num n
+end
 set1 get ui 9 value_sel msg_ns
 set1 get ui 11 set_hidden enabled_count n
 j = ulong 0
-for i ulong 8
+for i ulong slot_count bound 4294967295
 if eq get kind i EMPTY
 continue
+end
+if gt skip 0
+skip = sub skip 1
+continue
+end
+if eq j 8
+break
 end
 
 y = sub h mul step f64 add j 1
@@ -812,7 +919,7 @@ end
 j = add j 1
 end
 for k ulong sub 8 j
-set_row add j k EMPTY 0.0f64
+set_row add j k NO_SLOT 0.0f64
 end
 end
 
@@ -827,10 +934,15 @@ end
 fn update_marks to void
 unused = send0 get controls 33 bounds
 step = div sub reg_float 80 20.0f64 120.0f64
+i = get active 0
+marked = new ulong 121 ulong 0
+if ne get kind i EMPTY
+keyed_frames i edit marked
+end
 for j ulong 121
 o = get marks j
-if gt get poses add pose_pos get active 0 j 3 0.0f64
-frame o fma f64 j step 384.0f64 39.0f64 4.0f64 5.0f64
+if ne get marked j 0
+frame o fma f64 j step 438.0f64 39.0f64 4.0f64 5.0f64
 set1 o set_hidden 0
 else
 set1 o set_hidden 1
@@ -839,6 +951,7 @@ end
 end
 
 fn update_frame to void
+refresh_timing
 msg_start
 msg_str frame_name
 msg_num get playhead 0
@@ -863,6 +976,12 @@ ret add mul i 5 q
 end
 
 fn update_fields to void
+refresh_effect_panel
+refresh_surface_panel
+refresh_face_panel
+refresh_shape_panel
+refresh_brush
+refresh_axes_panel
 i = get active 0
 for j ulong 5
 msg_start
@@ -974,6 +1093,8 @@ end
 msg_start
 display_name i
 set1 get ui 12 value_sel msg_ns
+set1 get ui 12 set_enabled enabled
+set1 get controls 138 set_enabled enabled
 set1 get ui 5 value_sel msg_ns
 msg_start
 msg_num get counts 0
@@ -1004,6 +1125,7 @@ for j ulong 4
 highlight add 64 j eq get tool_mode 0 j
 end
 highlight 73 eq get tool_mode 0 4
+highlight 143 eq get tool_mode 0 7
 for j ulong 8
 set1 get controls add 20 j set_enabled enabled
 end

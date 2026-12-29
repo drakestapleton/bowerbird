@@ -1,0 +1,2132 @@
+note SPDX-License-Identifier: MIT
+note The viewport inspector edits the selected object's rig, simulation and position graph.
+text tool_title "Deform"
+text tool_icon "slider.horizontal.3"
+text rig_heading "Bones"
+text chain_heading "Armature"
+text joint_label "Bone "
+text relative_title "Angle Z"
+text add_link_title "Add bone"
+text drop_link_title "Remove tip"
+text straight_title "Straighten"
+text link_prev "Previous bone"
+text link_next "Next bone"
+text bone_hint "Angles are relative to the previous bone. Set key records the whole chain."
+text bone_alloc "Could not grow the bone chain."
+text spatial_tip "Pose in X, Y and Z. Parent 0 is a root. Choose an earlier bone to reparent. Pose IK moves this bone's tip."
+text spatial_x "Angle X"
+text spatial_y "Angle Y"
+text spatial_parent "Parent"
+text spatial_button "Make 3D"
+text spatial_invalid "Choose a parent before this bone, or 0 for an independent root."
+text head_x "Head X"
+text head_y "Head Y"
+text head_z "Head Z"
+text tail_x "Tail X"
+text tail_y "Tail Y"
+text tail_z "Tail Z"
+text offset_x "Offset X"
+text offset_y "Offset Y"
+text offset_z "Offset Z"
+text offset_hint "Offsets move this bone and its children in the rest frame. Set a pose key to animate them."
+text group_copy "Copy to mask"
+text group_copied "Replaced the cloth, field and joint mask with this group. Undo restores the previous mask."
+text bind_title "Bind"
+text root_title "Root angle"
+text tip_title "Tip angle"
+text body_heading "Physics"
+global physics_open ulong 1
+text mass_title "Mass (kg)"
+text depth_speed "Velocity Z"
+text damping_title "Damping"
+text physics_title "Body settings"
+text physics_bake "Bake motion"
+text physics_info "Replaces keys on all visible falling objects."
+text physics_done "Baked 121 transform keys per falling object. Undo restores the simulation."
+text physics_failure "Could not bake motion. Enable Gravity on a visible object first."
+text physics_invalid "Mass: 0.001 to 1000000. Velocity: -360 to 360. Damping: 0 to 360."
+text static_title "Collider"
+text static_tip "Keep this object fixed. Falling objects collide with its bounding box."
+text pose_title "Pose IK"
+text pose_tip "Drag the tip anywhere in the viewport. Press I for a keyframe, Esc to exit."
+text pose_edge "The bones are edge-on. Orbit to see the front of the rig."
+text array_title "Array"
+text circle_title "Ring"
+text lift_title "Lift"
+text bend_title "Bend"
+text join_title "Join"
+text size_title "Scale"
+text spin_title "Turn"
+text orbit_title "Orbit"
+text slide_title "Move X"
+text forward_title "Move Z"
+text shear_title "Shear"
+text inflate_title "Inflate"
+text next_nodes "More"
+text first_nodes "Back"
+text field_nodes "Fields"
+text mask_title "Mask"
+text step_title "Stairs"
+text roll_title "Roll"
+text bob_title "Bob"
+text stretch_title "Grow"
+text gradient_title "Height"
+text ripple_title "Ripple"
+text pin_title "Pull"
+text extra_nodes "Tools"
+text blend_group "Group"
+text snap_node "Snap"
+text sphere_node "Sphere"
+text jitter_node "Jitter"
+text grid_node "Grid"
+text helix_node "Helix"
+text tilt_node "Tilt X"
+text bank_node "Tilt Z"
+text mix_group_hint "Amount = group number. Mix A to B by weight."
+text snap_hint "Grid spacing from 0.001 to 360."
+text sphere_hint "Radius from 0.001 to 360."
+text jitter_hint "Amount = maximum offset along each axis."
+text field_hint "Paint weights to control this operation."
+text index_hint "Amount varies with the copy index."
+text height_hint "Blend A to B with height along Y."
+text brush_strength "Weight"
+text brush_radius "Radius"
+text brush_bone "Bone"
+text brush_clear "Clear"
+text brush_close "Done"
+text brush_help "Paint through the mesh. Blue = 0, red = 1."
+text brush_status "Paint a joint override, cloth pin or node mask. Set weight to 0 to erase."
+text brush_invalid "Weight: 0 to 1. Enter a valid bone number and a positive radius."
+text group_title "Groups"
+text group_memory "Could not allocate space for the vertex group."
+text group_add "Add group"
+text group_name "Group "
+text group_lock_name "Lock"
+text groups_norm "Normalize"
+text groups_unchanged "Weights unchanged. Only unlocked groups with nonzero weights can be normalized."
+text groups_done "Normalized the unlocked weights on each vertex, preserving locked values."
+text groups_help "Groups follow bone order. Paint a group, or choose Mask to edit cloth pins, fields and joint overrides."
+text groups_locked "This vertex group is locked."
+text groups_rename "Vertex group name"
+text fabric_add "Add cloth grid"
+text fabric_toggle "Cloth"
+text fold_title "Self-contact"
+text fold_tip "Cloth self-contact separates nearby vertices. Use a dense mesh for tighter folds."
+text fabric_label "Cloth simulation"
+text fabric_tip "Cloth uses X, Y and Z as wind forces. Paint weight 1 to pin a vertex."
+text fabric_pin "Weight paint"
+text fabric_name "Cloth"
+global brush_settings f64 3
+global brush_state ulong 2
+text joined_help "Append B to A. Amount offsets B on X."
+text orbit_help "Degrees around Y over frames 0 to 120."
+text scale_help "Uniform scale factor: 0.001 to 360."
+text strength_error "Use an amount between -360 and 360."
+global node_page ulong 1
+text layout_title "Graph"
+text graph_title "Node connections"
+text graph_note "Arrows change inputs."
+text branch_mute "Mute"
+text branch_copy "Copy node"
+text branch_out "Output"
+text branch_tip "Output sets the result for display, baking and export. Click again to return to the last node."
+text branch_mute_tip "Mute passes input A through without changing the node or its keys."
+text branch_copy_tip "Append an independent copy with the same inputs and animation."
+text bend_label "Bend"
+text bend_tip "Cloth bend resistance from 0 (flexible) to 1 (stiff)."
+text fill_title "Fill"
+text fill_tip "Choose an open edge of a flat boundary to fill the hole."
+text graph_result "Output"
+text graph_branch "Selected node"
+text graph_base "Mesh"
+text single_input "Unused"
+text remove_current "Remove node"
+text node_count_help "Amount = whole number of copies."
+text count_error "Enter a whole number of copies, starting at 1."
+text drop_title "Gravity"
+text vx_title "Speed X"
+text vy_title "Speed Y"
+text bounce_title "Bounce"
+text nodes_title "Nodes"
+text twist_title "Twist"
+text taper_title "Taper"
+text wave_title "Wave"
+text mix_title "Mix"
+text node_source "0   Mesh position"
+text node_amount "Amount"
+text amount_add "Key amount"
+text amount_remove "Clear key"
+text amount_info "Keys controls interpolation. Copy counts and group numbers stay fixed."
+text timing_previous "Previous keyed frame"
+text timing_next "Next keyed frame"
+text timing_to "To frame"
+text timing_copy "Copy"
+text timing_remove "Delete keys"
+text timing_auto "Default"
+text timing_hold "Hold"
+text timing_linear "Linear"
+text timing_ease "Ease"
+text timing_tracks " keyed tracks at frame "
+text timing_mode "Interpolation for this object"
+text timing_error "Choose a keyed frame and an empty destination from 0 to 120."
+text timing_done "Updated this object's animation. Undo restores the previous keys."
+text timing_default "Default eases transforms and interpolates joint angles, shapes and node amounts linearly."
+global timing_panel ulong 2
+text socket_a "Input A"
+text socket_b "Input B"
+text node_help "0 = mesh. Use earlier node numbers as inputs."
+text node_invalid "Choose an earlier input. Node 0 is the incoming mesh."
+text rig_hint "Set the root and tip angles. Use Set key to animate the pose."
+text body_hint "Play or scrub from frame 0 to simulate gravity and bouncing."
+text nodes_hint "The last node is the output. Mix blends inputs A and B."
+text action_failed "Could not allocate storage for the geometry graph."
+text bake_failure "Cannot bake these coordinates. Check visibility, scale and node amounts."
+text node_prev "Previous node"
+text node_next "Next node"
+text node_arrow "   >   "
+text node_of " of "
+text tool_empty "Select a mesh to edit."
+text tool_apply "Bake mesh"
+text baked_status "Baked this frame into the local mesh. Undo restores the editable effects."
+global panel_state ulong 4
+global surface_open ulong 1
+text face_extrude "Extrude"
+text face_inset "Inset"
+text face_remove "Delete face"
+text face_flip "Flip"
+text face_hint "Click a triangle. E extrudes, F insets, X removes the face. Esc exits."
+text face_need "Select a triangle first."
+text face_bad "Use a nonzero extrusion or an inset between 0 and 1. Keep at least one face."
+text face_updated "Face updated. The cap stays selected for the next edit."
+text face_done "Face removed. Pick another triangle to continue."
+text face_number "Face "
+text edge_number "    Edge "
+text edge_cycle "Next edge"
+text edge_split "Split"
+text edge_rotate "Rotate"
+text edge_error "Split needs a valid edge. Rotate needs two consistently wound faces and a free diagonal."
+text face_amount_label "Amount"
+text read_title "stringValue"
+text invalid_title "Use a single line of up to 255 UTF-8 bytes."
+text renamed "Object name updated."
+text surface_heading "Studio material"
+text surface_help "Linear RGB and reflection strength, from 0 to 1."
+text red_title "Red"
+text green_title "Green"
+text blue_title "Blue"
+text shine_title "Reflection"
+text surface_edit "Preview custom colors in Shaded > Studio."
+global shape_panel ulong 4
+text shape_add "Add key"
+text shape_remove "Remove"
+text shape_edit "Edit points"
+text shape_apply "Apply mix"
+text shape_name "Shape "
+text shape_empty "Basis only"
+text shape_help "Set key records all influences. Apply mix replaces the basis."
+text shape_hint "Use a value from 0 to 1. Select Edit points to reshape this target."
+text shape_drag "Drag a vertex to edit this shape key. The basis stays unchanged."
+text shape_baked "Shape keys applied to the basis mesh. Undo restores the keys."
+text shape_value "Influence"
+text shape_prev "Previous shape"
+text shape_next "Next shape"
+text shape_alloc "Could not allocate the shape key."
+text axes_title "Rotation and scale"
+text changed_transform "Transform updated."
+text axes_hint "Set key records every axis. Scale multiplies the uniform scale."
+text axes_reset "Reset"
+text axes_rx "Rotation X"
+text axes_rz "Rotation Z"
+text axes_sx "Scale X"
+text axes_sy "Scale Y"
+text axes_sz "Scale Z"
+text axes_invalid "Use a scale between 0.01 and 100. Enter rotation in degrees."
+text axes_unwrap "Filter Euler jumps"
+text axes_key_hint "Set key records every axis."
+text axes_filtered "Adjusted equivalent rotation keys to reduce jumps. Undo restores the original angles."
+text axes_steady "No rotation jumps found on this track."
+global axes_open ulong 1
+
+fn edited_label tag ulong to ulong
+name = send0 get controls tag read_title
+ptr = send0 name to_utf
+if eq ptr 0
+ret NO_SLOT
+end
+reg 0 ulong libptr label_buf 0 NAME_BYTES
+reg 8 ptr
+reg 16 NAME_BYTES
+n = invoke get runtime 7
+if not valid_label n
+status invalid_title
+ret NO_SLOT
+end
+ret n
+end
+
+fn rename_object i ulong to void
+n = edited_label 137
+if eq n NO_SLOT
+ret
+end
+remember_scene
+set_label i n
+status renamed
+end
+
+fn surface_color i ulong to ulong
+rgb = uint 0
+for j ulong 3
+channel = fsqrt get mats add mul i 7 j
+rgb = or shl rgb 8 uint fma channel 255.0f64 0.5f64
+end
+ret color rgb
+end
+
+fn build_surface_panel to void
+put anchor 0 ulong 1
+v = make_obj cls ns_view
+place v 510.0f64 205.0f64 340.0f64 127.0f64
+put ui 41 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 340.0f64 127.0f64 PANEL 10.0f64
+unused = label surface_heading 15.0f64 96.0f64 208.0f64 1
+put ui 42 panel 245.0f64 92.0f64 80.0f64 23.0f64 LIGHT 5.0f64
+property_field 139 red_title 15.0f64 39.0f64 68.0f64
+property_field 140 green_title 89.0f64 39.0f64 68.0f64
+property_field 141 blue_title 163.0f64 39.0f64 68.0f64
+property_field 142 shine_title 237.0f64 39.0f64 88.0f64
+unused = label surface_help 15.0f64 10.0f64 310.0f64 0
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_surface_panel to void
+i = get active 0
+if or eq get kind i EMPTY ne get panel_state 0 0
+put surface_open 0 ulong 0
+end
+set1 get ui 41 set_hidden sub 1 get surface_open 0
+highlight 138 ne get surface_open 0 0
+if eq get surface_open 0 0
+ret
+end
+set1 get ui 42 set_fill surface_color i
+for j ulong 4
+k = j
+if eq j 3
+k = 5
+end
+msg_start
+msg_float get mats add mul i 7 k
+set1 get controls add 139 j value_sel msg_ns
+end
+end
+
+fn surface_action i ulong tag ulong to void
+if eq tag 137
+rename_object i
+ret
+end
+if eq tag 138
+put panel_state 0 ulong 0
+put surface_open 0 sub 1 get surface_open 0
+status surface_edit
+ret
+end
+v = get_float get controls tag double_value
+if not and ge v 0.0f64 le v 1.0f64
+status surface_help
+ret
+end
+remember_scene
+b = mul i 7
+idx = sub tag 139
+if eq idx 3
+idx = 5
+end
+put mats add b idx v
+set_surface i get mats b get mats add b 1 get mats add b 2 get mats add b 5
+status surface_edit
+end
+
+fn property_field tag ulong title view uchar * x f64 y f64 width f64 to void
+unused = label title x add y 25.0f64 width 0
+unused = panel x y width 23.0f64 STRIP 4.0f64
+editor = make_obj cls ns_label
+set1 editor set_bordered 0
+set1 editor draws_bg 0
+set1 editor set_font get ui 22
+set1 editor set_text color LIGHT
+set1 editor set_align 2
+set1 editor set_a11y ns title
+bind_action editor tag
+place editor add x 3.0f64 add y 3.0f64 sub width 6.0f64 18.0f64
+end
+
+fn build_axes_panel to void
+put anchor 0 ulong 1
+v = make_obj cls ns_view
+place v 445.0f64 238.0f64 405.0f64 184.0f64
+put ui 53 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 405.0f64 184.0f64 PANEL 10.0f64
+unused = label axes_title 15.0f64 153.0f64 206.0f64 1
+btn 191 axes_reset 243.0f64 148.0f64 69.0f64 25.0f64 FIELD
+btn 192 brush_close 320.0f64 148.0f64 69.0f64 25.0f64 FIELD
+property_field 188 axes_rx 15.0f64 94.0f64 119.0f64
+property_field 190 rot_name 142.0f64 94.0f64 119.0f64
+property_field 189 axes_rz 269.0f64 94.0f64 119.0f64
+property_field 185 axes_sx 15.0f64 39.0f64 119.0f64
+property_field 186 axes_sy 142.0f64 39.0f64 119.0f64
+property_field 187 axes_sz 269.0f64 39.0f64 119.0f64
+btn 193 axes_unwrap 15.0f64 7.0f64 154.0f64 24.0f64 FIELD
+unused = label axes_key_hint 180.0f64 10.0f64 211.0f64 0
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn build_timing to void
+put anchor 0 ulong 0
+v = make_obj cls ns_view
+place v 52.0f64 154.0f64 391.0f64 190.0f64
+put ui 57 v
+put parent_view 0 v
+unused = panel 0.0f64 0.0f64 391.0f64 190.0f64 PANEL 10.0f64
+square 223 timing_previous prev_symbol 14.0f64 149.0f64
+square 224 timing_next next_symbol 49.0f64 149.0f64
+put ui 58 label empty_label 87.0f64 154.0f64 210.0f64 1
+btn 233 brush_close 307.0f64 149.0f64 70.0f64 27.0f64 FIELD
+property_field 225 timing_to 14.0f64 89.0f64 85.0f64
+btn 226 move_name 108.0f64 87.0f64 73.0f64 28.0f64 BLUE
+btn 227 timing_copy 188.0f64 87.0f64 73.0f64 28.0f64 FIELD
+btn 228 timing_remove 268.0f64 87.0f64 109.0f64 28.0f64 FIELD
+unused = label timing_mode 14.0f64 52.0f64 356.0f64 1
+btn 229 timing_auto 14.0f64 15.0f64 85.0f64 28.0f64 FIELD
+btn 230 timing_hold 106.0f64 15.0f64 85.0f64 28.0f64 FIELD
+btn 231 timing_linear 198.0f64 15.0f64 85.0f64 28.0f64 FIELD
+btn 232 timing_ease 290.0f64 15.0f64 87.0f64 28.0f64 FIELD
+set1 get controls 229 set_tip ns timing_default
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn timing_destination t ulong to void
+put timing_panel 1 t
+msg_start
+msg_num t
+set1 get controls 225 value_sel msg_ns
+end
+
+fn refresh_timing to void
+i = get active 0
+valid = ne get kind i EMPTY
+if or not valid or ne get panel_state 0 0 or ne get shape_panel 0 0 or ne get surface_open 0 0 ne get axes_open 0 0
+put timing_panel 0 ulong 0
+end
+if ge get tool_mode 0 4
+put timing_panel 0 ulong 0
+end
+set1 get controls 222 set_enabled flag_value valid
+highlight 222 ne get timing_panel 0 0
+set1 get ui 57 set_hidden sub 1 get timing_panel 0
+if eq get timing_panel 0 0
+ret
+end
+marked = new ulong 121 ulong 0
+keyed_frames i edit marked
+time = get playhead 0
+count = get marked time
+msg_start
+msg_num count
+msg_str timing_tracks
+msg_num time
+set1 get ui 58 value_sel msg_ns
+for k ulong 3
+set1 get controls add k 226 set_enabled enabled_count count
+end
+for k ulong 4
+highlight add k 229 eq k get tween_mode i
+end
+end
+
+fn timing_action i ulong tag ulong to void
+if eq get kind i EMPTY
+ret
+end
+t = get playhead 0
+if or eq tag 222 eq tag 233
+put timing_panel 0 sub 1 get timing_panel 0
+if ne get timing_panel 0 0
+put panel_state 0 ulong 0
+put surface_open 0 ulong 0
+put shape_panel 0 ulong 0
+put axes_open 0 ulong 0
+choose_tool 0
+timing_destination rem add t 10 121
+status timing_help
+end
+ret
+end
+if le tag 224
+seek_frame next_key i t eq tag 224
+ret
+end
+if ge tag 229
+changed = change_tween i sub tag 229
+status timing_default
+if ne tag 229
+status timing_help
+end
+ret
+end
+dst = ulong 121
+if ne tag 228
+value = get_float get controls 225 double_value
+if not valid_parent value 120
+status timing_error
+timing_destination get timing_panel 1
+ret
+end
+dst = ulong value
+timing_destination dst
+if eq tag 225
+ret
+end
+end
+if eq retime_frame i t dst eq tag 227 0
+status timing_error
+ret
+end
+status timing_done
+end
+
+fn refresh_axes_panel to void
+i = get active 0
+if or eq get kind i EMPTY or ne get panel_state 0 0 or ne get surface_open 0 0 ne get shape_panel 0 0
+put axes_open 0 ulong 0
+end
+if or eq get tool_mode 0 7 eq get tool_mode 0 8
+put axes_open 0 ulong 0
+end
+set1 get controls 184 set_enabled flag_value ne get kind i EMPTY
+highlight 184 ne get axes_open 0 0
+set1 get ui 53 set_hidden sub 1 get axes_open 0
+if eq get axes_open 0 0
+ret
+end
+for k ulong 6
+msg_start
+if eq k 5
+msg_float object_angle i
+else
+msg_float get axes add mul i 5 k
+end
+set1 get controls add 185 k value_sel msg_ns
+end
+end
+
+fn axes_action i ulong tag ulong to void
+if or eq tag 184 eq tag 192
+put panel_state 0 ulong 0
+put shape_panel 0 ulong 0
+put surface_open 0 ulong 0
+put axes_open 0 sub 1 get axes_open 0
+status axes_hint
+if or eq get tool_mode 0 7 eq get tool_mode 0 8
+put tool_mode 0 ulong 0
+end
+ret
+end
+b = mul i 5
+if eq tag 193
+if filter_euler i
+status axes_filtered
+else
+status axes_steady
+end
+ret
+end
+if eq tag 191
+remember_scene
+for k ulong 5
+put axes add b k axis_default k
+end
+put tx add b 4 0.0f64
+put tx add b 3 1.0f64
+status changed_transform
+ret
+end
+v = get_float get controls tag double_value
+k = sub tag 185
+if not valid_axis k v
+status axes_invalid
+ret
+end
+if eq k 5
+change_transform i 3 v
+ret
+end
+if ne v get axes add b k
+remember_scene
+put axes add b k v
+status changed_transform
+end
+end
+
+fn build_shape_panel to void
+put anchor 0 ulong 1
+v = make_obj cls ns_view
+place v 470.0f64 176.0f64 380.0f64 148.0f64
+put ui 49 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 380.0f64 148.0f64 PANEL 10.0f64
+unused = label shape_button 14.0f64 116.0f64 210.0f64 1
+square 167 shape_prev prev_symbol 14.0f64 77.0f64
+put ui 50 label shape_empty 54.0f64 82.0f64 141.0f64 3
+square 168 shape_next next_symbol 199.0f64 77.0f64
+property_field 169 shape_value 248.0f64 78.0f64 117.0f64
+btn 165 shape_add 14.0f64 39.0f64 78.0f64 27.0f64 BLUE
+btn 166 shape_remove 98.0f64 39.0f64 76.0f64 27.0f64 FIELD
+btn 170 shape_edit 180.0f64 39.0f64 94.0f64 27.0f64 FIELD
+btn 171 shape_apply 280.0f64 39.0f64 85.0f64 27.0f64 FIELD
+unused = label shape_help 14.0f64 10.0f64 355.0f64 0
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_shape_panel to void
+i = get active 0
+n = get shape_count i
+if or eq get kind i EMPTY or ne get panel_state 0 0 ne get surface_open 0 0
+put shape_panel 0 ulong 0
+end
+if or ne get shape_panel 1 i ge get shape_panel 2 n
+put shape_panel 1 i
+put shape_panel 2 ulong 0
+put shape_panel 3 ulong 0
+end
+show = ne get shape_panel 0 0
+if or not show ne get tool_mode 0 4
+put shape_panel 3 ulong 0
+end
+highlight 164 show
+set1 get controls 164 set_enabled flag_value ne get kind i EMPTY
+set1 get ui 49 set_hidden flag_value not show
+if not show
+ret
+end
+idx = get shape_panel 2
+set1 get controls 166 set_enabled enabled_count n
+set1 get controls 167 set_enabled flag_value gt idx 0
+set1 get controls 168 set_enabled flag_value lt add idx 1 n
+set1 get controls 169 set_enabled enabled_count n
+set1 get controls 170 set_enabled flag_value and gt n 0 eq get hidden i 0
+set1 get controls 171 set_enabled enabled_count n
+highlight 170 ne get shape_panel 3 0
+msg_start
+if eq n 0
+msg_str shape_empty
+else
+msg_str shape_name
+msg_num add idx 1
+msg_str node_of
+msg_num n
+end
+set1 get ui 50 value_sel msg_ns
+msg_start
+if ne n 0
+msg_float get shape_data shape_pos i idx
+end
+set1 get controls 169 value_sel msg_ns
+end
+
+fn shape_action i ulong tag ulong to void
+n = get shape_count i
+idx = get shape_panel 2
+status shape_hint
+if ne get shape_panel 3 0
+put shape_panel 3 ulong 0
+put tool_mode 0 ulong 0
+if eq tag 170
+ret
+end
+end
+if eq tag 164
+put panel_state 0 ulong 0
+put surface_open 0 ulong 0
+put shape_panel 0 sub 1 get shape_panel 0
+ret
+end
+if eq tag 165
+if eq reserve_shapes i add n 1 get nv i 0
+status shape_alloc
+ret
+end
+remember_scene
+new_shape i 1.0f64
+put shape_panel 2 n
+ret
+end
+if ge idx n
+ret
+end
+if eq tag 166
+remember_scene
+remove_shape i idx
+end
+if and eq tag 167 gt idx 0
+put shape_panel 2 sub idx 1
+end
+if and eq tag 168 lt add idx 1 n
+put shape_panel 2 add idx 1
+end
+if eq tag 169
+v = get_float get controls tag double_value
+if and ge v 0.0f64 le v 1.0f64
+remember_scene
+put shape_data shape_pos i idx v
+end
+end
+if eq tag 170
+p = shape_pos i idx
+if ne get shape_data p 1.0f64
+remember_scene
+put shape_data p 1.0f64
+end
+put tool_mode 0 ulong 4
+put shape_panel 3 ulong 1
+status shape_drag
+end
+if eq tag 171
+if ne apply_shape_mix i 0
+status shape_baked
+else
+status bake_failure
+end
+end
+end
+
+fn move_shape_point i ulong vi ulong dx f64 dy f64 dz f64 to void
+idx = get shape_panel 2
+if or ge idx get shape_count i ne i get shape_panel 1
+ret
+end
+p = shape_pos i idx
+w = get shape_data p
+if lt w 0.0001f64
+status shape_hint
+ret
+end
+q = add add p SHAPE_HEAD mul vi 3
+x = add get shape_data q div dx w
+y = add get shape_data add q 1 div dy w
+z = add get shape_data add q 2 div dz w
+if and le fabs x 2000000.0f64 and le fabs y 2000000.0f64 le fabs z 2000000.0f64
+put shape_data q x
+put shape_data add q 1 y
+put shape_data add q 2 z
+end
+end
+
+fn build_brush to void
+put brush_settings 0 1.0f64
+put brush_settings 1 1.0f64
+put brush_settings 2 24.0f64
+v = make_obj cls ns_view
+put anchor 0 ulong 8
+place v 53.0f64 326.0f64 258.0f64 279.0f64
+put ui 51 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 258.0f64 279.0f64 PANEL 9.0f64
+square 203 link_prev prev_symbol 12.0f64 240.0f64
+square 204 link_next next_symbol 49.0f64 240.0f64
+btn 205 group_copy 87.0f64 240.0f64 159.0f64 27.0f64 FIELD
+btn 197 mask_title 12.0f64 205.0f64 63.0f64 27.0f64 FIELD
+btn 198 group_title 81.0f64 205.0f64 70.0f64 27.0f64 FIELD
+btn 199 group_add 157.0f64 205.0f64 89.0f64 27.0f64 FIELD
+unused = panel 12.0f64 170.0f64 234.0f64 25.0f64 STRIP 5.0f64
+editor = make_obj cls ns_label
+set1 editor set_bordered 0
+set1 editor draws_bg 0
+set1 editor set_font get ui 22
+set1 editor set_text color LIGHT
+set1 editor set_a11y ns groups_rename
+bind_action editor 200
+place editor 17.0f64 173.0f64 224.0f64 18.0f64
+btn 201 group_lock_name 12.0f64 133.0f64 65.0f64 27.0f64 FIELD
+btn 202 groups_norm 83.0f64 133.0f64 94.0f64 27.0f64 FIELD
+put ui 54 label empty_label 183.0f64 137.0f64 64.0f64 0
+unused = label brush_help 12.0f64 101.0f64 237.0f64 0
+put ui 55 label brush_bone 12.0f64 74.0f64 72.0f64 0
+property_field 175 empty_label 12.0f64 49.0f64 72.0f64
+set1 get controls 175 set_a11y ns brush_bone
+property_field 176 brush_strength 92.0f64 49.0f64 72.0f64
+property_field 177 brush_radius 172.0f64 49.0f64 74.0f64
+btn 178 brush_clear 12.0f64 10.0f64 114.0f64 27.0f64 FIELD
+btn 179 brush_close 132.0f64 10.0f64 114.0f64 27.0f64 BLUE
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_groups i ulong to void
+using = painting_group i
+set1 get controls 203 set_enabled flag_value and using gt get group_brush 2 0
+set1 get controls 204 set_enabled flag_value and using lt add get group_brush 2 1 get group_count i
+set1 get controls 205 set_enabled flag_value using
+highlight 197 not using
+highlight 198 using
+highlight 201 false
+set1 get controls 198 set_enabled enabled_count get group_count i
+set1 get controls 200 set_enabled flag_value using
+set1 get controls 201 set_enabled flag_value using
+set1 get controls 202 set_enabled enabled_count get group_count i
+set1 get controls 178 set_enabled 1
+set1 get ui 54 value_sel ns empty_label
+set1 get ui 55 value_sel ns brush_bone
+set1 get controls 175 set_a11y ns brush_bone
+if not using
+set1 get controls 200 value_sel ns mask_title
+ret
+end
+g = get group_brush 2
+p = add get group_base i g
+locked = ne get group_lock p uchar 0
+highlight 201 locked
+set1 get controls 178 set_enabled flag_value not locked
+set1 get ui 55 value_sel ns group_name
+set1 get controls 175 set_a11y ns group_name
+msg_start
+if eq group_length p 0
+msg_str group_name
+msg_num add g 1
+else
+for j ulong group_length p
+msg_byte get group_names add mul p NAME_BYTES j
+end
+end
+set1 get controls 200 value_sel msg_ns
+msg_start
+msg_num add g 1
+msg_str node_of
+msg_num get group_count i
+set1 get ui 54 value_sel msg_ns
+end
+
+fn refresh_brush to void
+i = get active 0
+enabled = and ne get kind i EMPTY eq get hidden i 0
+show = and enabled eq get tool_mode 0 8
+set1 get controls 174 set_enabled flag_value enabled
+set1 get ui 51 set_hidden flag_value not show
+highlight 174 show
+if not show
+ret
+end
+refresh_groups i
+if gt get brush_settings 0 f64 joint_count i
+put brush_settings 0 1.0f64
+end
+for k ulong 3
+msg_start
+if eq k 0
+if painting_group i
+msg_num add get group_brush 2 1
+else
+msg_num ulong get brush_settings k
+end
+else
+msg_float get brush_settings k
+end
+set1 get controls add k 175 value_sel msg_ns
+end
+end
+
+fn group_action i ulong tag ulong to void
+status groups_help
+if eq tag 197
+put group_brush 0 ulong 0
+ret
+end
+if eq tag 199
+if eq append_group i 0
+status group_memory
+ret
+end
+put group_brush 2 sub get group_count i 1
+end
+if or eq tag 198 eq tag 199
+put group_brush 0 ulong 1
+put group_brush 1 i
+if ge get group_brush 2 get group_count i
+put group_brush 2 ulong 0
+end
+ret
+end
+if eq tag 202
+if eq normalize_groups i 0
+status groups_unchanged
+else
+status groups_done
+end
+ret
+end
+if not painting_group i
+ret
+end
+g = get group_brush 2
+p = add get group_base i g
+if and eq tag 203 gt g 0
+put group_brush 2 sub g 1
+end
+if and eq tag 204 lt add g 1 get group_count i
+put group_brush 2 add g 1
+end
+if eq tag 205
+remember_scene
+bone = g
+if ge g joint_count i
+bone = sub ulong get brush_settings 0 1
+end
+for j ulong get nv i bound 4294967295
+paint_weight i j bone group_value member_vertex i j g
+end
+put brush_settings 0 f64 add bone 1
+put group_brush 0 ulong 0
+status group_copied
+end
+if eq tag 201
+remember_scene
+put group_lock p sub uchar 1 get group_lock p
+end
+if eq tag 200
+n = edited_label 200
+if ne n NO_SLOT
+remember_scene
+for j ulong n
+put group_names add mul p NAME_BYTES j get label_buf j
+end
+put group_names add mul p NAME_BYTES n uchar 0
+end
+end
+if and eq tag 178 eq get group_lock p uchar 0
+remember_scene
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+if ne group_value v g 0.0f64
+ok = assign_member v g 0.0f64
+end
+end
+end
+end
+
+fn brush_action i ulong tag ulong to void
+if or eq tag 179 and eq tag 174 eq get tool_mode 0 8
+choose_tool 0
+ret
+end
+if or eq get kind i EMPTY ne get hidden i 0
+status tool_empty
+ret
+end
+if or eq tag 174 eq tag 182
+put group_brush 0 ulong 0
+put group_brush 1 i
+put group_brush 2 ulong 0
+if and eq tag 174 ne get group_count i 0
+put group_brush 0 ulong 1
+end
+if and eq get bone_panel 0 1 eq get bone_panel 1 i
+put brush_settings 0 f64 add get bone_panel 2 1
+end
+put panel_state 0 ulong 0
+put surface_open 0 ulong 0
+put shape_panel 0 ulong 0
+choose_tool 8
+status brush_status
+if painting_group i
+status groups_help
+end
+ret
+end
+if or ge tag 197 and eq tag 178 painting_group i
+group_action i tag
+ret
+end
+if eq tag 178
+if ne get painted i 0
+remember_scene
+put painted i ulong 0
+end
+ret
+end
+v = get_float get controls tag double_value
+valid = and ge v 0.0f64 le v 1.0f64
+if eq tag 175
+if painting_group i
+if and ge v 1.0f64 valid_parent v get group_count i
+put group_brush 2 sub ulong v 1
+status groups_help
+else
+status brush_invalid
+end
+ret
+end
+valid = and ge v 1.0f64 le v f64 joint_count i
+if valid
+valid = eq v f64 ulong v
+end
+end
+if eq tag 177
+valid = and gt v 0.0f64 le v 1000000.0f64
+end
+if valid
+put brush_settings sub tag 175 v
+status brush_status
+else
+status brush_invalid
+end
+end
+
+fn brush_stroke x f64 y f64 to void
+i = get active 0
+if or eq get kind i EMPTY or ne get hidden i 0 eq get raster_ok 0 0
+ret
+end
+radius = get brush_settings 2
+bone = sub ulong get brush_settings 0 1
+if painting_group i
+if ne get group_lock add get group_base i get group_brush 2 uchar 0
+status groups_locked
+ret
+end
+end
+for j ulong get nv i bound 4294967295
+q = mul add get first_vertex i j 3
+dx = sub mul div get projected q get projection_size 0 get viewport 0 x
+dy = sub mul sub 1.0f64 div get projected add q 1 get projection_size 1 get viewport 1 y
+if gt fma dx dx mul dy dy mul radius radius
+continue
+end
+if eq get brush_state 0 0
+remember_scene
+put brush_state 0 ulong 1
+end
+if painting_group i
+if eq assign_member member_vertex i j get group_brush 2 get brush_settings 1 0
+status group_memory
+ret
+end
+else
+paint_weight i j bone get brush_settings 1
+end
+end
+end
+
+fn build_face_panel to void
+put face_amount 0 0.25f64
+put face_selection 1 NO_SLOT
+v = make_obj cls ns_view
+put anchor 0 ulong 8
+place v 53.0f64 363.0f64 250.0f64 157.0f64
+put ui 43 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 250.0f64 157.0f64 PANEL 9.0f64
+put ui 44 label face_need 12.0f64 127.0f64 165.0f64 3
+btn 235 fill_title 183.0f64 122.0f64 55.0f64 26.0f64 FIELD
+set1 get controls 235 set_tip ns fill_tip
+btn 219 edge_cycle 12.0f64 88.0f64 91.0f64 27.0f64 FIELD
+btn 220 edge_split 109.0f64 88.0f64 57.0f64 27.0f64 FIELD
+btn 221 edge_rotate 172.0f64 88.0f64 66.0f64 27.0f64 FIELD
+property_field 148 face_amount_label 12.0f64 36.0f64 66.0f64
+btn 144 face_extrude 86.0f64 51.0f64 80.0f64 27.0f64 BLUE
+btn 145 face_inset 172.0f64 51.0f64 66.0f64 27.0f64 FIELD
+btn 146 face_remove 86.0f64 16.0f64 91.0f64 27.0f64 FIELD
+btn 147 face_flip 183.0f64 16.0f64 55.0f64 27.0f64 FIELD
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_face_panel to void
+show = eq get tool_mode 0 7
+highlight 143 show
+set1 get ui 43 set_hidden flag_value not show
+if not show
+ret
+end
+i = get active 0
+valid = and selected_face i and ne get kind i EMPTY eq get hidden i 0
+msg_start
+if valid
+msg_str face_number
+msg_num add 1 get face_selection 1
+msg_str node_of
+msg_num get nt i
+msg_str edge_number
+msg_num add 1 get face_selection 2
+else
+msg_str face_need
+end
+set1 get ui 44 value_sel msg_ns
+msg_start
+msg_float get face_amount 0
+set1 get controls 148 value_sel msg_ns
+set1 get controls 235 set_enabled flag_value valid
+for k ulong 4
+set1 get controls add 144 k set_enabled flag_value valid
+end
+for k ulong 3
+set1 get controls add 219 k set_enabled flag_value valid
+end
+end
+
+fn face_action i ulong tag ulong to void
+if eq tag 148
+v = get_float get controls tag double_value
+if le fabs v 1000000.0f64
+put face_amount 0 v
+end
+ret
+end
+if or not selected_face i or eq get kind i EMPTY ne get hidden i 0
+status face_need
+ret
+end
+if eq tag 219
+put face_selection 2 rem add 1 get face_selection 2 3
+ret
+end
+if eq tag 235
+first = get nt i
+if eq fill_boundary i get face_selection 1 get face_selection 2 0
+status fill_tip
+ret
+end
+put face_selection 1 first
+put face_selection 2 ulong 0
+status face_updated
+ret
+end
+if ge tag 220
+if eq edit_edge i get face_selection 1 get face_selection 2 eq tag 221 0
+status edge_error
+ret
+end
+put face_selection 2 ulong 0
+status face_updated
+ret
+end
+if eq edit_face i get face_selection 1 tag get face_amount 0 0
+status face_bad
+ret
+end
+status face_updated
+if eq tag 146
+put face_selection 1 NO_SLOT
+status face_done
+end
+end
+
+fn build_effect_panel to void
+put anchor 0 ulong 9
+btn 103 tool_title 702.0f64 598.0f64 108.0f64 28.0f64 FIELD
+icon 103 tool_icon 2
+v = make_obj cls ns_view
+place v 516.0f64 162.0f64 294.0f64 424.0f64
+put ui 34 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 294.0f64 424.0f64 PANEL 10.0f64
+btn 151 rig_heading 14.0f64 387.0f64 105.0f64 26.0f64 FIELD
+btn 104 bind_title 125.0f64 387.0f64 70.0f64 26.0f64 FIELD
+btn 124 pose_title 201.0f64 387.0f64 79.0f64 26.0f64 FIELD
+set1 get controls 124 set_tip ns pose_tip
+property_field 105 root_title 14.0f64 338.0f64 129.0f64
+property_field 106 tip_title 151.0f64 338.0f64 129.0f64
+unused = panel 14.0f64 325.0f64 266.0f64 1.0f64 DIVIDER 0.0f64
+btn 158 body_heading 14.0f64 291.0f64 88.0f64 26.0f64 FIELD
+btn 107 drop_title 108.0f64 291.0f64 82.0f64 26.0f64 FIELD
+btn 125 static_title 196.0f64 291.0f64 84.0f64 26.0f64 FIELD
+set1 get controls 125 set_tip ns static_tip
+property_field 108 vx_title 14.0f64 241.0f64 82.0f64
+property_field 109 vy_title 105.0f64 241.0f64 83.0f64
+property_field 110 bounce_title 197.0f64 241.0f64 83.0f64
+unused = panel 14.0f64 228.0f64 266.0f64 1.0f64 DIVIDER 0.0f64
+unused = label nodes_title 14.0f64 201.0f64 61.0f64 1
+btn 217 extra_nodes 74.0f64 198.0f64 49.0f64 24.0f64 FIELD
+btn 183 field_nodes 126.0f64 198.0f64 53.0f64 24.0f64 FIELD
+btn 163 next_nodes 182.0f64 198.0f64 45.0f64 24.0f64 FIELD
+btn 130 layout_title 230.0f64 198.0f64 50.0f64 24.0f64 FIELD
+btn 111 twist_title 14.0f64 168.0f64 62.0f64 25.0f64 FIELD
+btn 112 taper_title 82.0f64 168.0f64 62.0f64 25.0f64 FIELD
+btn 113 wave_title 150.0f64 168.0f64 62.0f64 25.0f64 FIELD
+btn 114 mix_title 218.0f64 168.0f64 62.0f64 25.0f64 FIELD
+btn 126 array_title 14.0f64 139.0f64 62.0f64 25.0f64 FIELD
+btn 127 circle_title 82.0f64 139.0f64 62.0f64 25.0f64 FIELD
+btn 128 lift_title 150.0f64 139.0f64 62.0f64 25.0f64 FIELD
+btn 129 bend_title 218.0f64 139.0f64 62.0f64 25.0f64 FIELD
+square 115 node_prev prev_symbol 14.0f64 106.0f64
+put ui 35 label empty_label 51.0f64 112.0f64 191.0f64 3
+square 116 node_next next_symbol 250.0f64 106.0f64
+property_field 117 socket_a 14.0f64 59.0f64 76.0f64
+property_field 118 socket_b 98.0f64 59.0f64 76.0f64
+property_field 119 node_amount 182.0f64 59.0f64 98.0f64
+put ui 36 label node_help 14.0f64 39.0f64 272.0f64 0
+btn 120 remove_current 14.0f64 8.0f64 128.0f64 27.0f64 FIELD
+btn 121 tool_apply 150.0f64 8.0f64 130.0f64 27.0f64 BLUE
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+build_graph_panel
+build_bones
+build_physics
+end
+
+fn build_physics to void
+put anchor 0 ulong 8
+v = make_obj cls ns_view
+place v 54.0f64 350.0f64 310.0f64 183.0f64
+put ui 48 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 310.0f64 183.0f64 PANEL 9.0f64
+btn 180 fabric_toggle 14.0f64 145.0f64 73.0f64 26.0f64 FIELD
+btn 182 fabric_pin 93.0f64 145.0f64 95.0f64 26.0f64 FIELD
+btn 181 fabric_add 194.0f64 145.0f64 103.0f64 26.0f64 FIELD
+btn 218 fold_title 14.0f64 108.0f64 150.0f64 28.0f64 FIELD
+set1 get controls 218 set_tip ns fold_tip
+btn 162 physics_bake 171.0f64 108.0f64 126.0f64 28.0f64 BLUE
+property_field 159 mass_title 14.0f64 48.0f64 62.0f64
+property_field 160 depth_speed 83.0f64 48.0f64 66.0f64
+property_field 161 damping_title 156.0f64 48.0f64 69.0f64
+property_field 236 bend_label 232.0f64 48.0f64 64.0f64
+set1 get controls 236 set_tip ns bend_tip
+unused = label physics_info 14.0f64 13.0f64 288.0f64 0
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_physics i ulong to void
+show = and ne get panel_state 0 0 ne get physics_open 0 0
+set1 get ui 48 set_hidden flag_value not show
+highlight 158 show
+highlight 180 cloth_enabled i
+highlight 218 eq get fx add mul i FX_SIZE 3 4.0f64
+set1 get controls 218 set_enabled flag_value cloth_enabled i
+set1 get controls 236 set_enabled flag_value cloth_enabled i
+if not show
+ret
+end
+msg_start
+msg_float get cloth_bend i
+set1 get controls 236 value_sel msg_ns
+for j ulong 3
+msg_start
+msg_float get body_params add mul i 3 j
+set1 get controls add 159 j value_sel msg_ns
+end
+end
+
+fn physics_action i ulong tag ulong to void
+if eq tag 158
+put bone_panel 0 ulong 0
+put physics_open 0 sub 1 get physics_open 0
+status body_hint
+ret
+end
+if eq tag 162
+if eq bake_dynamics 1
+status physics_done
+else
+status physics_failure
+end
+ret
+end
+v = get_float get controls tag double_value
+if eq tag 236
+if and cloth_enabled i and ge v 0.0f64 le v 1.0f64
+remember_scene
+put cloth_bend i v
+end
+status bend_tip
+ret
+end
+j = sub tag 159
+if not valid_body_value j v
+status physics_invalid
+ret
+end
+remember_scene
+put body_params add mul i 3 j v
+status body_hint
+end
+
+fn build_bones to void
+put anchor 0 ulong 8
+v = make_obj cls ns_view
+place v 54.0f64 236.0f64 310.0f64 350.0f64
+put ui 46 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 310.0f64 350.0f64 PANEL 9.0f64
+put ui 56 label chain_heading 13.0f64 316.0f64 103.0f64 1
+btn 206 spatial_button 117.0f64 313.0f64 82.0f64 25.0f64 FIELD
+btn 157 straight_title 205.0f64 313.0f64 92.0f64 25.0f64 FIELD
+square 154 link_prev prev_symbol 13.0f64 263.0f64
+put ui 47 label empty_label 51.0f64 268.0f64 109.0f64 3
+square 155 link_next next_symbol 163.0f64 263.0f64
+property_field 156 relative_title 205.0f64 263.0f64 92.0f64
+property_field 207 spatial_x 13.0f64 213.0f64 88.0f64
+property_field 208 spatial_y 109.0f64 213.0f64 88.0f64
+property_field 209 spatial_parent 205.0f64 213.0f64 92.0f64
+property_field 240 offset_x 13.0f64 163.0f64 88.0f64
+property_field 241 offset_y 109.0f64 163.0f64 88.0f64
+property_field 242 offset_z 205.0f64 163.0f64 92.0f64
+property_field 210 head_x 13.0f64 113.0f64 88.0f64
+property_field 211 head_y 109.0f64 113.0f64 88.0f64
+property_field 212 head_z 205.0f64 113.0f64 92.0f64
+property_field 213 tail_x 13.0f64 63.0f64 88.0f64
+property_field 214 tail_y 109.0f64 63.0f64 88.0f64
+property_field 215 tail_z 205.0f64 63.0f64 92.0f64
+btn 152 add_link_title 13.0f64 15.0f64 139.0f64 28.0f64 BLUE
+btn 153 drop_link_title 158.0f64 15.0f64 139.0f64 28.0f64 FIELD
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn refresh_spatial i ulong j ulong to void
+spatial = ne get rig_count i 0
+for k ulong 3
+control = get controls add k 240
+set1 control set_enabled flag_value spatial
+msg_start
+if spatial
+msg_float get rig_data bone_track i j add k 2
+end
+set1 control value_sel msg_ns
+end
+set1 get controls 206 set_enabled flag_value not spatial
+set1 get ui 56 value_sel ns chain_heading
+if and spatial lt j get group_count i
+g = add get group_base i j
+if gt group_length g 0
+msg_start
+for k ulong group_length g
+msg_byte get group_names add mul g NAME_BYTES k
+end
+set1 get ui 56 value_sel msg_ns
+end
+end
+for k ulong 9
+control = get controls add k 207
+set1 control set_enabled flag_value spatial
+msg_start
+if spatial
+if lt k 2
+msg_float get rig_data bone_track i j k
+else
+if eq k 2
+msg_num ulong get rig_data rig_pos i j
+else
+msg_float get rig_data add rig_pos i j sub k 2
+end
+end
+end
+set1 control value_sel msg_ns
+end
+end
+
+fn refresh_bones i ulong to void
+n = joint_count i
+bound_rig = ne get fx mul i FX_SIZE 0.0f64
+show = and bound_rig and ne get panel_state 0 0 ne get bone_panel 0 0
+set1 get ui 46 set_hidden flag_value not show
+highlight 151 show
+set1 get controls 151 set_enabled flag_value bound_rig
+msg_start
+msg_num n
+msg_byte uchar 32
+msg_str rig_heading
+set1 get controls 151 title_sel msg_ns
+if not show
+ret
+end
+if or ne get bone_panel 1 i ge get bone_panel 2 n
+put bone_panel 1 i
+put bone_panel 2 sub n 1
+end
+j = get bone_panel 2
+refresh_spatial i j
+set1 get controls 153 set_enabled flag_value gt n 2
+set1 get controls 154 set_enabled flag_value gt j 0
+set1 get controls 155 set_enabled flag_value lt add j 1 n
+msg_start
+msg_str joint_label
+msg_num add j 1
+msg_str node_of
+msg_num n
+set1 get ui 47 value_sel msg_ns
+msg_start
+msg_float joint_angle i j
+set1 get controls 156 value_sel msg_ns
+end
+
+fn spatial_action i ulong j ulong tag ulong to void
+status spatial_tip
+if eq tag 206
+if eq make_spatial i 0
+status bone_alloc
+end
+ret
+end
+if ge j get rig_count i
+ret
+end
+v = get_float get controls tag double_value
+if not le fabs v 1000000.0f64
+ret
+end
+if ge tag 240
+remember_scene
+put rig_data bone_track i j sub tag 238 v
+status offset_hint
+ret
+end
+p = rig_pos i j
+if lt tag 209
+if gt fabs v 360.0f64
+ret
+end
+p = bone_track i j sub tag 207
+else
+if eq tag 209
+if not valid_parent v j
+status spatial_invalid
+ret
+end
+end
+p = add p sub tag 209
+end
+remember_scene
+put rig_data p v
+end
+
+fn chain_action i ulong tag ulong to void
+if eq get fx mul i FX_SIZE 0.0f64
+ret
+end
+n = joint_count i
+j = get bone_panel 2
+status bone_hint
+if ge tag 206
+spatial_action i j tag
+ret
+end
+if ne get rig_count i 0
+status spatial_tip
+end
+if eq tag 151
+put physics_open 0 ulong 0
+put bone_panel 0 sub 1 get bone_panel 0
+put bone_panel 2 sub n 1
+ret
+end
+if eq tag 152
+if ne get rig_count i 0
+if eq add_child i j 0
+status bone_alloc
+else
+put bone_panel 2 n
+end
+ret
+end
+if eq reserve_chain i sub n 1 0
+status bone_alloc
+ret
+end
+remember_scene
+ok = extend_chain i
+put bone_panel 2 n
+ret
+end
+if and eq tag 153 gt n 2
+remember_scene
+if ne get painted i 0
+for k ulong get nv i bound 4294967295
+q = add div get vertex_base i 3 k
+if eq ulong get influence_bone q sub n 1
+put influence_bone q uint sub n 2
+end
+end
+end
+put extensions i sub n 3
+if ne get rig_count i 0
+put rig_count i sub n 1
+end
+put bone_panel 2 sub n 2
+end
+if and eq tag 154 gt j 0
+put bone_panel 2 sub j 1
+end
+if and eq tag 155 lt add j 1 n
+put bone_panel 2 add j 1
+end
+if and eq tag 156 lt j n
+v = get_float get controls tag double_value
+if le fabs v 360.0f64
+remember_scene
+set_joint_angle i j v
+end
+end
+if eq tag 157
+remember_scene
+for k ulong n bound 4294967295
+set_joint_angle i k 0.0f64
+if ne get rig_count i 0
+for axis ulong RIG_TRACKS
+put rig_data bone_track i k axis 0.0f64
+end
+end
+end
+end
+end
+
+fn build_graph_panel to void
+put anchor 0 ulong 1
+v = make_obj cls ns_view
+place v 54.0f64 162.0f64 452.0f64 178.0f64
+put ui 37 v
+put parent_view 0 v
+put anchor 0 ulong 0
+unused = panel 0.0f64 0.0f64 452.0f64 178.0f64 PANEL 10.0f64
+unused = label graph_title 15.0f64 147.0f64 192.0f64 1
+btn 194 amount_add 216.0f64 142.0f64 111.0f64 26.0f64 FIELD
+btn 195 amount_remove 333.0f64 142.0f64 103.0f64 26.0f64 FIELD
+set1 get controls 194 set_tip ns amount_info
+unused = label graph_note 15.0f64 15.0f64 154.0f64 0
+btn 237 branch_mute 174.0f64 10.0f64 64.0f64 27.0f64 FIELD
+btn 238 branch_copy 244.0f64 10.0f64 96.0f64 27.0f64 FIELD
+btn 239 branch_out 346.0f64 10.0f64 90.0f64 27.0f64 FIELD
+set1 get controls 237 set_tip ns branch_mute_tip
+set1 get controls 238 set_tip ns branch_copy_tip
+set1 get controls 239 set_tip ns branch_tip
+unused = label socket_a 15.0f64 111.0f64 59.0f64 0
+unused = label socket_b 15.0f64 55.0f64 59.0f64 0
+for j ulong 2
+y = sub 105.0f64 mul f64 j 56.0f64
+square add 131 mul j 2 prev_symbol prev_symbol 67.0f64 y
+btn add 135 j graph_base 102.0f64 y 95.0f64 28.0f64 SELECTED
+square add 132 mul j 2 next_symbol next_symbol 202.0f64 y
+unused = panel 236.0f64 add y 13.0f64 23.0f64 2.0f64 MUTED 0.0f64
+unused = panel 257.0f64 add y mul f64 j 14.0f64 2.0f64 15.0f64 MUTED 0.0f64
+unused = panel 258.0f64 add y mul f64 j 28.0f64 26.0f64 2.0f64 MUTED 0.0f64
+unused = panel 279.0f64 add sub y 3.0f64 mul f64 j 28.0f64 8.0f64 8.0f64 GOLD 4.0f64
+end
+unused = panel 288.0f64 51.0f64 148.0f64 80.0f64 STRIP 6.0f64
+put ui 38 label graph_branch 301.0f64 104.0f64 120.0f64 0
+put ui 39 label empty_label 301.0f64 82.0f64 125.0f64 3
+put ui 40 label empty_label 301.0f64 59.0f64 124.0f64 2
+set1 v set_hidden 1
+put parent_view 0 get ui 2
+end
+
+fn flag_value on bool to ulong
+if on
+ret 1
+end
+ret 0
+end
+
+fn node_label i ulong index ulong to void
+if eq index 0
+msg_str graph_base
+ret
+end
+operator_name ulong get graph node_pos i sub index 1
+end
+
+fn operator_name op ulong to void
+if eq op 1
+msg_str twist_title
+end
+if eq op 2
+msg_str taper_title
+end
+if eq op 3
+msg_str wave_title
+end
+if eq op 4
+msg_str mix_title
+end
+if eq op 5
+msg_str array_title
+end
+if eq op 6
+msg_str circle_title
+end
+if eq op 7
+msg_str lift_title
+end
+if eq op 8
+msg_str bend_title
+end
+if eq op 9
+msg_str join_title
+end
+if eq op 10
+msg_str size_title
+end
+if eq op 11
+msg_str spin_title
+end
+if eq op 12
+msg_str orbit_title
+end
+if eq op 13
+msg_str slide_title
+end
+if eq op 14
+msg_str forward_title
+end
+if eq op 15
+msg_str shear_title
+end
+if eq op 16
+msg_str inflate_title
+end
+if eq op 17
+msg_str mask_title
+end
+if eq op 18
+msg_str step_title
+end
+if eq op 19
+msg_str roll_title
+end
+if eq op 20
+msg_str bob_title
+end
+if eq op 21
+msg_str stretch_title
+end
+if eq op 22
+msg_str gradient_title
+end
+if eq op 23
+msg_str ripple_title
+end
+if eq op 24
+msg_str pin_title
+end
+if eq op 25
+msg_str blend_group
+end
+if eq op 26
+msg_str snap_node
+end
+if eq op 27
+msg_str sphere_node
+end
+if eq op 28
+msg_str jitter_node
+end
+if eq op 29
+msg_str grid_node
+end
+if eq op 30
+msg_str helix_node
+end
+if eq op 31
+msg_str tilt_node
+end
+if eq op 32
+msg_str bank_node
+end
+end
+
+fn switch_nodes page ulong to void
+if eq get node_page 0 page
+page = 0
+end
+put node_page 0 page
+highlight 183 eq page 2
+highlight 217 eq page 3
+for j ulong 9
+tag = add 111 j
+if ge j 4
+tag = add 122 j
+end
+msg_start
+if eq j 8
+tag = 163
+if eq get node_page 0 1
+msg_str first_nodes
+else
+msg_str next_nodes
+end
+else
+operator_name add add 1 j mul get node_page 0 8
+end
+o = get controls tag
+name = msg_ns
+set1 o title_sel name
+set1 o set_tip name
+set1 o set_a11y name
+end
+end
+
+fn graph_label i ulong index ulong to ulong
+msg_start
+msg_num index
+msg_byte uchar 32
+msg_byte uchar 32
+node_label i index
+ret msg_ns
+end
+
+fn refresh_graph i ulong index ulong count ulong to void
+show = and ne get panel_state 3 0 ne count 0
+set1 get ui 37 set_hidden flag_value not show
+set1 get controls 130 set_enabled enabled_count count
+highlight 130 show
+if not show
+ret
+end
+p = node_pos i sub index 1
+keyed = has_amount i sub index 1 get playhead 0
+highlight 194 keyed
+set1 get controls 194 set_enabled flag_value not discrete_amount ulong get graph p
+set1 get controls 195 set_enabled flag_value keyed
+for j ulong 2
+enabled = or eq j 0 two_inputs ulong get graph p
+idx = ulong get graph add add p 1 j
+o = get controls add 135 j
+set1 o set_enabled flag_value and enabled ne idx 0
+set1 get controls add 131 mul j 2 set_enabled flag_value and enabled gt idx 0
+set1 get controls add 132 mul j 2 set_enabled flag_value and enabled lt add idx 1 index
+if enabled
+set1 o title_sel graph_label i idx
+else
+set1 o title_sel ns single_input
+end
+highlight add 135 j enabled
+end
+highlight 237 eq active_opcode p 0
+highlight 239 eq index output_socket i
+if eq index output_socket i
+set1 get ui 38 value_sel ns graph_result
+else
+set1 get ui 38 value_sel ns graph_branch
+end
+set1 get ui 39 value_sel graph_label i index
+msg_start
+msg_str node_amount
+msg_byte uchar 32
+msg_float get graph add p 3
+set1 get ui 40 value_sel msg_ns
+end
+
+fn refresh_node i ulong index ulong count ulong to void
+refresh_graph i index count
+set1 get ui 36 value_sel ns node_help
+msg_start
+if eq count 0
+msg_str node_source
+else
+msg_num index
+msg_str node_of
+msg_num count
+msg_str node_arrow
+node_label i index
+op = get graph node_pos i sub index 1
+if copies_node ulong op
+set1 get ui 36 value_sel ns node_count_help
+end
+if eq op 25.0f64
+set1 get ui 36 value_sel ns mix_group_hint
+end
+if eq op 26.0f64
+set1 get ui 36 value_sel ns snap_hint
+end
+if eq op 27.0f64
+set1 get ui 36 value_sel ns sphere_hint
+end
+if eq op 28.0f64
+set1 get ui 36 value_sel ns jitter_hint
+end
+if eq op 9.0f64
+set1 get ui 36 value_sel ns joined_help
+end
+if eq op 10.0f64
+set1 get ui 36 value_sel ns scale_help
+end
+if eq op 12.0f64
+set1 get ui 36 value_sel ns orbit_help
+end
+if or eq op 17.0f64 eq op 24.0f64
+set1 get ui 36 value_sel ns field_hint
+end
+if and ge op 18.0f64 le op 21.0f64
+set1 get ui 36 value_sel ns index_hint
+end
+if eq op 22.0f64
+set1 get ui 36 value_sel ns height_hint
+end
+end
+set1 get ui 35 value_sel msg_ns
+set1 get controls 115 set_enabled flag_value gt index 1
+set1 get controls 116 set_enabled flag_value lt index count
+set1 get controls 120 set_enabled enabled_count count
+for j ulong 3
+o = get controls add 117 j
+msg_start
+enabled = enabled_count count
+if ne count 0
+p = node_pos i sub index 1
+if and eq j 1 not two_inputs ulong get graph p
+enabled = 0
+else
+v = get graph add add p 1 j
+if eq j 2
+msg_float v
+else
+msg_num ulong v
+end
+end
+end
+set1 o set_enabled enabled
+set1 o value_sel msg_ns
+end
+end
+
+fn refresh_effect_panel to void
+i = get active 0
+if eq get kind i EMPTY
+put panel_state 0 ulong 0
+end
+set1 get controls 103 set_enabled flag_value ne get kind i EMPTY
+set1 get ui 34 set_hidden sub 1 get panel_state 0
+highlight 103 eq get panel_state 0 1
+refresh_bones i
+refresh_physics i
+if eq get panel_state 0 0
+set1 get ui 37 set_hidden 1
+ret
+end
+b = mul i FX_SIZE
+highlight 104 ne get fx b 0.0f64
+highlight 107 eq get fx add b 3 1.0f64
+highlight 125 eq get fx add b 3 2.0f64
+highlight 124 eq get tool_mode 0 6
+set1 get controls 124 set_enabled flag_value and ne get fx b 0.0f64 eq get hidden i 0
+for j ulong 6
+if eq j 2
+continue
+end
+o = get controls add 105 j
+msg_start
+if eq j 1
+msg_float joint_angle i sub joint_count i 1
+else
+msg_float get fx add add b j 1
+end
+set1 o value_sel msg_ns
+if lt j 2
+set1 o set_enabled ulong get fx b
+else
+set1 o set_enabled flag_value or cloth_enabled i eq get fx add b 3 1.0f64
+end
+end
+n = get graph_size i
+if or ne get panel_state 1 i or eq get panel_state 2 0 gt get panel_state 2 n
+put panel_state 1 i
+put panel_state 2 n
+end
+refresh_node i get panel_state 2 n
+if ne get bone_panel 0 0
+set1 get ui 37 set_hidden 1
+end
+set1 get controls 121 set_enabled flag_value and has_effects i eq get hidden i 0
+end
+
+fn bake_mesh i ulong to void
+if eq evaluated_local i 0
+status bake_failure
+ret
+end
+remember_scene
+if eq commit_mesh i 0
+status bake_failure
+ret
+end
+clear_effects i
+put kind i ulong 3
+status baked_status
+end
+
+note Deleting a node reconnects its dependents to input A, preserving all later branches.
+fn remove_graph_node i ulong index ulong to void
+n = get graph_size i
+unlink_node i index
+if eq index n
+put panel_state 2 sub n 1
+end
+end
+
+fn change_connection i ulong tag ulong index ulong to void
+if eq index 0
+ret
+end
+p = node_pos i sub index 1
+if ge tag 135
+idx = ulong get graph add p sub tag 134
+if gt idx 0
+put panel_state 2 idx
+end
+ret
+end
+q = add add p 1 div sub tag 131 2
+v = get graph q
+if eq rem tag 2 1
+v = sub v 1.0f64
+else
+v = add v 1.0f64
+end
+if and ge v 0.0f64 lt v f64 index
+remember_scene
+put graph q v
+end
+end
+
+fn edit_graph i ulong tag ulong to void
+n = get graph_size i
+index = get panel_state 2
+if eq tag 238
+if eq clone_node i index 0
+status action_failed
+ret
+end
+put panel_state 2 add n 1
+status branch_copy_tip
+ret
+end
+if or eq tag 237 eq tag 239
+ok = switch_node i index eq tag 237
+status branch_tip
+if eq tag 237
+status branch_mute_tip
+end
+ret
+end
+if eq tag 130
+put panel_state 3 sub 1 get panel_state 3
+ret
+end
+if ge tag 131
+change_connection i tag index
+ret
+end
+if or and ge tag 111 le tag 114 and ge tag 126 le tag 129
+op = sub tag 110
+if ge tag 126
+op = sub tag 121
+end
+op = add op mul 8 get node_page 0
+amount = 0.35f64
+if or ge op 31 or eq op 1 or eq op 8 eq op 11
+amount = 45.0f64
+end
+if eq op 9
+amount = 2.0f64
+end
+if eq op 10
+amount = 0.75f64
+end
+if eq op 12
+amount = 360.0f64
+end
+if eq op 4
+amount = 0.5f64
+end
+if or eq op 17 or eq op 25 eq op 27
+amount = 1.0f64
+end
+if eq op 28
+amount = 0.05f64
+end
+if eq op 19
+amount = 30.0f64
+end
+if copies_node op
+amount = 3.0f64
+end
+if eq op 29
+amount = 9.0f64
+end
+if eq op 30
+amount = 16.0f64
+end
+remember_scene
+if eq add_node i op n 0 amount 0
+status action_failed
+ret
+end
+put panel_state 2 add n 1
+status nodes_hint
+ret
+end
+if eq tag 121
+bake_mesh i
+ret
+end
+if or eq index 0 gt index n
+ret
+end
+if eq tag 115
+if gt index 1
+put panel_state 2 sub index 1
+end
+ret
+end
+if eq tag 116
+if lt index n
+put panel_state 2 add index 1
+end
+ret
+end
+if eq tag 120
+remember_scene
+remove_graph_node i index
+ret
+end
+value = get_float get controls tag double_value
+if lt tag 119
+if not and ge value 0.0f64 lt value f64 index
+status node_invalid
+ret
+end
+if ne value f64 ulong value
+status node_invalid
+ret
+end
+else
+op = ulong get graph node_pos i sub index 1
+if not valid_strength op value
+status strength_error
+if copies_node op
+status count_error
+end
+if eq op 25
+status mix_group_hint
+end
+if eq op 26
+status snap_hint
+end
+if eq op 27
+status sphere_hint
+end
+if eq op 10
+status scale_help
+end
+ret
+end
+end
+remember_scene
+put graph add node_pos i sub index 1 sub tag 116 value
+status nodes_hint
+end
+
+fn effect_action i ulong tag ulong to void
+if eq get kind i EMPTY
+status tool_empty
+ret
+end
+if eq tag 103
+put panel_state 0 sub 1 get panel_state 0
+put bone_panel 0 ulong 0
+put physics_open 0 ulong 0
+ret
+end
+if eq tag 163
+switch_nodes 1
+ret
+end
+if eq tag 183
+switch_nodes 2
+ret
+end
+if eq tag 217
+switch_nodes 3
+ret
+end
+if or eq tag 236 and ge tag 158 le tag 162
+physics_action i tag
+ret
+end
+if and ge tag 151 le tag 157
+chain_action i tag
+ret
+end
+if eq tag 124
+if eq get tool_mode 0 6
+put tool_mode 0 ulong 0
+else
+put tool_mode 0 ulong 6
+put panel_state 0 ulong 0
+status pose_tip
+end
+ret
+end
+if or eq tag 107 eq tag 125
+q = add mul i FX_SIZE 3
+mode = 1.0f64
+if eq tag 125
+mode = 2.0f64
+end
+remember_scene
+if eq get fx q mode
+mode = 0.0f64
+end
+put fx q mode
+if and eq mode 1.0f64 eq get fx add q 3 0.0f64
+put fx add q 3 0.55f64
+end
+status body_hint
+if eq mode 2.0f64
+status static_tip
+end
+ret
+end
+if ge tag 111
+edit_graph i tag
+ret
+end
+p = mul i FX_SIZE
+j = sub tag 104
+q = add p j
+if eq tag 104
+remember_scene
+put fx q sub 1.0f64 get fx q
+put tool_mode 0 ulong 0
+evaluate_bones i get playhead 0
+status rig_hint
+ret
+end
+v = get_float get controls tag double_value
+if not le fabs v 360.0f64
+ret
+end
+if eq tag 110
+v = fclamp v 0.0f64 1.0f64
+end
+remember_scene
+if eq tag 106
+set_joint_angle i sub joint_count i 1 v
+ret
+end
+put fx q v
+end

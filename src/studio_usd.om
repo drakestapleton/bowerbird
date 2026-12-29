@@ -1,0 +1,453 @@
+note SPDX-License-Identifier: MIT
+note OpenUSD ASCII scene exchange. Stream a sibling temporary file and publish only on success.
+text usd_menu "Export visible scene as USD..."
+text usd_motion_menu "Export animated scene as USD..."
+text usd_ext "usda"
+text usd_file "Scene.usda"
+text usd_movie "Animation.usda"
+text usd_path "/omega-blender-out/Scene.usda"
+text usd_motion_path "/omega-blender-out/Animation.usda"
+text usd_error "Could not export the USD scene. Check visibility, available space and file permissions."
+text usd_progress "Writing USD mesh "
+text usd_cancel "   Click Cancel render to stop."
+text usd_done "USD saved with separate meshes, transforms and preview materials."
+text usd_make "mkstemp"
+text usd_close "close"
+text usd_rename "rename"
+text usd_remove "unlink"
+text usd_suffix ".XXXXXX"
+text usd_rep "fileSystemRepresentation"
+global usd_tmp uchar 1024
+global usd_chunk uchar 65536
+global usd_job ulong 13
+
+text usd_header "#usda 1.0\n(\n    defaultPrim = \"Scene\"\n    metersPerUnit = 1\n    upAxis = \"Y\"\n"
+text usd_times "    startTimeCode = 0\n    endTimeCode = 120\n    timeCodesPerSecond = 24\n    framesPerSecond = 24\n"
+text usd_begin ")\n\ndef Xform \"Scene\"\n{\n"
+text usd_mat "    def Material \"Surface"
+text usd_shader "\"\n    {\n        token outputs:surface.connect = </Scene/Surface"
+text usd_color "/Preview.outputs:surface>\n        def Shader \"Preview\"\n        {\n            uniform token info:id = \"UsdPreviewSurface\"\n            color3f inputs:diffuseColor = "
+text usd_rough "\n            float inputs:roughness = "
+text usd_mesh "\n            token outputs:surface\n        }\n    }\n    def Mesh \"Mesh"
+text usd_display "\" (\n        prepend apiSchemas = [\"MaterialBindingAPI\"]\n        displayName = \""
+text usd_binding "\"\n    )\n    {\n        rel material:binding = </Scene/Surface"
+text usd_subdiv ">\n        uniform token subdivisionScheme = \"none\"\n        color3f[] primvars:displayColor = ["
+text usd_topology "]\n        int[] faceVertexCounts = ["
+text usd_indices "]\n        int[] faceVertexIndices = ["
+text usd_order "]\n        uniform token[] xformOpOrder = [\"xformOp:translate\", \"xformOp:rotateXZY\", \"xformOp:scale\"]\n"
+text usd_loc "        double3 xformOp:translate"
+text usd_rot "        float3 xformOp:rotateXZY"
+text usd_scale "        float3 xformOp:scale"
+text usd_points "        point3f[] points"
+text usd_equals " = "
+text usd_samples ".timeSamples = {\n"
+text usd_key "            "
+text usd_sep ": "
+text usd_end_key ",\n"
+text usd_end_samples "        }\n"
+text usd_end_mesh "    }\n"
+
+fn usd_flush to void
+n = get usd_job 2
+put usd_job 2 ulong 0
+if ne get usd_job 1 0
+ret
+end
+p = ulong 0
+while lt p n bound 65536
+r = write int sub get usd_job 0 1 usd_chunk p sub n p
+if le r 0
+put usd_job 1 ulong 1
+ret
+end
+p = add p ulong r
+end
+put usd_job 8 add get usd_job 8 n
+end
+
+fn usd_byte c ulong to void
+if eq get usd_job 2 len usd_chunk
+usd_flush
+end
+put usd_chunk get usd_job 2 uchar c
+put usd_job 2 add get usd_job 2 1
+end
+
+fn usd_text s view uchar * to void
+for j ulong len s
+usd_byte ulong get s j
+end
+end
+
+fn usd_uint n ulong to void
+digits = new uchar 24 uchar 0
+count = obj_put_uint edit digits 0 n
+for j ulong count
+usd_byte ulong get digits j
+end
+end
+
+fn usd_number x f64 to void
+if not le fabs x 10000000000.0f64
+put usd_job 1 ulong 1
+ret
+end
+scaled = ulong fma fabs x 1000000.0f64 0.5f64
+if and lt x 0.0f64 ne scaled 0
+usd_byte 45
+end
+usd_uint div scaled 1000000
+part_num = rem scaled 1000000
+if eq part_num 0
+ret
+end
+usd_byte 46
+place_value = ulong 100000
+for j ulong 6
+usd_byte add 48 div part_num place_value
+part_num = rem part_num place_value
+if eq part_num 0
+break
+end
+place_value = div place_value 10
+end
+end
+
+fn usd_vec x f64 y f64 z f64 to void
+usd_byte 40
+usd_number x
+usd_byte 44
+usd_number y
+usd_byte 44
+usd_number z
+usd_byte 41
+end
+
+fn usd_name i ulong to void
+msg_start
+display_name i
+for j ulong get mpos 0
+c = ulong get message j
+if or eq c 34 eq c 92
+usd_byte 92
+end
+usd_byte c
+end
+end
+
+fn usd_material i ulong to void
+b = mul i 7
+usd_text usd_mat
+usd_uint i
+usd_text usd_shader
+usd_uint i
+usd_text usd_color
+usd_vec get mats b get mats add b 1 get mats add b 2
+usd_text usd_rough
+usd_number sub 1.0f64 get mats add b 5
+usd_text usd_mesh
+usd_uint i
+usd_text usd_display
+usd_name i
+usd_text usd_binding
+usd_uint i
+usd_text usd_subdiv
+usd_vec get mats b get mats add b 1 get mats add b 2
+end
+
+fn usd_topology_data i ulong to void
+usd_text usd_topology
+for j ulong evaluated_triangles i bound 2147483647
+if gt j 0
+usd_byte 44
+end
+usd_byte 51
+end
+usd_text usd_indices
+for j ulong mul evaluated_triangles i 3 bound 6442450941
+if gt j 0
+usd_byte 44
+end
+q = add mul get first_triangle i 3 j
+usd_uint sub ulong get world_t q get first_vertex i
+end
+usd_text usd_order
+end
+
+fn usd_channel k ulong to void
+if eq k 0
+usd_text usd_loc
+end
+if eq k 1
+usd_text usd_rot
+end
+if eq k 2
+usd_text usd_scale
+end
+end
+
+fn usd_transform k ulong i ulong time ulong to void
+v = new f64 5 0.0f64
+a = new f64 5 0.0f64
+for j ulong 5
+if eq time NO_SLOT
+p = add mul i 5 j
+put v j get tx p
+put a j get axes p
+if lt j 3
+put v j add get v j get motion add mul i 3 j
+end
+else
+p = add pose_pos i time j
+put v j get baked_tracks p
+put a j get baked_axes p
+end
+end
+if eq k 0
+usd_vec get v 0 get v 1 get v 2
+end
+if eq k 1
+usd_vec get a 3 get v 4 get a 4
+end
+if eq k 2
+s = get v 3
+usd_vec mul s get a 0 mul s get a 1 mul s get a 2
+end
+end
+
+fn usd_key_start t ulong to void
+usd_text usd_key
+usd_uint t
+usd_text usd_sep
+end
+
+fn usd_transforms i ulong to void
+animated = falling i
+for t ulong 121
+if ne get poses add pose_pos i t 3 0.0f64
+animated = true
+end
+end
+for k ulong 3
+usd_channel k
+usd_text usd_equals
+usd_transform k i NO_SLOT
+usd_byte 10
+if and animated ne get usd_job 5 0
+usd_channel k
+usd_text usd_samples
+for t ulong 121
+usd_key_start t
+usd_transform k i t
+usd_text usd_end_key
+end
+usd_text usd_end_samples
+end
+end
+end
+
+fn usd_positions i ulong to void
+if cloth_enabled i
+if eq evaluated_local i 0
+put usd_job 1 ulong 1
+ret
+end
+else
+evaluate_positions i true
+end
+if ne get geometry_error 0 0
+put usd_job 1 ulong 1
+ret
+end
+usd_byte 91
+for j ulong evaluated_vertices i bound 4294967295
+if gt j 0
+usd_byte 44
+end
+p = mul add get first_vertex i j 3
+if cloth_enabled i
+q = mul j 3
+usd_vec get work_v q get work_v add q 1 get work_v add q 2
+else
+usd_vec get world_v p get world_v add p 1 get world_v add p 2
+end
+end
+usd_byte 93
+end
+
+fn usd_deforms i ulong to bool
+if eq get usd_job 5 0
+ret false
+end
+if or cloth_enabled i ne get amount_count i 0
+ret true
+end
+for j ulong get graph_size i bound 1073741823
+op = get graph node_pos i j
+if or or eq op 3.0f64 eq op 12.0f64 or eq op 20.0f64 eq op 23.0f64
+ret true
+end
+end
+for t ulong 121
+if and ne get fx mul i FX_SIZE 0.0f64 ne get fx bone_key i t 0.0f64
+ret true
+end
+for j ulong get shape_count i bound 4294967295
+if ge get shape_data add add shape_pos i j 1 t 0.0f64
+ret true
+end
+end
+end
+ret false
+end
+
+fn usd_step to int
+idx = get usd_job 6
+if ge idx get visible_count 0
+usd_byte 125
+usd_byte 10
+usd_flush
+ret 2
+end
+i = get visible_ids idx
+sample = get usd_job 7
+if eq sample 0
+msg_start
+msg_str usd_progress
+msg_num add idx 1
+msg_str node_of
+msg_num get visible_count 0
+msg_str usd_cancel
+set1 get ui 4 value_sel msg_ns
+usd_material i
+usd_topology_data i
+usd_transforms i
+usd_text usd_points
+usd_text usd_equals
+usd_positions i
+usd_byte 10
+if usd_deforms i
+usd_text usd_points
+usd_text usd_samples
+put usd_job 7 ulong 1
+ret 1
+end
+else
+t = sub sample 1
+if cloth_enabled i
+seek_frame t
+rebuild
+else
+put playhead 0 t
+evaluate_bones i t
+evaluate_shapes i t
+evaluate_nodes i t
+end
+usd_key_start t
+usd_positions i
+usd_text usd_end_key
+if lt sample 121
+put usd_job 7 add sample 1
+ret 1
+end
+put playhead 0 get usd_job 9
+if cloth_enabled i
+usd_restore
+end
+usd_text usd_end_samples
+end
+usd_text usd_end_mesh
+put usd_job 7 ulong 0
+put usd_job 6 add idx 1
+ret 1
+end
+
+fn usd_restore to void
+ok = read_scene get usd_job 3 1
+put tool_mode 0 get usd_job 4
+rebuild
+end
+
+fn usd_start path ulong animated bool to int
+if or ne get geometry_error 0 0 eq get visible_count 0 0
+ret 0
+end
+for j ulong len usd_job
+put usd_job j ulong 0
+end
+put usd_job 10 symbol usd_close
+put usd_job 11 symbol usd_rename
+put usd_job 12 symbol usd_remove
+make = symbol usd_make
+if or or eq get usd_job 10 0 eq get usd_job 11 0 or eq get usd_job 12 0 eq make 0
+ret 0
+end
+size = pack_scene
+if eq read_scene size 0 0
+ret 0
+end
+put usd_job 3 size
+put usd_job 4 get tool_mode 0
+put usd_job 9 get playhead 0
+if animated
+r = enlarge baked_tracks mul slot_count 605
+if ne r 0
+ret 0
+end
+put usd_job 5 ulong 1
+ok = capture_tracks
+usd_restore
+if eq ok 0
+ret 0
+end
+end
+src = send0 path usd_rep
+if eq src 0
+ret 0
+end
+ptr = ulong libptr usd_tmp 0 len usd_tmp
+reg 0 ptr
+reg 8 src
+reg 16 len usd_tmp
+n = invoke get runtime 7
+if ge n sub len usd_tmp len usd_suffix
+ret 0
+end
+for j ulong len usd_suffix
+put usd_tmp add n j get usd_suffix j
+end
+put usd_tmp add n len usd_suffix uchar 0
+reg 0 ptr
+fd = invoke make
+if gt fd 2147483647
+ret 0
+end
+put usd_job 0 add fd 1
+usd_text usd_header
+if animated
+usd_text usd_times
+end
+usd_text usd_begin
+ret 1
+end
+
+fn usd_finish path ulong complete ulong to int
+reg 0 sub get usd_job 0 1
+rc = invoke get usd_job 10
+put usd_job 0 ulong 0
+usd_restore
+ptr = ulong libptr usd_tmp 0 len usd_tmp
+if and eq complete 2 and eq rc 0 eq get usd_job 1 0
+dest = send0 path usd_rep
+if ne dest 0
+reg 0 ptr
+reg 8 dest
+if eq invoke get usd_job 11 0
+ret 1
+end
+end
+end
+reg 0 ptr
+unused = invoke get usd_job 12
+ret 0
+end

@@ -1,0 +1,1404 @@
+note SPDX-License-Identifier: MIT
+note Import mesh objects from little-endian 64-bit Blender files. File addresses are opaque keys.
+note Use the actual SDNA names, field lengths, array dimensions and pointer fields in this file.
+global blend_bytes uchar 16777216
+global dna_names ulong 65536
+global dna_types ulong 65536
+global dna_record ulong 65536
+global dna_sizes ulong 65536
+global blend_index ulong *
+global block_table ulong *
+global block_owner ulong *
+const DATA_BLOCK ulong 1096040772
+global block_mask ulong 1
+global blend_blocks ulong 1
+global curve_channels ulong 1
+global schema_fields ulong 80
+global mesh_parts ulong 6
+global target_names ulong *
+global import_stage ulong 2
+text dna_mesh "Mesh"
+text dna_object "Object"
+text dna_custom "CustomData"
+text dna_layer "CustomDataLayer"
+text dna_vcount "totvert"
+text dna_fcount "totpoly"
+text dna_ccount "totloop"
+text dna_voff "vdata"
+text dna_coff "ldata"
+text dna_faces "*poly_offset_indices"
+text dna_layers "*layers"
+text dna_layer_count "totlayer"
+text dna_layer_name "name[68]"
+text dna_data "*data"
+text dna_positions "position"
+text dna_corners ".corner_vert"
+text dna_loc "loc[3]"
+text dna_rot "rot[3]"
+text dna_scale "size[3]"
+text dna_rotmode "rotmode"
+text dna_quat "quat[4]"
+text dna_axis "rotAxis[3]"
+text dna_angle "rotAngle"
+text dna_parent "*parent"
+text dna_inverse "parentinv[4][4]"
+text dna_parent_type "partype"
+text dna_id "ID"
+text dna_id_field "id"
+text dna_id_name "name[258]"
+text dna_id_short "name[66]"
+text dna_material "Material"
+text dna_materials "**mat"
+text dna_slots "totcol"
+text dna_red "r"
+text dna_green "g"
+text dna_blue "b"
+text dna_metal "metallic"
+text dna_rough "roughness"
+text legacy_vert "MVert"
+text legacy_loop "MLoop"
+text legacy_poly "MPoly"
+text legacy_vptr "*mvert"
+text legacy_lptr "*mloop"
+text legacy_pptr "*mpoly"
+text legacy_coord "co[3]"
+text legacy_index "v"
+text legacy_start "loopstart"
+text legacy_pdata "pdata"
+text legacy_type "type"
+text attr_container "AttributeStorage"
+text attr_entry "Attribute"
+text attr_array "AttributeArray"
+text attr_name "*name"
+text attr_store "attribute_storage"
+text attr_values "*dna_attributes"
+text attr_count "dna_attributes_num"
+text dna_key_ptr "*key"
+text dna_key "Key"
+text dna_target "KeyBlock"
+text dna_basis "*refkey"
+text dna_key_count "totkey"
+text dna_elem_size "elemsize"
+text dna_elem_count "totelem"
+text dna_next "*next"
+text dna_relative "relative"
+text dna_influence "curval"
+text dna_defgroup "bDeformGroup"
+text dna_group_names "vertex_group_names"
+text dna_defbase "defbase"
+text dna_group_name "name[64]"
+text dna_dvert "MDeformVert"
+text dna_dvert_ptr "*dvert"
+text dna_dweight "MDeformWeight"
+text dna_dw "*dw"
+text dna_num_weights "totweight"
+text dna_group_id "def_nr"
+text dna_weight "weight"
+text dna_prev "*prev"
+text dna_flag "flag"
+global weight_layout ulong 17
+global source_groups ulong *
+
+fn raw_u32 p ulong to ulong
+ret ulong blend_u32_le view blend_bytes p
+end
+
+fn raw_ptr p ulong to ulong
+ret blend_u64_le view blend_bytes p
+end
+
+fn raw_float p ulong to f64
+ret f64 bitcast f32 uint raw_u32 p
+end
+
+fn match_dna p ulong name view uchar * to bool
+if ge add p len name len blend_bytes
+ret lt p p
+end
+for j ulong len name
+if ne get blend_bytes add p j get name j
+ret lt p p
+end
+end
+ret eq get blend_bytes add p len name uchar 0
+end
+
+fn index_dna info view SdnaInfo to int
+if or gt get info n_types uint 65536 gt get info n_names uint 65536
+ret 0
+end
+p = get info names_off
+for j ulong ulong get info n_names
+put dna_names j p
+p = sdna_skip_cstrings view blend_bytes p get info types_off uint 1
+end
+p = get info types_off
+for j ulong ulong get info n_types
+put dna_types j p
+put dna_record j ulong 0
+put dna_sizes j ulong sdna_type_len info view blend_bytes uint j
+p = sdna_skip_cstrings view blend_bytes p get info tlens_off uint 1
+end
+p = get info structs_off
+for j ulong ulong get info n_structs bound 4194304
+r = raw_u32 p
+put dna_record and r 65535 p
+p = add p mul 4 add 1 shr r 16
+end
+put schema_fields 0 ulong get info n_types
+ret 1
+end
+
+fn dna_find name view uchar * to ulong
+for j ulong get schema_fields 0
+if match_dna get dna_types j view name
+ret j
+end
+end
+ret NO_SLOT
+end
+
+fn field_bytes p ulong size ulong to ulong
+first = get blend_bytes p
+if or eq first uchar 42 eq first uchar 40
+size = 8
+end
+dim = ulong 0
+for j ulong sub len blend_bytes p bound 16777216
+c = ulong get blend_bytes add p j
+if eq c 0
+ret size
+end
+if eq c 91
+dim = 0
+end
+if and ge c 48 le c 57
+dim = add mul dim 10 sub c 48
+if gt dim 65535
+ret NO_SLOT
+end
+end
+if eq c 93
+size = mul size dim
+if gt size 65535
+ret NO_SLOT
+end
+end
+end
+ret NO_SLOT
+end
+
+fn field_position typ ulong name view uchar * width ulong to ulong
+if ge typ get schema_fields 0
+ret NO_SLOT
+end
+p = get dna_record typ
+if eq p 0
+ret NO_SLOT
+end
+n = shr raw_u32 p 16
+offset = ulong 0
+for j ulong n
+pair = raw_u32 add p mul add j 1 4
+label_pos = get dna_names shr pair 16
+size = field_bytes label_pos get dna_sizes and pair 65535
+if or eq size NO_SLOT gt add offset size get dna_sizes typ
+ret NO_SLOT
+end
+if match_dna label_pos view name
+if lt size width
+ret NO_SLOT
+end
+ret offset
+end
+offset = add offset size
+end
+ret NO_SLOT
+end
+
+fn resolve_attributes m ulong to int
+s = dna_find attr_container
+e = dna_find attr_entry
+a = dna_find attr_array
+put schema_fields 19 NO_SLOT
+if eq s NO_SLOT
+ret 1
+end
+if or eq e NO_SLOT eq a NO_SLOT
+ret 0
+end
+put schema_fields 19 field_position m attr_store get dna_sizes s
+if eq get schema_fields 19 NO_SLOT
+ret 1
+end
+put schema_fields 20 field_position s attr_count 4
+put schema_fields 21 field_position s attr_values 8
+put schema_fields 22 get dna_sizes e
+put schema_fields 23 field_position e attr_name 8
+put schema_fields 24 field_position e dna_data 8
+put schema_fields 25 field_position a dna_data 8
+put schema_fields 26 get dna_sizes a
+for j ulong 7
+if eq get schema_fields add j 20 NO_SLOT
+ret 0
+end
+end
+ret 1
+end
+
+fn resolve_layout to int
+m = dna_find dna_mesh
+c = dna_find dna_custom
+l = dna_find dna_layer
+o = dna_find dna_object
+if eq o NO_SLOT
+ret 0
+end
+put schema_fields 13 get dna_sizes o
+put schema_fields 14 field_position o dna_data 8
+put schema_fields 15 field_position o dna_loc 12
+put schema_fields 16 field_position o dna_rot 12
+put schema_fields 17 field_position o dna_scale 12
+put schema_fields 18 field_position o dna_rotmode 2
+for j ulong 6
+if eq get schema_fields add j 13 NO_SLOT
+ret 0
+end
+end
+put schema_fields 27 field_position o dna_quat 16
+put schema_fields 28 field_position o dna_axis 12
+put schema_fields 29 field_position o dna_angle 4
+put schema_fields 30 field_position o dna_parent 8
+put schema_fields 31 field_position o dna_inverse 64
+put schema_fields 32 field_position o dna_parent_type 2
+resolve_appearance m o
+note Newer Blender writers omit unused SDNA types, including Mesh in skeleton files.
+put schema_fields 1 NO_SLOT
+if eq m NO_SLOT
+ret arm_schema
+end
+if or eq c NO_SLOT eq l NO_SLOT
+ret 0
+end
+put schema_fields 1 get dna_sizes m
+put schema_fields 2 field_position m dna_vcount 4
+put schema_fields 3 field_position m dna_fcount 4
+put schema_fields 4 field_position m dna_ccount 4
+put schema_fields 5 field_position m dna_voff get dna_sizes c
+put schema_fields 6 field_position m dna_coff get dna_sizes c
+put schema_fields 7 field_position m dna_faces 8
+put schema_fields 8 field_position c dna_layers 8
+put schema_fields 9 field_position c dna_layer_count 4
+put schema_fields 10 get dna_sizes l
+put schema_fields 11 field_position l dna_layer_name 68
+put schema_fields 12 field_position l dna_data 8
+for j ulong 12
+if and eq get schema_fields 7 NO_SLOT or eq j 6 eq j 10
+continue
+end
+if eq get schema_fields add j 1 NO_SLOT
+ret 0
+end
+end
+resolve_shape_layout m
+resolve_weights m o l
+if eq get schema_fields 7 NO_SLOT
+ret resolve_legacy m c l
+end
+ret resolve_attributes m
+end
+
+fn resolve_shape_layout m ulong to void
+put schema_fields 55 NO_SLOT
+key = dna_find dna_key
+block = dna_find dna_target
+if or eq key NO_SLOT eq block NO_SLOT
+ret
+end
+put schema_fields 56 get dna_sizes key
+put schema_fields 57 get dna_sizes block
+put schema_fields 58 field_position key dna_basis 8
+put schema_fields 59 field_position key dna_key_count 2
+put schema_fields 60 field_position key dna_elem_size 4
+put schema_fields 61 field_position block dna_elem_count 4
+put schema_fields 62 field_position block dna_next 8
+put schema_fields 63 field_position block dna_relative 2
+put schema_fields 64 field_position block dna_influence 4
+put schema_fields 65 field_position block dna_data 8
+put schema_fields 66 field_position block dna_group_name 64
+for j ulong 10
+if eq get schema_fields add 56 j NO_SLOT
+ret
+end
+end
+put schema_fields 55 field_position m dna_key_ptr 8
+end
+
+fn key_record m ulong to ulong
+if eq get schema_fields 55 NO_SLOT
+ret 0
+end
+return_key = raw_ptr add m get schema_fields 55
+if eq return_key 0
+ret 0
+end
+record = file_block return_key get schema_fields 56 17739
+if eq record 0
+ret NO_SLOT
+end
+ret record
+end
+
+fn import_target i ulong index ulong mat view Mat4 block ulong apply ulong to int
+vertices = get mesh_parts 0
+if ne raw_u32 add block get schema_fields 61 vertices
+ret 0
+end
+data = data_block add block get schema_fields 65 mul vertices 12
+if eq data 0
+ret 0
+end
+weight = raw_float add block get schema_fields 64
+if not le fabs weight 1000000.0f64
+ret 0
+end
+if ne apply 0
+new_shape i fclamp weight 0.0f64 1.0f64
+end
+src = new Vec3 0.0f64 0.0f64 0.0f64
+v = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong vertices bound 4294967295
+p = add data mul j 12
+v3_set src raw_float p raw_float add p 4 raw_float add p 8
+m4_transform_dir v mat src
+if not and le fabs get v x 1000000.0f64 and le fabs get v y 1000000.0f64 le fabs get v z 1000000.0f64
+ret 0
+end
+if ne apply 0
+q = mul j 3
+dst = add add shape_pos i index SHAPE_HEAD q
+put shape_data dst sub get v x get work_v q
+put shape_data add dst 1 sub get v z get work_v add q 1
+put shape_data add dst 2 sub neg get v y get work_v add q 2
+end
+end
+ret 1
+end
+
+note Import targets relative to the basis mesh. Non-basis references are skipped.
+fn import_targets i ulong record ulong mat view Mat4 apply ulong to int
+count = raw_short add record get schema_fields 59
+if or lt count 2 ne raw_u32 add record get schema_fields 60 12
+ret 1
+end
+if gt count get blend_blocks 0
+ret 0
+end
+rc = enlarge target_names count
+if ne rc 0
+ret 0
+end
+block = data_block add record get schema_fields 58 get schema_fields 57
+if eq block 0
+ret 0
+end
+index = ulong 0
+for j ulong sub count 1
+block = data_block add block get schema_fields 62 get schema_fields 57
+if eq block 0
+ret 0
+end
+if ne raw_short add block get schema_fields 63 0
+continue
+end
+if eq import_target i index mat block apply 0
+ret 0
+end
+put target_names index add block get schema_fields 66
+index = add index 1
+end
+if ne raw_ptr add block get schema_fields 62 0
+ret 0
+end
+if eq import_shape_action i record index apply 0
+ret 0
+end
+if eq apply 0
+ret reserve_shapes i index get mesh_parts 0
+end
+evaluate_shapes i 0
+ret 1
+end
+
+fn resolve_legacy m ulong c ulong l ulong to int
+v = dna_find legacy_vert
+loop = dna_find legacy_loop
+poly = dna_find legacy_poly
+if or eq v NO_SLOT or eq loop NO_SLOT eq poly NO_SLOT
+ret 0
+end
+put schema_fields 43 get dna_sizes v
+put schema_fields 44 get dna_sizes loop
+put schema_fields 45 get dna_sizes poly
+put schema_fields 46 field_position v legacy_coord 12
+put schema_fields 47 field_position loop legacy_index 4
+put schema_fields 48 field_position poly legacy_start 4
+put schema_fields 49 field_position poly dna_ccount 4
+put schema_fields 50 field_position m legacy_pdata get dna_sizes c
+put schema_fields 51 field_position l legacy_type 4
+put schema_fields 52 field_position m legacy_vptr 8
+put schema_fields 53 field_position m legacy_lptr 8
+put schema_fields 54 field_position m legacy_pptr 8
+for j ulong 9
+if eq get schema_fields add j 43 NO_SLOT
+ret 0
+end
+end
+ret 1
+end
+
+fn resolve_appearance m ulong o ulong to void
+id = dna_find dna_id
+put schema_fields 33 NO_SLOT
+if ne id NO_SLOT
+p = field_position o dna_id_field get dna_sizes id
+q = field_position id dna_id_name 258
+size = ulong 258
+if eq q NO_SLOT
+q = field_position id dna_id_short 66
+size = 66
+end
+if and ne p NO_SLOT ne q NO_SLOT
+put schema_fields 33 add add p q 2
+put schema_fields 34 sub size 2
+end
+end
+put schema_fields 35 NO_SLOT
+typ = dna_find dna_material
+if eq typ NO_SLOT
+ret
+end
+put schema_fields 36 field_position m dna_materials 8
+put schema_fields 37 field_position m dna_slots 2
+put schema_fields 38 field_position typ dna_red 4
+put schema_fields 39 field_position typ dna_green 4
+put schema_fields 40 field_position typ dna_blue 4
+put schema_fields 41 field_position typ dna_metal 4
+put schema_fields 42 field_position typ dna_rough 4
+for j ulong 7
+if eq get schema_fields add j 36 NO_SLOT
+ret
+end
+end
+put schema_fields 35 get dna_sizes typ
+end
+
+fn index_blend data view uchar * to int
+hdr = new BlendHeader 0 0 0 0 0 0 0
+bh = new BHead uint 0 0 ulong 0 long 0 long 0 ulong 0 ulong 0
+info = new SdnaInfo 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0 uint 0 ulong 0
+if eq blend_read_header hdr view data 0
+ret 0
+end
+if or ne get hdr endian BLEND_ENDIAN_LITTLE ne get hdr pointer_size 8
+ret 0
+end
+pos = ulong get hdr header_len
+put blend_blocks 0 ulong 0
+while lt pos len data bound 1000000
+if eq blend_read_bhead bh hdr view data pos 0
+ret 0
+end
+pos = get bh next_off
+if eq blend_is_dna1 bh 1
+if ne get info valid 0
+ret 0
+end
+if eq blend_parse_sdna info view data get bh data_off ulong get bh data_len 0
+ret 0
+end
+end
+if eq blend_is_endb bh 1
+if or ne pos len data or ne get bh data_len 0 eq get info valid 0
+ret 0
+end
+if eq index_dna info 0
+ret 0
+end
+if eq index_blocks 0
+ret 0
+end
+resolve_curves ulong get hdr file_version
+ret resolve_layout
+end
+q = mul get blend_blocks 0 4
+if ge q len blend_index
+r = enlarge blend_index add 256 mul 2 q
+if ne r 0
+ret 0
+end
+end
+put blend_index q get bh old
+put blend_index add q 1 get bh data_off
+put blend_index add q 2 ulong get bh data_len
+put blend_index add q 3 ulong get bh code
+put blend_blocks 0 add get blend_blocks 0 1
+end
+ret 0
+end
+
+note A deform layer can have one DATA block per vertex. Index opaque file keys once.
+fn block_hash address ulong code ulong owner ulong to ulong
+h = mul xor xor address code mul owner 65537 11400714819323198485
+ret and xor h shr h 32 get block_mask 0
+end
+
+fn index_blocks to int
+size = ulong 2
+while lt size mul 2 get blend_blocks 0 bound 22
+size = mul size 2
+end
+r = enlarge block_table size
+s = enlarge block_owner get blend_blocks 0
+if ne or r s 0
+ret 0
+end
+put block_mask 0 sub size 1
+for j ulong size bound 2097152
+put block_table j ulong 0
+end
+owner = ulong 0
+for j ulong get blend_blocks 0
+p = mul j 4
+code = get blend_index add p 3
+if ne code DATA_BLOCK
+owner = get blend_index add p 1
+end
+put block_owner j owner
+address = get blend_index p
+if eq address 0
+continue
+end
+scope = ulong 0
+if eq code DATA_BLOCK
+scope = owner
+end
+q = block_hash address code scope
+while ne get block_table q 0 bound 1000000
+q = and add q 1 get block_mask 0
+end
+put block_table q add p 1
+end
+ret 1
+end
+
+fn file_block address ulong need ulong code ulong to ulong
+ret lookup_block address need code 0
+end
+
+note DATA addresses are local to an ID. Different meshes may reuse the very same temporary pointers.
+note The sorted block offsets identify the owner even for pointers inside nested structs or arrays.
+fn data_block pos ulong need ulong to ulong
+addr = raw_ptr pos
+if eq addr 0
+ret 0
+end
+lo = ulong 0
+hi = get blend_blocks 0
+while lt lo hi bound 32
+mid = shr add lo hi 1
+if le get blend_index add mul mid 4 1 pos
+lo = add mid 1
+else
+hi = mid
+end
+end
+if eq lo 0
+ret 0
+end
+j = sub lo 1
+p = mul j 4
+if gt add pos 8 add get blend_index add p 1 get blend_index add p 2
+ret 0
+end
+ret lookup_block addr need DATA_BLOCK get block_owner j
+end
+
+fn lookup_block address ulong need ulong code ulong owner ulong to ulong
+if eq address 0
+ret 0
+end
+q = block_hash address code owner
+for j ulong get blend_blocks 0
+if eq get block_table q 0
+ret 0
+end
+p = sub get block_table q 1
+if and eq get blend_index p address eq get blend_index add p 3 code
+if or ne code DATA_BLOCK eq get block_owner div p 4 owner
+if ge get blend_index add p 2 need
+ret get blend_index add p 1
+end
+ret 0
+end
+end
+q = and add q 1 get block_mask 0
+end
+ret 0
+end
+
+fn custom_layer p ulong label_text view uchar * size ulong to ulong
+n = raw_u32 add p get schema_fields 9
+stride = get schema_fields 10
+base = data_block add p get schema_fields 8 mul n stride
+if eq base 0
+ret 0
+end
+for j ulong n
+q = add base mul j stride
+if match_dna add q get schema_fields 11 view label_text
+ret data_block add q get schema_fields 12 size
+end
+end
+ret 0
+end
+
+fn attribute_layer m ulong label_text view uchar * size ulong to ulong
+p = add m get schema_fields 19
+n = raw_u32 add p get schema_fields 20
+stride = get schema_fields 22
+base = data_block add p get schema_fields 21 mul n stride
+if eq base 0
+ret 0
+end
+for j ulong n bound 16777216
+q = add base mul j stride
+name_off = data_block add q get schema_fields 23 add len label_text 1
+if eq name_off 0
+continue
+end
+if match_dna name_off view label_text
+arr = data_block add q get schema_fields 24 get schema_fields 26
+if eq arr 0
+ret 0
+end
+ret data_block add arr get schema_fields 25 size
+end
+end
+ret 0
+end
+
+note Pre-3.6 files can store the geometry pointer in a typed CustomData layer or on Mesh.
+fn legacy_layer m ulong domain ulong typ ulong size ulong to ulong
+d = add m get schema_fields domain
+n = raw_u32 add d get schema_fields 9
+stride = get schema_fields 10
+base = data_block add d get schema_fields 8 mul n stride
+if ne base 0
+for j ulong n bound 16777216
+q = add base mul j stride
+if eq raw_u32 add q get schema_fields 51 typ
+ret data_block add q get schema_fields 12 size
+end
+end
+end
+key = ulong 52
+if eq typ 26
+key = 53
+end
+if eq typ 25
+key = 54
+end
+if eq get schema_fields key NO_SLOT
+ret 0
+end
+ret data_block add m get schema_fields key size
+end
+
+fn corner_index j ulong to ulong
+base = get mesh_parts 4
+if eq get schema_fields 7 NO_SLOT
+ret raw_u32 add add base mul j get schema_fields 44 get schema_fields 47
+end
+ret raw_u32 add base mul j 4
+end
+
+fn face_offset j ulong to ulong
+if eq j get mesh_parts 1
+ret get mesh_parts 2
+end
+base = get mesh_parts 5
+if eq get schema_fields 7 NO_SLOT
+ret raw_u32 add add base mul j get schema_fields 45 get schema_fields 48
+end
+ret raw_u32 add base mul j 4
+end
+
+fn mesh_layout m ulong to int
+vc = raw_u32 add m get schema_fields 2
+fc = raw_u32 add m get schema_fields 3
+cc = raw_u32 add m get schema_fields 4
+if or lt vc 3 eq fc 0
+ret 0
+end
+if or lt cc mul fc 3 gt cc add 2147483647 mul 2 fc
+ret 0
+end
+pos = ulong 0
+corners = ulong 0
+faces = ulong 0
+if eq get schema_fields 7 NO_SLOT
+pos = legacy_layer m 5 0 mul vc get schema_fields 43
+corners = legacy_layer m 6 26 mul cc get schema_fields 44
+faces = legacy_layer m 50 25 mul fc get schema_fields 45
+else
+pos = custom_layer add m get schema_fields 5 dna_positions mul vc 12
+corners = custom_layer add m get schema_fields 6 dna_corners mul cc 4
+if ne get schema_fields 19 NO_SLOT
+if eq pos 0
+pos = attribute_layer m dna_positions mul vc 12
+end
+if eq corners 0
+corners = attribute_layer m dna_corners mul cc 4
+end
+end
+faces = data_block add m get schema_fields 7 mul add fc 1 4
+if eq faces 0
+ret 0
+end
+if ne raw_u32 add faces mul fc 4 cc
+ret 0
+end
+end
+if or eq pos 0 or eq corners 0 eq faces 0
+ret 0
+end
+put mesh_parts 0 vc
+put mesh_parts 1 fc
+put mesh_parts 2 cc
+put mesh_parts 3 pos
+put mesh_parts 4 corners
+put mesh_parts 5 faces
+if ne face_offset 0 0
+ret 0
+end
+for j ulong cc bound 4294967295
+if ge corner_index j vc
+ret 0
+end
+end
+for j ulong fc bound 4294967295
+start = face_offset j
+next = face_offset add j 1
+if or gt next cc lt next add 3 start
+ret 0
+end
+if eq get schema_fields 7 NO_SLOT
+q = add faces mul j get schema_fields 45
+if ne raw_u32 add q get schema_fields 49 sub next start
+ret 0
+end
+end
+end
+ret 1
+end
+
+fn raw_short p ulong to ulong
+ret add ulong get blend_bytes p mul ulong get blend_bytes add p 1 256
+end
+
+note Blender Euler orders: XYZ, XZY, YXZ, YZX, ZXY, ZYX, applied to column vectors.
+text euler_order "012021102120201210"
+fn rotation_matrix dst edit Mat4 o ulong mode ulong to int
+axis = new Vec3 0.0f64 0.0f64 0.0f64
+unit = new Vec3 0.0f64 0.0f64 0.0f64
+q = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+uq = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+if eq mode 0
+if eq get schema_fields 27 NO_SLOT
+ret 0
+end
+p = add o get schema_fields 27
+q_set q raw_float p raw_float add p 4 raw_float add p 8 raw_float add p 12
+if not gt q_norm uq q EPS
+ret 0
+end
+q_to_mat4 dst uq
+ret 1
+end
+if eq mode 65535
+if or eq get schema_fields 28 NO_SLOT eq get schema_fields 29 NO_SLOT
+ret 0
+end
+p = add o get schema_fields 28
+v3_set axis raw_float p raw_float add p 4 raw_float add p 8
+a = raw_float add o get schema_fields 29
+if not le fabs a 1000000.0f64
+ret 0
+end
+if eq a 0.0f64
+m4_identity dst
+ret 1
+end
+if not gt v3_norm unit axis EPS
+ret 0
+end
+q_from_axis_angle q unit a
+q_to_mat4 dst q
+ret 1
+end
+if gt mode 6
+ret 0
+end
+step = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+m4_identity dst
+for k ulong 3
+j = sub ulong get euler_order add mul sub mode 1 3 k 48
+a = raw_float add add o get schema_fields 16 mul j 4
+if not le fabs a 1000000.0f64
+ret 0
+end
+if eq j 0
+m4_rotate_x step a
+end
+if eq j 1
+m4_rotate_y step a
+end
+if eq j 2
+m4_rotate_z step a
+end
+m4_mul tmp step dst
+m4_copy dst tmp
+end
+ret 1
+end
+
+fn local_matrix dst edit Mat4 o ulong to int
+if eq rotation_matrix dst o raw_short add o get schema_fields 18 0
+ret 0
+end
+for j ulong 3
+d = raw_float add add o get schema_fields 15 mul j 4
+s = raw_float add add o get schema_fields 17 mul j 4
+if not and le fabs d 1000000.0f64 le fabs s 1000000.0f64
+ret 0
+end
+put dst m add 12 j d
+for k ulong 3
+p = add mul j 4 k
+put dst m p mul s get dst m p
+end
+end
+ret 1
+end
+
+note Compose the parent inverse at each link. No valid chain can visit more objects than file blocks.
+fn object_pose dst edit Mat4 o ulong to int
+parent = new Mat4 0.0f64
+inverse = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+if eq local_matrix dst o 0
+ret 0
+end
+if eq get schema_fields 30 NO_SLOT
+ret 1
+end
+for k ulong get blend_blocks 0 bound 16777216
+addr = raw_ptr add o get schema_fields 30
+if eq addr 0
+for j ulong 16
+if not le fabs get dst m j 1000000.0f64
+ret 0
+end
+end
+ret 1
+end
+if or eq get schema_fields 31 NO_SLOT eq get schema_fields 32 NO_SLOT
+ret 0
+end
+if ne and raw_short add o get schema_fields 32 15 0
+ret 0
+end
+for j ulong 16
+put inverse m j raw_float add add o get schema_fields 31 mul j 4
+end
+next = file_block addr get schema_fields 13 16975
+if or eq next 0 eq next o
+ret 0
+end
+o = next
+if eq local_matrix parent o 0
+ret 0
+end
+m4_mul tmp inverse dst
+m4_mul dst parent tmp
+end
+ret 0
+end
+
+fn object_point mat view Mat4 j ulong to int
+q = add get mesh_parts 3 mul j 12
+if eq get schema_fields 7 NO_SLOT
+q = add add get mesh_parts 3 mul j get schema_fields 43 get schema_fields 46
+end
+src = new Vec3 raw_float q raw_float add q 4 raw_float add q 8
+v = new Vec3 0.0f64 0.0f64 0.0f64
+m4_transform_dir v mat src
+x = get v x
+y = get v y
+z = get v z
+if not and le fabs x 1000000.0f64 and le fabs y 1000000.0f64 le fabs z 1000000.0f64
+ret 0
+end
+unused = work_point x z neg y
+ret 1
+end
+
+fn import_faces morph bool to int
+for j ulong get mesh_parts 1 bound 4294967295
+a = face_offset j
+count = sub face_offset add j 1 a
+if eq prepare_face count 0
+ret 0
+end
+for k ulong count bound 4294967295
+put face_loop k corner_index add a k
+end
+note Some shape-key bases collapse complete quads onto an edge or point.
+if and morph eq count 4
+if and eq plane_area 4 0 0.0f64 and eq plane_area 4 1 0.0f64 eq plane_area 4 2 0.0f64
+work_triangle get face_loop 0 get face_loop 1 get face_loop 2
+work_triangle get face_loop 0 get face_loop 2 get face_loop 3
+continue
+end
+end
+if eq triangulate_face count 0
+ret 0
+end
+end
+ret 1
+end
+
+fn correct_winding mat view Mat4 to void
+d = mul get mat m 0 m4_det2 mat 5 10 6 9
+d = sub d mul get mat m 4 m4_det2 mat 1 10 2 9
+d = add d mul get mat m 8 m4_det2 mat 1 6 2 5
+if lt d 0.0f64
+for j ulong get work_size 1 bound 2147483647
+q = add mul j 3 1
+v = get work_t q
+put work_t q get work_t add q 1
+put work_t add q 1 v
+end
+end
+end
+
+fn import_appearance i ulong o ulong m ulong to void
+import_object_name i o
+if eq get schema_fields 35 NO_SLOT
+ret
+end
+if eq raw_short add m get schema_fields 37 0
+ret
+end
+slots_ptr = data_block add m get schema_fields 36 8
+if eq slots_ptr 0
+ret
+end
+ma = file_block raw_ptr slots_ptr get schema_fields 35 16717
+if eq ma 0
+ret
+end
+values = new f64 5 0.0f64
+for j ulong 5
+v = raw_float add ma get schema_fields add j 38
+if not and ge v 0.0f64 le v 1.0f64
+ret
+end
+put values j v
+end
+shine = fma get values 3 0.65f64 mul sub 1.0f64 get values 4 0.35f64
+set_surface i get values 0 get values 1 get values 2 shine
+end
+
+fn import_object_name i ulong o ulong to void
+if ne get schema_fields 33 NO_SLOT
+base = add o get schema_fields 33
+for j ulong get schema_fields 34
+c = get blend_bytes add base j
+if eq c uchar 0
+if valid_label j
+set_label i j
+end
+break
+end
+put label_buf j c
+end
+end
+end
+
+fn resolve_weights m ulong o ulong l ulong to void
+put weight_layout 0 NO_SLOT
+g = dna_find dna_defgroup
+v = dna_find dna_dvert
+w = dna_find dna_dweight
+if or eq g NO_SLOT or eq v NO_SLOT eq w NO_SLOT
+ret
+end
+put weight_layout 1 get dna_sizes g
+put weight_layout 2 field_position g dna_next 8
+put weight_layout 3 field_position g dna_prev 8
+put weight_layout 4 field_position g dna_group_name 64
+put weight_layout 5 field_position g dna_flag 1
+put weight_layout 6 get dna_sizes v
+put weight_layout 7 field_position v dna_dw 8
+put weight_layout 8 field_position v dna_num_weights 4
+put weight_layout 9 get dna_sizes w
+put weight_layout 10 field_position w dna_group_id 4
+put weight_layout 11 field_position w dna_weight 4
+put weight_layout 12 field_position l legacy_type 4
+for k ulong 12
+if eq get weight_layout add k 1 NO_SLOT
+ret
+end
+end
+put weight_layout 13 field_position m dna_dvert_ptr 8
+put weight_layout 14 field_position m dna_group_names 16
+put weight_layout 15 field_position o dna_defbase 16
+put weight_layout 0 ulong 1
+end
+
+fn deform_layer m ulong to ulong
+domain = add m get schema_fields 5
+count = raw_u32 add domain get schema_fields 9
+stride = get schema_fields 10
+size = mul get mesh_parts 0 get weight_layout 6
+base = data_block add domain get schema_fields 8 mul count stride
+if ne base 0
+for j ulong count bound 16777216
+p = add base mul j stride
+if eq raw_u32 add p get weight_layout 12 2
+layer = data_block add p get schema_fields 12 size
+if eq layer 0
+ret NO_SLOT
+end
+ret layer
+end
+end
+end
+if ne get weight_layout 13 NO_SLOT
+ret data_block add m get weight_layout 13 size
+end
+ret 0
+end
+
+fn import_group_name dst ulong p ulong apply ulong to int
+start = add p get weight_layout 4
+for j ulong 64
+c = get blend_bytes add start j
+if eq c uchar 0
+if not valid_label j
+ret 0
+end
+if ne apply 0
+for k ulong j
+put group_names add mul dst NAME_BYTES k get label_buf k
+end
+put group_names add mul dst NAME_BYTES j uchar 0
+put group_lock dst and get blend_bytes add p get weight_layout 5 uchar 1
+end
+ret 1
+end
+put label_buf j c
+end
+ret 0
+end
+
+fn import_group_list i ulong list ulong apply ulong to ulong
+refpos = list
+addr = raw_ptr refpos
+prev = ulong 0
+count = ulong 0
+while ne addr 0 bound 1000000
+if ge count get blend_blocks 0
+ret NO_SLOT
+end
+p = data_block refpos get weight_layout 1
+if eq p 0
+ret NO_SLOT
+end
+if ne raw_ptr add p get weight_layout 3 prev
+ret NO_SLOT
+end
+if eq import_group_name add get group_base i count p apply 0
+ret NO_SLOT
+end
+put source_groups count p
+prev = addr
+refpos = add p get weight_layout 2
+addr = raw_ptr refpos
+count = add count 1
+end
+if ne prev raw_ptr add list 8
+ret NO_SLOT
+end
+ret count
+end
+
+fn import_row v ulong record ulong count ulong stamp ulong apply ulong to int
+size = raw_u32 add record get weight_layout 8
+if gt size count
+ret 0
+end
+if ne apply 0
+put member_count v size
+end
+if eq size 0
+ret 1
+end
+p = data_block add record get weight_layout 7 mul size get weight_layout 9
+if eq p 0
+ret 0
+end
+if eq reserve_row v size 0
+ret 0
+end
+for j ulong size bound 1000000
+g = raw_u32 add p get weight_layout 10
+value = raw_float add p get weight_layout 11
+if or ge g count not and ge value 0.0f64 le value 1.0f64
+ret 0
+end
+if eq get member_seen g stamp
+ret 0
+end
+put member_seen g stamp
+if ne apply 0
+q = add get member_base v j
+put member_group q uint g
+put member_value q value
+end
+p = add p get weight_layout 9
+end
+ret 1
+end
+
+fn import_groups i ulong m ulong o ulong mat view Mat4 apply ulong to int
+if eq get weight_layout 0 NO_SLOT
+ret 1
+end
+list = ulong 0
+if ne get weight_layout 14 NO_SLOT
+list = add m get weight_layout 14
+if eq raw_ptr list 0
+list = 0
+end
+end
+if and eq list 0 ne get weight_layout 15 NO_SLOT
+list = add o get weight_layout 15
+end
+if eq list 0
+ret 1
+end
+rc = enlarge source_groups get blend_blocks 0
+if ne rc 0
+ret 0
+end
+count = import_group_list i list apply
+if eq count NO_SLOT
+ret 0
+end
+if eq count 0
+ret 1
+end
+if eq reserve_groups i count 0
+ret 0
+end
+r = enlarge member_seen count
+if ne r 0
+ret 0
+end
+for k ulong count
+put member_seen k ulong 0
+end
+base = deform_layer m
+if eq base NO_SLOT
+ret 0
+end
+if ne apply 0
+put group_count i count
+end
+for j ulong get mesh_parts 0 bound 4294967295
+v = member_vertex i j
+if ne base 0
+if eq import_row v add base mul j get weight_layout 6 count add j 1 apply 0
+ret 0
+end
+else
+if ne apply 0
+put member_count v ulong 0
+end
+end
+end
+if ne base 0
+put import_stage 1 ulong 13
+ret import_skin i o mat count apply
+end
+ret 1
+end
+
+fn import_objects apply ulong to ulong
+mat = new Mat4 0.0f64
+n = ulong 0
+for j ulong get blend_blocks 0
+p = mul j 4
+if ne get blend_index add p 3 16975
+continue
+end
+if lt get blend_index add p 2 get schema_fields 13
+ret 0
+end
+o = get blend_index add p 1
+m = file_block raw_ptr add o get schema_fields 14 get schema_fields 1 17741
+if eq m 0
+continue
+end
+put import_stage 0 add n 1
+put import_stage 1 ulong 1
+if eq object_pose mat o 0
+ret 0
+end
+put import_stage 1 ulong 2
+if eq mesh_layout m 0
+ret 0
+end
+put import_stage 1 ulong 3
+if eq animated_basis o 0
+ret 0
+end
+if ne and get curve_channels 0 6 0
+for k ulong 12
+put mat m k 0.0f64
+end
+put mat m 0 1.0f64
+put mat m 5 1.0f64
+put mat m 10 1.0f64
+end
+put import_stage 1 ulong 4
+if eq prepare_mesh get mesh_parts 0 sub get mesh_parts 2 mul 2 get mesh_parts 1 0
+ret 0
+end
+for k ulong get mesh_parts 0 bound 4294967295
+if eq object_point mat k 0
+ret 0
+end
+end
+put import_stage 1 ulong 5
+record = key_record m
+if eq record NO_SLOT
+ret 0
+end
+put import_stage 1 ulong 6
+if eq import_faces ne record 0 0
+ret 0
+end
+correct_winding mat
+put import_stage 1 ulong 7
+if eq apply 0
+if eq reserve_slots add n 1 0
+ret 0
+end
+if eq reserve_mesh n get mesh_parts 0 sub get mesh_parts 2 mul 2 get mesh_parts 1 0
+ret 0
+end
+else
+create_object n 3 get mat m 12 get mat m 14 neg get mat m 13 1.0f64 4
+import_appearance n o m
+if eq commit_mesh n 0
+ret 0
+end
+end
+put import_stage 1 ulong 8
+if ne record 0
+if eq import_targets n record mat apply 0
+ret 0
+end
+end
+put import_stage 1 ulong 9
+if ne apply 0
+publish_motion n
+end
+if eq import_groups n m o mat apply 0
+ret 0
+end
+n = add n 1
+end
+ret n
+end
+
+fn import_blend n ulong to int
+ret import_document n false
+end
+
+fn import_document n ulong armatures bool to int
+ret import_selection n armatures not armatures
+end
+
+fn import_selection n ulong armatures bool animated bool to int
+require_action = and armatures animated
+reset_pose_import animated
+put import_stage 0 ulong 0
+put import_stage 1 ulong 0
+if gt n len blend_bytes
+ret 0
+end
+if eq index_blend view part blend_bytes 0 n 0
+ret 0
+end
+resolve_skin
+if eq get schema_fields 1 NO_SLOT
+armatures = true
+end
+count = ulong 0
+if not armatures
+count = import_objects 0
+if and eq count 0 eq get import_stage 0 0
+armatures = true
+end
+end
+if armatures
+count = import_armatures 0
+end
+if require_action
+if eq pose_import_count 0
+ret 0
+end
+end
+if eq count 0
+ret 0
+end
+if eq reserve_slots count 0
+ret 0
+end
+remember_scene
+reset_pose_import animated
+reset_scene
+for j ulong 3
+put kind j EMPTY
+put nv j ulong 0
+put nt j ulong 0
+clear_poses j
+end
+actual = ulong 0
+if armatures
+actual = import_armatures 1
+else
+actual = import_objects 1
+end
+if ne actual count
+undo_scene 0
+ret 0
+end
+ret 1
+end

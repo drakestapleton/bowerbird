@@ -1,44 +1,209 @@
 note SPDX-License-Identifier: MIT
 note Slots own local meshes. World vertices, triangle offsets and BVH are derived.
 const EMPTY ulong 9
-const V_STRIDE ulong 9216
-const T_STRIDE ulong 3072
-global kind ulong 8
-global hidden ulong 8
-global preset ulong 8
-global nv ulong 8
-global nt ulong 8
-global tx f64 40
-global local_v f64 73728
-global local_t uint 24576
-global world_v f64 73728
-global world_t uint 24576
-global tri_owner ulong 8192
-global mats f64 56
+const NO_SLOT ulong 4294967295
+note Each slot has its own reusable span, in triples, in the two mesh pools.
+global vertex_base ulong *
+global triangle_base ulong *
+global mesh_capacity ulong *
+global pool_end ulong 1
+global kind ulong *
+global hidden ulong *
+global preset ulong *
+note Blender ID.name has 258 bytes, including a two-byte type and the final NUL.
+const NAME_BYTES ulong 256
+global object_names uchar *
+global label_buf uchar 256
+const CUSTOM_MAT ulong 6
+global nv ulong *
+global nt ulong *
+global tx f64 *
+note Per-axis factors and X/Z degrees share the transform key mask. Y is in the original track.
+global axes f64 *
+global axis_keys f64 *
+global baked_axes f64 *
+global axis_basis f64 9
+global texture_basis f64 *
+global local_v f64 *
+global local_t uint *
+note A painted vertex blends automatic skinning toward a chosen joint. Zero means automatic.
+global painted ulong *
+global influence f64 *
+global influence_bone uint *
+global group_count ulong *
+global member_base ulong *
+global member_count ulong *
+global member_capacity ulong *
+const SHAPE_HEAD ulong 122
+global shape_count ulong *
+global shape_base ulong *
+global shape_capacity ulong *
+global shape_data f64 *
+global shape_end ulong 1
+global tri_owner ulong *
+global projected f64 *
+global slots ulong 1
 global counts ulong 2
 global active ulong 1
-global camera f64 4
-global hist_camera f64 64
-global hist_view ulong 48
+global camera f64 6
 note Lighting, MatCap, style, palette, two sun centers in thousandths of view height,
 note backdrop motion, scenery, and the two solar radii. X is relative to center + 1000.
 global art_mode ulong 12
-global hist_art ulong 192
-global vertex_normals f64 73728
-global face_normals f64 24576
-global poses f64 4840
-global hist_poses f64 77440
+global vertex_normals f64 *
+global face_normals f64 *
+global poses f64 *
+global tween_mode ulong *
 global playhead ulong 1
 global tool_mode ulong 1
 global shading ulong 1
 global grid_on ulong 1
 global aa ulong 1
-global hist_v f64 1179648
-global hist_t uint 393216
-global hist_tx f64 640
-global hist_info ulong 672
 global history ulong 3
-global first_vertex ulong 8
+global first_vertex ulong *
+global first_triangle ulong *
+global copies ulong *
+global visible_ids ulong *
+global visible_count ulong 1
+
+fn slot_count to ulong
+ret get slots 0
+end
+
+note Commit the new extent only after all parallel pools grow. A failed growth leaves the document intact.
+fn reserve_slots n ulong to int
+if le n slot_count
+ret 1
+end
+if gt n NO_SLOT
+ret 0
+end
+cap = slot_count
+if lt cap 8
+cap = 8
+end
+while lt cap n bound 32
+cap = mul cap 2
+end
+if gt cap NO_SLOT
+cap = NO_SLOT
+end
+a = enlarge kind cap
+b = enlarge hidden cap
+c = enlarge preset cap
+d = enlarge nv cap
+e = enlarge nt cap
+f = enlarge tx mul cap 5
+g = enlarge first_vertex cap
+h = enlarge mats mul cap 7
+if ne or or or a b or c d or or e f or g h 0
+ret 0
+end
+a = enlarge vertex_base cap
+b = enlarge triangle_base cap
+c = enlarge poses mul cap 605
+d = enlarge mesh_capacity cap
+if or ne or or a b or c d 0 eq reserve_effects cap 0
+ret 0
+end
+a = enlarge first_triangle cap
+b = enlarge copies cap
+c = enlarge visible_ids cap
+d = enlarge object_names mul cap NAME_BYTES
+e = enlarge painted cap
+f = enlarge axes mul cap 5
+g = enlarge axis_keys mul cap 605
+h = enlarge texture_basis mul cap 9
+r = enlarge tween_mode cap
+if ne or r or or or a b or c d or or e f or g h 0
+ret 0
+end
+note The default span fits all built-in primitives and profile generators.
+new_end = add get pool_end 0 mul sub cap slot_count 3072
+if eq reserve_pool new_end 0
+ret 0
+end
+for j ulong sub cap slot_count bound 4294967295
+i = add slot_count j
+put kind i EMPTY
+put vertex_base i get pool_end 0
+put triangle_base i get pool_end 0
+put mesh_capacity i ulong 1024
+put pool_end 0 add get pool_end 0 3072
+end
+put slots 0 cap
+ret 1
+end
+
+fn reserve_pool size ulong to int
+if or gt size 1152921504606846975 lt size get pool_end 0
+ret 0
+end
+a = enlarge local_v size
+b = enlarge local_t size
+c = enlarge influence div size 3
+d = enlarge influence_bone div size 3
+if ne or or a b or c d 0
+ret 0
+end
+ret reserve_members div size 3
+end
+
+note Grow geometrically. Keep the old span and mesh valid on allocation failure.
+fn reserve_mesh i ulong vc ulong tc ulong to int
+if or ge i slot_count or gt vc 4294967295 gt tc 2147483647
+ret 0
+end
+capacity = get mesh_capacity i
+if and le vc capacity le tc capacity
+ret 1
+end
+while or gt vc capacity gt tc capacity bound 32
+capacity = mul capacity 2
+end
+start = get pool_end 0
+size = add start mul capacity 3
+if eq reserve_pool size 0
+ret 0
+end
+for j ulong mul get nv i 3 bound 12884901885
+put local_v add start j get local_v add get vertex_base i j
+end
+note Move even unoccupied row allocations, since history may restore a larger mesh.
+for j ulong get mesh_capacity i bound 4294967296
+q = add div start 3 j
+src = member_vertex i j
+put member_base q get member_base src
+put member_capacity q get member_capacity src
+put member_count q get member_count src
+end
+if ne get painted i 0
+for j ulong get nv i bound 4294967295
+q = add div start 3 j
+src = add div get vertex_base i 3 j
+put influence q get influence src
+put influence_bone q get influence_bone src
+end
+end
+for j ulong mul get nt i 3 bound 6442450941
+put local_t add start j get local_t add get triangle_base i j
+end
+put pool_end 0 size
+put vertex_base i start
+put triangle_base i start
+put mesh_capacity i capacity
+ret 1
+end
+
+fn scene_extent to ulong
+n = slot_count
+while gt n 8 bound 4294967295
+if ne get kind sub n 1 EMPTY
+break
+end
+n = sub n 1
+end
+ret n
+end
 
 fn set_material i ulong p ulong to void
 put preset i p
@@ -86,23 +251,110 @@ put mats add b 5 spec
 put mats add b 6 32.0f64
 end
 
+fn set_surface i ulong red f64 green f64 blue f64 shine f64 to void
+set_material i CUSTOM_MAT
+b = mul i 7
+put mats b red
+put mats add b 1 green
+put mats add b 2 blue
+put mats add b 4 sub 0.9f64 mul shine 0.44f64
+put mats add b 5 shine
+end
+
+fn name_length i ulong to ulong
+for j ulong NAME_BYTES
+if eq get object_names add mul i NAME_BYTES j uchar 0
+ret j
+end
+end
+ret 0
+end
+
+note Reject control characters and incomplete, overlong or non-scalar UTF-8 sequences.
+fn valid_label n ulong to bool
+if ge n NAME_BYTES
+ret false
+end
+left = ulong 0
+lo = ulong 128
+hi = ulong 191
+for j ulong n
+c = ulong get label_buf j
+if ne left 0
+if or lt c lo gt c hi
+ret false
+end
+left = sub left 1
+lo = 128
+hi = 191
+continue
+end
+if and ge c 32 lt c 127
+continue
+end
+if or lt c 194 gt c 244
+ret false
+end
+left = 1
+if ge c 224
+left = 2
+end
+if ge c 240
+left = 3
+end
+if eq c 224
+lo = 160
+end
+if eq c 237
+hi = 159
+end
+if eq c 240
+lo = 144
+end
+if eq c 244
+hi = 143
+end
+end
+ret eq left 0
+end
+
+fn set_label i ulong n ulong to void
+base = mul i NAME_BYTES
+for j ulong n
+put object_names add base j get label_buf j
+end
+put object_names add base n uchar 0
+end
+
+fn copy_appearance i ulong dst ulong to void
+for j ulong add name_length i 1
+put object_names add mul dst NAME_BYTES j get object_names add mul i NAME_BYTES j
+end
+for j ulong 7
+put mats add mul dst 7 j get mats add mul i 7 j
+end
+end
+
 fn store_mesh i ulong v view f64 * t view uint * to void
+if eq reserve_mesh i div len v 3 div len t 3 0
+ret
+end
 put nv i div len v 3
 put nt i div len t 3
-for j ulong len v
-put local_v add mul i V_STRIDE j get v j
+for j ulong len v bound 12884901885
+put local_v add get vertex_base i j get v j
 end
-for j ulong len t
-put local_t add mul i T_STRIDE j get t j
+for j ulong len t bound 6442450941
+put local_t add get triangle_base i j get t j
 end
 end
 
 fn copy_mesh i ulong v edit f64 * t edit uint * to void
-for j ulong mul get nv i 3
-put v j get local_v add mul i V_STRIDE j
+for j ulong mul get nv i 3 bound 12884901885
+put v j get local_v add get vertex_base i j
 end
-for j ulong mul get nt i 3
-put t j get local_t add mul i T_STRIDE j
+for j ulong mul get nt i 3 bound 6442450941
+put t j get local_t add get triangle_base i j
 end
 end
 
@@ -112,8 +364,13 @@ ret mul add mul i 121 time 5
 end
 
 fn clear_poses i ulong to void
+put tween_mode i ulong 0
 for j ulong 605
 put poses add mul i 605 j 0.0f64
+put axis_keys add mul i 605 j axis_default rem j 5
+end
+for j ulong 5
+put axes add mul i 5 j axis_default j
 end
 end
 
@@ -121,6 +378,7 @@ fn record_pose i ulong time ulong to void
 p = pose_pos i time
 for j ulong 5
 put poses add p j get tx add mul i 5 j
+put axis_keys add p j get axes add mul i 5 j
 end
 end
 
@@ -151,20 +409,23 @@ end
 t = 0.0f64
 if gt hi lo
 t = div f64 sub time lo f64 sub hi lo
-t = mul mul t t sub 3.0f64 mul 2.0f64 t
+t = interpolate_time i t true
 end
 for j ulong 5
 v0 = get poses add pose_pos i lo j
 v1 = get poses add pose_pos i hi j
 put tx add mul i 5 j flerp v0 v1 t
+u = get axis_keys add pose_pos i lo j
+v = get axis_keys add pose_pos i hi j
+put axes add mul i 5 j flerp u v t
 end
 end
 
 fn seek_frame time ulong to void
 put playhead 0 time
-for i ulong 8
+for i ulong slot_count bound 4294967295
 if ne get kind i EMPTY
-evaluate_pose i time
+sample_tracks i time
 end
 end
 end
@@ -173,6 +434,8 @@ fn create_object i ulong shape ulong x f64 y f64 z f64 sc f64 mat ulong to void
 v = new f64 1683 0.0f64
 t = new uint 3072 uint 0
 clear_poses i
+clear_effects i
+put object_names mul i NAME_BYTES uchar 0
 if eq shape 0
 mesh_make_cube edit v edit t 0.84f64
 store_mesh i view part v 0 24 view part t 0 36
@@ -198,17 +461,21 @@ put active 0 i
 end
 
 fn free_slot to ulong
-for i ulong 8
+for i ulong slot_count bound 4294967295
 if eq get kind i EMPTY
 ret i
 end
 end
-ret EMPTY
+i = slot_count
+if eq reserve_slots add i 1 0
+ret NO_SLOT
+end
+ret i
 end
 
 fn object_count to ulong
 n = ulong 0
-for i ulong 8
+for i ulong slot_count bound 4294967295
 if ne get kind i EMPTY
 n = add n 1
 end
@@ -217,11 +484,13 @@ ret n
 end
 
 fn reset_camera to void
+put camera 4 0.0f64
+put camera 5 0.0f64
 put camera 0 16.0f64
 put camera 1 24.0f64
 put camera 2 6.15f64
 put camera 3 -0.18f64
-for i ulong 8
+for i ulong slot_count bound 4294967295
 if ge get kind i 11
 put camera 0 17.0f64
 put camera 1 9.0f64
@@ -239,6 +508,49 @@ end
 end
 end
 
+fn frame_geometry selection bool aspect f64 to int
+if eq get counts 0 0
+ret 0
+end
+first = ulong 0
+count = get counts 0
+if selection
+i = get active 0
+if or eq get kind i EMPTY ne get hidden i 0
+ret 0
+end
+first = get first_vertex i
+count = evaluated_vertices i
+end
+center = new f64 3 0.0f64
+radius_sq = 0.0f64
+for k ulong 3
+low = get world_v add mul first 3 k
+high = low
+for j ulong count bound 4294967295
+v = get world_v add mul add first j 3 k
+low = fmin low v
+high = fmax high v
+end
+mid = mul add low high 0.5f64
+if not le fabs mid 1000000.0f64
+ret 0
+end
+put center k mid
+r = mul sub high low 0.5f64
+radius_sq = fma r r radius_sq
+end
+distance = div mul 3.1f64 fsqrt radius_sq fmin 1.0f64 aspect
+if not le distance 1000000.0f64
+ret 0
+end
+put camera 2 fmax 1.3f64 distance
+put camera 3 get center 1
+put camera 4 get center 0
+put camera 5 get center 2
+ret 1
+end
+
 fn reset_backdrop to void
 put art_mode 4 ulong 684
 put art_mode 5 ulong 310
@@ -251,8 +563,14 @@ put art_mode 11 ulong 253
 end
 
 fn reset_scene to void
-for i ulong 8
+if eq reserve_slots 8 0
+exit 53
+end
+for i ulong slot_count bound 4294967295
+if ne get kind i EMPTY
 clear_poses i
+clear_effects i
+end
 put kind i EMPTY
 put hidden i ulong 0
 put nv i ulong 0
@@ -283,20 +601,156 @@ fn object_angle i ulong to f64
 ret get tx add mul i 5 4
 end
 
-fn world_point i ulong j ulong dst ulong cs f64 sn f64 to void
-b = mul i 5
-s = get tx add b 3
-v = add mul i V_STRIDE mul j 3
-x = get local_v v
-y = get local_v add v 1
-z = get local_v add v 2
-put world_v dst fma s fma x cs mul z sn get tx b
-put world_v add dst 1 fma s y get tx add b 1
-put world_v add dst 2 fma s fma z cs neg mul x sn get tx add b 2
+fn nearest_angle value f64 prev f64 to f64
+delta = div sub prev value 360.0f64
+if lt delta 0.0f64
+delta = sub delta 0.5f64
+else
+delta = add delta 0.5f64
+end
+ret fma f64 long delta 360.0f64 value
 end
 
-fn build_visible v view f64 * t view uint * n ulong to ulong
-ret bvh_build view v part t 0 mul n 3
+note XZY Euler triples (x,z,y) and (x+180,180-z,y+180) represent the same orientation.
+fn unwrap_key previous ulong p ulong apply bool to bool
+near = new f64 3 0.0f64
+other = new f64 3 0.0f64
+score = 0.0f64
+cost = 0.0f64
+changed = false
+for k ulong 3
+a = get axis_keys add previous add 3 rem k 2
+b = get axis_keys add p add 3 rem k 2
+if eq k 2
+a = get poses add previous 4
+b = get poses add p 4
+end
+c = add b 180.0f64
+if eq k 1
+c = sub 180.0f64 b
+end
+v = nearest_angle b a
+u = nearest_angle c a
+put near k v
+put other k u
+score = fma sub v a sub v a score
+cost = fma sub u a sub u a cost
+if ne v b
+changed = true
+end
+end
+if lt cost score
+changed = true
+for k ulong 3
+put near k get other k
+end
+end
+for k ulong 3
+if not valid_axis 3 get near k
+ret false
+end
+end
+if and changed apply
+put axis_keys add p 3 get near 0
+put axis_keys add p 4 get near 1
+put poses add p 4 get near 2
+end
+ret changed
+end
+
+fn filter_euler i ulong to bool
+previous = NO_SLOT
+changed = false
+for t ulong 121
+p = pose_pos i t
+if eq get poses add p 3 0.0f64
+continue
+end
+if ne previous NO_SLOT
+if not changed
+if unwrap_key previous p false
+remember_scene
+changed = true
+end
+end
+if changed
+updated = unwrap_key previous p true
+end
+end
+previous = p
+end
+if changed
+evaluate_pose i get playhead 0
+end
+ret changed
+end
+
+fn axis_default k ulong to f64
+if lt k 3
+ret 1.0f64
+end
+ret 0.0f64
+end
+
+fn valid_axis k ulong v f64 to bool
+if lt k 3
+ret and ge v 0.01f64 le v 100.0f64
+end
+ret le fabs v 1000000.0f64
+end
+
+note Column vectors. Apply local scale then X, Z, Y. This corresponds to Blender XYZ in Y-up coordinates.
+fn prepare_axes i ulong to void
+rx = new Mat4 0.0f64
+ry = new Mat4 0.0f64
+rz = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+rot = new Mat4 0.0f64
+b = mul i 5
+m4_rotate_x rx fdeg2rad get axes add b 3
+m4_rotate_z rz fdeg2rad get axes add b 4
+m4_rotate_y ry fdeg2rad object_angle i
+m4_mul tmp rz rx
+m4_mul rot ry tmp
+for j ulong 3
+s = mul get tx add b 3 get axes add b j
+for k ulong 3
+put axis_basis add mul j 3 k mul get rot m add mul j 4 k s
+end
+end
+end
+
+fn axis_vector k ulong x f64 y f64 z f64 to f64
+ret fma get axis_basis k x fma get axis_basis add k 3 y mul get axis_basis add k 6 z
+end
+
+note Orthogonal columns allow inversion even when the three lengths differ.
+fn local_axis k ulong x f64 y f64 z f64 to f64
+p = mul k 3
+a = get axis_basis p
+b = get axis_basis add p 1
+c = get axis_basis add p 2
+ret div fma a x fma b y mul c z fma a a fma b b mul c c
+end
+
+fn world_point i ulong dst ulong x f64 y f64 z f64 to void
+for k ulong 3
+put world_v add dst k add get tx add mul i 5 k axis_vector k x y z
+end
+end
+
+note Cache inverse rows once per visible object so texture coordinates follow all three axes.
+fn cache_texture_axes i ulong to void
+for k ulong 3
+p = add mul i 9 mul k 3
+put texture_basis p local_axis k 1.0f64 0.0f64 0.0f64
+put texture_basis add p 1 local_axis k 0.0f64 1.0f64 0.0f64
+put texture_basis add p 2 local_axis k 0.0f64 0.0f64 1.0f64
+end
+end
+
+fn texture_axis p ulong x f64 y f64 z f64 to f64
+ret fma get texture_basis p x fma get texture_basis add p 1 y mul get texture_basis add p 2 z
 end
 
 fn cache_normals vc ulong tc ulong to void
@@ -304,14 +758,14 @@ a = new Vec3 0.0f64 0.0f64 0.0f64
 b = new Vec3 0.0f64 0.0f64 0.0f64
 c = new Vec3 0.0f64 0.0f64 0.0f64
 n = new Vec3 0.0f64 0.0f64 0.0f64
-for j ulong mul vc 3
+for j ulong mul vc 3 bound 12884901885
 put vertex_normals j 0.0f64
 end
-for j ulong tc
+for j ulong tc bound 2147483647
 p = mul j 3
-mesh_get_vert a view world_v ulong get world_t p
-mesh_get_vert b view world_v ulong get world_t add p 1
-mesh_get_vert c view world_v ulong get world_t add p 2
+world_vert a ulong get world_t p
+world_vert b ulong get world_t add p 1
+world_vert c ulong get world_t add p 2
 mesh_tri_normal n a b c
 put face_normals p get n x
 put face_normals add p 1 get n y
@@ -323,177 +777,122 @@ put vertex_normals add q 1 add get vertex_normals add q 1 get n y
 put vertex_normals add q 2 add get vertex_normals add q 2 get n z
 end
 end
-for i ulong vc
-mesh_get_vert a view vertex_normals i
-l = v3_norm n a
+for i ulong vc bound 4294967295
 p = mul i 3
+v3_set a get vertex_normals p get vertex_normals add p 1 get vertex_normals add p 2
+l = v3_norm n a
 put vertex_normals p get n x
 put vertex_normals add p 1 get n y
 put vertex_normals add p 2 get n z
 end
 end
 
-fn rebuild to void
+fn evaluated_vertices i ulong to ulong
+ret mul get copies i get nv i
+end
+
+fn evaluated_triangles i ulong to ulong
+ret mul get copies i get nt i
+end
+
+fn reserve_visible to int
 vc = ulong 0
 tc = ulong 0
-for i ulong 8
+put visible_count 0 ulong 0
+for i ulong slot_count bound 4294967295
+if and ne get kind i EMPTY eq get hidden i 0
+put visible_ids get visible_count 0 i
+put visible_count 0 add get visible_count 0 1
+put copies i output_count i
+vc = add vc evaluated_vertices i
+tc = add tc evaluated_triangles i
+if or gt vc 4294967295 gt tc 2147483647
+ret 0
+end
+end
+end
+if eq reserve_world vc tc 0
+ret 0
+end
+a = enlarge projected mul vc 3
+b = enlarge vertex_normals mul vc 3
+c = enlarge face_normals mul tc 3
+d = enlarge tri_owner tc
+if ne or or a b or c d 0
+ret 0
+end
+ret 1
+end
+
+global geometry_error ulong 1
+fn rebuild to void
+put geometry_error 0 ulong 0
+if eq reserve_visible 0
+put counts 0 ulong 0
+put counts 1 ulong 0
+put geometry_error 0 ulong 1
+ret
+end
+vc = ulong 0
+tc = ulong 0
+for i ulong slot_count bound 4294967295
 if or eq get kind i EMPTY ne get hidden i 0
 continue
 end
-a = fdeg2rad object_angle i
 put first_vertex i vc
-cs = fcos a
-sn = fsin a
-for j ulong get nv i
-world_point i j mul add vc j 3 cs sn
+put first_triangle i tc
+if has_effects i
+evaluate_effects i
+if ne get geometry_error 0 0
+put counts 0 ulong 0
+put counts 1 ulong 0
+ret
 end
-for j ulong get nt i
+else
+prepare_axes i
+for j ulong get nv i bound 4294967295
+v = add get vertex_base i mul j 3
+world_point i mul add vc j 3 get local_v v get local_v add v 1 get local_v add v 2
+end
+end
+cache_texture_axes i
+for instance ulong get copies i bound 4294967295
+for j ulong get nt i bound 2147483647
 put tri_owner add tc j i
 for k ulong 3
-src = add mul i T_STRIDE add mul j 3 k
+src = add get triangle_base i add mul j 3 k
 put world_t add mul add tc j 3 k add uint vc get local_t src
 end
 end
 vc = add vc get nv i
 tc = add tc get nt i
 end
+end
 put counts 0 vc
 put counts 1 tc
+simulate_bodies
+if eq simulate_fabric 0
+put geometry_error 0 ulong 1
+put counts 0 ulong 0
+put counts 1 ulong 0
+ret
+end
 cache_normals vc tc
-nodes = build_visible view world_v view world_t tc
+nodes = build_world tc
 if and gt tc 0 eq nodes 0
-exit 52
-end
-end
-
-fn modify i ulong action ulong to int
-v = new f64 V_STRIDE 0.0f64
-t = new uint T_STRIDE uint 0
-dv = new f64 V_STRIDE 0.0f64
-dt = new uint T_STRIDE uint 0
-copy_mesh i edit v edit t
-vc = mul get nv i 3
-tc = mul get nt i 3
-if eq action 9
-mod_mirror part v 0 vc part t 0 tc 0
-store_mesh i view part v 0 vc view part t 0 tc
-end
-if eq action 10
-mod_smooth edit dv view part v 0 vc view part t 0 tc 0.35f64
-store_mesh i view part dv 0 vc view part t 0 tc
-end
-if eq action 11
-n = mod_subdivide edit dv edit dt view part v 0 vc view part t 0 tc
-if eq n 0
-ret 0
-end
-high = uint 0
-for j ulong mul n 3
-if gt get dt j high
-high = get dt j
-end
-end
-store_mesh i view part dv 0 mul add ulong high 1 3 view part dt 0 mul n 3
-end
-ret 1
-end
-
-note Undo and redo exchange the current document with the saved state at the cursor.
-fn history_state slot ulong swap ulong to void
-base = mul slot 42
-sel_before = get active 0
-time_before = get playhead 0
-if ne swap 0
-put active 0 get hist_info add base 40
-put playhead 0 get hist_info add base 41
-end
-put hist_info add base 40 sel_before
-put hist_info add base 41 time_before
-for j ulong len art_mode
-q = add mul slot len art_mode j
-old = get art_mode j
-if ne swap 0
-put art_mode j get hist_art q
-end
-put hist_art q old
-end
-q = mul slot 3
-s = get shading 0
-g = get grid_on 0
-samples = get aa 0
-if ne swap 0
-put shading 0 get hist_view q
-put grid_on 0 get hist_view add q 1
-put aa 0 get hist_view add q 2
-end
-put hist_view q s
-put hist_view add q 1 g
-put hist_view add q 2 samples
-for j ulong len poses
-q = add mul slot len poses j
-old = get poses j
-if ne swap 0
-put poses j get hist_poses q
-end
-put hist_poses q old
-end
-for j ulong 4
-q = add mul slot 4 j
-old = get camera j
-if ne swap 0
-put camera j get hist_camera q
-end
-put hist_camera q old
-end
-for i ulong 8
-b = add base mul i 5
-k = get kind i
-p = get preset i
-h = get hidden i
-v = get nv i
-t = get nt i
-if ne swap 0
-put kind i get hist_info b
-set_material i get hist_info add b 1
-put hidden i get hist_info add b 2
-put nv i get hist_info add b 3
-put nt i get hist_info add b 4
-end
-put hist_info b k
-put hist_info add b 1 p
-put hist_info add b 2 h
-put hist_info add b 3 v
-put hist_info add b 4 t
-end
-for j ulong 40
-q = add mul slot 40 j
-old = get tx j
-if ne swap 0
-put tx j get hist_tx q
-end
-put hist_tx q old
-end
-for j ulong len local_v
-q = add mul slot len local_v j
-old = get local_v j
-if ne swap 0
-put local_v j get hist_v q
-end
-put hist_v q old
-end
-for j ulong len local_t
-q = add mul slot len local_t j
-old = get local_t j
-if ne swap 0
-put local_t j get hist_t q
-end
-put hist_t q old
+put geometry_error 0 ulong 1
+put counts 0 ulong 0
+put counts 1 ulong 0
 end
 end
 
 fn remember_scene to void
 p = get history 0
-history_state rem p 16 0
+if eq history_state rem p 16 0 0
+put history 2 p
+put history 1 p
+ret
+end
 put history 0 add p 1
 put history 1 add p 1
 if gt sub add p 1 get history 2 16
@@ -505,12 +904,16 @@ fn undo_scene redo ulong to void
 p = get history 0
 if eq redo 1
 if lt p get history 1
-history_state rem p 16 1
+if eq history_state rem p 16 1 0
+ret
+end
 put history 0 add p 1
 end
 else
 if gt p get history 2
-history_state rem sub p 1 16 1
+if eq history_state rem sub p 1 16 1 0
+ret
+end
 put history 0 sub p 1
 end
 end

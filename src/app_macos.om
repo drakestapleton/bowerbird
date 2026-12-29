@@ -17,14 +17,14 @@ text drag_move "Drag an object to move it across the view."
 text drag_turn "Drag an object left or right to rotate it around Y."
 text drag_scale "Drag up or right to enlarge an object."
 text drag_vertex "Drag an orange vertex to reshape the selected mesh. Back vertices are visible."
-text add_limit "The scene has eight objects. Delete one to make room."
-text mesh_limit "This subdivision exceeds the mesh limit of 1,024 triangles."
+text add_limit "Insufficient memory to add an object."
+text large_scene "Could not allocate the evaluated mesh. Hide objects or undo the last edit."
+text mesh_limit "Could not allocate space for the modified mesh."
 text changed "Selection updated."
 text changed_undo "Undid the last edit."
 text changed_redo "Restored the edit."
 text nothing_undo "No earlier edit."
 text nothing_redo "No later edit."
-text changed_transform "Transform updated."
 text changed_mesh "Mesh updated."
 text changed_material "Material applied."
 text changed_visibility "Visibility updated."
@@ -70,6 +70,30 @@ put timer idx call0 c m
 end
 
 fn finish_export complete ulong to void
+if ne get clip_job 0 0
+stop_timer 1
+set1 get controls 14 title_sel ns render_name
+set1 get controls 14 set_tip ns render_name
+set1 get controls 14 set_a11y ns render_name
+ok = clip_finish eq complete 2
+status clip_error
+if eq complete 0
+status file_cancel
+end
+if ne ok 0
+put tool_mode 0 ulong 0
+put panel_state 0 ulong 0
+put shape_panel 0 ulong 1
+put shape_panel 1 get active 0
+put shape_panel 2 ulong 0
+if gt get playhead 0 0
+put shape_panel 2 sub get playhead 0 1
+end
+status clip_complete
+end
+update_ui
+ret
+end
 path = get saving_png 0
 if eq path 0
 ret
@@ -79,6 +103,20 @@ put saving_png 0 ulong 0
 set1 get controls 14 title_sel ns render_name
 set1 get controls 14 set_tip ns render_name
 set1 get controls 14 set_a11y ns render_name
+if ne get usd_job 0 0
+ok = usd_finish path complete
+put io_result 0 ulong ok
+status usd_error
+if eq complete 0
+status file_cancel
+end
+if eq ok 1
+put io_result 1 get usd_job 8
+status usd_done
+end
+unused = send0 path release_obj
+ret
+end
 if ne get film 0 0
 close_film
 status file_cancel
@@ -114,7 +152,7 @@ if ne get timer 0 0
 ret
 end
 samples = get aa 0
-if or eq get tool_mode 0 4 eq get shading 0 2
+if or eq get tool_mode 0 4 or ge get tool_mode 0 7 eq get shading 0 2
 samples = 0
 end
 sized_frame 1440.0f64 samples 0 0
@@ -125,6 +163,10 @@ fn redraw to void
 finish_export 0
 stop_timer 1
 rebuild
+if ne get geometry_error 0 0
+status large_scene
+ret
+end
 if ne get timer 0 0
 sized_frame 432.0f64 0 0 1
 else
@@ -168,6 +210,31 @@ update_frame
 update_fields
 end
 if eq who get timer 1
+if ne get clip_job 0 0
+result = clip_step
+if ne result 1
+if eq result 0
+result = 3
+end
+finish_export ulong result
+redraw
+else
+msg_start
+msg_str clip_progress
+msg_num get clip_job 2
+msg_str of_frames
+set1 get ui 4 value_sel msg_ns
+end
+ret
+end
+if ne get usd_job 0 0
+result = usd_step
+if or eq result 2 ne get usd_job 1 0
+finish_export 2
+settle
+end
+ret
+end
 rows = ulong 12
 if eq get render_state 4 1
 rows = 3
@@ -210,8 +277,11 @@ end
 end
 
 fn select_object i ulong to void
-if lt i 8
+if lt i slot_count
 if ne get kind i EMPTY
+if eq get tool_mode 0 6
+put tool_mode 0 ulong 0
+end
 put active 0 i
 status changed
 end
@@ -221,11 +291,13 @@ end
 fn delete_object i ulong to void
 remember_scene
 clear_poses i
+clear_effects i
 put kind i EMPTY
 put nv i ulong 0
 put nt i ulong 0
-for j ulong 8
-slot = rem add add i 1 j 8
+put active 0 ulong 0
+for j ulong slot_count bound 4294967295
+slot = rem add add i 1 j slot_count
 if ne get kind slot EMPTY
 put active 0 slot
 break
@@ -236,16 +308,20 @@ end
 
 fn add_shape shape ulong to void
 i = free_slot
-if eq i EMPTY
+if eq i NO_SLOT
 status add_limit
 ret
 end
 remember_scene
 x = fma f64 rem i 3 1.6f64 -1.6f64
-z = fma f64 div i 3 1.30f64 -1.0f64
+z = fma f64 rem div i 3 3 1.30f64 -1.0f64
 y = 1.16f64
 if ge i 6
 y = -0.50f64
+end
+if ge i 9
+x = fma f64 rem div i 9 7 0.13f64 x
+y = fma f64 rem div i 9 5 0.32f64 -0.25f64
 end
 create_object i shape x y z 0.53f64 rem add i 1 5
 put tool_mode 0 ulong 1
@@ -254,14 +330,35 @@ end
 
 fn duplicate_selected i ulong to void
 j = free_slot
-if eq j EMPTY
+if eq j NO_SLOT
 status add_limit
 ret
 end
-v = new f64 V_STRIDE 0.0f64
-t = new uint T_STRIDE uint 0
+if eq reserve_mesh j get nv i get nt i 0
+status add_limit
+ret
+end
+if eq reserve_chain j get extensions i 0
+status add_limit
+ret
+end
+if eq reserve_rig j get rig_count i 0
+status add_limit
+ret
+end
+if eq reserve_shapes j get shape_count i get nv i 0
+status add_limit
+ret
+end
+if eq reserve_amounts j get amount_count i 0
+status add_limit
+ret
+end
+if eq prepare_group_copy i j 0
+status add_limit
+ret
+end
 remember_scene
-copy_mesh i edit v edit t
 b = mul i 5
 k = get kind i
 if gt k 3
@@ -269,7 +366,19 @@ k = 3
 end
 create_object j k add get tx b 0.55f64 get tx add b 1 add get tx add b 2 0.25f64 get tx add b 3 get preset i
 put tx add mul j 5 4 object_angle i
-store_mesh j view part v 0 mul get nv i 3 view part t 0 mul get nt i 3
+for k_axis ulong 5
+put axes add mul j 5 k_axis get axes add b k_axis
+end
+put nv j get nv i
+put nt j get nt i
+for q ulong mul 3 get nv i bound 12884901885
+put local_v add get vertex_base j q get local_v add get vertex_base i q
+end
+for q ulong mul 3 get nt i bound 6442450941
+put local_t add get triangle_base j q get local_t add get triangle_base i q
+end
+copy_effects i j
+copy_appearance i j
 put tool_mode 0 ulong 1
 status duplicate_message
 end
@@ -277,7 +386,7 @@ end
 fn empty_document to void
 remember_scene
 reset_scene
-for i ulong 8
+for i ulong slot_count bound 4294967295
 put kind i EMPTY
 put nv i ulong 0
 put nt i ulong 0
@@ -317,7 +426,7 @@ end
 fn orbit dx f64 dy f64 zoom f64 to void
 put camera 0 add get camera 0 dx
 put camera 1 fclamp add get camera 1 dy 2.0f64 85.0f64
-put camera 2 fclamp add get camera 2 zoom 1.3f64 35.0f64
+put camera 2 fclamp fma zoom fmax 1.0f64 div get camera 2 12.0f64 get camera 2 1.3f64 1000000.0f64
 end
 
 fn nav_button tag ulong to void
@@ -348,6 +457,8 @@ end
 fn choose_tool t ulong to void
 last = get tool_mode 0
 put tool_mode 0 t
+put shape_panel 3 ulong 0
+refresh_shape_panel
 status ready
 if eq t 1
 status drag_move
@@ -366,11 +477,20 @@ if eq t 5
 stop_play
 status sun_tip
 end
+if eq t 7
+stop_play
+put face_selection 1 NO_SLOT
+status face_hint
+end
+refresh_face_panel
+refresh_brush
+refresh_timing
 for i ulong 4
 highlight add i 64 eq t i
 end
 highlight 73 eq t 4
 highlight 97 eq t 5
+highlight 124 eq t 6
 if or or ge t 4 ge last 4 and ne get print_style 0 0 ne t last
 redraw
 end
@@ -378,7 +498,7 @@ end
 
 fn dispatch tag ulong to void
 i = get active 0
-if ne get saving_png 0 0
+if or ne get saving_png 0 0 ne get clip_job 0 0
 finish_export 0
 redraw
 if eq tag 14
@@ -397,6 +517,19 @@ if eq tag 73
 choose_tool 4
 ret
 end
+if eq tag 143
+choose_tool 7
+ret
+end
+if or eq tag 235 or and ge tag 219 le tag 221 and ge tag 144 le tag 148
+if eq get tool_mode 0 7
+stop_play
+face_action i tag
+redraw
+update_ui
+end
+ret
+end
 if eq tag 97
 if eq get tool_mode 0 5
 choose_tool 0
@@ -406,6 +539,132 @@ end
 ret
 end
 stop_play
+if and ge tag 222 le tag 233
+timing_action i tag
+redraw
+update_ui
+ret
+end
+if eq tag 196
+if eq clip_start i 0
+status clip_error
+ret
+end
+set1 get controls 14 title_sel ns clip_cancel
+set1 get controls 14 set_a11y ns clip_cancel
+set1 get controls 14 set_tip ns clip_cancel
+start_timer 1 0.004f64
+ret
+end
+if or eq tag 194 eq tag 195
+if and ne get kind i EMPTY gt get panel_state 2 0
+if ne key_amount i sub get panel_state 2 1 get playhead 0 eq tag 194 0
+status amount_info
+redraw
+update_ui
+end
+end
+ret
+end
+if and ge tag 184 le tag 193
+if ne get kind i EMPTY
+axes_action i tag
+redraw
+update_ui
+end
+ret
+end
+if or and ge tag 206 le tag 215 and ge tag 240 le tag 242
+chain_action i tag
+redraw
+update_ui
+ret
+end
+if or and ge tag 197 le tag 205 or and ge tag 174 le tag 179 eq tag 182
+brush_action i tag
+redraw
+update_ui
+ret
+end
+if eq tag 181
+if ne add_fabric 16 9 0
+msg_start
+msg_str fabric_name
+for j ulong get mpos 0
+put label_buf j get message j
+end
+set_label get active 0 get mpos 0
+put tool_mode 0 ulong 0
+rebuild
+ok = frame_geometry true div get viewport 0 get viewport 1
+status fabric_tip
+else
+status add_limit
+end
+redraw
+update_ui
+ret
+end
+if eq tag 218
+if and ne get kind i EMPTY cloth_enabled i
+remember_scene
+p = add mul i FX_SIZE 3
+put fx p sub 7.0f64 get fx p
+status fold_tip
+redraw
+update_ui
+end
+ret
+end
+if eq tag 180
+if ne get kind i EMPTY
+remember_scene
+p = add mul i FX_SIZE 3
+if cloth_enabled i
+put fx p 0.0f64
+else
+put fx p 3.0f64
+end
+status fabric_tip
+redraw
+update_ui
+end
+ret
+end
+if and ge tag 164 le tag 171
+if ne get kind i EMPTY
+shape_action i tag
+redraw
+update_ui
+end
+ret
+end
+if or eq tag 149 eq tag 150
+if ne frame_geometry eq tag 150 div get viewport 0 get viewport 1 0
+redraw
+status changed_view
+end
+ret
+end
+if and ge tag 137 le tag 142
+if ne get kind i EMPTY
+surface_action i tag
+redraw
+update_ui
+end
+ret
+end
+if or and ge tag 236 le tag 239 or eq tag 217 or eq tag 183 or and ge tag 151 le tag 163 or and ge tag 103 le tag 121 and ge tag 124 le tag 136
+effect_action i tag
+redraw
+update_ui
+ret
+end
+if or eq tag 101 eq tag 102
+page_objects tag
+update_ui
+ret
+end
 if or and ge tag 88 le tag 91 and ge tag 61 le tag 63
 if eq get tool_mode 0 5
 put tool_mode 0 ulong 0
@@ -469,9 +728,13 @@ if eq tag 13
 put grid_on 0 sub 1 get grid_on 0
 status changed_view
 end
-if or or eq tag 96 eq tag 100 or or eq tag 76 eq tag 77 or and ge tag 14 le tag 16 and ge tag 28 le tag 30
+if or armature_file tag or or eq tag 172 eq tag 173 or or eq tag 122 eq tag 123 or or eq tag 96 eq tag 100 or or eq tag 76 eq tag 77 or and ge tag 14 le tag 16 and ge tag 28 le tag 30
 stop_timer 1
 file_action tag
+if and or eq tag 122 armature_file tag eq get io_result 0 1
+rebuild
+framed = frame_geometry false div get viewport 0 get viewport 1
+end
 if ne get saving_png 0 0
 start_timer 1 0.004f64
 ret
@@ -517,7 +780,7 @@ select_object get row_slot sub tag 40
 end
 if and ge tag 48 le tag 55
 idx = get row_slot sub tag 48
-if lt idx 8
+if lt idx slot_count
 remember_scene
 put hidden idx sub 1 get hidden idx
 status changed_visibility
@@ -542,12 +805,20 @@ end
 if eq tag 78
 remember_scene
 record_pose i get playhead 0
+key_shapes i get playhead 0 true
+if ne get fx mul i FX_SIZE 0.0f64
+key_bones i get playhead 0 1.0f64
+end
 status pose_set
 end
 if eq tag 79
 remember_scene
 put poses add pose_pos i get playhead 0 3 0.0f64
 evaluate_pose i get playhead 0
+key_bones i get playhead 0 0.0f64
+evaluate_bones i get playhead 0
+key_shapes i get playhead 0 false
+evaluate_shapes i get playhead 0
 status pose_clear
 end
 if eq tag 37
@@ -574,10 +845,7 @@ set_material i sub tag 56
 status changed_material
 end
 if and ge tag 9 le tag 11
-if and eq tag 11 gt get nt i 256
-status mesh_limit
-ret
-end
+put face_selection 1 NO_SLOT
 remember_scene
 if eq modify i tag 1
 status changed_mesh
@@ -597,25 +865,31 @@ ret
 end
 q = mul add get first_vertex i vi 3
 dist = div 1.0f64 get projected add q 2
-factor = div mul 0.781f64 dist mul get viewport 1 get tx add mul i 5 3
-az = fdeg2rad sub get camera 0 object_angle i
-pitch = fdeg2rad get camera 1
-mx = mul dx factor
-my = mul dy factor
-mz = mul neg my fsin pitch
-move_coincident i vi fma mx fcos az mul mz fsin az mul my fcos pitch fma mz fcos az neg mul mx fsin az
+note Invert the actual screen projection at fixed depth, including the camera's framing offset.
+factor = mul dist get projection_scale 0
+mx = mul mul dx factor div get projection_size 0 get viewport 0
+my = mul mul dy factor div get projection_size 1 get viewport 1
+prepare_axes i
+x = fma mx get camera_axes 0 mul my get camera_axes 3
+y = fma mx get camera_axes 1 mul my get camera_axes 4
+z = fma mx get camera_axes 2 mul my get camera_axes 5
+if ne get shape_panel 3 0
+move_shape_point i vi local_axis 0 x y z local_axis 1 x y z local_axis 2 x y z
+ret
+end
+move_coincident i vi local_axis 0 x y z local_axis 1 x y z local_axis 2 x y z
 if or eq get kind i 1 eq get kind i 2
 put kind i ulong 3
 end
 end
 
 fn move_coincident i ulong vi ulong dx f64 dy f64 dz f64 to void
-base = mul i V_STRIDE
+base = get vertex_base i
 v = add base mul vi 3
 x = get local_v v
 y = get local_v add v 1
 z = get local_v add v 2
-for j ulong get nv i
+for j ulong get nv i bound 4294967295
 b = add base mul j 3
 if and lt fabs sub get local_v b x 0.000001f64 and lt fabs sub get local_v add b 1 y 0.000001f64 lt fabs sub get local_v add b 2 z 0.000001f64
 put local_v b add x dx
@@ -665,7 +939,7 @@ put art_mode add idx 1 ulong fclamp fma v 1000.0f64 0.5f64 0.0f64 585.0f64
 end
 
 fn pointer_event action ulong event ulong to void
-if ne get saving_png 0 0
+if or ne get saving_png 0 0 ne get clip_job 0 0
 finish_export 0
 redraw
 end
@@ -690,6 +964,66 @@ reg 16 0
 unused = call0 get ui 3 converter
 x = reg_float 64
 y = reg_float 72
+if eq get tool_mode 0 8
+if eq action sel on_down
+set1 get ui 1 set_focus get ui 3
+stop_play
+put brush_state 0 ulong 0
+end
+if eq action sel on_up
+settle
+update_ui
+else
+brush_stroke x y
+redraw
+stop_timer 1
+end
+ret
+end
+if eq get tool_mode 0 7
+if eq action sel on_down
+set1 get ui 1 set_focus get ui 3
+stop_play
+tri = pick_triangle x y
+put face_selection 1 NO_SLOT
+if ne tri NO_SLOT
+owner = get tri_owner tri
+select_object owner
+put face_selection 0 owner
+put face_selection 1 rem sub tri get first_triangle owner get nt owner
+put face_selection 2 ulong 0
+end
+status face_hint
+redraw
+update_ui
+end
+ret
+end
+if eq get tool_mode 0 6
+i = get active 0
+if or eq get kind i EMPTY or ne get hidden i 0 eq get fx mul i FX_SIZE 0.0f64
+choose_tool 0
+ret
+end
+if eq action sel on_down
+set1 get ui 1 set_focus get ui 3
+stop_play
+remember_scene
+end
+if eq action sel on_up
+settle
+else
+if eq drag_tip i x y 0
+status pose_edge
+else
+status pose_tip
+end
+redraw
+stop_timer 1
+update_fields
+end
+ret
+end
 if and eq get tool_mode 0 5 movable_sky
 if eq action sel on_down
 set1 get ui 1 set_focus get ui 3
@@ -715,13 +1049,13 @@ hit = pick x y
 put dragging 0 ulong 0
 if eq get tool_mode 0 4
 v = vertex_at x y
-if ne v V_STRIDE
+if ne v NO_SLOT
 put vertex_target 0 v
 put dragging 0 ulong 4
 end
 ret
 end
-if ne hit EMPTY
+if ne hit NO_SLOT
 put dragging 0 get tool_mode 0
 if ne get tool_mode 0 0
 select_object hit
@@ -766,6 +1100,20 @@ if ne and send0 event key_flags 1835008 0
 ret
 end
 k = and send0 event key_code 65535
+if eq get tool_mode 0 7
+if eq k 14
+dispatch 144
+ret
+end
+if eq k 3
+dispatch 145
+ret
+end
+if or eq k 7 or eq k 51 eq k 117
+dispatch 146
+ret
+end
+end
 if eq k 49
 dispatch 8
 end

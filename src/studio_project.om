@@ -1,12 +1,26 @@
 note SPDX-License-Identifier: MIT
-note Little-endian 64-bit words. Version 2 adds editable skies.
-note At most 22 header words plus 8 * (10 + 605 + 9216 + 3072) words.
-text scene_magic "OMSCN002"
-global project_bytes uchar 835584
-global project_cursor ulong 1
+note V3 adds effects and a slot extent. V4 adds framing, chains, names and surfaces. V5 adds physics settings.
+note V6 stores relative shapes. V7 adds painted weights and cloth.
+note V8 adds axis scale and rotation, sharing the existing transform key mask.
+note V9 interleaves sparse amount keys with the four-word graph records.
+note V10 appends named groups and sparse memberships after each object's axis record.
+note V11 adds spatial joints. V12 extends node and cloth modes. V13 adds interpolation.
+note V14 follows the graph count with the output socket, bend stiffness and mute flags.
+note V15 adds XYZ pose offsets after the first 251 words of each bone.
+text scene_magic "OMSCN015"
+global project_bytes uchar *
+global snapshot_words ulong *
+global snapshot_sizes ulong 17
+global snapshot_map ulong 17
+global snapshot_channel ulong 1
 
 fn write_word value ulong to void
 p = get project_cursor 0
+if ne get snapshot_channel 0 0
+put snapshot_words add mul div p 8 17 sub get snapshot_channel 0 1 value
+put project_cursor 0 add p 8
+ret
+end
 for j ulong 8
 put project_bytes add p j uchar and shr value mul j 8 255
 end
@@ -15,6 +29,10 @@ end
 
 fn read_word to ulong
 p = get project_cursor 0
+if ne get snapshot_channel 0 0
+put project_cursor 0 add p 8
+ret get snapshot_words add mul div p 8 17 sub get snapshot_channel 0 1
+end
 v = ulong 0
 for j ulong 8
 v = or v shl ulong get project_bytes add p j mul j 8
@@ -23,9 +41,348 @@ put project_cursor 0 add p 8
 ret v
 end
 
+fn write_appearance i ulong to void
+if ge get project_version 0 5
+for j ulong 3
+write_word bitcast ulong get body_params add mul i 3 j
+end
+end
+write_word get extensions i
+for j ulong mul get extensions i JOINT_WORDS bound 523986010112
+write_word bitcast ulong get chain_data add get chain_base i j
+end
+n = name_length i
+write_word n
+for j ulong n
+write_word ulong get object_names add mul i NAME_BYTES j
+end
+if eq get preset i CUSTOM_MAT
+for j ulong 3
+write_word bitcast ulong get mats add mul i 7 j
+end
+write_word bitcast ulong get mats add mul i 7 5
+end
+end
+
+fn read_appearance i ulong mat ulong n ulong apply ulong to int
+if ge get project_version 0 5
+if gt add get project_cursor 0 24 n
+ret 0
+end
+for j ulong 3
+v = bitcast f64 read_word
+if not valid_body_value j v
+ret 0
+end
+if ne apply 0
+put body_params add mul i 3 j v
+end
+end
+end
+if gt add get project_cursor 0 16 n
+ret 0
+end
+count = read_word
+if or gt count 4294967293 gt count div sub sub n get project_cursor 0 8 mul JOINT_WORDS 8
+ret 0
+end
+put project_need 2 add count 2
+if eq apply 0
+if eq reserve_slots add i 1 0
+ret 0
+end
+if eq reserve_chain i count 0
+ret 0
+end
+else
+put extensions i count
+end
+for j ulong mul count JOINT_WORDS bound 523986010112
+v = bitcast f64 read_word
+if not le fabs v 360.0f64
+ret 0
+end
+if ne apply 0
+put chain_data add get chain_base i j v
+end
+end
+size = read_word
+if or ge size NAME_BYTES gt add get project_cursor 0 mul size 8 n
+ret 0
+end
+for j ulong size
+c = read_word
+if gt c 255
+ret 0
+end
+put label_buf j uchar c
+end
+if not valid_label size
+ret 0
+end
+if ne apply 0
+set_label i size
+end
+if ne mat CUSTOM_MAT
+ret 1
+end
+if gt add get project_cursor 0 32 n
+ret 0
+end
+channels = new f64 4 0.0f64
+for j ulong 4
+v = bitcast f64 read_word
+if not and ge v 0.0f64 le v 1.0f64
+ret 0
+end
+put channels j v
+end
+if ne apply 0
+set_surface i get channels 0 get channels 1 get channels 2 get channels 3
+end
+ret 1
+end
+
+fn custom_axes i ulong to bool
+for k ulong 5
+if ne get axes add mul i 5 k axis_default k
+ret true
+end
+end
+for t ulong 121
+p = pose_pos i t
+if ne get poses add p 3 0.0f64
+for k ulong 5
+if ne get axis_keys add p k axis_default k
+ret true
+end
+end
+end
+end
+ret false
+end
+
+fn write_axes i ulong to void
+if not custom_axes i
+write_word 0
+ret
+end
+write_word 1
+for j ulong 5
+write_word bitcast ulong get axes add mul i 5 j
+end
+for j ulong 605
+write_word bitcast ulong get axis_keys add mul i 605 j
+end
+end
+
+fn read_axes i ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+enabled = read_word
+if eq enabled 0
+ret 1
+end
+if or ne enabled 1 gt add get project_cursor 0 4880 n
+ret 0
+end
+for j ulong 610
+v = bitcast f64 read_word
+if not valid_axis rem j 5 v
+ret 0
+end
+if ne apply 0
+if lt j 5
+put axes add mul i 5 j v
+else
+put axis_keys add mul i 605 sub j 5 v
+end
+end
+end
+ret 1
+end
+
 fn pack_scene to ulong
+extent = scene_extent
+extended = gt extent 8
+physics = false
+shapes = false
+weights = false
+spatial = false
+timed = false
+groups = false
+rigged = false
+advanced = false
+timing = false
+branches = false
+offsets = false
+appearance = or ne get camera 4 0.0f64 or ne get camera 5 0.0f64 gt get camera 2 35.0f64
+if appearance
+extended = true
+end
+words = add 22 extent
+for i ulong extent bound 4294967295
+if ne get kind i EMPTY
+words = add words add 614 mul 3 add get nv i get nt i
+if custom_axes i
+spatial = true
+words = add words 610
+end
+if has_joint_offsets i
+offsets = true
+end
+if or offsets or ne get graph_output i 0 ne get cloth_bend i 0.0f64
+branches = true
+end
+for j ulong get graph_size i bound 1073741823
+if ne get graph_muted div node_pos i j 4 uchar 0
+branches = true
+end
+if gt get graph node_pos i j 24.0f64
+advanced = true
+end
+end
+if or branches ne get tween_mode i 0
+timing = true
+end
+if or timing eq get fx add mul i FX_SIZE 3 4.0f64
+advanced = true
+end
+if or advanced ne get rig_count i 0
+rigged = true
+end
+if or rigged ne get group_count i 0
+groups = true
+end
+if or groups ne get amount_count i 0
+timed = true
+spatial = true
+end
+if or spatial or ne get painted i 0 eq get fx add mul i FX_SIZE 3 3.0f64
+weights = true
+end
+if or weights ne get shape_count i 0
+shapes = true
+end
+if or shapes custom_body i
+physics = true
+end
+if or physics or ne get extensions i 0 or ne name_length i 0 eq get preset i CUSTOM_MAT
+appearance = true
+extended = true
+end
+if or has_settings i or gt get nt i 1024 gt get nv i 3072
+extended = eq i i
+end
+end
+end
+if extended
+words = add words 1
+if appearance
+words = add words 2
+end
+for i ulong extent bound 4294967295
+if ne get kind i EMPTY
+words = add words add add FX_SIZE 1 mul 4 get graph_size i
+if physics
+words = add words 3
+end
+if shapes
+words = add words add 1 mul get shape_count i shape_stride i
+end
+if weights
+words = add words add 1 mul mul 2 get painted i get nv i
+end
+if spatial
+words = add words 1
+end
+if timed
+words = add words add get graph_size i mul get amount_count i 2
+end
+if groups
+words = add words group_words i
+end
+if rigged
+words = add words add 1 mul get rig_count i BONE_WORDS
+if offsets
+words = add words mul get rig_count i sub RIG_STRIDE BONE_WORDS
+end
+end
+if timing
+words = add words 1
+end
+if branches
+words = add words add 2 get graph_size i
+end
+if appearance
+words = add words add 2 add name_length i mul JOINT_WORDS get extensions i
+if eq get preset i CUSTOM_MAT
+words = add words 4
+end
+end
+end
+end
+end
+if ne get snapshot_channel 0 0
+r = enlarge snapshot_words mul words 17
+if ne r 0
+ret 0
+end
+else
+r = enlarge project_bytes mul words 8
+if ne r 0
+ret 0
+end
 for j ulong 8
 put project_bytes j get scene_magic j
+end
+end
+put project_version 0 ulong 2
+if extended
+put project_version 0 ulong 3
+end
+if appearance
+put project_version 0 ulong 4
+end
+if physics
+put project_version 0 ulong 5
+end
+if shapes
+put project_version 0 ulong 6
+end
+if weights
+put project_version 0 ulong 7
+end
+if spatial
+put project_version 0 ulong 8
+end
+if timed
+put project_version 0 ulong 9
+end
+if groups
+put project_version 0 ulong 10
+end
+if rigged
+put project_version 0 ulong 11
+end
+if advanced
+put project_version 0 ulong 12
+end
+if timing
+put project_version 0 ulong 13
+end
+if branches
+put project_version 0 ulong 14
+end
+if offsets
+put project_version 0 ulong 15
+end
+if ne get snapshot_channel 0 0
+put snapshot_words sub get snapshot_channel 0 1 get project_version 0
+else
+put project_bytes 6 uchar add 48 div get project_version 0 10
+put project_bytes 7 uchar add 48 rem get project_version 0 10
 end
 put project_cursor 0 ulong 8
 write_word get active 0
@@ -39,7 +396,14 @@ end
 for j ulong 4
 write_word bitcast ulong get camera j
 end
-for i ulong 8
+if appearance
+write_word bitcast ulong get camera 4
+write_word bitcast ulong get camera 5
+end
+if extended
+write_word extent
+end
+for i ulong extent bound 4294967295
 typ = get kind i
 write_word typ
 if eq typ EMPTY
@@ -55,11 +419,35 @@ end
 for j ulong 605
 write_word bitcast ulong get poses add mul i 605 j
 end
-for j ulong mul get nv i 3
-write_word bitcast ulong get local_v add mul i V_STRIDE j
+for j ulong mul get nv i 3 bound 12884901885
+write_word bitcast ulong get local_v add get vertex_base i j
 end
-for j ulong mul get nt i 3
-write_word ulong get local_t add mul i T_STRIDE j
+for j ulong mul get nt i 3 bound 6442450941
+write_word ulong get local_t add get triangle_base i j
+end
+if extended
+write_effects i
+end
+if appearance
+write_appearance i
+end
+if shapes
+write_shapes i
+end
+if weights
+write_weights i
+end
+if spatial
+write_axes i
+end
+if groups
+write_groups i
+end
+if rigged
+write_rig i
+end
+if timing
+write_word get tween_mode i
 end
 end
 ret get project_cursor 0
@@ -79,6 +467,8 @@ put nv i ulong 0
 put nt i ulong 0
 put hidden i ulong 0
 clear_poses i
+clear_effects i
+put object_names mul i NAME_BYTES uchar 0
 end
 if eq typ EMPTY
 ret 1
@@ -90,10 +480,10 @@ off = read_word
 mat = read_word
 vc = read_word
 tc = read_word
-if or gt off 1 gt mat 5
+if or gt off 1 or gt mat CUSTOM_MAT and eq mat CUSTOM_MAT lt get project_version 0 4
 ret 0
 end
-if or or lt vc 3 gt vc 3072 or eq tc 0 gt tc 1024
+if or or lt vc 3 gt vc 4294967295 or eq tc 0 gt tc 2147483647
 ret 0
 end
 need = add 610 mul 3 add vc tc
@@ -126,43 +516,119 @@ put poses add mul i 605 sub j 5 v
 end
 end
 end
-for j ulong mul vc 3
+for j ulong mul vc 3 bound 12884901885
 v = bitcast f64 read_word
 if not le fabs v 1000000.0f64
 ret 0
 end
 if ne apply 0
-put local_v add mul i V_STRIDE j v
+put local_v add get vertex_base i j v
 end
 end
-for j ulong mul tc 3
+for j ulong mul tc 3 bound 6442450941
 idx = read_word
 if ge idx vc
 ret 0
 end
 if ne apply 0
-put local_t add mul i T_STRIDE j uint idx
+put local_t add get triangle_base i j uint idx
+end
+end
+if ge get project_version 0 3
+if eq read_effects i n apply 0
+ret 0
+end
+end
+if ge get project_version 0 4
+if eq read_appearance i mat n apply 0
+ret 0
+end
+end
+if ge get project_version 0 6
+if eq read_shapes i vc n apply 0
+ret 0
+end
+end
+if ge get project_version 0 7
+if eq read_weights i vc n apply 0
+ret 0
+end
+end
+if ge get project_version 0 8
+if eq read_axes i n apply 0
+ret 0
+end
+end
+if ge get project_version 0 10
+if eq read_groups i vc n apply 0
+ret 0
+end
+end
+if ge get project_version 0 11
+if eq read_rig i n apply 0
+ret 0
+end
+end
+if ge get project_version 0 13
+if gt add get project_cursor 0 8 n
+ret 0
+end
+mode = read_word
+if gt mode 3
+ret 0
+end
+if ne apply 0
+put tween_mode i mode
+end
+end
+if eq apply 0
+if eq reserve_slots add i 1 0
+ret 0
+end
+if eq reserve_mesh i vc tc 0
+ret 0
 end
 end
 ret 2
 end
 
-fn read_scene n ulong apply ulong to int
+fn scene_header n ulong to int
+if ne get snapshot_channel 0 0
+put project_version 0 get snapshot_words sub get snapshot_channel 0 1
+ret 1
+end
 if or lt n 160 gt n len project_bytes
 ret 0
 end
-for j ulong 7
+for j ulong 6
 if ne get project_bytes j get scene_magic j
 ret 0
 end
 end
-version = get project_bytes 7
-if and ne version uchar 49 ne version uchar 50
+tens = get project_bytes 6
+units = get project_bytes 7
+if or or lt tens uchar 48 gt tens uchar 49 or lt units uchar 48 gt units uchar 57
 ret 0
 end
-if and eq version uchar 50 lt n 240
+version = add mul sub ulong tens 48 10 sub ulong units 48
+if or eq version 0 gt version 15
 ret 0
 end
+if and ge version 2 lt n 240
+ret 0
+end
+if and ge version 4 lt n 264
+ret 0
+end
+put project_version 0 version
+ret 1
+end
+
+fn read_scene n ulong apply ulong to int
+if eq scene_header n 0
+ret 0
+end
+put project_need 1 ulong 0
 put project_cursor 0 ulong 8
 selected = read_word
 time = read_word
@@ -173,7 +639,7 @@ world = read_word
 cap = read_word
 style = read_word
 palette = read_word
-if eq version uchar 49
+if eq get project_version 0 1
 note Early v1 files placed camera yaw and pitch immediately after the MatCap.
 if gt palette 2
 put project_cursor 0 ulong 64
@@ -209,7 +675,7 @@ end
 if or gt world 3 gt cap 1
 ret 0
 end
-if or gt selected 7 or gt time 120 or gt mode 2 or gt grid 1 gt samples 1
+if or gt time 120 or gt mode 2 or gt grid 1 gt samples 1
 ret 0
 end
 for j ulong 4
@@ -220,16 +686,49 @@ end
 if and eq j 1 or lt v 2.0f64 gt v 85.0f64
 ret 0
 end
-if and eq j 2 or lt v 1.3f64 gt v 35.0f64
+if and eq j 2 or lt v 1.3f64 and lt get project_version 0 4 gt v 35.0f64
 ret 0
 end
 if ne apply 0
 put camera j v
 end
 end
+for j ulong 2
+offset = 0.0f64
+if ge get project_version 0 4
+offset = bitcast f64 read_word
+if not le fabs offset 1000000.0f64
+ret 0
+end
+end
+if ne apply 0
+put camera add j 4 offset
+end
+end
+extent = ulong 8
+if ge get project_version 0 3
+extent = read_word
+end
+if or gt extent NO_SLOT or ge selected extent gt extent div sub n get project_cursor 0 8
+ret 0
+end
+put project_need 0 extent
+if ne apply 0
+if gt extent slot_count
+ret 0
+end
+for k ulong sub slot_count extent bound 4294967295
+i = add k extent
+put kind i EMPTY
+put nv i ulong 0
+put nt i ulong 0
+put hidden i ulong 0
+clear_effects i
+end
+end
 live_count = ulong 0
 found = ulong 0
-for i ulong 8
+for i ulong extent bound 4294967295
 ok = read_part i n apply
 if eq ok 0
 ret 0
@@ -264,6 +763,43 @@ note Validate the entire immutable buffer before touching the current document o
 if eq read_scene n 0 0
 ret 0
 end
+if eq reserve_slots get project_need 0 0
+ret 0
+end
+if eq reserve_graph get project_need 1 0
+ret 0
+end
 remember_scene
 ret read_scene n 1
+end
+
+note Store just the live words, not sixteen copies of each object's worst-case mesh capacity.
+note The spare channel keeps incoming file bytes and the previous cursor untouched during a swap.
+fn history_state slot ulong swap ulong to int
+if eq get snapshot_map 16 0
+for j ulong 17
+put snapshot_map j add j 1
+end
+end
+src = get snapshot_map slot
+dst = get snapshot_map 16
+put snapshot_channel 0 dst
+n = pack_scene
+if eq n 0
+put snapshot_channel 0 ulong 0
+ret 0
+end
+if ne swap 0
+put snapshot_channel 0 src
+ok = read_scene get snapshot_sizes slot 1
+if eq ok 0
+put snapshot_channel 0 ulong 0
+ret 0
+end
+end
+put snapshot_channel 0 ulong 0
+put snapshot_map slot dst
+put snapshot_map 16 src
+put snapshot_sizes slot n
+ret 1
 end

@@ -1,6 +1,1769 @@
 note SPDX-License-Identifier: MIT
 note Exercise the document and geometry without a window server or Foundation.
 text studio_tests "PASS studio geometry, keyframes, history, project validation and round trips\n"
+text pool_ok "PASS 300 objects, 13720 triangles, owner 299, large v3 restore, history, invalid graph and linked poses\n"
+text deform_ok "PASS bone interpolation, weighted vertices, graph branching, floor bounce, reverse seek and unchanged base mesh\n"
+text polygon_ok "PASS concave OBJ, relative indices, exponents, rejected bad indices, 65536 triangles on one mesh, save, undo and reload\n"
+text concave_obj "v 0 0 0\nv 2e+0 0 0\nv 2 2 0\nv 1 5e-1 0\nv 0 2 0\nf -5/1 -4/2 -3/3 -2/4 -1/5\n"
+text invalid_obj "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 -4 3\n"
+text dynamics_ok "PASS two-link IK reach and clamping, fixed collider, dynamic contacts, reverse seek, array and ring topology, socket reroute and history\n"
+text baked_ok "PASS unequal mass impact, Z damping, all 121 baked poses on two objects, hidden body, v5 reload, malformed mass, undo and redo\n"
+text join_ok "PASS nested Join, branch offsets, scale, animated orbit, repeated Mix, unused large array, independent instance indices and reload\n"
+
+fn test_bake to int
+reset_scene
+if ne bake_dynamics 0
+ret 92
+end
+for i ulong 3
+create_object i 0 mul f64 i 1.69f64 5.0f64 0.0f64 1.0f64 1
+put fx add mul i FX_SIZE 3 1.0f64
+put fx add mul i FX_SIZE 6 1.0f64
+end
+put hidden 2 ulong 1
+put fx 4 2.0f64
+put body_params 3 3.0f64
+seek_frame 1
+rebuild
+if or gt fabs add get physical 6 1.0f64 EPS gt fabs sub get physical 15 1.0f64 EPS
+ret 93
+end
+put body_params 1 3.0f64
+put body_params 2 1.25f64
+rebuild
+if or le get physical 8 0.0f64 ge get physical 8 3.0f64
+ret 94
+end
+positions = new f64 726 0.0f64
+for t ulong 121
+seek_frame t
+rebuild
+for k ulong 6
+src = add mul get first_vertex div k 3 3 rem k 3
+put positions add mul t 6 k get world_v src
+end
+end
+seek_frame 42
+rebuild
+if eq bake_dynamics 0
+ret 95
+end
+if or ne get playhead 0 42 or ne get fx 3 0.0f64 ne get fx add FX_SIZE 3 0.0f64
+ret 96
+end
+if or ne get fx add mul FX_SIZE 2 3 1.0f64 ne get poses add pose_pos 2 85 3 0.0f64
+ret 97
+end
+undo_scene 0
+if or ne get fx 3 1.0f64 ne get poses add pose_pos 1 48 3 0.0f64
+ret 98
+end
+undo_scene 1
+n = pack_scene
+if ne get project_bytes 7 uchar 53
+ret 99
+end
+reset_scene
+if eq restore_project n 0
+ret 100
+end
+if or ne get body_params 3 3.0f64 ne get body_params 2 1.25f64
+ret 101
+end
+for j ulong 121
+t = sub 120 j
+seek_frame t
+rebuild
+for k ulong 6
+src = add mul get first_vertex div k 3 3 rem k 3
+if gt fabs sub get positions add mul t 6 k get world_v src 0.0000001f64
+ret 102
+end
+end
+end
+note Final object's mass is followed by two parameters, joint count, label length and five vacant slots.
+for j ulong 8
+put project_bytes add sub n 80 j uchar 0
+end
+if ne restore_project n 0
+ret 103
+end
+w = write 1 baked_ok 0 len baked_ok
+ret 0
+end
+
+fn test_join to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 0
+put hidden 1 ulong 1
+put hidden 2 ulong 1
+ok = add_node 0 5 0 0 4294967295.0f64
+ok = add_node 0 5 0 0 3.0f64
+ok = add_node 0 7 0 0 4.0f64
+ok = add_node 0 5 3 0 2.0f64
+ok = add_node 0 9 2 4 1.25f64
+ok = add_node 0 10 5 0 0.5f64
+ok = add_node 0 9 6 5 -1.5f64
+ok = add_node 0 12 7 0 360.0f64
+if or eq ok 0 ne add_node 0 10 0 0 0.0f64 0
+ret 106
+end
+rebuild
+if or ne get copies 0 10 or ne get counts 1 120 ne get socket_need 1 0
+ret 107
+end
+if ne get world_t 324 add get local_t get triangle_base 0 uint 72
+ret 108
+end
+base = get vertex_base 0
+x = add get local_v base sub 1.25f64 mul 0.6f64 1.68f64
+y = add get local_v add base 1 4.0f64
+if or gt fabs sub get world_v 72 mul x 0.5f64 EPS gt fabs sub get world_v 73 mul y 0.5f64 EPS
+ret 109
+end
+if or gt fabs sub get world_v 192 sub x 1.5f64 EPS gt fabs sub get world_v 193 y EPS
+ret 110
+end
+seek_frame 60
+rebuild
+if gt fabs add get world_v 192 sub x 1.5f64 0.000001f64
+ret 111
+end
+ok = add_node 0 4 4 8 0.0f64
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 112
+end
+rebuild
+if or ne get copies 0 10 ne get world_v 0 get world_v 192
+ret 113
+end
+w = write 1 join_ok 0 len join_ok
+ret 0
+end
+text chain_ok "PASS 17-bone chain, endpoint, interpolated angles, mixed v4 scene, invalid UTF-8 and material rejection, face topology and undo\n"
+
+fn test_armature to int
+reset_scene
+put fx 0 1.0f64
+for j ulong 15
+if eq extend_chain 0 0
+ret 74
+end
+set_joint_angle 0 add j 2 f64 j
+end
+if ne joint_angle 0 10 8.0f64
+ret 75
+end
+solve_tip 0 -0.60f64 0.65f64 1.0f64
+forward_chain 0
+if or gt fabs add get chain_pose 68 0.60f64 0.00001f64 gt fabs sub get chain_pose 69 0.65f64 0.00001f64
+ret 76
+end
+for j ulong 17
+p = mul j 4
+x = sub get chain_pose add p 4 get chain_pose p
+y = sub get chain_pose add p 5 get chain_pose add p 1
+if gt fabs sub fsqrt fma x x mul y y div 1.0f64 17.0f64 0.000001f64
+ret 77
+end
+end
+set_joint_angle 0 14 -25.0f64
+key_bones 0 0 1.0f64
+set_joint_angle 0 14 45.0f64
+key_bones 0 60 1.0f64
+seek_frame 30
+if ne joint_angle 0 14 10.0f64
+ret 78
+end
+set_surface 2 0.04f64 0.2f64 0.72f64 0.33f64
+put label_buf 0 uchar 206
+put label_buf 1 uchar 169
+set_label 2 2
+n = pack_scene
+if ne get project_bytes 7 uchar 52
+ret 79
+end
+reset_scene
+if ne restore_project n 1
+ret 80
+end
+if or ne get extensions 0 15 ne joint_angle 0 14 10.0f64
+ret 81
+end
+if or ne name_length 2 2 ne get mats 19 0.33f64
+ret 82
+end
+seek_frame 60
+if ne joint_angle 0 14 45.0f64
+ret 83
+end
+before = get history 0
+note Five empty slots follow the four custom channels and the two UTF-8 bytes.
+put project_bytes sub n 80 uchar 255
+if ne restore_project n 0
+ret 84
+end
+put project_bytes sub n 80 uchar 169
+put project_bytes sub n 41 uchar 127
+if ne restore_project n 0
+ret 85
+end
+if or ne get history 0 before ne joint_angle 0 14 45.0f64
+ret 86
+end
+if or ne edit_face 0 12 144 1.0f64 0 ne edit_face 0 0 145 1.0f64 0
+ret 87
+end
+if ne get history 0 before
+ret 88
+end
+if ne edit_face 0 0 144 0.5f64 1
+ret 89
+end
+v = new f64 33 0.0f64
+t = new uint 54 uint 0
+copy_mesh 0 edit v edit t
+vol = mesh_signed_volume view v view t 18
+if gt fabs sub vol add mul 1.68f64 mul 1.68f64 1.68f64 mul 0.25f64 mul 1.68f64 1.68f64 0.000001f64
+ret 90
+end
+undo_scene 0
+if or ne get nt 0 12 ne get extensions 0 15
+ret 91
+end
+w = write 1 chain_ok 0 len chain_ok
+ret 0
+end
+
+fn test_dynamics to int
+reset_scene
+create_object 0 0 0.0f64 2.0f64 0.0f64 0.5f64 0
+create_object 1 0 0.0f64 0.0f64 0.0f64 0.5f64 1
+put hidden 2 ulong 1
+put fx 0 1.0f64
+solve_tip 0 -1.0f64 1.0f64 2.0f64
+if or gt fabs get fx 1 0.001f64 gt fabs sub get fx 2 90.0f64 0.001f64
+ret 63
+end
+solve_tip 0 0.0f64 3.0f64 2.0f64
+if gt fabs get fx 2 0.001f64
+ret 64
+end
+put fx 3 1.0f64
+put fx add FX_SIZE 3 2.0f64
+seek_frame 48
+rebuild
+if or ne get motion 4 0.0f64 eq fapprox body_min 0 1 body_max 1 1 0.00001f64 0
+ret 65
+end
+put fx add FX_SIZE 3 1.0f64
+seek_frame 72
+rebuild
+if or gt body_max 1 1 -0.15f64 lt body_min 0 1 sub body_max 1 1 0.000001f64
+ret 66
+end
+saved = get motion 1
+seek_frame 0
+rebuild
+if ne get motion 1 0.0f64
+ret 67
+end
+seek_frame 72
+rebuild
+if ne saved get motion 1
+ret 68
+end
+clear_effects 0
+put hidden 1 ulong 1
+if ne add_node 0 5 0 0 3.5f64 0
+ret 69
+end
+ok = add_node 0 5 0 0 7.0f64
+ok = add_node 0 7 1 0 1.0f64
+ok = add_node 0 6 0 0 11.0f64
+ok = add_node 0 4 2 3 0.4f64
+rebuild
+if or ne get counts 0 88 ne get counts 1 132
+ret 70
+end
+if or lt get world_t 36 uint 8 eq get world_v 0 get world_v 24
+ret 71
+end
+remember_scene
+put graph add node_pos 0 3 2 1.0f64
+rebuild
+if ne get copies 0 7
+ret 72
+end
+undo_scene 0
+rebuild
+if or ne get copies 0 11 ne get nt 0 12
+ret 73
+end
+w = write 1 dynamics_ok 0 len dynamics_ok
+ret 0
+end
+
+fn test_large_mesh to int
+if ne parse_obj concave_obj 1
+ret 49
+end
+if or ne get work_size 1 3 ne get work_v 10 0.5f64
+ret 50
+end
+area = 0.0f64
+for j ulong 3
+p = mul j 3
+a = mul ulong get work_t p 3
+b = mul ulong get work_t add p 1 3
+c = mul ulong get work_t add p 2 3
+ax = sub get work_v b get work_v a
+ay = sub get work_v add b 1 get work_v add a 1
+dx = sub get work_v c get work_v a
+dy = sub get work_v add c 1 get work_v add a 1
+cross = sub mul ax dy mul ay dx
+if le cross 0.0f64
+ret 51
+end
+area = add area cross
+end
+if or ne area 5.0f64 ne parse_obj invalid_obj 0
+ret 52
+end
+reset_scene
+for j ulong 2
+if ne modify j 11 1
+ret 53
+end
+end
+for j ulong 2
+if ne modify 1 11 1
+ret 54
+end
+end
+if ne get nt 1 65536
+ret 55
+end
+if or ne modify 1 10 1 ne modify 1 9 1
+ret 56
+end
+rebuild
+if or ne get counts 1 65840 ne get nt 0 48
+ret 57
+end
+n = pack_scene
+if or ne get project_bytes 7 uchar 51 lt n 1500000
+ret 58
+end
+reset_scene
+if ne restore_project n 1
+ret 59
+end
+if or ne get nt 1 65536 ne get nv 0 26
+ret 60
+end
+undo_scene 0
+if ne get nt 1 1024
+ret 61
+end
+undo_scene 1
+if ne get nt 1 65536
+ret 62
+end
+w = write 1 polygon_ok 0 len polygon_ok
+ret 0
+end
+
+fn test_growth to int
+reset_scene
+for i ulong 300
+slot = i
+if ge i 3
+slot = free_slot
+end
+if ne slot i
+ret 30
+end
+shape = ulong 0
+if lt i 10
+shape = 1
+end
+create_object slot shape f64 i 0.0f64 0.0f64 1.0f64 1
+end
+rebuild
+if or ne object_count 300 ne get counts 1 13720
+ret 31
+end
+if or ne get tri_owner 13719 299 ne get kind 9 1
+ret 32
+end
+put hidden 9 ulong 1
+put fx mul 299 FX_SIZE 1.0f64
+put fx add mul 299 FX_SIZE 2 75.0f64
+key_bones 299 40 1.0f64
+for j ulong 7
+if ne add_node 299 1 j 0 10.0f64 1
+ret 33
+end
+end
+if ne add_node 9 3 0 0 0.2f64 1
+ret 34
+end
+n = pack_scene
+if or le n 835584 ne get project_bytes 7 uchar 51
+ret 35
+end
+reset_scene
+if ne restore_project n 1
+ret 36
+end
+if or ne get active 0 299 or ne get hidden 9 1 ne get graph_size 299 7
+ret 37
+end
+if ne get fx add bone_key 299 40 2 75.0f64
+ret 38
+end
+undo_scene 0
+if ne object_count 3
+ret 39
+end
+undo_scene 1
+if or ne object_count 300 ne get graph node_pos 9 0 3.0f64
+ret 40
+end
+put project_bytes sub n 17 uchar 127
+if or ne restore_project n 0 ne object_count 300
+ret 41
+end
+w = write 1 pool_ok 0 len pool_ok
+ret 0
+end
+
+fn test_effects to int
+reset_scene
+create_object 0 0 0.0f64 2.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+key_bones 0 0 1.0f64
+put fx 2 90.0f64
+key_bones 0 60 1.0f64
+seek_frame 30
+if ne get fx 2 45.0f64
+ret 42
+end
+rebuild
+changed = ulong 0
+for j ulong 8
+p = mul j 3
+if eq fapprox get world_v p get local_v add get vertex_base 0 p 0.000001f64 0
+changed = add changed 1
+end
+end
+if ne changed 4
+ret 43
+end
+if ne add_node 0 1 1 0 30.0f64 0
+ret 44
+end
+ok = add_node 0 1 0 0 45.0f64
+ok = add_node 0 2 0 0 0.5f64
+ok = add_node 0 4 1 2 0.25f64
+ok = add_node 0 3 3 0 0.3f64
+put fx 3 1.0f64
+put fx 4 0.4f64
+put fx 6 0.6f64
+v = get local_v get vertex_base 0
+rebuild
+if or ne get local_v get vertex_base 0 v ne fapprox get signals 9 flerp get signals 3 get signals 6 0.25f64 0.00001f64 1
+ret 45
+end
+first = get world_v 1
+seek_frame 120
+rebuild
+for j ulong 8
+if lt get world_v add mul j 3 1 -1.00001f64
+ret 46
+end
+end
+if or eq first get world_v 1 le get motion 0 0.0f64
+ret 47
+end
+seek_frame 30
+rebuild
+if ne first get world_v 1
+ret 48
+end
+w = write 1 deform_ok 0 len deform_ok
+ret 0
+end
+
+text cloth_ok "PASS cloth pins, wind, rest lengths, reverse scrubbing, floor and box collision, v7 reload, damaged weight and bone rejection\n"
+text targets_ok "PASS two morph targets with distinct keys, painted subdivision across shared edges, mirror, inset, reload and undo\n"
+
+fn test_targets to int
+reset_scene
+if eq reserve_shapes 0 2 8 0
+ret 146
+end
+new_shape 0 0.25f64
+new_shape 0 0.75f64
+key_shapes 0 24 true
+paint_weight 0 0 1 0.8f64
+put shape_data add shape_pos 0 0 SHAPE_HEAD 0.5f64
+put shape_data add add shape_pos 0 1 SHAPE_HEAD 1 -0.25f64
+remember_scene
+if eq modify 0 11 0
+ret 147
+end
+if or ne get nv 0 26 ne get nt 0 48
+ret 148
+end
+midpoints = ulong 0
+for j ulong 26
+w = vertex_weight 0 j
+if eq w 0.4f64
+midpoints = add midpoints 1
+if ne get shape_data add add shape_pos 0 0 SHAPE_HEAD mul j 3 0.25f64
+ret 149
+end
+if ne get shape_data add add shape_pos 0 1 SHAPE_HEAD add mul j 3 1 -0.125f64
+ret 150
+end
+end
+end
+if lt midpoints 3
+ret 151
+end
+if eq modify 0 9 0
+ret 152
+end
+if ne get shape_data add shape_pos 0 0 SHAPE_HEAD -0.5f64
+ret 153
+end
+if eq edit_face 0 0 145 0.3f64 0
+ret 154
+end
+if or ne get nv 0 29 ne get shape_data add shape_pos 0 1 25 0.75f64
+ret 155
+end
+n = pack_scene
+if eq restore_project n 0
+ret 156
+end
+if or ne get shape_count 0 2 ne vertex_weight 0 0 0.8f64
+ret 157
+end
+for j ulong 3
+undo_scene 0
+end
+if or ne get nv 0 8 ne get shape_data add shape_pos 0 0 SHAPE_HEAD 0.5f64
+ret 158
+end
+w = write 1 targets_ok 0 len targets_ok
+ret 0
+end
+text weight_ok "PASS painted joint override, extrusion, storage relocation, undo, masked branches, indexed copies and animated fields\n"
+
+fn test_fabric to int
+reset_scene
+if ne add_fabric 0 4 0
+ret 121
+end
+if eq add_fabric 8 5 0
+ret 122
+end
+i = get active 0
+rebuild
+if or ne get nv i 54 ne get nt i 80
+ret 123
+end
+base = mul get first_vertex i 3
+start = add base 24
+initial = get world_v add start 1
+seam = get world_v add base 1
+seek_frame 15
+rebuild
+if or ne get world_v add base 1 seam ge get world_v add start 1 sub initial 0.05f64
+ret 124
+end
+z = get world_v add start 2
+if le z 0.10f64
+ret 125
+end
+if gt fabs sub fabric_distance start sub start 3 0.4f64 0.08f64
+ret 126
+end
+size = pack_scene
+if or ne get project_bytes 7 uchar 55 eq size 0
+ret 127
+end
+reset_scene
+if eq restore_project size 0
+ret 128
+end
+seek_frame 60
+rebuild
+seek_frame 15
+rebuild
+if or ne get world_v add start 2 z ne vertex_weight i 0 1.0f64
+ret 129
+end
+note Four trailing empty slots. The last paint sample is the final bone and weight pair.
+put project_cursor 0 sub size 40
+write_word bitcast ulong 1.5f64
+if ne restore_project size 0
+ret 130
+end
+put project_cursor 0 sub size 48
+write_word 2
+write_word bitcast ulong 0.5f64
+if ne restore_project size 0
+ret 131
+end
+put painted i ulong 0
+put fx add mul i FX_SIZE 4 0.0f64
+put body_params add mul i 3 1 0.0f64
+seek_frame 30
+rebuild
+if gt fabs add get world_v add start 1 1.0f64 0.000001f64
+ret 132
+end
+create_object 4 0 0.0f64 -2.0f64 0.0f64 2.5f64 3
+put fx add mul 4 FX_SIZE 3 2.0f64
+rebuild
+if lt get world_v add start 1 0.099f64
+ret 133
+end
+w = write 1 cloth_ok 0 len cloth_ok
+ret 0
+end
+
+fn test_weights to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+put fx 2 90.0f64
+rebuild
+origin = get world_v 0
+paint_weight 0 0 1 1.0f64
+rebuild
+if lt fabs sub origin get world_v 0 1.0f64
+ret 134
+end
+target = get world_v 0
+paint_weight 0 0 1 0.25f64
+if eq reserve_mesh 0 add get mesh_capacity 0 1 12 0
+ret 135
+end
+rebuild
+if gt fabs sub get world_v 0 flerp origin target 0.25f64 EPS
+ret 136
+end
+expected = new f64 3 0.0f64
+for j ulong 3
+put expected j vertex_weight 0 ulong get local_t add get triangle_base 0 j
+end
+if eq edit_face 0 0 144 0.2f64 0
+ret 137
+end
+for j ulong 3
+if ne vertex_weight 0 add 8 j get expected j
+ret 138
+end
+end
+undo_scene 0
+if or ne get nv 0 8 ne vertex_weight 0 0 0.25f64
+ret 139
+end
+put fx 0 0.0f64
+ok = add_node 0 7 0 0 4.0f64
+ok = add_node 0 17 0 1 1.0f64
+ok = add_node 0 24 2 0 2.0f64
+ok = add_node 0 5 3 0 3.0f64
+ok = add_node 0 18 4 0 1.5f64
+rebuild
+y = get local_v add get vertex_base 0 1
+if or gt fabs sub get world_v 1 add y 1.5f64 EPS gt fabs sub get world_v 49 add y 4.5f64 EPS
+ret 140
+end
+ok = add_node 0 19 5 0 90.0f64
+ok = add_node 0 21 6 0 0.5f64
+ok = add_node 0 20 7 0 0.25f64
+rebuild
+if gt fabs sub get world_v 25 1.51f64 0.00001f64
+ret 141
+end
+ok = add_node 0 22 0 8 1.0f64
+ok = add_node 0 23 9 0 0.35f64
+rebuild
+if ne get copies 0 3
+ret 142
+end
+baseline = get world_v 1
+seek_frame 30
+rebuild
+if lt fabs sub get world_v 1 baseline 0.1f64
+ret 143
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 144
+end
+if or ne get graph_size 0 10 ne vertex_weight 0 0 0.25f64
+ret 145
+end
+w = write 1 weight_ok 0 len weight_ok
+ret 0
+end
+
+text axes_ok "PASS XZY matrix, inverse, mixed v8 restore, exact animated scales, physics bake, undo and damaged scale rejection\n"
+fn test_axes to int
+reset_scene
+put tx 4 90.0f64
+put axes 0 2.0f64
+put axes 1 3.0f64
+put axes 2 4.0f64
+put axes 3 90.0f64
+put axes 4 90.0f64
+prepare_axes 0
+x = axis_vector 0 1.0f64 2.0f64 3.0f64
+y = axis_vector 1 1.0f64 2.0f64 3.0f64
+z = axis_vector 2 1.0f64 2.0f64 3.0f64
+cache_texture_axes 0
+if or gt fabs sub x 6.0f64 0.00001f64 or gt fabs sub y 2.0f64 0.00001f64 gt fabs add z 12.0f64 0.00001f64
+ret 159
+end
+for k ulong 3
+if gt fabs sub texture_axis mul k 3 x y z f64 add k 1 0.000001f64
+ret 208
+end
+if gt fabs sub local_axis k x y z f64 add k 1 0.000001f64
+ret 160
+end
+end
+record_pose 0 0
+put fx 3 1.0f64
+seek_frame 60
+if or ne get axes 0 1.5f64 ne get axes 4 45.0f64
+ret 161
+end
+if eq bake_dynamics 0
+ret 162
+end
+if ne get axis_keys add pose_pos 0 60 4 45.0f64
+ret 163
+end
+undo_scene 0
+if or ne get fx 3 1.0f64 ne get poses add pose_pos 0 60 3 0.0f64
+ret 164
+end
+size = pack_scene
+reset_scene
+if or ne get project_bytes 7 uchar 56 eq restore_project size 0
+ret 165
+end
+if or ne get axes 3 45.0f64 ne get axes 5 1.0f64
+ret 166
+end
+if ne restore_project sub size 1 0
+ret 167
+end
+put kind 1 EMPTY
+put kind 2 EMPTY
+size = pack_scene
+put project_cursor 0 sub size 4936
+write_word bitcast ulong 0.0f64
+if or ne restore_project size 0 ne get axes 0 1.5f64
+ret 168
+end
+w = write 1 axes_ok 0 len axes_ok
+ret 0
+end
+
+text tracks_ok "PASS sparse node keys, out-of-order insertion, replace, erase, copy, v9 reload, invalid time and amount, static copy counts\n"
+text clip_ok "PASS 121 frames of rig, transformed cloth and keyed graph baked to editable shapes, every vertex compared, cancel, undo and redo\n"
+
+fn test_amounts to int
+reset_scene
+if eq add_node 0 5 0 0 2.0f64 0
+ret 169
+end
+if ne key_amount 0 0 0 true 0
+ret 170
+end
+a = add_node 0 7 1 0 2.0f64
+b = add_node 0 10 2 0 1.25f64
+if or eq a 0 eq b 0
+ret 171
+end
+for j ulong 6
+t = sub ulong 100 mul j 20
+put graph 11 fma f64 t 0.01f64 1.0f64
+if eq key_amount 0 2 t true 0
+ret 172
+end
+end
+rc = key_amount 0 1 90 true
+put graph 7 -1.0f64
+rc = key_amount 0 1 30 true
+put graph 7 -2.0f64
+rc = key_amount 0 1 30 true
+if or ne get amount_count 0 8 not has_amount 0 2 0
+ret 173
+end
+seek_frame 45
+if or ne get graph 7 -1.0f64 gt fabs sub get graph 11 1.45f64 EPS
+ret 174
+end
+seek_frame 120
+if or ne get graph 7 2.0f64 ne get graph 11 2.0f64
+ret 175
+end
+if eq reserve_amounts 1 8 0
+ret 176
+end
+copy_effects 0 1
+rc = key_amount 0 1 30 false
+if or has_amount 0 1 30 not has_amount 1 1 30
+ret 177
+end
+undo_scene 0
+if ne get amount_count 0 8
+ret 178
+end
+n = pack_scene
+reset_scene
+if or ne get project_bytes 7 uchar 57 eq restore_project n 0
+ret 179
+end
+seek_frame 60
+if or ne get graph 7 0.0f64 ne get graph add node_pos 1 1 3 0.0f64
+ret 180
+end
+note Header, cube, effect header, static Array and first keyed Lift.
+p = mul add ulong 25 add 675 add FX_SIZE 11 8
+put project_cursor 0 p
+if ne read_word 30
+ret 181
+end
+put project_cursor 0 p
+write_word 121
+if ne restore_project n 0
+ret 182
+end
+put project_cursor 0 p
+write_word 30
+write_word bitcast ulong 361.0f64
+if or ne restore_project n 0 ne get amount_count 0 8
+ret 183
+end
+w = write 1 tracks_ok 0 len tracks_ok
+ret 0
+end
+
+fn test_clip to int
+reset_scene
+if eq add_fabric 3 2 0
+ret 184
+end
+i = get active 0
+put axes add mul i 5 3 19.0f64
+put axes add mul i 5 1 1.2f64
+put fx mul i FX_SIZE 1.0f64
+put fx add mul i FX_SIZE 1 17.0f64
+key_bones i 60 1.0f64
+put fx add mul i FX_SIZE 1 -15.0f64
+key_bones i 0 1.0f64
+r = add_node i 7 0 0 0.2f64
+r = key_amount i 0 12 true
+put graph add node_pos i 0 3 -0.25f64
+r = key_amount i 0 82 true
+samples = new f64 4356 0.0f64
+for t ulong 121
+seek_frame t
+rebuild
+for k ulong 36
+put samples add mul t 36 k get world_v add mul get first_vertex i 3 k
+end
+end
+seek_frame 32
+before = get history 0
+if eq clip_start i 0
+ret 185
+end
+r = clip_step
+if or ne clip_finish false 0 ne get history 0 before
+ret 186
+end
+if or ne get playhead 0 32 not cloth_enabled i
+ret 187
+end
+if eq clip_start i 0
+ret 188
+end
+for t ulong 121
+if eq clip_step 0
+ret 189
+end
+end
+if eq clip_finish true 0
+ret 190
+end
+if or ne get shape_count i 120 or cloth_enabled i ne get graph_size i 0
+ret 191
+end
+undo_scene 0
+if or not cloth_enabled i ne get amount_count i 2
+ret 192
+end
+undo_scene 1
+for t ulong 121
+seek_frame t
+rebuild
+for k ulong 36
+v = get world_v add mul get first_vertex i 3 k
+if gt fabs sub v get samples add mul t 36 k 0.000001f64
+ret 193
+end
+end
+end
+w = write 1 clip_ok 0 len clip_ok
+ret 0
+end
+
+text group_ok "PASS sparse multi-joint skinning, growth, locked weights, shared midpoint, extrusion, undo, independent duplicate and corrupt v10 rejection\n"
+fn test_groups to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+put fx 2 90.0f64
+rebuild
+u = get world_v 0
+paint_weight 0 0 1 1.0f64
+rebuild
+w = get world_v 0
+put painted 0 ulong 0
+if eq reserve_groups 0 17 0
+ret 194
+end
+put group_count 0 ulong 17
+for k ulong 17
+put group_lock add get group_base 0 k uchar 0
+put group_names mul add get group_base 0 k NAME_BYTES uchar 0
+end
+for j ulong 8
+put member_count member_vertex 0 j ulong 0
+end
+v = member_vertex 0 0
+r = assign_member v 0 0.75f64
+r = assign_member v 1 0.25f64
+r = assign_member v 16 0.2f64
+put group_lock add get group_base 0 16 uchar 1
+rebuild
+if gt fabs sub get world_v 0 flerp u w 0.25f64 EPS
+ret 195
+end
+if eq normalize_groups 0 0
+ret 196
+end
+if or gt fabs sub group_value v 0 0.6f64 EPS ne group_value v 16 0.2f64
+ret 197
+end
+if eq reserve_mesh 0 add get mesh_capacity 0 1 12 0
+ret 198
+end
+face = new ulong 3 ulong 0
+for k ulong 3
+put face k ulong get local_t add get triangle_base 0 k
+end
+if eq edit_face 0 0 144 0.25f64 0
+ret 199
+end
+for k ulong 3
+a = member_vertex 0 get face k
+if ne group_value a 0 group_value member_vertex 0 add 8 k 0
+ret 200
+end
+end
+undo_scene 0
+if eq refine_mesh 0 0
+ret 201
+end
+hits = ulong 0
+for j ulong sub get nv 0 8
+v = member_vertex 0 add j 8
+if ne group_value v 16 0.0f64
+if or ne group_value v 16 0.1f64 gt fabs sub group_value v 0 0.3f64 EPS
+ret 202
+end
+hits = add hits 1
+end
+end
+if lt hits 3
+ret 203
+end
+if eq prepare_group_copy 0 1 0
+ret 204
+end
+copy_groups 0 1
+r = assign_member member_vertex 1 0 0 0.1f64
+if lt group_value member_vertex 0 0 0 0.5f64
+ret 205
+end
+put kind 1 EMPTY
+put kind 2 EMPTY
+size = pack_scene
+if eq restore_project size 0
+ret 206
+end
+put project_cursor 0 sub size add 56 mul 8 group_words 0
+write_word 4294967296
+if ne restore_project size 0
+ret 207
+end
+wrote = write 1 group_ok 0 len group_ok
+ret 0
+end
+
+text spatial_ok "PASS 3D bind parity, branching, sibling isolation, XYZ interpolation, spatial IK, mixed v11, invalid parent rejection and undo\n"
+fn test_spatial to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+set_joint_angle 0 0 18.0f64
+set_joint_angle 0 1 -45.0f64
+rebuild
+expected = new f64 24 0.0f64
+for j ulong 24
+put expected j get world_v j
+end
+if eq make_spatial 0 0
+ret 209
+end
+rebuild
+for j ulong 24
+if gt fabs sub get expected j get world_v j 0.000001f64
+ret 210
+end
+end
+set_joint_angle 0 0 0.0f64
+set_joint_angle 0 1 0.0f64
+if eq add_child 0 0 0
+ret 211
+end
+if ne get rig_data rig_pos 0 2 1.0f64
+ret 212
+end
+key_bones 0 0 1.0f64
+put rig_data bone_track 0 1 0 90.0f64
+put rig_data bone_track 0 2 1 42.0f64
+key_bones 0 60 1.0f64
+forward_spatial 0
+if or gt fabs sub rig_point 0 1 1 2 0.84f64 0.00001f64 gt fabs rig_point 0 2 1 2 0.00001f64
+ret 213
+end
+seek_frame 30
+if or ne get rig_data bone_track 0 1 0 45.0f64 ne get rig_data bone_track 0 2 1 21.0f64
+ret 214
+end
+seek_frame 0
+solve_spatial 0 1 0.5f64 0.1f64 0.3f64
+if or gt fabs sub rig_point 0 1 1 0 0.5f64 0.0001f64 gt fabs sub rig_point 0 1 1 1 0.1f64 0.0001f64
+ret 215
+end
+if or gt fabs sub rig_point 0 1 1 2 0.3f64 0.0001f64 ne joint_angle 0 2 0.0f64
+ret 216
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 217
+end
+if or ne get rig_count 0 3 ne get rig_count 1 0
+ret 218
+end
+seek_frame 60
+if ne get rig_data bone_track 0 2 1 42.0f64
+ret 219
+end
+undo_scene 0
+if ne get rig_count 0 0
+ret 220
+end
+undo_scene 1
+if ne get rig_count 0 3
+ret 221
+end
+put rig_data rig_pos 0 2 3.0f64
+bad = pack_scene
+put rig_data rig_pos 0 2 1.0f64
+if ne restore_project bad 0
+ret 222
+end
+w = write 1 spatial_ok 0 len spatial_ok
+ret 0
+end
+
+text extra_ok "PASS group field, snapping, sphere projection, jitter, Grid, Helix, two keyed rotation axes, v12 round trip and old-version rejection\n"
+text fold_ok "PASS cloth self-contact: coincidence, pinned point, negative grid boundary, unequal mobility, replay, reload and v11 rejection\n"
+
+fn test_folds to int
+reset_scene
+if eq add_fabric 4 3 0
+ret 223
+end
+i = get active 0
+put fx add mul i FX_SIZE 3 4.0f64
+rebuild
+start = mul get first_vertex i 3
+n = get nv i
+if eq fabric_setup i start n mul get nt i 3 0
+ret 224
+end
+for k ulong 3
+put world_v add start add k 12 get world_v add start k
+end
+fold_contacts start n
+if lt fabric_distance start add start 12 0.22f64
+ret 225
+end
+for k ulong 3
+if ne get world_v add start k get fabric_rest k
+ret 226
+end
+end
+put world_v start -0.01f64
+put world_v add start 12 0.01f64
+note Isolate this pair from the middle column of the cloth at x=0.
+put world_v add start 1 4.0f64
+put world_v add start 13 4.0f64
+put fabric_free 0 0.5f64
+fold_contacts start n
+if or lt fabric_distance start add start 12 0.22f64 ge get world_v start -0.01f64
+ret 227
+end
+if gt fabs add mul 2.0f64 add get world_v start 0.01f64 sub get world_v add start 12 0.01f64 EPS
+ret 228
+end
+seek_frame 17
+rebuild
+z = get world_v add start 14
+size = pack_scene
+reset_scene
+if or eq restore_project size 0 ne get project_version 0 12
+ret 229
+end
+seek_frame 28
+rebuild
+seek_frame 17
+rebuild
+if or ne get world_v add start 14 z ne get fx add mul i FX_SIZE 3 4.0f64
+ret 230
+end
+put project_bytes 7 uchar 49
+if ne restore_project size 0
+ret 231
+end
+w = write 1 fold_ok 0 len fold_ok
+ret 0
+end
+
+fn test_extra_nodes to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+if eq append_group 0 0
+ret 232
+end
+v = member_vertex 0 0
+if eq assign_member v 0 0.25f64 0
+ret 233
+end
+ok = add_node 0 7 0 0 4.0f64
+ok = add_node 0 25 0 1 1.0f64
+rebuild
+b = get vertex_base 0
+if or gt fabs sub get world_v 1 add 1.0f64 get local_v add b 1 EPS ne get world_v 4 get local_v add b 4
+ret 234
+end
+if or ne key_amount 0 1 1 true 0 ne add_node 0 26 0 0 0.0f64 0
+ret 235
+end
+ok = add_node 0 26 0 0 0.5f64
+rebuild
+if or ne fabs get world_v 0 1.0f64 ne snap_component -0.25f64 0.5f64 -0.5f64
+ret 236
+end
+ok = add_node 0 27 3 0 2.0f64
+rebuild
+r = 0.0f64
+for k ulong 3
+r = fma get world_v k get world_v k r
+end
+if gt fabs sub r 4.0f64 EPS
+ret 237
+end
+ok = add_node 0 29 4 0 7.0f64
+rebuild
+if or ne get copies 0 7 or le get world_v 24 get world_v 0 le get world_v 74 get world_v 2
+ret 238
+end
+ok = add_node 0 28 5 0 0.1f64
+rebuild
+x = get world_v 0
+if or eq point_noise 0 0 0 point_noise 0 1 0 gt fabs point_noise 0 0 1 1.0f64
+ret 239
+end
+rebuild
+if ne get world_v 0 x
+ret 240
+end
+ok = add_node 0 30 0 0 16.0f64
+rebuild
+if or ne get copies 0 16 le get world_v 25 get world_v 1
+ret 241
+end
+if or ne add_node 0 29 0 0 2.5f64 0 ne key_amount 0 6 1 true 0
+ret 242
+end
+ok = add_node 0 31 7 0 0.0f64
+ok = add_node 0 32 8 0 0.0f64
+for j ulong 2
+idx = add 7 j
+ok = key_amount 0 idx 0 true
+put graph add node_pos 0 idx 3 180.0f64
+ok = key_amount 0 idx 60 true
+end
+y = get world_v 1
+z = get world_v 2
+seek_frame 30
+rebuild
+if or gt fabs sub get world_v 0 z 0.00001f64 gt fabs sub get world_v 2 y 0.00001f64
+ret 243
+end
+size = pack_scene
+reset_scene
+if eq restore_project size 0
+ret 244
+end
+rebuild
+if or ne get amount_count 0 4 ne get copies 0 16
+ret 245
+end
+put project_bytes 7 uchar 49
+if ne restore_project size 0
+ret 246
+end
+w = write 1 extra_ok 0 len extra_ok
+ret 0
+end
+
+text edges_ok "PASS local split, midpoint morph, painted and group interpolation, diagonal rotation, signed volume, boundary, nonmanifold, undo and animated rig reflection\n"
+fn test_edge_ops to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+if ne edit_edge 0 0 1 true 0
+ret 247
+end
+if eq edit_edge 0 0 0 true 0
+ret 248
+end
+if or ne staged_corner 0 0 1 ne staged_corner 0 1 3
+ret 249
+end
+v = new f64 27 0.0f64
+t = new uint 42 uint 0
+copy_mesh 0 edit v edit t
+volume = mul 1.68f64 mul 1.68f64 1.68f64
+if gt fabs sub mesh_signed_volume view v view t 12 volume EPS
+ret 250
+end
+undo_scene 0
+ok = append_group 0
+ok = assign_member member_vertex 0 0 0 0.6f64
+paint_weight 0 2 1 0.8f64
+ok = reserve_shapes 0 2 9
+new_shape 0 0.5f64
+new_shape 0 0.25f64
+put shape_data add shape_pos 0 1 SHAPE_HEAD 0.7f64
+if eq edit_edge 0 0 0 false 0
+ret 251
+end
+copy_mesh 0 edit v edit t
+if or ne get nv 0 9 or ne get nt 0 14 gt fabs sub mesh_signed_volume view v view t 14 volume EPS
+ret 252
+end
+if or ne vertex_weight 0 8 0.4f64 or ne group_value member_vertex 0 8 0 0.3f64 ne get shape_data add add shape_pos 0 1 SHAPE_HEAD 24 0.35f64
+ret 253
+end
+undo_scene 0
+if or ne get nv 0 8 ne get shape_data add shape_pos 0 1 SHAPE_HEAD 0.7f64
+ret 254
+end
+put nt 0 ulong 1
+if or ne edit_edge 0 0 0 true 0 eq edit_edge 0 0 0 false 0
+ret 255
+end
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+p = get triangle_base 0
+put local_t add p 6 uint 2
+put local_t add p 7 uint 0
+if ne edit_edge 0 0 0 false 0
+ret 91
+end
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+ok = make_spatial 0
+ok = add_child 0 1
+paint_weight 0 0 2 1.0f64
+key_bones 0 0 1.0f64
+put rig_data bone_track 0 0 0 45.0f64
+put rig_data bone_track 0 1 1 28.0f64
+put rig_data add rig_pos 0 1 1 0.3f64
+set_joint_angle 0 1 18.0f64
+set_joint_angle 0 2 -55.0f64
+key_bones 0 60 1.0f64
+seek_frame 30
+rebuild
+for k ulong 24
+put v k get world_v k
+end
+ok = modify 0 9
+seek_frame 0
+seek_frame 30
+rebuild
+for k ulong 24
+expected = get v k
+if eq rem k 3 0
+expected = neg expected
+end
+if gt fabs sub get world_v k expected 0.000001f64
+ret 92
+end
+end
+w = write 1 edges_ok 0 len edges_ok
+ret 0
+end
+
+text timing_ok "PASS retime mixed keys, sorted sparse node tracks, IK chain and XYZ pose, object isolation, interpolation, v13 reload, occupied target, undo and redo\n"
+fn test_timing to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+ok = make_spatial 0
+ok = add_child 0 1
+ok = reserve_shapes 0 1 8
+new_shape 0 0.0f64
+ok = add_node 0 1 0 0 0.0f64
+ok = add_node 0 2 1 0 0.0f64
+record_pose 0 0
+key_bones 0 0 1.0f64
+key_shapes 0 0 true
+ok = key_amount 0 0 0 true
+ok = key_amount 0 1 12 true
+put tx 0 8.0f64
+put axes 3 80.0f64
+put shape_data shape_pos 0 0 1.0f64
+put rig_data bone_track 0 1 0 40.0f64
+put rig_data bone_track 0 2 1 -40.0f64
+set_joint_angle 0 2 64.0f64
+put graph 3 16.0f64
+put graph 7 -4.0f64
+record_pose 0 40
+key_bones 0 40 1.0f64
+key_shapes 0 40 true
+ok = key_amount 0 0 40 true
+ok = key_amount 0 1 40 true
+seek_frame 10
+if or ne get tx 0 1.25f64 ne joint_angle 0 2 16.0f64
+ret 21
+end
+ok = change_tween 0 1
+if or ne get tx 0 0.0f64 or ne get graph 3 0.0f64 ne get shape_data shape_pos 0 0 0.0f64
+ret 22
+end
+seek_frame 40
+if or ne get graph 3 16.0f64 ne get rig_data bone_track 0 2 1 -40.0f64
+ret 23
+end
+seek_frame 10
+ok = change_tween 0 3
+if or ne get graph 3 2.5f64 or ne get rig_data bone_track 0 1 0 6.25f64 ne get shape_data shape_pos 0 0 0.15625f64
+ret 24
+end
+ok = change_tween 0 2
+if or ne get tx 0 2.0f64 ne get axes 3 20.0f64
+ret 25
+end
+record_pose 1 15
+before = get history 0
+if or ne retime_frame 0 40 12 false 0 ne retime_frame 0 40 121 true 0
+ret 26
+end
+if or ne get history 0 before ne next_key 0 0 false 40
+ret 27
+end
+if eq retime_frame 0 40 15 true 0
+ret 28
+end
+if or ne get amount_count 0 6 or ne next_key 0 12 true 15 ne next_key 0 15 true 40
+ret 29
+end
+if eq retime_frame 0 15 5 false 0
+ret 30
+end
+marked = new ulong 121 ulong 0
+keyed_frames 0 edit marked
+if or ne get marked 5 5 or ne get marked 15 0 ne get marked 40 5
+ret 31
+end
+if or not has_amount 0 1 5 or not has_amount 0 1 12 eq get poses add pose_pos 1 15 3 0.0f64
+ret 32
+end
+seek_frame 0
+seek_frame 5
+if or ne joint_angle 0 2 64.0f64 or ne get rig_data bone_track 0 1 0 40.0f64 ne get rig_data bone_track 0 2 1 -40.0f64
+ret 33
+end
+if or ne get graph 7 -4.0f64 or ne get axes 3 80.0f64 ne get shape_data shape_pos 0 0 1.0f64
+ret 34
+end
+ok = retime_frame 0 5 121 false
+if or ne next_key 0 0 true 12 ne get amount_count 0 4
+ret 35
+end
+undo_scene 0
+if or ne next_key 0 0 true 5 ne get amount_count 0 6
+ret 36
+end
+undo_scene 1
+if ne next_key 0 0 true 12
+ret 37
+end
+n = pack_scene
+if ne get project_version 0 13
+ret 38
+end
+reset_scene
+if ne restore_project n 1
+ret 39
+end
+seek_frame 10
+if or ne get tween_mode 0 2 or ne get tween_mode 1 0 ne get tx 0 2.0f64
+ret 40
+end
+put project_bytes sub n 48 uchar 4
+if ne restore_project n 0
+ret 41
+end
+put project_bytes sub n 48 uchar 0
+put project_bytes 7 uchar 50
+if ne restore_project n 0
+ret 42
+end
+w = write 1 timing_ok 0 len timing_ok
+ret 0
+end
+
+text offsets_ok "PASS translated poses: rotated parent, independent child, mirror, mixed retime, v15 reload, invalid offset and v11 cleanup\n"
+fn test_offsets to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+put fx 0 1.0f64
+ok = make_spatial 0
+ok = add_child 0 0
+set_joint_angle 0 0 90.0f64
+key_bones 0 0 1.0f64
+put rig_data bone_track 0 0 2 0.6f64
+put rig_data bone_track 0 1 2 1.0f64
+put rig_data bone_track 0 1 3 0.4f64
+put rig_data bone_track 0 1 4 -0.8f64
+key_bones 0 40 1.0f64
+seek_frame 20
+forward_spatial 0
+if gt fabs sub sub rig_point 0 1 0 1 rig_point 0 2 0 1 0.5f64 0.000001f64
+ret 77
+end
+if gt fabs add sub rig_point 0 1 0 0 rig_point 0 2 0 0 0.2f64 0.000001f64
+ret 78
+end
+if gt fabs add rig_point 0 1 0 2 0.4f64 0.000001f64
+ret 79
+end
+if eq retime_frame 0 40 80 false 0
+ret 80
+end
+seek_frame 40
+if ne get rig_data bone_track 0 1 4 -0.4f64
+ret 81
+end
+forward_spatial 0
+old = rig_point 0 1 1 0
+ok = modify 0 9
+seek_frame 0
+seek_frame 40
+forward_spatial 0
+if gt fabs add rig_point 0 1 1 0 old 0.000001f64
+ret 82
+end
+size = pack_scene
+if ne get project_version 0 15
+ret 83
+end
+reset_scene
+if eq restore_project size 0
+ret 84
+end
+seek_frame 80
+if or ne get rig_data bone_track 0 1 2 -1.0f64 ne get rig_data bone_track 0 0 2 -0.6f64
+ret 85
+end
+put rig_data bone_track 0 1 2 1000001.0f64
+size = pack_scene
+put rig_data bone_track 0 1 2 -1.0f64
+if ne restore_project size 0
+ret 86
+end
+for j ulong 3
+for k ulong sub RIG_STRIDE BONE_WORDS
+put rig_data add bone_track 0 j 2 k 0.0f64
+end
+end
+size = pack_scene
+if ne get project_version 0 11
+ret 87
+end
+put rig_data bone_track 0 1 2 2.0f64
+if eq restore_project size 0
+ret 88
+end
+if has_joint_offsets 0
+ret 89
+end
+w = write 1 offsets_ok 0 len offsets_ok
+ret 0
+end
+
+text cap_ok "PASS triangular and quad boundary fill, winding, volume, group and shape preservation, closed mesh and duplicate rejection, undo and redo\n"
+fn open_edge i ulong to ulong
+if eq stage_source i 0 0 0
+ret NO_SLOT
+end
+if eq pair_corners mul get nt i 3 false 0 0
+ret NO_SLOT
+end
+for e ulong mul get nt i 3 bound 6442450941
+h = edge_bucket get corner_vertex e get corner_vertex next_corner e
+if eq get edge_second h 0
+ret e
+end
+end
+ret NO_SLOT
+end
+
+fn test_boundary to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+before = get history 0
+if ne fill_boundary 0 0 0 0
+ret 43
+end
+if ne get history 0 before
+ret 44
+end
+ok = append_group 0
+ok = assign_member member_vertex 0 0 0 0.75f64
+ok = reserve_shapes 0 1 8
+new_shape 0 0.5f64
+put shape_data add shape_pos 0 0 SHAPE_HEAD 0.25f64
+ok = edit_face 0 0 146 0.0f64
+e = open_edge 0
+if eq fill_boundary 0 div e 3 rem e 3 0
+ret 45
+end
+if or ne get nt 0 12 ne open_edge 0 NO_SLOT
+ret 46
+end
+undo_scene 0
+if ne get nt 0 11
+ret 47
+end
+ok = edit_face 0 1 146 0.0f64
+e = open_edge 0
+if eq fill_boundary 0 div e 3 rem e 3 0
+ret 48
+end
+v = new f64 24 0.0f64
+t = new uint 36 uint 0
+copy_mesh 0 edit v edit t
+if gt fabs sub mesh_signed_volume view v view t 12 mul 1.68f64 mul 1.68f64 1.68f64 EPS
+ret 49
+end
+undo_scene 0
+if ne get nt 0 10
+ret 50
+end
+undo_scene 1
+if or ne get nt 0 12 ne get nv 0 8
+ret 51
+end
+if or ne group_value member_vertex 0 0 0 0.75f64 ne get shape_data add shape_pos 0 0 SHAPE_HEAD 0.25f64
+ret 52
+end
+put nt 0 ulong 1
+if ne fill_boundary 0 0 0 0
+ret 53
+end
+w = write 1 cap_ok 0 len cap_ok
+ret 0
+end
+
+text bend_ok "PASS cloth bending: 107 interior springs, pinned seam, self-contact, repeatable reverse seeking, v14 reload and zero stiffness fallback\n"
+fn test_bend to int
+reset_scene
+if eq add_fabric 8 5 0
+ret 54
+end
+i = get active 0
+put fx add mul i FX_SIZE 3 4.0f64
+seek_frame 22
+rebuild
+p = mul get first_vertex i 3
+seam = get world_v add p 1
+tip = get world_v add p 26
+if ne get bend_count 0 0
+ret 55
+end
+put cloth_bend i 0.8f64
+rebuild
+stiff = get world_v add p 26
+if or ne get bend_count 0 107 le fabs sub stiff tip 0.00001f64
+ret 56
+end
+if ne get world_v add p 1 seam
+ret 57
+end
+size = pack_scene
+if ne get project_version 0 14
+ret 58
+end
+reset_scene
+if eq restore_project size 0
+ret 59
+end
+seek_frame 9
+rebuild
+seek_frame 22
+rebuild
+if or ne get cloth_bend i 0.8f64 ne get world_v add p 26 stiff
+ret 60
+end
+put cloth_bend i 0.0f64
+rebuild
+if or ne get bend_count 0 0 ne get world_v add p 26 tip
+ret 61
+end
+w = write 1 bend_ok 0 len bend_ok
+ret 0
+end
+
+text branch_ok "PASS graph output, muted Join and Array demand, cloned animation, deleted links, slot growth, v14 reload, malformed output, stiffness and flag rejection\n"
+fn test_branches to int
+reset_scene
+create_object 0 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+ok = add_node 0 5 0 0 5.0f64
+ok = add_node 0 6 0 0 7.0f64
+ok = add_node 0 9 1 2 0.0f64
+ok = key_amount 0 2 0 true
+put graph 11 2.0f64
+ok = key_amount 0 2 60 true
+ok = switch_node 0 3 true
+rebuild
+if or ne get copies 0 5 ne get socket_need 2 0
+ret 62
+end
+ok = switch_node 0 1 true
+rebuild
+if or ne get copies 0 1 ne get world_v 0 get local_v get vertex_base 0
+ret 63
+end
+ok = switch_node 0 3 false
+ok = switch_node 0 2 false
+rebuild
+if or ne get copies 0 7 or ne get socket_need 1 0 ne get socket_need 3 0
+ret 64
+end
+ok = switch_node 0 3 true
+ok = clone_node 0 3
+seek_frame 30
+rebuild
+if or ne get copies 0 8 or ne get amount_count 0 4 ne get graph 15 1.0f64
+ret 65
+end
+put graph 15 6.0f64
+ok = key_amount 0 3 30 true
+seek_frame 30
+if or ne get graph 11 1.0f64 ne get graph 15 6.0f64
+ret 66
+end
+ok = switch_node 0 3 false
+put cloth_bend 0 0.75f64
+size = pack_scene
+if ne get project_version 0 14
+ret 67
+end
+reset_scene
+if eq restore_project size 0
+ret 68
+end
+rebuild
+if or ne get copies 0 8 or ne output_socket 0 3 ne active_opcode node_pos 0 0 0
+ret 69
+end
+remember_scene
+unlink_node 0 1
+rebuild
+if or ne output_socket 0 2 or ne get copies 0 8 not has_amount 0 2 30
+ret 70
+end
+undo_scene 0
+if or ne output_socket 0 3 ne get cloth_bend 0 0.75f64
+ret 71
+end
+note Header contains 25 words; first object has 615 fixed words before mesh coordinates.
+base = mul add ulong 640 add mul add get nv 0 get nt 0 3 add FX_SIZE 1 8
+put project_cursor 0 base
+if ne read_word 3
+ret 72
+end
+put project_cursor 0 base
+write_word 5
+if ne restore_project size 0
+ret 73
+end
+put project_cursor 0 base
+write_word 3
+write_word bitcast ulong 1.1f64
+if ne restore_project size 0
+ret 74
+end
+put project_cursor 0 add base 8
+write_word bitcast ulong 0.75f64
+write_word 2
+if ne restore_project size 0
+ret 75
+end
+ok = add_node 1 6 0 0 7.0f64
+ok = switch_node 1 1 true
+ok = reserve_graph add div get graph_stride 0 4 1
+if or ne active_opcode node_pos 1 0 0 ne active_opcode node_pos 0 0 0
+ret 76
+end
+w = write 1 branch_ok 0 len branch_ok
+ret 0
+end
+
 fn main to int
 coast_scene
 rebuild
@@ -12,7 +1775,7 @@ if or gt get nt i 1024 eq get nv i 0
 ret 2
 end
 for j ulong mul get nt i 3
-if ge ulong get local_t add mul i T_STRIDE j get nv i
+if ge ulong get local_t add get triangle_base i j get nv i
 ret 3
 end
 end
@@ -104,5 +1867,93 @@ if ne get tx 0 19.0f64
 ret 15
 end
 w = write 1 studio_tests 0 len studio_tests
-ret 0
+rc = test_growth
+if ne rc 0
+ret rc
+end
+rc = test_effects
+if ne rc 0
+ret rc
+end
+rc = test_large_mesh
+if ne rc 0
+ret rc
+end
+rc = test_dynamics
+if ne rc 0
+ret rc
+end
+rc = test_armature
+if ne rc 0
+ret rc
+end
+rc = test_bake
+if ne rc 0
+ret rc
+end
+rc = test_join
+if ne rc 0
+ret rc
+end
+rc = test_fabric
+if ne rc 0
+ret rc
+end
+rc = test_weights
+if ne rc 0
+ret rc
+end
+rc = test_targets
+if ne rc 0
+ret rc
+end
+rc = test_axes
+if ne rc 0
+ret rc
+end
+rc = test_amounts
+if ne rc 0
+ret rc
+end
+rc = test_clip
+if ne rc 0
+ret rc
+end
+rc = test_groups
+if ne rc 0
+ret rc
+end
+rc = test_spatial
+if ne rc 0
+ret rc
+end
+rc = test_folds
+if ne rc 0
+ret rc
+end
+rc = test_extra_nodes
+if ne rc 0
+ret rc
+end
+rc = test_edge_ops
+if ne rc 0
+ret rc
+end
+rc = test_timing
+if ne rc 0
+ret rc
+end
+rc = test_boundary
+if ne rc 0
+ret rc
+end
+rc = test_bend
+if ne rc 0
+ret rc
+end
+rc = test_branches
+if ne rc 0
+ret rc
+end
+ret test_offsets
 end

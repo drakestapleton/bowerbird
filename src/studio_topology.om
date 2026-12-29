@@ -1,0 +1,263 @@
+note SPDX-License-Identifier: MIT
+note Half edges are triangle corners. The table stores one-based corner indices.
+note Both boundary filling and cloth bending require exactly two opposite windings
+note at an interior edge. Never pair an arbitrary two faces on a nonmanifold edge.
+global corner_vertex ulong *
+global edge_first ulong *
+global edge_second ulong *
+global edge_mask ulong 1
+global boundary_next ulong *
+global boundary_prev ulong *
+const BAD_PAIR ulong 18446744073709551615
+
+fn next_corner e ulong to ulong
+if eq rem e 3 2
+ret sub e 2
+end
+ret add e 1
+end
+
+fn edge_bucket a ulong b ulong to ulong
+if gt a b
+tmp = a
+a = b
+b = tmp
+end
+mask = get edge_mask 0
+key = xor mul a 73856093 mul b 19349663
+h = and key mask
+while ne get edge_first h 0 bound 17179869184
+e = sub get edge_first h 1
+u = get corner_vertex e
+v = get corner_vertex next_corner e
+if or and eq a u eq b v and eq a v eq b u
+break
+end
+h = and add h 1 mask
+end
+ret h
+end
+
+fn pair_corners edges ulong world bool offset ulong to int
+size = ulong 2
+while lt size mul edges 2 bound 34
+size = mul size 2
+end
+a = enlarge edge_first size
+b = enlarge edge_second size
+c = enlarge corner_vertex edges
+if ne or a or b c 0
+ret 0
+end
+put edge_mask 0 sub size 1
+for j ulong size bound 17179869184
+put edge_first j ulong 0
+put edge_second j ulong 0
+end
+for e ulong edges bound 6442450941
+if world
+put corner_vertex e ulong get world_t add offset e
+else
+put corner_vertex e ulong get work_t e
+end
+end
+for e ulong edges bound 6442450941
+u = get corner_vertex e
+v = get corner_vertex next_corner e
+h = edge_bucket u v
+first = get edge_first h
+if eq first 0
+put edge_first h add e 1
+if eq u v
+put edge_second h BAD_PAIR
+end
+else
+if ne get edge_second h 0
+put edge_second h BAD_PAIR
+else
+if eq get corner_vertex sub first 1 u
+put edge_second h BAD_PAIR
+else
+put edge_second h add e 1
+end
+end
+end
+end
+ret 1
+end
+
+note Trace in the reverse direction so the new faces close the existing winding.
+fn trace_boundary vertices ulong e ulong to ulong
+a = enlarge boundary_next vertices
+b = enlarge boundary_prev vertices
+if ne or a b 0
+ret 0
+end
+for j ulong vertices bound 4294967295
+put boundary_next j NO_SLOT
+put boundary_prev j NO_SLOT
+end
+for h ulong add get edge_mask 0 1 bound 17179869184
+first = get edge_first h
+if eq first 0
+continue
+end
+second = get edge_second h
+if eq second BAD_PAIR
+ret 0
+end
+if ne second 0
+continue
+end
+u = get corner_vertex next_corner sub first 1
+v = get corner_vertex sub first 1
+if ne get boundary_next u NO_SLOT
+ret 0
+end
+if ne get boundary_prev v NO_SLOT
+ret 0
+end
+put boundary_next u v
+put boundary_prev v u
+end
+if eq prepare_face vertices 0
+ret 0
+end
+start = get corner_vertex next_corner e
+if ne get boundary_next start get corner_vertex e
+ret 0
+end
+u = start
+for k ulong vertices bound 4294967295
+put face_loop k u
+u = get boundary_next u
+if eq u NO_SLOT
+ret 0
+end
+if eq u start
+ret add k 1
+end
+end
+ret 0
+end
+
+fn planar_boundary n ulong to bool
+x = plane_area n 0
+y = plane_area n 1
+z = plane_area n 2
+length = fsqrt fma x x fma y y mul z z
+if le length EPS
+ret false
+end
+p = mul get face_loop 0 3
+for k ulong n bound 4294967295
+q = mul get face_loop k 3
+dx = sub get work_v q get work_v p
+dy = sub get work_v add q 1 get work_v add p 1
+dz = sub get work_v add q 2 get work_v add p 2
+if gt fabs fma dx x fma dy y mul dz z mul length 0.00001f64
+ret false
+end
+end
+ret true
+end
+
+fn valid_cap first ulong to bool
+for j ulong sub get work_size 1 first bound 2147483647
+face = add first j
+for k ulong 3
+a = staged_corner face k
+b = staged_corner face add k 1
+h = edge_bucket a b
+if eq get edge_first h 0
+continue
+end
+if ne get edge_second h 0
+ret false
+end
+e = sub get edge_first h 1
+if ne get corner_vertex e b
+ret false
+end
+if eq get corner_vertex next_corner next_corner e staged_corner face add k 2
+ret false
+end
+end
+end
+ret true
+end
+
+fn fill_boundary i ulong face ulong edge ulong to int
+if or ge face get nt i ge edge 3
+ret 0
+end
+if eq stage_source i 0 0 0
+ret 0
+end
+first = get nt i
+if eq pair_corners mul first 3 false 0 0
+ret 0
+end
+n = trace_boundary get nv i add mul face 3 edge
+if lt n 3
+ret 0
+end
+if not planar_boundary n
+ret 0
+end
+total = add first sub n 2
+if gt total 2147483647
+ret 0
+end
+r = enlarge work_t mul total 3
+if ne r 0
+ret 0
+end
+if eq triangulate_face n 0
+ret 0
+end
+if not valid_cap first
+ret 0
+end
+if eq reserve_mesh i get nv i total 0
+ret 0
+end
+remember_scene
+ret commit_mesh i
+end
+
+note A bend spring joins opposite vertices across each internal edge once.
+note Rest distances come from the posed and procedurally modified mesh.
+fn prepare_bends i ulong edges ulong to int
+put bend_count 0 ulong 0
+if eq get cloth_bend i 0.0f64
+ret 1
+end
+if eq pair_corners edges true mul get first_triangle i 3 0
+ret 0
+end
+cap = add edges div edges 2
+r = enlarge fabric_edges mul cap 2
+s = enlarge fabric_length cap
+if ne or r s 0
+ret 0
+end
+for h ulong add get edge_mask 0 1 bound 17179869184
+second = get edge_second h
+if or eq second 0 eq second BAD_PAIR
+continue
+end
+first = get edge_first h
+a = mul 3 get corner_vertex next_corner next_corner sub first 1
+b = mul 3 get corner_vertex next_corner next_corner sub second 1
+if eq a b
+continue
+end
+q = add edges get bend_count 0
+put fabric_edges mul q 2 a
+put fabric_edges add mul q 2 1 b
+put fabric_length q fabric_distance a b
+put bend_count 0 add get bend_count 0 1
+end
+ret 1
+end

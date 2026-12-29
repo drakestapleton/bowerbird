@@ -1,0 +1,1427 @@
+note SPDX-License-Identifier: MIT
+note Bind pose in mesh space, two bone rotations, falling body settings and 121 independent pose keys.
+const FX_SIZE ulong 370
+global fx f64 *
+global graph_size ulong *
+global graph_stride ulong 1
+global graph f64 *
+global graph_output ulong *
+global graph_muted uchar *
+global cloth_bend f64 *
+global bend_count ulong 1
+global signals f64 *
+global bind_bounds f64 6
+global motion f64 *
+global physical f64 *
+global bodies ulong *
+note Extra dynamics channels: mass, depth velocity and linear damping per second.
+global body_params f64 *
+global baked_tracks f64 *
+global multiplicity ulong *
+global socket_need ulong *
+global socket_offset ulong *
+const NODE_KINDS ulong 32
+global project_cursor ulong 1
+global project_version ulong 1
+global project_need ulong 3
+note First two joints retain their v3 storage. Each extra joint has a pose and 121 keyed angles.
+const JOINT_WORDS ulong 122
+global extensions ulong *
+global chain_base ulong *
+global chain_capacity ulong *
+global chain_data f64 *
+global chain_end ulong 1
+global chain_pose f64 *
+global rig_count ulong *
+const BONE_WORDS ulong 251
+const RIG_STRIDE ulong 617
+const RIG_TRACKS ulong 5
+global saved_angles f64 *
+global joints f64 *
+note Sparse (node, frame, value) triples in sorted order. No allocation for static graphs.
+global amount_base ulong *
+global amount_capacity ulong *
+global amount_count ulong *
+global amount_end ulong 1
+global amount_keys f64 *
+global saved_amount f64 *
+
+fn amount_pos i ulong index ulong to ulong
+ret add get amount_base i mul index 3
+end
+
+fn reserve_amounts i ulong count ulong to int
+if le count get amount_capacity i
+ret 1
+end
+cap = ulong 4
+while lt cap count bound 39
+cap = mul cap 2
+end
+base = get amount_end 0
+size = add base mul cap 3
+if gt size 1152921504606846975
+ret 0
+end
+r = enlarge amount_keys size
+if ne r 0
+ret 0
+end
+for k ulong mul get amount_count i 3 bound 389768282112
+put amount_keys add base k get amount_keys add get amount_base i k
+end
+put amount_base i base
+put amount_capacity i cap
+put amount_end 0 size
+ret 1
+end
+
+fn amount_index i ulong node ulong t ulong to ulong
+lo = ulong 0
+hi = get amount_count i
+while lt lo hi bound 39
+mid = div add lo hi 2
+p = amount_pos i mid
+v = ulong get amount_keys p
+if or lt v node and eq v node lt ulong get amount_keys add p 1 t
+lo = add mid 1
+else
+hi = mid
+end
+end
+ret lo
+end
+
+fn has_amount i ulong node ulong t ulong to bool
+idx = amount_index i node t
+if ge idx get amount_count i
+ret false
+end
+p = amount_pos i idx
+ret and eq get amount_keys p f64 node eq get amount_keys add p 1 f64 t
+end
+
+fn key_amount i ulong node ulong t ulong enable bool to int
+if or ge node get graph_size i gt t 120
+ret 0
+end
+pos = node_pos i node
+op = ulong get graph pos
+if discrete_amount op
+ret 0
+end
+idx = amount_index i node t
+exists = has_amount i node t
+n = get amount_count i
+if and not exists not enable
+ret 0
+end
+if and enable not exists
+if eq reserve_amounts i add n 1 0
+ret 0
+end
+end
+remember_scene
+p = amount_pos i idx
+if not enable
+put amount_count i sub n 1
+for k ulong mul sub sub n idx 1 3 bound 389768282112
+put amount_keys add p k get amount_keys add add p k 3
+end
+evaluate_nodes i t
+ret 1
+end
+if not exists
+for k ulong mul sub n idx 3 bound 389768282112
+q = sub sub amount_pos i n k 1
+put amount_keys add q 3 get amount_keys q
+end
+put amount_count i add n 1
+end
+put amount_keys p f64 node
+put amount_keys add p 1 f64 t
+put amount_keys add p 2 get graph add pos 3
+ret 1
+end
+
+fn drop_amounts i ulong node ulong to void
+dst = ulong 0
+for k ulong get amount_count i bound 129922760704
+p = amount_pos i k
+j = ulong get amount_keys p
+if eq j node
+continue
+end
+if gt j node
+j = sub j 1
+end
+q = amount_pos i dst
+put amount_keys q f64 j
+put amount_keys add q 1 get amount_keys add p 1
+put amount_keys add q 2 get amount_keys add p 2
+dst = add dst 1
+end
+put amount_count i dst
+end
+
+fn evaluate_nodes i ulong t ulong to void
+last = NO_SLOT
+for k ulong get amount_count i bound 129922760704
+p = amount_pos i k
+node = ulong get amount_keys p
+if eq node last
+continue
+end
+next = ulong get amount_keys add p 1
+if and lt next t lt add k 1 get amount_count i
+if eq ulong get amount_keys add p 3 node
+continue
+end
+end
+v = get amount_keys add p 2
+if and gt next t gt k 0
+if eq ulong get amount_keys sub p 3 node
+prev = ulong get amount_keys sub p 2
+v = flerp get amount_keys sub p 1 v interpolate_time i div f64 sub t prev f64 sub next prev false
+end
+end
+put graph add node_pos i node 3 v
+last = node
+end
+end
+
+fn reserve_chain i ulong count ulong to int
+if gt count 4294967293
+ret 0
+end
+if le count get chain_capacity i
+ret 1
+end
+cap = ulong 1
+while lt cap count bound 32
+cap = mul cap 2
+end
+start = get chain_end 0
+size = add start mul cap JOINT_WORDS
+if or lt size start gt size 1152921504606846975
+ret 0
+end
+a = enlarge chain_data size
+b = enlarge chain_pose mul add cap 3 4
+c = enlarge joints mul add cap 3 2
+if ne or a or b c 0
+ret 0
+end
+for j ulong mul get extensions i JOINT_WORDS bound 523986010112
+put chain_data add start j get chain_data add get chain_base i j
+end
+put chain_capacity i cap
+put chain_base i start
+put chain_end 0 size
+ret 1
+end
+
+fn extra_angle i ulong j ulong to ulong
+ret add get chain_base i mul j JOINT_WORDS
+end
+
+fn extend_chain i ulong to int
+n = get extensions i
+if eq reserve_chain i add n 1 0
+ret 0
+end
+for j ulong JOINT_WORDS
+put chain_data add extra_angle i n j 0.0f64
+end
+put extensions i add n 1
+ret 1
+end
+
+fn joint_angle i ulong j ulong to f64
+if lt j 2
+ret get fx add add mul i FX_SIZE 1 j
+end
+ret get chain_data extra_angle i sub j 2
+end
+
+fn set_joint_angle i ulong j ulong angle f64 to void
+if lt j 2
+put fx add add mul i FX_SIZE 1 j angle
+else
+put chain_data extra_angle i sub j 2 angle
+end
+end
+
+fn reserve_effects cap ulong to int
+a = enlarge graph_output cap
+b = enlarge cloth_bend cap
+c = enlarge graph_muted mul cap div get graph_stride 0 4
+if ne or a or b c 0
+ret 0
+end
+a = enlarge fx mul cap FX_SIZE
+b = enlarge graph_size cap
+c = enlarge graph mul cap get graph_stride 0
+d = enlarge signals 3
+if ne or or a b or c d 0
+ret 0
+end
+a = enlarge motion mul cap 3
+b = enlarge physical mul cap 9
+c = enlarge bodies cap
+d = enlarge body_params mul cap 3
+if ne or or a b or c d 0
+ret 0
+end
+a = enlarge extensions cap
+b = enlarge chain_base cap
+c = enlarge chain_capacity cap
+d = enlarge chain_pose 12
+e = enlarge joints 6
+if ne or or a b or c or d e 0
+ret 0
+end
+a = enlarge shape_count cap
+b = enlarge shape_base cap
+c = enlarge shape_capacity cap
+d = enlarge amount_base cap
+e = enlarge amount_capacity cap
+f = enlarge amount_count cap
+if ne or or a b or or c d or e f 0
+ret 0
+end
+if eq reserve_rig_slots cap 0
+ret 0
+end
+ret reserve_group_slots cap
+end
+
+fn clear_effects i ulong to void
+for j ulong FX_SIZE
+put fx add mul i FX_SIZE j 0.0f64
+end
+put graph_size i ulong 0
+put graph_output i ulong 0
+put cloth_bend i 0.0f64
+put amount_count i ulong 0
+put extensions i ulong 0
+put rig_count i ulong 0
+put shape_count i ulong 0
+put painted i ulong 0
+put group_count i ulong 0
+put body_params mul i 3 1.0f64
+put body_params add mul i 3 1 0.0f64
+put body_params add mul i 3 2 0.0f64
+end
+
+fn has_effects i ulong to bool
+p = mul i FX_SIZE
+ret or ne get shape_count i 0 or ne get graph_size i 0 or ne get fx p 0.0f64 ne get fx add p 3 0.0f64
+end
+
+fn has_settings i ulong to bool
+if ne get graph_size i 0
+ret eq i i
+end
+for j ulong FX_SIZE
+if ne get fx add mul i FX_SIZE j 0.0f64
+ret eq i i
+end
+end
+ret ne i i
+end
+
+fn reserve_graph count ulong to int
+old = get graph_stride 0
+if ge old mul count 4
+ret 1
+end
+stride = ulong 16
+while lt stride mul count 4 bound 60
+stride = mul stride 2
+end
+if gt stride div 1152921504606846975 slot_count
+ret 0
+end
+a = enlarge signals mul add div stride 4 1 3
+b = enlarge graph mul stride slot_count
+c = enlarge multiplicity add div stride 4 1
+d = enlarge socket_need add div stride 4 1
+e = enlarge socket_offset add div stride 4 1
+f = enlarge graph_muted mul div stride 4 slot_count
+if ne or or a b or or c d or e f 0
+ret 0
+end
+for k ulong slot_count bound 4294967295
+i = sub sub slot_count k 1
+n = mul get graph_size i 4
+for t ulong n bound 4294967295
+j = sub sub n t 1
+put graph add mul i stride j get graph add mul i old j
+if eq rem j 4 0
+put graph_muted div add mul i stride j 4 get graph_muted div add mul i old j 4
+end
+end
+end
+put graph_stride 0 stride
+ret 1
+end
+
+fn node_pos i ulong j ulong to ulong
+ret add mul i get graph_stride 0 mul j 4
+end
+
+note Socket 0 is mesh position. Every other socket is a prior node's result. Back edges are invalid.
+fn add_node i ulong op ulong left ulong right ulong amount f64 to int
+n = get graph_size i
+if or or lt op 1 gt op NODE_KINDS or gt left n gt right n
+ret 0
+end
+if not valid_strength op amount
+ret 0
+end
+if eq reserve_graph add n 1 0
+ret 0
+end
+p = node_pos i n
+put graph p f64 op
+put graph add p 1 f64 left
+put graph add p 2 f64 right
+put graph add p 3 amount
+put graph_muted div p 4 uchar 0
+put graph_output i ulong 0
+put graph_size i add n 1
+ret 1
+end
+
+fn copies_node op ulong to bool
+ret or or eq op 5 eq op 6 or eq op 29 eq op 30
+end
+
+fn discrete_amount op ulong to bool
+ret or copies_node op eq op 25
+end
+
+fn valid_strength op ulong amount f64 to bool
+if discrete_amount op
+if not and ge amount 1.0f64 le amount 4294967295.0f64
+ret false
+end
+ret eq amount f64 ulong amount
+end
+if or eq op 10 or eq op 26 eq op 27
+ret and ge amount 0.001f64 le amount 360.0f64
+end
+ret le fabs amount 360.0f64
+end
+
+fn two_inputs op ulong to bool
+ret or eq op 25 or or eq op 4 eq op 9 or eq op 17 eq op 22
+end
+
+note Point operators retain the input domain. Array and Ring redistribute a mesh onto N points.
+note Mix repeats the shorter input. Join concatenates two independently generated copy sets.
+fn output_count i ulong to ulong
+n = get graph_size i
+if eq n 0
+ret 1
+end
+put multiplicity 0 ulong 1
+for j ulong n bound 1073741823
+p = node_pos i j
+op = active_opcode p
+size = get multiplicity ulong get graph add p 1
+if two_inputs op
+b = get multiplicity ulong get graph add p 2
+if eq op 9
+size = add size b
+if gt size 4294967295
+size = 4294967295
+end
+else
+if gt b size
+size = b
+end
+end
+end
+if copies_node op
+size = ulong get graph add p 3
+end
+put multiplicity add j 1 size
+end
+ret get multiplicity output_socket i
+end
+
+fn need_socket index ulong size ulong to void
+if gt size get multiplicity index
+size = get multiplicity index
+end
+if gt size get socket_need index
+put socket_need index size
+end
+end
+
+note Work backwards from the final output. Disconnected nodes require no storage or computation.
+note The workspace holds the required copies of one source vertex at a time.
+fn layout_graph i ulong to int
+n = get graph_size i
+if eq n 0
+ret 1
+end
+total = output_count i
+for j ulong add n 1 bound 1073741824
+put socket_need j ulong 0
+end
+put socket_need output_socket i total
+for j ulong n bound 1073741823
+idx = sub n j
+size = get socket_need idx
+if eq size 0
+continue
+end
+p = node_pos i sub idx 1
+op = active_opcode p
+left = ulong get graph add p 1
+right = ulong get graph add p 2
+need_socket left size
+if and ne op 9 two_inputs op
+need_socket right size
+end
+if and eq op 9 gt size get multiplicity left
+need_socket right sub size get multiplicity left
+end
+end
+words = ulong 0
+for j ulong add n 1 bound 1073741824
+put socket_offset j words
+words = add words mul 3 get socket_need j
+if gt words 1152921504606846975
+ret 0
+end
+end
+r = enlarge signals words
+if ne r 0
+ret 0
+end
+ret 1
+end
+
+fn copy_effects i ulong dst ulong to void
+put tween_mode dst get tween_mode i
+put graph_output dst get graph_output i
+put cloth_bend dst get cloth_bend i
+for k ulong get graph_size i bound 1073741823
+put graph_muted div node_pos dst k 4 get graph_muted div node_pos i k 4
+end
+copy_rig i dst
+copy_groups i dst
+put painted dst get painted i
+if ne get painted i 0
+for j ulong get nv i bound 4294967295
+p = add div get vertex_base i 3 j
+q = add div get vertex_base dst 3 j
+put influence q get influence p
+put influence_bone q get influence_bone p
+end
+end
+put shape_count dst get shape_count i
+for j ulong mul get shape_count i shape_stride i bound 1152921504606846975
+put shape_data add get shape_base dst j get shape_data add get shape_base i j
+end
+for k ulong 3
+put body_params add mul dst 3 k get body_params add mul i 3 k
+end
+put extensions dst get extensions i
+for j ulong mul get extensions i JOINT_WORDS bound 523986010112
+put chain_data add get chain_base dst j get chain_data add get chain_base i j
+end
+for j ulong FX_SIZE
+put fx add mul dst FX_SIZE j get fx add mul i FX_SIZE j
+end
+put graph_size dst get graph_size i
+put amount_count dst get amount_count i
+for k ulong mul get amount_count i 3 bound 389768282112
+put amount_keys add get amount_base dst k get amount_keys add get amount_base i k
+end
+for j ulong mul get graph_size i 4 bound 4294967295
+put graph add node_pos dst 0 j get graph add node_pos i 0 j
+end
+end
+
+fn write_effects i ulong to void
+for j ulong FX_SIZE
+write_word bitcast ulong get fx add mul i FX_SIZE j
+end
+write_word get graph_size i
+if ge get project_version 0 14
+write_word get graph_output i
+write_word bitcast ulong get cloth_bend i
+for j ulong get graph_size i bound 1073741823
+write_word ulong get graph_muted div node_pos i j 4
+end
+end
+idx = ulong 0
+for j ulong mul get graph_size i 4 bound 4294967295
+write_word bitcast ulong get graph add node_pos i 0 j
+if and ge get project_version 0 9 eq rem j 4 3
+next = amount_index i add div j 4 1 0
+write_word sub next idx
+for k ulong sub next idx bound 121
+p = amount_pos i add idx k
+write_word ulong get amount_keys add p 1
+write_word bitcast ulong get amount_keys add p 2
+end
+idx = next
+end
+end
+end
+
+fn read_amounts i ulong node ulong op ulong n ulong apply ulong total ulong to ulong
+if gt add get project_cursor 0 8 n
+ret 0
+end
+count = read_word
+if eq count 0
+ret add total 1
+end
+if or discrete_amount op or gt count 121 gt add get project_cursor 0 mul count 16 n
+ret 0
+end
+next = ulong 0
+for k ulong count bound 121
+t = read_word
+value = bitcast f64 read_word
+if or lt t next or gt t 120 not valid_strength op value
+ret 0
+end
+next = add t 1
+if ne apply 0
+p = amount_pos i add total k
+put amount_keys p f64 node
+put amount_keys add p 1 f64 t
+put amount_keys add p 2 value
+end
+end
+ret add add total count 1
+end
+
+fn read_effects i ulong n ulong apply ulong to int
+if gt add get project_cursor 0 mul add FX_SIZE 1 8 n
+ret 0
+end
+for j ulong FX_SIZE
+v = bitcast f64 read_word
+if not le fabs v 360.0f64
+ret 0
+end
+if and eq j 3 and ne v 0.0f64 and ne v 1.0f64 and ne v 2.0f64 ne v 3.0f64
+if or ne v 4.0f64 lt get project_version 0 12
+ret 0
+end
+end
+if or eq j 0 and ge j 7 eq rem sub j 7 3 0
+if and ne v 0.0f64 ne v 1.0f64
+ret 0
+end
+end
+if and eq j 6 or lt v 0.0f64 gt v 1.0f64
+ret 0
+end
+if ne apply 0
+put fx add mul i FX_SIZE j v
+end
+end
+count = read_word
+if or gt count div sub n get project_cursor 0 32 gt count 1073741823
+ret 0
+end
+if gt count get project_need 1
+put project_need 1 count
+end
+if ge get project_version 0 14
+if eq read_branch_options i count n apply 0
+ret 0
+end
+else
+if ne apply 0
+for j ulong count bound 1073741823
+put graph_muted div node_pos i j 4 uchar 0
+end
+end
+end
+op = ulong 0
+total = ulong 0
+for j ulong mul count 4 bound 4294967295
+if gt add get project_cursor 0 8 n
+ret 0
+end
+v = bitcast f64 read_word
+k = rem j 4
+if eq k 3
+if not valid_strength op v
+ret 0
+end
+if ge get project_version 0 9
+result = read_amounts i div j 4 op n apply total
+if eq result 0
+ret 0
+end
+total = sub result 1
+end
+else
+if not and ge v 0.0f64 le v 1073741823.0f64
+ret 0
+end
+if ne v f64 ulong v
+ret 0
+end
+if eq k 0
+if or lt v 1.0f64 gt v f64 NODE_KINDS
+ret 0
+end
+op = ulong v
+if and gt op 24 lt get project_version 0 12
+ret 0
+end
+else
+if gt ulong v div j 4
+ret 0
+end
+end
+end
+if ne apply 0
+put graph add node_pos i 0 j v
+end
+end
+if ne apply 0
+put graph_size i count
+put amount_count i total
+else
+if ne total 0
+if eq reserve_slots add i 1 0
+ret 0
+end
+if eq reserve_amounts i total 0
+ret 0
+end
+end
+end
+ret 1
+end
+
+fn bone_key i ulong t ulong to ulong
+ret add add mul i FX_SIZE 7 mul t 3
+end
+
+fn key_bones i ulong t ulong enabled f64 to void
+key_spatial i t
+p = mul i FX_SIZE
+q = bone_key i t
+put fx q enabled
+put fx add q 1 get fx add p 1
+put fx add q 2 get fx add p 2
+for j ulong get extensions i bound 4294967293
+base = extra_angle i j
+put chain_data add add base 1 t get chain_data base
+end
+end
+
+fn evaluate_bones i ulong time ulong to void
+p = mul i FX_SIZE
+if eq get fx p 0.0f64
+ret
+end
+lo = ulong 121
+hi = ulong 121
+for t ulong 121
+if eq get fx bone_key i t 0.0f64
+continue
+end
+if le t time
+lo = t
+end
+if ge t time
+hi = t
+break
+end
+end
+if eq lo 121
+lo = hi
+end
+if eq lo 121
+ret
+end
+if eq hi 121
+hi = lo
+end
+u = 0.0f64
+if gt hi lo
+u = div f64 sub time lo f64 sub hi lo
+u = interpolate_time i u false
+end
+for j ulong 2
+k = add j 1
+put fx add p k flerp get fx add bone_key i lo k get fx add bone_key i hi k u
+end
+for j ulong get extensions i bound 4294967293
+base = extra_angle i j
+q = add base 1
+put chain_data base flerp get chain_data add q lo get chain_data add q hi u
+end
+evaluate_spatial i lo hi u
+end
+
+fn measure_bind i ulong to void
+p = get vertex_base i
+for axis ulong 3
+lo = get local_v add p axis
+hi = lo
+for j ulong get nv i bound 4294967295
+v = get local_v add add p mul j 3 axis
+lo = fmin lo v
+hi = fmax hi v
+end
+put bind_bounds axis lo
+put bind_bounds add axis 3 hi
+end
+end
+
+note Cache each joint's origin and accumulated angle once. Unit rest length spans the entire mesh.
+fn forward_chain i ulong to void
+if ne get rig_count i 0
+forward_spatial i
+ret
+end
+n = add 2 get extensions i
+length = div 1.0f64 f64 n
+angle = 0.0f64
+x = 0.0f64
+y = 0.0f64
+for j ulong n bound 4294967295
+p = mul j 4
+angle = add angle fdeg2rad joint_angle i j
+c = fcos angle
+s = fsin angle
+put chain_pose p x
+put chain_pose add p 1 y
+put chain_pose add p 2 c
+put chain_pose add p 3 s
+x = fma neg length s x
+y = fma length c y
+end
+put chain_pose mul n 4 x
+put chain_pose add mul n 4 1 y
+end
+
+note Transform around adjacent rest pivots, blending over 40 percent of one segment.
+fn skin_vertex i ulong vertex ulong to void
+if ne get rig_count i 0
+skin_spatial i vertex
+ret
+end
+cx = mul 0.5f64 add get bind_bounds 0 get bind_bounds 3
+base = get bind_bounds 1
+h = fmax 0.000001f64 sub get bind_bounds 4 base
+x = sub get signals 0 cx
+y = sub get signals 1 base
+n = add 2 get extensions i
+along = mul div y h f64 n
+right = ulong fclamp add along 0.5f64 1.0f64 f64 sub n 1
+weight = fclamp fma sub along f64 right 2.5f64 0.5f64 0.0f64 1.0f64
+u = 0.0f64
+v = 0.0f64
+for k ulong 2
+j = add sub right 1 k
+p = mul j 4
+c = get chain_pose add p 2
+s = get chain_pose add p 3
+dy = sub y mul h div f64 j f64 n
+ax = fma h get chain_pose p fma x c neg mul dy s
+ay = fma h get chain_pose add p 1 fma x s mul dy c
+if eq k 0
+u = ax
+v = ay
+else
+u = flerp u ax weight
+v = flerp v ay weight
+end
+end
+if ne get group_count i 0
+if group_pose i vertex x y h
+u = get signals 0
+v = get signals 1
+end
+end
+weight = vertex_weight i vertex
+if gt weight 0.0f64
+j = ulong get influence_bone add div get vertex_base i 3 vertex
+if lt j n
+p = mul j 4
+c = get chain_pose add p 2
+s = get chain_pose add p 3
+dy = sub y mul h div f64 j f64 n
+u = flerp u fma h get chain_pose p fma x c neg mul dy s weight
+v = flerp v fma h get chain_pose add p 1 fma x s mul dy c weight
+end
+end
+put signals 0 add cx u
+put signals 1 add base v
+end
+
+note For n equal segments solve sin(n*a)/(n*sin(a)) = reach for the half bend angle a.
+note The first lobe decreases from one to zero. Bisection preserves the bend direction.
+fn arc_bend n ulong reach f64 to f64
+if ge reach 1.0f64
+ret 0.0f64
+end
+if eq n 2
+ret facos reach
+end
+lo = 0.0f64
+hi = div PI f64 n
+for j ulong 44
+mid = mul 0.5f64 add lo hi
+if gt fsin mul mid f64 n mul mul reach f64 n fsin mid
+lo = mid
+else
+hi = mid
+end
+end
+ret mul 0.5f64 add lo hi
+end
+
+fn solve_tip i ulong dx f64 dy f64 height f64 to void
+if le height EPS
+ret
+end
+p = mul i FX_SIZE
+distance = fsqrt fma dx dx mul dy dy
+n = add get extensions i 2
+half_angle = arc_bend n fclamp div distance height 0.0f64 1.0f64
+if lt get fx add p 2 0.0f64
+half_angle = neg half_angle
+end
+root = fwrap_pi sub fatan2 neg dx dy mul f64 sub n 1 half_angle
+put fx add p 1 frad2deg root
+for j ulong sub n 1 bound 4294967295
+set_joint_angle i add j 1 frad2deg mul half_angle 2.0f64
+end
+end
+
+fn snap_component x f64 spacing f64 to f64
+u = div x spacing
+if lt u 0.0f64
+ret mul f64 long sub u 0.5f64 spacing
+end
+ret mul f64 long add u 0.5f64 spacing
+end
+
+note Deterministic per-point noise. Include the copy index so a grid does not repeat the same surface.
+fn point_noise vertex ulong instance ulong axis ulong to f64
+h = add mul add vertex 1 2654435761 add mul instance 2246822519 mul axis 3266489917
+h = mul xor h shr h 16 11400714819323198485
+ret sub div f64 and xor h shr h 32 65535 32767.5f64 1.0f64
+end
+
+fn evaluate_node p ulong dst ulong instance ulong mask f64 i ulong vertex ulong to void
+op = active_opcode p
+left = ulong get graph add p 1
+right = ulong get graph add p 2
+shift = 0.0f64
+strength = get graph add p 3
+if and eq op 9 ge instance get multiplicity left
+instance = sub instance get multiplicity left
+left = right
+shift = strength
+end
+a = add get socket_offset left mul rem instance get multiplicity left 3
+x = add get signals a shift
+y = get signals add a 1
+z = get signals add a 2
+if eq op 1
+angle = fdeg2rad mul strength y
+tmp = fma x fcos angle mul z fsin angle
+z = fma z fcos angle neg mul x fsin angle
+x = tmp
+end
+if eq op 2
+k = fclamp fma y strength 1.0f64 0.01f64 100.0f64
+x = mul x k
+z = mul z k
+end
+if eq op 3
+t = mul TAU div f64 get playhead 0 120.0f64
+y = fma strength fsin fma 2.0f64 add x z t y
+end
+if or eq op 25 or eq op 4 or eq op 17 eq op 22
+b = add get socket_offset right mul rem instance get multiplicity right 3
+u = fclamp strength 0.0f64 1.0f64
+if eq op 17
+u = mul u mask
+end
+if eq op 22
+u = fclamp fma y strength 0.5f64 0.0f64 1.0f64
+end
+if eq op 25
+u = 0.0f64
+if le ulong strength get group_count i
+u = group_value member_vertex i vertex sub ulong strength 1
+end
+end
+x = flerp x get signals b u
+y = flerp y get signals add b 1 u
+z = flerp z get signals add b 2 u
+end
+if eq op 5
+spacing = mul 1.2f64 fmax 0.01f64 sub get bind_bounds 3 get bind_bounds 0
+x = fma spacing sub f64 rem instance ulong strength mul 0.5f64 sub strength 1.0f64 x
+end
+if eq op 6
+angle = mul TAU div f64 rem instance ulong strength strength
+width = fmax sub get bind_bounds 3 get bind_bounds 0 sub get bind_bounds 5 get bind_bounds 2
+x = add x mul width fmax 1.0f64 div strength 5.0f64
+tmp = fma x fcos angle mul z fsin angle
+z = fma z fcos angle neg mul x fsin angle
+x = tmp
+end
+if eq op 7
+y = add y strength
+end
+if eq op 8
+angle = fdeg2rad mul strength x
+tmp = fma x fcos angle neg mul y fsin angle
+y = fma x fsin angle mul y fcos angle
+x = tmp
+end
+if eq op 10
+x = mul x strength
+y = mul y strength
+z = mul z strength
+end
+if or eq op 11 eq op 12
+angle = fdeg2rad strength
+if eq op 12
+angle = mul angle div f64 get playhead 0 120.0f64
+end
+tmp = fma x fcos angle mul z fsin angle
+z = fma z fcos angle neg mul x fsin angle
+x = tmp
+end
+if eq op 13
+x = add x strength
+end
+if eq op 14
+z = add z strength
+end
+if eq op 15
+x = fma strength y x
+end
+if eq op 16
+radius = fsqrt fma x x fma y y mul z z
+if gt radius EPS
+scale = fmax 0.001f64 add 1.0f64 div strength radius
+x = mul x scale
+y = mul y scale
+z = mul z scale
+end
+end
+if eq op 18
+y = fma strength f64 instance y
+end
+if eq op 19
+angle = fdeg2rad mul strength f64 instance
+tmp = fma y fcos angle neg mul z fsin angle
+z = fma y fsin angle mul z fcos angle
+y = tmp
+end
+if eq op 20
+phase = mul TAU div f64 get playhead 0 120.0f64
+y = fma strength fsin add phase mul 1.5707963267948966f64 f64 instance y
+end
+if eq op 21
+y = mul y fmax 0.001f64 fma strength f64 instance 1.0f64
+end
+if eq op 23
+radius = fsqrt fma x x mul z z
+phase = mul TAU div f64 get playhead 0 120.0f64
+y = fma strength fsin fma 4.0f64 radius neg phase y
+end
+if eq op 24
+y = fma strength mask y
+end
+if eq op 26
+x = snap_component x strength
+y = snap_component y strength
+z = snap_component z strength
+end
+if eq op 27
+length = fsqrt fma x x fma y y mul z z
+if gt length EPS
+factor = div strength length
+x = mul x factor
+y = mul y factor
+z = mul z factor
+end
+end
+if eq op 28
+x = fma strength point_noise vertex instance 0 x
+y = fma strength point_noise vertex instance 1 y
+z = fma strength point_noise vertex instance 2 z
+end
+if eq op 29
+cols = ulong fsqrt strength
+if lt mul cols cols ulong strength
+cols = add cols 1
+end
+rows = div add ulong strength sub cols 1 cols
+idx = rem instance ulong strength
+sx = mul 1.2f64 fmax 0.01f64 sub get bind_bounds 3 get bind_bounds 0
+sz = mul 1.2f64 fmax 0.01f64 sub get bind_bounds 5 get bind_bounds 2
+x = fma sx sub f64 rem idx cols mul 0.5f64 f64 sub cols 1 x
+z = fma sz sub f64 div idx cols mul 0.5f64 f64 sub rows 1 z
+end
+if eq op 30
+idx = rem instance ulong strength
+angle = mul f64 idx div TAU 8.0f64
+width = fmax sub get bind_bounds 3 get bind_bounds 0 sub get bind_bounds 5 get bind_bounds 2
+x = fma mul 1.8f64 width fcos angle x
+z = fma mul 1.8f64 width fsin angle z
+y = fma mul 0.24f64 sub get bind_bounds 4 get bind_bounds 1 sub f64 idx mul 0.5f64 sub strength 1.0f64 y
+end
+if eq op 31
+angle = fdeg2rad strength
+tmp = fma y fcos angle neg mul z fsin angle
+z = fma y fsin angle mul z fcos angle
+y = tmp
+end
+if eq op 32
+angle = fdeg2rad strength
+tmp = fma x fcos angle neg mul y fsin angle
+y = fma x fsin angle mul y fcos angle
+x = tmp
+end
+put signals dst fclamp x -1000000.0f64 1000000.0f64
+put signals add dst 1 fclamp y -1000000.0f64 1000000.0f64
+put signals add dst 2 fclamp z -1000000.0f64 1000000.0f64
+end
+
+fn evaluate_effects i ulong to void
+evaluate_positions i false
+end
+
+fn evaluate_positions i ulong local_space bool to void
+measure_bind i
+if eq layout_graph i 0
+put geometry_error 0 ulong 1
+ret
+end
+p = mul i FX_SIZE
+if ne get fx p 0.0f64
+forward_chain i
+end
+prepare_axes i
+last = ulong 0
+if ne get graph_size i 0
+last = get socket_offset output_socket i
+end
+for j ulong get nv i bound 4294967295
+v = add get vertex_base i mul j 3
+for k ulong 3
+put signals k get local_v add v k
+end
+morph_position i j
+if ne get fx p 0.0f64
+skin_vertex i j
+end
+mask = vertex_weight i j
+for k ulong get graph_size i bound 1073741823
+idx = add k 1
+for instance ulong get socket_need idx bound 4294967295
+evaluate_node node_pos i k add get socket_offset idx mul instance 3 instance mask i j
+end
+end
+for instance ulong get copies i bound 4294967295
+src = add last mul instance 3
+dst = mul add get first_vertex i add j mul instance get nv i 3
+x = get signals src
+y = get signals add src 1
+z = get signals add src 2
+if local_space
+put world_v dst x
+put world_v add dst 1 y
+put world_v add dst 2 z
+continue
+end
+world_point i dst x y z
+end
+end
+end
+
+note Axis-aligned contact boxes use the evaluated positions at this frame.
+fn prepare_body i ulong to void
+p = mul i 9
+for axis ulong 3
+low = get world_v add mul get first_vertex i 3 axis
+high = low
+for j ulong evaluated_vertices i bound 4294967295
+x = get world_v add mul add get first_vertex i j 3 axis
+low = fmin low x
+high = fmax high x
+end
+put physical add p axis low
+put physical add add p axis 3 high
+put physical add add p axis 6 0.0f64
+end
+if eq get fx add mul i FX_SIZE 3 1.0f64
+put physical add p 6 get fx add mul i FX_SIZE 4
+put physical add p 7 get fx add mul i FX_SIZE 5
+put physical add p 8 get body_params add mul i 3 1
+end
+end
+
+fn advance_body i ulong dt f64 to void
+p = mul i 9
+m = mul i 3
+put physical add p 7 fma -9.81f64 dt get physical add p 7
+attenuation = div 1.0f64 fma dt get body_params add m 2 1.0f64
+for axis ulong 3
+q = add m axis
+v = add add p 6 axis
+put physical v mul attenuation get physical v
+put motion q fma dt get physical v get motion q
+end
+bottom = add get physical add p 1 get motion add m 1
+if lt bottom -1.0f64
+put motion add m 1 sub -1.0f64 get physical add p 1
+vy = mul fabs get physical add p 7 get fx add mul i FX_SIZE 6
+if lt vy 0.08f64
+vy = 0.0f64
+end
+put physical add p 7 vy
+put physical add p 6 mul get physical add p 6 0.87f64
+put physical add p 8 mul get physical add p 8 0.87f64
+end
+end
+
+fn body_min i ulong axis ulong to f64
+ret add get physical add mul i 9 axis get motion add mul i 3 axis
+end
+
+fn body_max i ulong axis ulong to f64
+ret add get physical add add mul i 9 axis 3 get motion add mul i 3 axis
+end
+
+fn body_weight i ulong to f64
+if eq get fx add mul i FX_SIZE 3 1.0f64
+ret div 1.0f64 get body_params mul i 3
+end
+ret 0.0f64
+end
+
+fn valid_body_value j ulong v f64 to bool
+if eq j 0
+ret and ge v 0.001f64 le v 1000000.0f64
+end
+if eq j 1
+ret le fabs v 360.0f64
+end
+ret and ge v 0.0f64 le v 360.0f64
+end
+
+fn custom_body i ulong to bool
+p = mul i 3
+ret or ne get body_params p 1.0f64 or ne get body_params add p 1 0.0f64 ne get body_params add p 2 0.0f64
+end
+
+fn falling i ulong to bool
+ret and ne get kind i EMPTY and eq get hidden i 0 eq get fx add mul i FX_SIZE 3 1.0f64
+end
+
+note Sample all visible transforms before baking falling bodies or exporting a timeline.
+fn capture_tracks to int
+r = enlarge baked_axes mul slot_count 605
+if ne r 0
+ret 0
+end
+dynamic = false
+for i ulong slot_count bound 4294967295
+if falling i
+dynamic = true
+end
+end
+for time ulong 121
+seek_frame time
+if dynamic
+for i ulong slot_count bound 4294967295
+if and ne get kind i EMPTY and eq get hidden i 0 ne get fx add mul i FX_SIZE 3 0.0f64
+evaluate_effects i
+if ne get geometry_error 0 0
+ret 0
+end
+end
+end
+simulate_bodies
+end
+for i ulong slot_count bound 4294967295
+if or eq get kind i EMPTY ne get hidden i 0
+continue
+end
+p = pose_pos i time
+for k ulong 5
+v = get tx add mul i 5 k
+if and lt k 3 falling i
+v = add v get motion add mul i 3 k
+end
+if not le fabs v 1000000.0f64
+ret 0
+end
+put baked_tracks add p k v
+put baked_axes add p k get axes add mul i 5 k
+end
+end
+end
+ret 1
+end
+
+fn bake_dynamics to int
+rebuild
+if ne get geometry_error 0 0
+ret 0
+end
+any = false
+for i ulong slot_count bound 4294967295
+if falling i
+any = true
+end
+end
+if not any
+ret 0
+end
+r = enlarge baked_tracks mul slot_count 605
+if ne r 0
+ret 0
+end
+size = pack_scene
+if eq size 0
+ret 0
+end
+if eq read_scene size 0 0
+ret 0
+end
+mode = get tool_mode 0
+ok = capture_tracks
+restored = read_scene size 1
+put tool_mode 0 mode
+if or eq restored 0 eq ok 0
+rebuild
+ret 0
+end
+before = get history 0
+remember_scene
+if eq before get history 0
+rebuild
+ret 0
+end
+for i ulong slot_count bound 4294967295
+if falling i
+for j ulong 605
+p = add mul i 605 j
+put poses p get baked_tracks p
+put axis_keys p get baked_axes p
+end
+put fx add mul i FX_SIZE 3 0.0f64
+evaluate_pose i get playhead 0
+end
+end
+rebuild
+ret 1
+end
+
+fn contact a ulong b ulong to void
+wa = body_weight a
+wb = body_weight b
+if eq add wa wb 0.0f64
+ret
+end
+depth = 1.0e30f64
+normal = 1.0f64
+axis = ulong 0
+for k ulong 3
+u = sub body_max a k body_min b k
+v = sub body_max b k body_min a k
+if or le u 0.0f64 le v 0.0f64
+ret
+end
+if lt u depth
+depth = u
+normal = -1.0f64
+axis = k
+end
+if lt v depth
+depth = v
+normal = 1.0f64
+axis = k
+end
+end
+correction = div mul depth normal add wa wb
+ia = add mul a 3 axis
+ib = add mul b 3 axis
+put motion ia fma wa correction get motion ia
+put motion ib fma wb neg correction get motion ib
+ia = add add mul a 9 6 axis
+ib = add add mul b 9 6 axis
+speed = sub get physical ia get physical ib
+if lt mul speed normal 0.0f64
+bounce = div add mul wa get fx add mul a FX_SIZE 6 mul wb get fx add mul b FX_SIZE 6 add wa wb
+if lt fabs speed 0.12f64
+bounce = 0.0f64
+end
+impulse = div mul speed add 1.0f64 bounce add wa wb
+put physical ia fma wa neg impulse get physical ia
+put physical ib fma wb impulse get physical ib
+end
+end
+
+note Rebuild from authored positions with four substeps per frame, including reverse seeks.
+fn simulate_bodies to void
+n = ulong 0
+for i ulong slot_count bound 4294967295
+for k ulong 3
+put motion add mul i 3 k 0.0f64
+end
+if or eq get kind i EMPTY ne get hidden i 0
+continue
+end
+mode = get fx add mul i FX_SIZE 3
+if or eq mode 1.0f64 eq mode 2.0f64
+prepare_body i
+put bodies n i
+n = add n 1
+end
+end
+if eq n 0
+ret
+end
+for t ulong mul get playhead 0 4
+for k ulong n bound 4294967295
+i = get bodies k
+if ne body_weight i 0.0f64
+advance_body i div 1.0f64 96.0f64
+end
+end
+for k ulong n bound 4294967295
+for j ulong k bound 4294967295
+contact get bodies k get bodies j
+end
+end
+end
+for k ulong n bound 4294967295
+i = get bodies k
+for j ulong evaluated_vertices i bound 4294967295
+for axis ulong 3
+dst = add mul add get first_vertex i j 3 axis
+put world_v dst add get world_v dst get motion add mul i 3 axis
+end
+end
+end
+end

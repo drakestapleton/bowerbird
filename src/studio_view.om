@@ -1,18 +1,18 @@
 note SPDX-License-Identifier: MIT
 note All view modes share one camera, mesh and hit test. Overlays stay out of file renders.
 global pixels uchar 12583040
-global owners uchar 4194304
+global owners uint 4194304
 global render_state ulong 9
 global viewport f64 2
-global last_hit uchar 1
+global last_hit uint 1
 global cutout ulong 1
 global coverage uchar 2073600
-global projected f64 73728
 global depth_buffer f64 4194304
 global face_buffer uint 4194304
 global weight_u f32 4194304
 global weight_v f32 4194304
 global projection_size f64 2
+global projection_scale f64 1
 global shadow_height f64 147456
 global shadow_owner ulong 147456
 global raster_ok ulong 1
@@ -29,8 +29,8 @@ yaw = fdeg2rad get camera 0
 pitch = fdeg2rad get camera 1
 d = get camera 2
 r = mul d fcos pitch
-pos = new Vec3 mul r fsin yaw add mul d fsin pitch get camera 3 mul r fcos yaw
-target = new Vec3 0.0f64 get camera 3 -0.15f64
+pos = new Vec3 add get camera 4 mul r fsin yaw add mul d fsin pitch get camera 3 add get camera 5 mul r fcos yaw
+target = new Vec3 get camera 4 get camera 3 sub get camera 5 0.15f64
 cam_look_at cam pos target 43.0f64 aspect
 put camera_axes 0 get cam right_x
 put camera_axes 1 get cam right_y
@@ -40,9 +40,9 @@ put camera_axes 4 get cam up_y
 put camera_axes 5 get cam up_z
 end
 
-fn pick x f64 y f64 to ulong
+fn pick_triangle x f64 y f64 to ulong
 if eq get counts 1 0
-ret EMPTY
+ret NO_SLOT
 end
 cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
 ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
@@ -51,10 +51,56 @@ w = get viewport 0
 h = get viewport 1
 make_camera div w h cam
 cam_ray ray cam sub div mul x 2.0f64 w 1.0f64 sub div mul y 2.0f64 h 1.0f64
-if eq bvh_raycast mh ray view world_v view world_t 1
-ret get tri_owner ulong get mh tri_idx
+if eq cast_world mh ray 1
+ret ulong get mh tri_idx
 end
-ret EMPTY
+ret NO_SLOT
+end
+
+fn pick x f64 y f64 to ulong
+j = pick_triangle x y
+if eq j NO_SLOT
+ret NO_SLOT
+end
+ret get tri_owner j
+end
+
+fn mark_face to void
+i = get active 0
+if or ne get tool_mode 0 7 not selected_face i
+ret
+end
+if or eq get kind i EMPTY ne get hidden i 0
+ret
+end
+first = get first_triangle i
+for j ulong mul get render_state 0 get render_state 1 bound 4194304
+if ne get owners j uint i
+continue
+end
+face = ulong get face_buffer j
+if le face first
+continue
+end
+if eq rem sub sub face 1 first get nt i get face_selection 1
+p = add get render_state 2 mul j 3
+rgb = or shl uint get pixels p 16 or shl uint get pixels add p 1 8 uint get pixels add p 2
+u = f64 get weight_u j
+v = f64 get weight_v j
+distance = v
+if eq get face_selection 2 1
+distance = sub 1.0f64 add u v
+end
+if eq get face_selection 2 2
+distance = u
+end
+if lt distance 0.055f64
+paint j uint 0xffed91
+else
+paint j color_mix rgb uint 0xffa449 0.66f64
+end
+end
+end
 end
 
 fn normal_channel p ulong channel ulong u f64 v f64 to f64
@@ -67,7 +113,7 @@ end
 fn surface_normal i ulong dst edit Vec3 ray view Ray3 mh view MeshHit to void
 k = get kind i
 raw = new Vec3 0.0f64 0.0f64 0.0f64
-if and ge k 4 le k 10
+if or has_effects i and ge k 4 le k 10
 p = mul ulong get mh tri_idx 3
 u = get mh u
 v = get mh v
@@ -93,10 +139,8 @@ end
 note Smooth contact falloff follows each visible object. No hard horizon or aliased distant lines.
 fn ambient_floor x f64 z f64 to f64
 light = 1.0f64
-for i ulong 8
-if or eq get kind i EMPTY ne get hidden i 0
-continue
-end
+for j ulong get visible_count 0 bound 4294967295
+i = get visible_ids j
 if ge get kind i 4
 if eq get kind i 10
 d = mul 0.43f64 add mul x x mul z z
@@ -106,9 +150,9 @@ continue
 end
 b = mul i 5
 s = get tx add b 3
-dx = sub div sub x get tx b s 0.16f64
-dz = add div sub z get tx add b 2 s 0.12f64
-height = fmax 0.0f64 sub add get tx add b 1 1.0f64 mul s 0.83f64
+dx = sub div sub x add get tx b get motion mul i 3 s 0.16f64
+dz = add div sub z add get tx add b 2 get motion add mul i 3 2 s 0.12f64
+height = fmax 0.0f64 sub add add get tx add b 1 get motion add mul i 3 1 1.0f64 mul s 0.83f64
 d = add mul dx dx mul dz dz
 q = add 1.0f64 fma d 0.83f64 mul height 2.1f64
 light = mul light sub 1.0f64 div 0.96f64 mul q q
@@ -147,10 +191,10 @@ rr = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
 hit = new MeshHit 0 uint 0 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
 n = new Vec3 0.0f64 0.0f64 0.0f64
 scene_reflect_ray rr ray distance normal
-if eq bvh_raycast hit rr view world_v view world_t 1
+if eq cast_world hit rr 1
 oi = get tri_owner ulong get hit tri_idx
 surface_normal oi n rr hit
-rc = studio_shade_obj rr n view mats oi 0
+rc = studio_shade_obj rr n oi 0
 ret color_mix base rc weight
 end
 ret base
@@ -166,7 +210,8 @@ put view_forward 2 get cam fwd_z
 w = mul f64 get render_state 0 0.5f64
 h = mul f64 get render_state 1 0.5f64
 f = div h get cam fov_scale
-for i ulong get counts 0
+put projection_scale 0 div 1.0f64 f
+for i ulong get counts 0 bound 4294967295
 b = mul i 3
 x = sub get world_v b get cam pos_x
 y = sub get world_v add b 1 get cam pos_y
@@ -249,7 +294,7 @@ for j ulong mul get render_state 0 get render_state 1 bound 4194304
 put depth_buffer j 0.0f64
 put face_buffer j uint 0
 end
-for i ulong get counts 1
+for i ulong get counts 1 bound 2147483647
 raster_triangle i
 end
 end
@@ -264,21 +309,21 @@ for j ulong 147456
 put depth_buffer j 0.0f64
 put face_buffer j uint 0
 end
-for j ulong get counts 0
+for j ulong get counts 0 bound 4294967295
 p = mul j 3
 y = get world_v add p 1
 put projected p fma 48.0f64 fma y 0.54f64 get world_v p 192.0f64
 put projected add p 1 fma 48.0f64 fma y -0.37f64 get world_v add p 2 192.0f64
 put projected add p 2 add y 16.0f64
 end
-for j ulong get counts 1
+for j ulong get counts 1 bound 2147483647
 raster_triangle j
 end
 for j ulong 147456
 put shadow_height j sub get depth_buffer j 16.0f64
 id = ulong get face_buffer j
 if eq id 0
-put shadow_owner j EMPTY
+put shadow_owner j NO_SLOT
 else
 put shadow_owner j get tri_owner sub id 1
 end
@@ -320,7 +365,7 @@ end
 
 fn primary_hit hit edit MeshHit ray view Ray3 to int
 if eq get raster_ok 0 0
-ret bvh_raycast hit ray view world_v view world_t
+ret cast_world hit ray
 end
 q = get ray_index 0
 id = get face_buffer q
@@ -347,7 +392,7 @@ n = new Vec3 0.0f64 1.0f64 0.0f64
 if gt get counts 1 0
 if eq primary_hit hit ray 1
 i = get tri_owner ulong get hit tri_idx
-put last_hit 0 uchar i
+put last_hit 0 uint i
 if ne get cutout 0 0
 idx = get ray_index 0
 put coverage idx add get coverage idx uchar 1
@@ -366,7 +411,7 @@ if ne get print_style 0 0
 facing = neg fma get n x get ray dx fma get n y get ray dy mul get n z get ray dz
 ret print_surface i get n x get n y get n z facing
 end
-base = studio_shade_obj ray n view mats i 2
+base = studio_shade_obj ray n i 2
 t = get hit t
 hx = fma get ray dx t get ray ox
 hy = fma get ray dy t get ray oy
@@ -411,7 +456,7 @@ blend = fclamp mul sub d 6.2f64 0.18f64 0.0f64 1.0f64
 fc = color_mix fc sky mul mul blend blend sub 3.0f64 mul 2.0f64 blend
 end
 if and eq mode 1 and gt get counts 1 0 and lt d 12.0f64 eq get render_state 6 0
-fc = shadow_lighting fc EMPTY x -1.0f64 z
+fc = shadow_lighting fc NO_SLOT x -1.0f64 z
 ret reflected fc d 0.052f64 ray n
 end
 ret fc
@@ -450,13 +495,13 @@ note Vertex mode exposes the selected mesh through the surface, including back v
 fn vertex_at x f64 y f64 to ulong
 id = get active 0
 if or eq get kind id EMPTY or ne get hidden id 0 eq get raster_ok 0 0
-ret V_STRIDE
+ret NO_SLOT
 end
 w = get projection_size 0
 h = get projection_size 1
 dist = 100.0f64
-best = V_STRIDE
-for j ulong get nv id
+best = NO_SLOT
+for j ulong get nv id bound 4294967295
 q = mul add get first_vertex id j 3
 dx = sub mul div get projected q w get viewport 0 x
 dy = sub mul sub 1.0f64 div get projected add q 1 h get viewport 1 y
@@ -471,18 +516,31 @@ end
 
 fn vertex_marks to void
 i = get active 0
-if or ne get tool_mode 0 4 or eq get raster_ok 0 0 or eq get kind i EMPTY ne get hidden i 0
+if or and ne get tool_mode 0 4 ne get tool_mode 0 8 or eq get raster_ok 0 0 or eq get kind i EMPTY ne get hidden i 0
 ret
 end
 w = get render_state 0
 h = get render_state 1
 r = ulong fmax 2.0f64 mul 3.2f64 div f64 w get viewport 0
-for j ulong get nv i
+for j ulong get nv i bound 4294967295
 q = mul add get first_vertex i j 3
-x = ulong get projected q
-y = ulong get projected add q 1
-if or or lt x r lt y r or ge x sub w r ge y sub h r
+px = get projected q
+py = get projected add q 1
+if not and ge px f64 r lt px f64 sub w r
 continue
+end
+if not and ge py f64 r lt py f64 sub h r
+continue
+end
+x = ulong px
+y = ulong py
+dot_color = uint 0xffb25a
+if eq get tool_mode 0 8
+value = brush_color_value i j
+red = uint fma 214.0f64 value 41.0f64
+blue = uint fma -185.0f64 value 242.0f64
+green = uint fma -145.0f64 fabs sub mul value 2.0f64 1.0f64 230.0f64
+dot_color = or shl red 16 or shl green 8 blue
 end
 for b ulong add mul r 2 1
 for a ulong add mul r 2 1
@@ -493,7 +551,7 @@ idx = add mul add sub y r b w add sub x r a
 if le d f64 mul r r
 paint idx uint 0x1b202b
 if le d f64 mul sub r 1 sub r 1
-paint idx uint 0xffb25a
+paint idx dot_color
 end
 end
 end
@@ -504,7 +562,7 @@ end
 fn outline to void
 w = get render_state 0
 h = get render_state 1
-id = uchar get active 0
+id = uint get active 0
 if eq get kind ulong id EMPTY
 ret
 end
@@ -515,7 +573,7 @@ end
 for y ulong sub h mul r 2
 for x ulong sub w mul r 2
 j = add mul add y r w add x r
-if and eq get shading 0 2 ne get owners j uchar 9
+if and eq get shading 0 2 ne get owners j uint NO_SLOT
 face = get face_buffer j
 if or ne get face_buffer sub j 1 face ne get face_buffer sub j w face
 if and eq get owners j id eq get render_state 5 0
@@ -564,7 +622,7 @@ for y ulong sub h mul r 2
 for x ulong sub w mul r 2
 j = add mul add y r w add x r
 id = get owners j
-if eq id uchar 9
+if eq id uint NO_SLOT
 continue
 end
 if or crease j sub j r or crease j sub j mul w r or ne id get owners add j r ne id get owners add j mul w r
@@ -642,7 +700,7 @@ end
 for x ulong w
 i = add mul y w x
 put ray_index 0 i
-put last_hit 0 uchar 9
+put last_hit 0 uint NO_SLOT
 if ne get cutout 0 0
 put coverage i uchar 0
 end
@@ -656,6 +714,198 @@ paint i sample_pixel x y cam
 put owners i get last_hit 0
 end
 put render_state 3 add y 1
+end
+end
+
+note Bone helpers live in the viewport only. Store the world root and the local bind height.
+global skeleton f64 6
+global bone_panel ulong 3
+
+fn selected_joint i ulong to ulong
+if and eq get bone_panel 1 i lt get bone_panel 2 joint_count i
+ret get bone_panel 2
+end
+ret sub joint_count i 1
+end
+
+fn rig_origin i ulong to void
+measure_bind i
+prepare_axes i
+b = mul i 5
+m = mul i 3
+x = mul 0.5f64 add get bind_bounds 0 get bind_bounds 3
+z = mul 0.5f64 add get bind_bounds 2 get bind_bounds 5
+if ne get rig_count i 0
+for k ulong 3
+put skeleton k add get tx add b k get motion add m k
+end
+ret
+end
+for k ulong 3
+put skeleton k add axis_vector k x get bind_bounds 1 z add get tx add b k get motion add m k
+end
+put skeleton 5 sub get bind_bounds 4 get bind_bounds 1
+end
+
+fn drag_tip i ulong x f64 y f64 to int
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+ray = new Ray3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+rig_origin i
+w = get viewport 0
+h = get viewport 1
+make_camera div w h cam
+cam_ray ray cam sub div mul x 2.0f64 w 1.0f64 sub div mul y 2.0f64 h 1.0f64
+dx = sub get ray ox get skeleton 0
+dy = sub get ray oy get skeleton 1
+dz = sub get ray oz get skeleton 2
+if ne get rig_count i 0
+tip = selected_joint i
+forward_spatial i
+u = rig_point i tip 1 0
+v = rig_point i tip 1 1
+w0 = rig_point i tip 1 2
+dist = mul sub axis_vector 0 u v w0 dx get cam fwd_x
+dist = fma sub axis_vector 1 u v w0 dy get cam fwd_y dist
+dist = fma sub axis_vector 2 u v w0 dz get cam fwd_z dist
+denom = fma get ray dx get cam fwd_x fma get ray dy get cam fwd_y mul get ray dz get cam fwd_z
+if or le dist 0.0f64 le denom EPS
+ret 0
+end
+depth3 = div dist denom
+dx = fma depth3 get ray dx dx
+dy = fma depth3 get ray dy dy
+dz = fma depth3 get ray dz dz
+solve_spatial i tip local_axis 0 dx dy dz local_axis 1 dx dy dz local_axis 2 dx dy dz
+ret 1
+end
+den = local_axis 2 get ray dx get ray dy get ray dz
+if lt fabs den 0.000000001f64
+ret 0
+end
+depth = div neg local_axis 2 dx dy dz den
+if le depth 0.0f64
+ret 0
+end
+dx = fma depth get ray dx dx
+dy = fma depth get ray dy dy
+dz = fma depth get ray dz dz
+solve_tip i local_axis 0 dx dy dz local_axis 1 dx dy dz get skeleton 5
+ret 1
+end
+
+fn project_joint cam view Camera idx ulong u f64 v f64 w f64 to int
+x = sub add axis_vector 0 u v w get skeleton 0 get cam pos_x
+y = sub add axis_vector 1 u v w get skeleton 1 get cam pos_y
+z = sub add axis_vector 2 u v w get skeleton 2 get cam pos_z
+d = fma x get cam fwd_x fma y get cam fwd_y mul z get cam fwd_z
+if le d 0.001f64
+ret 0
+end
+sx = fma x get cam right_x fma y get cam right_y mul z get cam right_z
+sy = fma x get cam up_x fma y get cam up_y mul z get cam up_z
+half_h = mul f64 get render_state 1 0.5f64
+scale = div half_h mul d get cam fov_scale
+put joints idx fma sx scale mul 0.5f64 f64 get render_state 0
+put joints add idx 1 sub half_h mul sy scale
+ret 1
+end
+
+fn joint_disk x f64 y f64 radius f64 tint uint to void
+w = get render_state 0
+h = get render_state 1
+if or or lt x neg radius lt y neg radius or ge x add f64 w radius ge y add f64 h radius
+ret
+end
+left = ulong fmax 0.0f64 sub x radius
+top = ulong fmax 0.0f64 sub y radius
+diam = add 2 ulong mul radius 2.0f64
+for j ulong diam
+for k ulong diam
+px = add left k
+py = add top j
+if or ge px w ge py h
+continue
+end
+dx = sub f64 px x
+dy = sub f64 py y
+if le fma dx dx mul dy dy mul radius radius
+paint add mul py w px tint
+end
+end
+end
+end
+
+fn draw_bone idx ulong r f64 tint uint to void
+x = get joints idx
+y = get joints add idx 1
+dx = sub get joints add idx 2 x
+dy = sub get joints add idx 3 y
+steps = ulong fclamp add 1.0f64 fmax fabs dx fabs dy 1.0f64 4096.0f64
+for j ulong add steps 1
+t = div f64 j f64 steps
+width = mul r sub 1.0f64 mul 0.65f64 t
+joint_disk fma dx t x fma dy t y width tint
+end
+end
+
+fn draw_rig to void
+if ne get tool_mode 0 6
+ret
+end
+i = get active 0
+if or eq get kind i EMPTY or ne get hidden i 0 eq get fx mul i FX_SIZE 0.0f64
+ret
+end
+rig_origin i
+cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+make_camera div f64 get render_state 0 f64 get render_state 1 cam
+forward_chain i
+r = fmax 3.0f64 mul 5.0f64 div f64 get render_state 0 get viewport 0
+if ne get rig_count i 0
+for j ulong get rig_count i bound 4294967295
+p = mul j 4
+visible = true
+for k ulong 2
+if eq project_joint cam add p mul k 2 rig_point i j k 0 rig_point i j k 1 rig_point i j k 2 0
+visible = false
+end
+end
+if visible
+tint3 = uint 0x96e0ff
+if eq j selected_joint i
+tint3 = uint 0xffb459
+end
+draw_bone p add r 2.0f64 uint 0x101725
+draw_bone p r tint3
+joint_disk get joints p get joints add p 1 r uint 0xfafaff
+joint_disk get joints add p 2 get joints add p 3 r tint3
+end
+end
+ret
+end
+n = add get extensions i 2
+for j ulong add n 1 bound 4294967296
+x = mul get skeleton 5 get chain_pose mul j 4
+y = mul get skeleton 5 get chain_pose add mul j 4 1
+if eq project_joint cam mul j 2 x y 0.0f64 0
+ret
+end
+end
+for j ulong n bound 4294967295
+draw_bone mul j 2 add r 2.0f64 uint 0x101725
+end
+for j ulong n bound 4294967295
+tint = uint 0x96e0ff
+if eq add j 1 n
+tint = uint 0xffb459
+end
+draw_bone mul j 2 r tint
+end
+for j ulong add n 1 bound 4294967296
+u = get joints mul j 2
+v = get joints add mul j 2 1
+joint_disk u v add r 3.0f64 uint 0x101725
+joint_disk u v r uint 0xfafaff
 end
 end
 
@@ -675,6 +925,8 @@ if or eq get print_style 0 0 and gt get tool_mode 0 0 le get tool_mode 0 4
 outline
 end
 vertex_marks
+mark_face
+draw_rig
 data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
 img = send1 send0 cls ns_image alloc image_data data
 if eq img 0

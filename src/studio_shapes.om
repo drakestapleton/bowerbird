@@ -1,0 +1,349 @@
+note SPDX-License-Identifier: MIT
+note Relative shape keys store an influence, 121 optional keys and a local XYZ delta per vertex.
+global saved_influence f64 *
+global clip_samples f64 *
+global clip_job ulong 5
+
+fn evaluated_local i ulong to int
+if or ne get hidden i 0 ne get geometry_error 0 0
+ret 0
+end
+if eq prepare_mesh evaluated_vertices i evaluated_triangles i 0
+ret 0
+end
+b = mul i 5
+prepare_axes i
+for j ulong evaluated_vertices i bound 4294967295
+src = mul add get first_vertex i j 3
+x = sub get world_v src get tx b
+y = sub get world_v add src 1 get tx add b 1
+z = sub get world_v add src 2 get tx add b 2
+u = local_axis 0 x y z
+v = local_axis 1 x y z
+w = local_axis 2 x y z
+if not and le fabs u 1000000.0f64 and le fabs v 1000000.0f64 le fabs w 1000000.0f64
+ret 0
+end
+unused = work_point u v w
+end
+copy_topology i
+ret 1
+end
+
+note Sample a constant-topology evaluated mesh in object space. Frame zero becomes the basis.
+fn clip_start i ulong to int
+if or ne get clip_job 0 0 or eq get kind i EMPTY ne get hidden i 0
+ret 0
+end
+if not has_effects i
+ret 0
+end
+rebuild
+if ne get geometry_error 0 0
+ret 0
+end
+vc = evaluated_vertices i
+rc = enlarge clip_samples mul vc 363
+if ne rc 0
+ret 0
+end
+if eq reserve_mesh i vc evaluated_triangles i 0
+ret 0
+end
+if eq reserve_shapes i 120 vc 0
+ret 0
+end
+n = pack_scene
+if eq read_scene n 0 0
+ret 0
+end
+put clip_job 0 n
+put clip_job 1 i
+put clip_job 2 ulong 0
+put clip_job 3 get tool_mode 0
+put clip_job 4 vc
+ret 1
+end
+
+fn clip_step to int
+i = get clip_job 1
+t = get clip_job 2
+if or eq get clip_job 0 0 gt t 120
+ret 0
+end
+seek_frame t
+rebuild
+if ne evaluated_vertices i get clip_job 4
+ret 0
+end
+if eq evaluated_local i 0
+ret 0
+end
+size = mul get clip_job 4 3
+for k ulong size bound 12884901885
+put clip_samples add mul t size k get work_v k
+end
+put clip_job 2 add t 1
+if eq t 120
+ret 2
+end
+ret 1
+end
+
+fn clip_finish publish bool to int
+n = get clip_job 0
+if eq n 0
+ret 0
+end
+put clip_job 0 ulong 0
+i = get clip_job 1
+ok = read_scene n 1
+put tool_mode 0 get clip_job 3
+if or eq ok 0 or not publish ne get clip_job 2 121
+rebuild
+ret 0
+end
+before = get history 0
+remember_scene
+if eq before get history 0
+rebuild
+ret 0
+end
+size = mul get clip_job 4 3
+for k ulong size bound 12884901885
+put work_v k get clip_samples k
+end
+if eq commit_mesh i 0
+rebuild
+ret 0
+end
+clear_effects i
+put kind i ulong 3
+for j ulong 120
+new_shape i 0.0f64
+p = shape_pos i j
+put shape_data add add p 1 j 0.0f64
+put shape_data add add p 2 j 1.0f64
+if lt j 119
+put shape_data add add p 3 j 0.0f64
+end
+for k ulong size bound 12884901885
+v = get clip_samples add mul add j 1 size k
+put shape_data add add p SHAPE_HEAD k sub v get clip_samples k
+end
+end
+evaluate_shapes i get playhead 0
+rebuild
+ret 1
+end
+
+fn reserve_shapes i ulong count ulong vertices ulong to int
+stride = add SHAPE_HEAD mul 3 vertices
+if gt count div 1152921504606846975 stride
+ret 0
+end
+needed = mul count stride
+if le needed get shape_capacity i
+ret 1
+end
+cap = stride
+while lt cap needed bound 60
+cap = mul cap 2
+end
+start = get shape_end 0
+if gt add start cap 1152921504606846975
+ret 0
+end
+r = enlarge shape_data add start cap
+if ne r 0
+ret 0
+end
+for j ulong get shape_capacity i bound 1152921504606846975
+put shape_data add start j get shape_data add get shape_base i j
+end
+put shape_capacity i cap
+put shape_base i start
+put shape_end 0 add start cap
+ret 1
+end
+
+fn shape_stride i ulong to ulong
+ret add SHAPE_HEAD mul 3 get nv i
+end
+
+fn shape_pos i ulong key ulong to ulong
+ret add get shape_base i mul key shape_stride i
+end
+
+fn expanded_delta i ulong key ulong to ulong
+ret add add get shape_base i mul key add SHAPE_HEAD mul get work_size 0 3 SHAPE_HEAD
+end
+
+note Move in reverse so the old tail survives overlapping source and destination spans.
+fn expand_targets i ulong vertices ulong to void
+stride = shape_stride i
+for j ulong get shape_count i bound 4294967295
+idx = sub sub get shape_count i j 1
+src = shape_pos i idx
+dst = add get shape_base i mul idx add SHAPE_HEAD mul vertices 3
+for k ulong stride bound 12884902007
+offset = sub sub stride k 1
+put shape_data add dst offset get shape_data add src offset
+end
+end
+end
+
+fn new_shape i ulong value f64 to void
+n = get shape_count i
+p = shape_pos i n
+put shape_data p value
+for j ulong 121
+put shape_data add add p 1 j -1.0f64
+end
+for j ulong mul get nv i 3 bound 12884901885
+put shape_data add add p SHAPE_HEAD j 0.0f64
+end
+put shape_count i add n 1
+end
+
+fn remove_shape i ulong idx ulong to void
+if ge idx get shape_count i
+ret
+end
+n = sub get shape_count i 1
+start = shape_pos i idx
+from = add start shape_stride i
+for j ulong mul sub n idx shape_stride i bound 1152921504606846975
+put shape_data add start j get shape_data add from j
+end
+put shape_count i n
+end
+
+fn key_shapes i ulong time ulong enabled bool to void
+for j ulong get shape_count i bound 4294967295
+p = shape_pos i j
+v = -1.0f64
+if enabled
+v = get shape_data p
+end
+put shape_data add add p 1 time v
+end
+end
+
+fn evaluate_shapes i ulong time ulong to void
+for j ulong get shape_count i bound 4294967295
+p = shape_pos i j
+lo = ulong 121
+hi = ulong 121
+for t ulong 121
+if lt get shape_data add add p 1 t 0.0f64
+continue
+end
+if le t time
+lo = t
+end
+if ge t time
+hi = t
+break
+end
+end
+if eq lo 121
+lo = hi
+end
+if eq lo 121
+continue
+end
+v = get shape_data add add p 1 lo
+if and lt hi 121 gt hi lo
+u = div f64 sub time lo f64 sub hi lo
+v = flerp v get shape_data add add p 1 hi interpolate_time i u false
+end
+put shape_data p v
+end
+end
+
+fn morph_position i ulong vertex ulong to void
+for j ulong get shape_count i bound 4294967295
+p = shape_pos i j
+w = get shape_data p
+if eq w 0.0f64
+continue
+end
+delta = add add p SHAPE_HEAD mul vertex 3
+for k ulong 3
+put signals k fma w get shape_data add delta k get signals k
+end
+end
+end
+
+fn apply_shape_mix i ulong to int
+if eq get shape_count i 0
+ret 0
+end
+if eq stage_source i 0 0 0
+ret 0
+end
+for j ulong get nv i bound 4294967295
+p = mul j 3
+for k ulong 3
+put signals k get work_v add p k
+end
+morph_position i j
+for k ulong 3
+if not le fabs get signals k 1000000.0f64
+ret 0
+end
+put work_v add p k get signals k
+end
+end
+remember_scene
+if eq commit_mesh i 0
+ret 0
+end
+put shape_count i ulong 0
+ret 1
+end
+
+fn write_shapes i ulong to void
+write_word get shape_count i
+for j ulong mul get shape_count i shape_stride i bound 1152921504606846975
+write_word bitcast ulong get shape_data add get shape_base i j
+end
+end
+
+fn read_shapes i ulong vertices ulong n ulong apply ulong to int
+if gt add get project_cursor 0 8 n
+ret 0
+end
+count = read_word
+stride = add SHAPE_HEAD mul vertices 3
+if or gt count 4294967295 gt count div sub n get project_cursor 0 mul 8 stride
+ret 0
+end
+if eq apply 0
+if eq reserve_shapes i count vertices 0
+ret 0
+end
+else
+put shape_count i count
+end
+for j ulong mul count stride bound 1152921504606846975
+v = bitcast f64 read_word
+idx = rem j stride
+if lt idx SHAPE_HEAD
+if not and ge v 0.0f64 le v 1.0f64
+if or eq idx 0 ne v -1.0f64
+ret 0
+end
+end
+else
+if not le fabs v 2000000.0f64
+ret 0
+end
+end
+if ne apply 0
+put shape_data add get shape_base i j v
+end
+end
+ret 1
+end

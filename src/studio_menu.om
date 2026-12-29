@@ -15,12 +15,24 @@ text menu_save "Save project as..."
 text menu_render "Render image..."
 text menu_transparent "Export transparent PNG..."
 text menu_film "Export looping GIF..."
+text menu_meshes "Import meshes from .blend..."
+text menu_arms "Import rest armatures from .blend..."
+text menu_animated_arms "Import animated armatures from .blend..."
+text menu_export_scene "Export visible scene as OBJ..."
+text menu_clip "Bake deformation to shape keys"
+text clip_cancel "Cancel bake"
+text clip_progress "Baking deformation, frame "
+text clip_complete "Baked the selected mesh into 120 editable shape keys. Undo restores the original effects."
+text clip_error "Bake requires a visible mesh with effects, stable topology and enough memory for all 121 frames."
 text menu_copy "Copy"
 text menu_paste "Paste"
 text menu_cut "Cut"
 text menu_all "Select All"
 text menu_dup "Duplicate object"
 text menu_reset "Reset camera"
+text frame_all "Frame all visible objects"
+text frame_one "Frame selected object"
+text shortcut_one "."
 text menu_rocket "Load rocket example"
 text menu_forms "Load primitive example"
 text menu_coast "Load lighthouse example"
@@ -73,6 +85,12 @@ command_item files menu_film empty_label 96
 command_item files menu_coast empty_label 92
 command_item files menu_rocket empty_label 74
 command_item files menu_forms empty_label 7
+command_item files menu_meshes empty_label 122
+command_item files menu_export_scene empty_label 123
+command_item files usd_menu empty_label 172
+command_item files usd_motion_menu empty_label 173
+command_item files menu_arms empty_label 216
+command_item files menu_animated_arms empty_label 234
 ed = new_menu bar menu_edit
 command_item ed undo_name shortcut_z 38
 command_item ed redo_name shortcut_redo 39
@@ -87,6 +105,18 @@ command_item views mode_solid empty_label 61
 command_item views mode_studio empty_label 62
 command_item views mode_wire empty_label 63
 command_item views grid_name empty_label 13
+command_item views frame_all empty_label 149
+command_item views frame_one shortcut_one 150
+put ui 45 views
+meshes = new_menu bar graph_base
+command_item meshes fabric_add empty_label 181
+command_item meshes fabric_label empty_label 180
+command_item meshes brush_name empty_label 174
+command_item meshes shape_button empty_label 164
+command_item meshes tool_title empty_label 103
+command_item meshes axes_title empty_label 184
+command_item meshes menu_clip empty_label 196
+put ui 52 meshes
 set1 get ui 0 set_menu bar
 put ui 29 files
 put ui 30 ed

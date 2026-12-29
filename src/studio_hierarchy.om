@@ -1,0 +1,157 @@
+note SPDX-License-Identifier: MIT
+note Flatten object parenting to editable world keys. Only one 121-matrix strip is
+note needed: consume the action on each ancestor once, walking from child to root.
+global world_samples f64 1936
+
+fn local_sample dst edit Mat4 t ulong to int
+if eq sampled_rotation dst t get motion_mode 0 0
+ret 0
+end
+for j ulong 3
+p = add mul t 9 j
+put dst m add 12 j get curve_samples p
+for k ulong 3
+q = add mul j 4 k
+put dst m q mul get dst m q get curve_samples add p 6
+end
+end
+ret 1
+end
+
+fn compose_samples o ulong child ulong to int
+local = new Mat4 0.0f64
+inverse = new Mat4 0.0f64
+below = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+world = new Mat4 0.0f64
+if eq read_action o 0
+ret 0
+end
+if eq get curve_channels 0 0
+if eq local_matrix local o 0
+ret 0
+end
+end
+if ne child 0
+for k ulong 16
+put inverse m k raw_float add add child get schema_fields 31 mul k 4
+end
+end
+for t ulong 121
+if ne get curve_channels 0 0
+if eq local_sample local t 0
+ret 0
+end
+end
+base = mul t 16
+if eq child 0
+m4_copy world local
+else
+for k ulong 16
+put below m k get world_samples add base k
+end
+m4_mul tmp inverse below
+m4_mul world local tmp
+end
+for k ulong 16
+put world_samples add base k get world m k
+end
+end
+ret 1
+end
+
+note Independent scale controls require orthogonal axes. Refuse animated shear
+note or reflections instead of silently discarding a component during decomposition.
+fn decompose_world t ulong to int
+m = new Mat4 0.0f64
+for k ulong 16
+put m m k get world_samples add mul t 16 k
+end
+for j ulong 3
+q = mul j 4
+size = 0.0f64
+for k ulong 3
+v = get m m add q k
+size = fma v v size
+end
+size = fsqrt size
+if not valid_axis j size
+ret 0
+end
+put curve_samples add add mul t 9 6 j size
+for k ulong 3
+put m m add q k div get m m add q k size
+end
+if not orthogonal_column m j
+ret 0
+end
+end
+d = mul get m m 0 m4_det2 m 5 10 6 9
+d = sub d mul get m m 4 m4_det2 m 1 10 2 9
+d = add d mul get m m 8 m4_det2 m 1 6 2 5
+if not gt d 0.9999f64
+ret 0
+end
+sample_matrix t m
+ret 1
+end
+
+fn finish_hierarchy mask ulong to int
+put curve_channels 0 mask
+if eq mask 0
+ret 1
+end
+put motion_mode 0 ulong 0
+for t ulong 121
+for k ulong 3
+value = get world_samples add add mul t 16 12 k
+if not le fabs value 1000000.0f64
+ret 0
+end
+put curve_samples add mul t 9 k value
+end
+if ne and mask 6 0
+if eq decompose_world t 0
+ret 0
+end
+end
+end
+ret 1
+end
+
+note object_pose has already validated parent type, pointers and the static chain.
+fn hierarchy_motion o ulong to int
+mask = ulong 0
+put curve_channels 0 mask
+current = o
+for depth ulong get blend_blocks 0 bound 16777216
+if ne motion_action current 0
+break
+end
+addr = raw_ptr add current get schema_fields 30
+if eq addr 0
+ret 1
+end
+current = file_block addr get schema_fields 13 16975
+if eq current 0
+ret 0
+end
+end
+child = ulong 0
+for depth ulong get blend_blocks 0 bound 16777216
+if eq compose_samples o child 0
+ret 0
+end
+mask = or mask get curve_channels 0
+addr = raw_ptr add o get schema_fields 30
+if eq addr 0
+ret finish_hierarchy mask
+end
+child = o
+o = file_block addr get schema_fields 13 16975
+if eq o 0
+ret 0
+end
+end
+ret 0
+end

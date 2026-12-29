@@ -1,13 +1,34 @@
 note SPDX-License-Identifier: MIT
 note Clean-room Pure Seeded Omega flat-array BVH acceleration structure (BLI_bvhtree analog)
-note Uses module-level global pools (up to 8192 nodes, 8192 triangles) so every API
-note function stays cleanly within OM-2's 8-slot parameter limit and 16-struct ceiling.
+note Pools grow with the evaluated mesh. A built tree owns its geometry until the next build.
 note Node bounds in bvh_bounds: 6 f64s per node [min_x, min_y, min_z, max_x, max_y, max_z].
 note Node meta in bvh_meta: 4 uints per node [left_or_first, right_child, count, is_leaf].
 
-global bvh_bounds f64 49152
-global bvh_meta uint 32768
-global bvh_order uint 8192
+global bvh_bounds f64 *
+global bvh_meta uint *
+global bvh_order uint *
+global world_v f64 *
+global world_t uint *
+
+fn reserve_world vc ulong tc ulong to int
+if or gt vc 4294967295 gt tc 2147483647
+ret 0
+end
+r = enlarge world_v mul 3 vc
+s = enlarge world_t mul 3 tc
+a = enlarge bvh_order tc
+b = enlarge bvh_bounds add 6 mul 12 tc
+c = enlarge bvh_meta add 4 mul 8 tc
+if ne or or r s or a or b c 0
+ret 0
+end
+ret 1
+end
+
+fn world_vert dst edit Vec3 i ulong to void
+q = mul i 3
+v3_set dst get world_v q get world_v add q 1 get world_v add q 2
+end
 
 fn bvh_load_aabb dst edit Aabb3 node ulong to void
 o = mul node 6
@@ -21,7 +42,7 @@ ret
 end
 
 note Compute tight AABB over bvh_order[first..first+count) into bvh_bounds[node*6..].
-fn bvh_fit_node node ulong verts view f64 * tris view uint * range ulong to void
+fn bvh_fit_node node ulong range ulong to void
 first = shr range 32
 count = and range ulong 4294967295
 o = mul node 6
@@ -34,7 +55,7 @@ end
 t0 = ulong get bvh_order first
 mv = new Vec3 0.0f64 0.0f64 0.0f64
 to0 = mul t0 3
-mesh_get_vert mv view verts ulong get tris to0
+world_vert mv ulong get world_t to0
 put bvh_bounds o get mv x
 put bvh_bounds add o 1 get mv y
 put bvh_bounds add o 2 get mv z
@@ -42,12 +63,12 @@ put bvh_bounds add o 3 get mv x
 put bvh_bounds add o 4 get mv y
 put bvh_bounds add o 5 get mv z
 
-for i ulong count
+for i ulong count bound 2147483647
 ti = ulong get bvh_order add first i
 t3 = mul ti 3
 for k ulong 3
-vi = ulong get tris add t3 k
-mesh_get_vert mv view verts vi
+vi = ulong get world_t add t3 k
+world_vert mv vi
 put bvh_bounds o fmin get bvh_bounds o get mv x
 put bvh_bounds add o 1 fmin get bvh_bounds add o 1 get mv y
 put bvh_bounds add o 2 fmin get bvh_bounds add o 2 get mv z
@@ -60,24 +81,36 @@ ret
 end
 
 note Compute centroid component (axis 0=X, 1=Y, 2=Z) of triangle ti.
-fn bvh_tri_centroid verts view f64 * tris view uint * ti ulong axis ulong to f64
+fn bvh_tri_centroid ti ulong axis ulong to f64
 t3 = mul ti 3
-v0 = mul ulong get tris t3 3
-v1 = mul ulong get tris add t3 1 3
-v2 = mul ulong get tris add t3 2 3
-s = add get verts add v0 axis add get verts add v1 axis get verts add v2 axis
+v0 = mul ulong get world_t t3 3
+v1 = mul ulong get world_t add t3 1 3
+v2 = mul ulong get world_t add t3 2 3
+s = add get world_v add v0 axis add get world_v add v1 axis get world_v add v2 axis
 ret div s 3.0f64
 end
 
 note Build an iterative median-midpoint BVH over tris. Returns total node count (0 if empty/over capacity).
 fn bvh_build verts view f64 * tris view uint * to ulong
-n_tris = div len tris 3
+if eq reserve_world div len verts 3 div len tris 3 0
+ret 0
+end
+for j ulong mul div len verts 3 3
+put world_v j get verts j
+end
+for j ulong mul div len tris 3 3
+put world_t j get tris j
+end
+ret build_world div len tris 3
+end
+
+fn build_world n_tris ulong to ulong
 if or eq n_tris 0 gt n_tris len bvh_order
 put bvh_meta 2 uint 0
 put bvh_meta 3 uint 1
 ret 0
 end
-for i ulong n_tris
+for i ulong n_tris bound 2147483647
 put bvh_order i uint i
 end
 
@@ -90,15 +123,15 @@ put stk_node 0 ulong 0
 put stk_first 0 ulong 0
 put stk_count 0 n_tris
 
-while gt sp 0 bound 8192
+while gt sp 0 bound 4294967295
 sp = sub sp 1
 nd = get stk_node sp
 first = get stk_first sp
 cnt = get stk_count sp
-bvh_fit_node nd view verts view tris or shl first 32 cnt
+bvh_fit_node nd or shl first 32 cnt
 mo = mul nd 4
 
-if or le cnt 4 or ge add node_cnt 2 8192 ge add sp 2 64
+if or le cnt 4 or gt add node_cnt 2 div len bvh_meta 4 ge add sp 2 64
 put bvh_meta mo uint first
 put bvh_meta add mo 1 uint 0
 put bvh_meta add mo 2 uint cnt
@@ -124,8 +157,8 @@ end
 
 i = first
 j = add first cnt
-while lt i j bound 65536
-if lt bvh_tri_centroid view verts view tris ulong get bvh_order i axis mid
+while lt i j bound 2147483647
+if lt bvh_tri_centroid ulong get bvh_order i axis mid
 i = add i 1
 else
 j = sub j 1
@@ -164,6 +197,13 @@ end
 
 note Iterative BVH raycast against the built BVH. Returns 1 on hit, 0 on miss.
 fn bvh_raycast dst edit MeshHit ray view Ray3 verts view f64 * tris view uint * to int
+if or gt len verts len world_v gt len tris len world_t
+ret 0
+end
+ret cast_world dst ray
+end
+
+fn cast_world dst edit MeshHit ray view Ray3 to int
 put dst hit 0
 put dst tri_idx uint 0
 put dst t 1000000000000.0f64
@@ -183,7 +223,7 @@ v1 = new Vec3 0.0f64 0.0f64 0.0f64
 v2 = new Vec3 0.0f64 0.0f64 0.0f64
 nrm = new Vec3 0.0f64 0.0f64 0.0f64
 
-while gt sp 0 bound 65536
+while gt sp 0 bound 4294967295
 sp = sub sp 1
 nd = get stk sp
 bvh_load_aabb box nd
@@ -197,12 +237,12 @@ mo = mul nd 4
 if eq get bvh_meta add mo 3 uint 1
 first = ulong get bvh_meta mo
 cnt = ulong get bvh_meta add mo 2
-for k ulong cnt
+for k ulong cnt bound 2147483647
 ti = ulong get bvh_order add first k
 t3 = mul ti 3
-mesh_get_vert v0 view verts ulong get tris t3
-mesh_get_vert v1 view verts ulong get tris add t3 1
-mesh_get_vert v2 view verts ulong get tris add t3 2
+world_vert v0 ulong get world_t t3
+world_vert v1 ulong get world_t add t3 1
+world_vert v2 ulong get world_t add t3 2
 if eq ray_triangle bh ray v0 v1 v2 1
 if lt get bh t get dst t
 put dst hit 1

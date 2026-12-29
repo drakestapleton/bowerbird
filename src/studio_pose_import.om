@@ -1,0 +1,531 @@
+note SPDX-License-Identifier: MIT
+note Blender's rotation channels use the bone's rest frame, including roll.
+note Convert their matrices to the editor's Y-up rest space before applying the hierarchy.
+text pose_type "bPose"
+text channel_type "bPoseChannel"
+text pose_pointer "*pose"
+text pose_list "chanbase"
+text pose_euler "eul[3]"
+text pose_matrix "arm_mat[4][4]"
+text pose_prefix "pose.bones[\""
+text pose_mode_path "rotation_mode"
+global pose_layout ulong 15
+global pose_source ulong *
+global pose_curves ulong *
+global pose_import_state ulong 3
+global location_curves ulong *
+
+fn reset_pose_import animated bool to void
+put pose_import_state 0 ulong 0
+put pose_import_state 1 ulong 0
+put pose_import_state 2 ulong 0
+put reading_pose 0 ulong 0
+if animated
+put pose_import_state 0 ulong 1
+end
+end
+
+fn pose_import_count to ulong
+ret add get pose_import_state 1 get pose_import_state 2
+end
+
+fn resolve_pose to bool
+pose = dna_find pose_type
+channel = dna_find channel_type
+if or eq pose NO_SLOT eq channel NO_SLOT
+ret false
+end
+put pose_layout 0 field_position dna_find dna_object pose_pointer 8
+put pose_layout 1 get dna_sizes pose
+put pose_layout 2 field_position pose pose_list 16
+put pose_layout 3 get dna_sizes channel
+put pose_layout 4 field_position channel dna_next 8
+put pose_layout 5 field_position channel dna_prev 8
+put pose_layout 6 field_position channel dna_group_name 64
+put pose_layout 7 field_position channel dna_rotmode 2
+put pose_layout 8 field_position channel pose_euler 12
+put pose_layout 9 field_position channel dna_quat 16
+put pose_layout 10 field_position channel dna_axis 12
+put pose_layout 11 field_position channel dna_angle 4
+put pose_layout 12 field_position dna_find bone_type pose_matrix 64
+put pose_layout 13 field_position channel dna_loc 12
+put pose_layout 14 field_position dna_find bone_type dna_flag 4
+for k ulong 13
+if eq get pose_layout k NO_SLOT
+ret false
+end
+end
+ret true
+end
+
+fn prepare_pose_names count ulong to bool
+cap = ulong 2
+while lt cap mul count 2 bound 32
+cap = mul cap 2
+end
+r = enlarge bone_table cap
+s = enlarge pose_source count
+u = enlarge pose_curves mul count 5
+v = enlarge location_curves mul count 3
+if ne or or r v or s u 0
+ret false
+end
+put bone_mask 0 sub cap 1
+for j ulong cap bound 2097152
+put bone_table j ulong 0
+end
+for j ulong count
+h = name_bucket add get bone_blocks j get arm_layout 9
+if ne get bone_table h 0
+ret false
+end
+put bone_table h add j 1
+put pose_source j ulong 0
+for k ulong 3
+put location_curves add mul j 3 k ulong 0
+end
+for k ulong 5
+put pose_curves add mul j 5 k ulong 0
+end
+end
+ret true
+end
+
+fn read_pose_list pose ulong to int
+list = add pose get pose_layout 2
+refpos = list
+prev = ulong 0
+for k ulong add get blend_blocks 0 1 bound 16777216
+addr = raw_ptr refpos
+if eq addr 0
+if ne prev raw_ptr add list 8
+ret 0
+end
+ret 1
+end
+p = data_block refpos get pose_layout 3
+if eq p 0
+ret 0
+end
+if ne raw_ptr add p get pose_layout 5 prev
+ret 0
+end
+entry = get bone_table name_bucket add p get pose_layout 6
+if ne entry 0
+j = sub entry 1
+if ne get pose_source j 0
+ret 0
+end
+put pose_source j p
+end
+prev = addr
+refpos = add p get pose_layout 4
+end
+ret 0
+end
+
+note Decode only the bounded, escaped name inside an RNA path. Preserve UTF-8 bytes.
+fn named_joint key view uchar 64 h ulong to ulong
+h = and h get bone_mask 0
+for probe ulong add get bone_mask 0 1 bound 2097152
+entry = get bone_table h
+if eq entry 0
+ret NO_SLOT
+end
+j = sub entry 1
+pos = add get bone_blocks j get arm_layout 9
+for k ulong 64
+c = get key k
+if ne c get blend_bytes add pos k
+break
+end
+if eq c uchar 0
+ret j
+end
+end
+h = and add h 1 get bone_mask 0
+end
+ret NO_SLOT
+end
+
+fn pose_property ptr ulong path ulong off ulong j ulong curve ulong to int
+if eq j NO_SLOT
+ret 1
+end
+channel = get pose_source j
+if eq channel 0
+ret 1
+end
+if eq data_block ptr add off 4 0
+ret 0
+end
+if ne get blend_bytes add path off uchar 93
+ret 1
+end
+if ne get blend_bytes add path add off 1 uchar 46
+ret 1
+end
+off = add off 2
+p = add path off
+base = mul j 5
+mode = raw_short add channel get pose_layout 7
+if match_dna p path_location
+if eq data_block ptr add add off len path_location 1 0
+ret 0
+end
+axis = raw_u32 add curve get curve_layout 9
+if gt axis 2
+ret 0
+end
+q = add mul j 3 axis
+if ne get location_curves q 0
+ret 0
+end
+put location_curves q curve
+ret 1
+end
+if match_dna p pose_mode_path
+if eq data_block ptr add add off len pose_mode_path 1 0
+ret 0
+end
+put pose_curves add base 4 ulong 1
+ret 1
+end
+width = ulong 0
+if and eq mode 0 match_dna p path_quat
+width = len path_quat
+end
+if and eq mode 65535 match_dna p path_axis
+width = len path_axis
+end
+if and and ge mode 1 le mode 6 match_dna p path_euler
+width = len path_euler
+end
+if eq width 0
+ret 1
+end
+if eq data_block ptr add add off width 1 0
+ret 0
+end
+axis = raw_u32 add curve get curve_layout 9
+if or gt axis 3 and eq axis 3 eq width len path_euler
+ret 0
+end
+if ne get pose_curves add base axis 0
+ret 0
+end
+put pose_curves add base axis curve
+ret 1
+end
+
+fn collect_pose_curve curve ulong to int
+ptr = add curve get curve_layout 10
+path = data_block ptr len pose_prefix
+if eq path 0
+ret 1
+end
+for k ulong len pose_prefix
+if ne get blend_bytes add path k get pose_prefix k
+ret 1
+end
+end
+key = new uchar 64 uchar 0
+h = ulong 0
+off = len pose_prefix
+for j ulong 64
+if eq data_block ptr add off 1 0
+ret 0
+end
+c = get blend_bytes add path off
+off = add off 1
+if eq c uchar 34
+ret pose_property ptr path off named_joint view key h curve
+end
+if eq c uchar 92
+if eq data_block ptr add off 1 0
+ret 0
+end
+c = get blend_bytes add path off
+off = add off 1
+if and ne c uchar 34 ne c uchar 92
+ret 0
+end
+end
+if eq c uchar 0
+ret 0
+end
+put key j c
+h = add mul h 131 ulong c
+end
+ret 0
+end
+
+fn sample_joint j ulong channel ulong mode ulong to int
+start = ulong 3
+width = ulong 3
+if or eq mode 0 eq mode 65535
+start = 9
+width = 4
+end
+found = false
+for k ulong width
+ptr = add channel add get pose_layout 8 mul k 4
+if eq mode 0
+ptr = add channel add get pose_layout 9 mul k 4
+end
+if eq mode 65535
+ptr = add channel get pose_layout 11
+if ne k 0
+ptr = add channel add get pose_layout 10 mul sub k 1 4
+end
+end
+v = raw_float ptr
+if not le fabs v 1000000.0f64
+ret 0
+end
+for t ulong 121
+if eq width 4
+put rotation_samples add mul t 4 k v
+else
+put curve_samples add mul t 9 add 3 k v
+end
+end
+curve = get pose_curves add mul j 5 k
+if ne curve 0
+result = sample_curve curve add start k
+if ne result 2
+ret result
+end
+found = true
+end
+end
+if found
+ret 2
+end
+ret 1
+end
+
+note A rotation-only joint cannot represent shear from a non-uniform object basis.
+fn orthogonal_column basis view Mat4 c ulong to bool
+for a ulong c
+dot = 0.0f64
+for k ulong 3
+dot = fma get basis m add mul c 4 k get basis m add mul a 4 k dot
+end
+if gt fabs dot 0.00001f64
+ret false
+end
+end
+ret true
+end
+
+fn joint_basis basis edit Mat4 arm_mat view Mat4 j ulong to bool
+rest = new Mat4 0.0f64
+world = new Mat4 0.0f64
+pos = add get bone_blocks j get pose_layout 12
+for k ulong 16
+put rest m k raw_float add pos mul k 4
+end
+m4_mul world arm_mat rest
+m4_identity basis
+scale = 0.0f64
+for c ulong 3
+p = mul c 4
+x = get world m p
+y = get world m add p 1
+z = get world m add p 2
+length = fsqrt fma x x fma y y mul z z
+if not and gt length EPS le length 1000000.0f64
+ret false
+end
+if eq c 0
+scale = length
+end
+if gt fabs sub length scale mul 0.00001f64 scale
+ret false
+end
+put basis m p div x length
+put basis m add p 1 div z length
+put basis m add p 2 neg div y length
+if not orthogonal_column basis c
+ret false
+end
+end
+ret true
+end
+
+fn store_joint_sample i ulong j ulong t ulong to void
+p = add mul t 9 3
+for k ulong 2
+put rig_data add bone_track i j k add 1 t frad2deg get curve_samples add p k
+end
+z = frad2deg get curve_samples add p 2
+if lt j 2
+put fx add bone_key i t add 1 j z
+else
+put chain_data add extra_angle i sub j 2 add 1 t z
+end
+put fx bone_key i t 1.0f64
+end
+
+fn convert_joint i ulong j ulong arm_mat view Mat4 apply ulong to int
+channel = get pose_source j
+if eq channel 0
+ret 1
+end
+if ne get pose_curves add mul j 5 4 0
+ret 1
+end
+mode = raw_short add channel get pose_layout 7
+result = sample_joint j channel mode
+if ne result 2
+ret result
+end
+basis = new Mat4 0.0f64
+inverse = new Mat4 0.0f64
+rotation = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+if not joint_basis basis arm_mat j
+ret 1
+end
+m4_transpose inverse basis
+for t ulong 121
+if eq sampled_rotation rotation t mode 0
+ret 0
+end
+m4_mul tmp basis rotation
+m4_mul rotation tmp inverse
+sample_matrix t rotation
+if ne apply 0
+store_joint_sample i j t
+end
+end
+put pose_import_state 1 add get pose_import_state 1 1
+ret 1
+end
+
+fn sample_offsets j ulong channel ulong to int
+if or eq get pose_layout 13 NO_SLOT eq get pose_layout 14 NO_SLOT
+ret 1
+end
+flags = raw_u32 add get bone_blocks j get pose_layout 14
+note Connected heads follow the parent tail. Non-local location has a different basis.
+if ne and flags 4194320 0
+ret 1
+end
+found = false
+for k ulong 3
+v = raw_float add add channel get pose_layout 13 mul k 4
+if not le fabs v 1000000.0f64
+ret 0
+end
+for t ulong 121
+put curve_samples add mul t 9 k v
+end
+curve = get location_curves add mul j 3 k
+if ne curve 0
+result = sample_curve curve k
+if ne result 2
+ret result
+end
+found = true
+end
+end
+if found
+ret 2
+end
+ret 1
+end
+
+note Translate in the rolled rest frame, retaining object scale. The parent transform
+note is applied later by forward_spatial. Translation is a vector, not a point.
+fn convert_offsets i ulong j ulong arm_mat view Mat4 apply ulong to int
+channel = get pose_source j
+if eq channel 0
+ret 1
+end
+ok = sample_offsets j channel
+if ne ok 2
+ret ok
+end
+rest = new Mat4 0.0f64
+basis = new Mat4 0.0f64
+pos = add get bone_blocks j get pose_layout 12
+for k ulong 16
+put rest m k raw_float add pos mul k 4
+end
+m4_mul basis arm_mat rest
+for t ulong 121
+for k ulong 3
+row = k
+if ne k 0
+row = sub 3 k
+end
+value = 0.0f64
+for a ulong 3
+value = fma get basis m add mul a 4 row get curve_samples add mul t 9 a value
+end
+if eq k 2
+value = neg value
+end
+if not le fabs value 1000000.0f64
+ret 0
+end
+if ne apply 0
+put rig_data add bone_track i j add 2 k add 1 t value
+put fx bone_key i t 1.0f64
+end
+end
+end
+put pose_import_state 2 add get pose_import_state 2 1
+ret 1
+end
+
+fn import_pose i ulong o ulong count ulong arm_mat view Mat4 apply ulong to int
+if eq get pose_import_state 0 0
+ret 1
+end
+action = motion_action o
+if eq action 0
+ret 1
+end
+if not resolve_pose
+ret 1
+end
+ptr = add o get pose_layout 0
+if eq raw_ptr ptr 0
+ret 1
+end
+pose = data_block ptr get pose_layout 1
+if eq pose 0
+ret 0
+end
+if not prepare_pose_names count
+ret 0
+end
+if eq read_pose_list pose 0
+ret 0
+end
+adt = data_block add o get curve_layout 0 get curve_layout 2
+put reading_pose 0 ulong 1
+ok = read_channels action adt
+put reading_pose 0 ulong 0
+if eq ok 0
+ret 0
+end
+if ne get curve_range 3 1.0f64
+ret 1
+end
+for j ulong count
+if eq convert_joint i j arm_mat apply 0
+ret 0
+end
+if eq convert_offsets i j arm_mat apply 0
+ret 0
+end
+end
+if ne apply 0
+evaluate_bones i 0
+end
+ret 1
+end

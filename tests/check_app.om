@@ -50,7 +50,99 @@ text close_window "close"
 text get_image "image"
 text check_title "PASS labels, viewport image, hit tests, progressive render\n"
 text check_mouse "PASS AppKit mouse selection, orbit, move, rotate, scale, undo/redo\n"
-text check_list "PASS eight objects, capacity, row selection, hide, delete, slot reuse, empty scene\n"
+text check_list "PASS 10 objects, paging, slot 9 selection, hide, project reload, undo, delete and slot reuse\n"
+text alternate_view "/omega-blender-out/turned.png"
+text missing_tower "/omega-blender-out/removed.png"
+text coast_wire "/omega-blender-out/structure.png"
+text coast_restored "/omega-blender-out/restored.png"
+text coast_geometry "PASS Coast orbit +60 degrees, hide four building meshes, restore, wireframe and Ink sample recovery\n"
+text tools_ok "PASS Deform inspector, two-bone pose keys, gravity, node editing, rejected cycle, project reload, bake and undo\n"
+text blend_ok "PASS File menu imported Blender startup mesh, editable subdivision, undo and return to Coast\n"
+text panel_capture "/omega-blender-out/deform.png"
+text graph_capture "/omega-blender-out/graph.png"
+text pose_capture "/omega-blender-out/pose.png"
+text chain_capture "/omega-blender-out/chain.png"
+text joint_capture "/omega-blender-out/joints.png"
+text chain_project "/omega-blender-out/Armature.omscene"
+text chain_status "PASS six-bone panel, relative angle keys, bone deletion and undo, GIF cancel, pointer IK and project reload\n"
+text motion_capture "/omega-blender-out/motion.png"
+text joined_capture "/omega-blender-out/joined.png"
+text orbits_project "/omega-blender-out/Orbits.omscene"
+text motion_project "/omega-blender-out/Gravity.omscene"
+text motion_pass "PASS mass, damping, velocity Z, bake to keys, undo, redo, v5 reload and reverse scrub\n"
+text orbit_pass "PASS node palette, independent rings, Join sockets, animated orbit, save, reopen, topology and bake\n"
+text sphere_path "/omega-blender-out/cubesphere.blend"
+text scaled_path "/omega-blender-out/non_uniform_scale.blend"
+text textured_path "/omega-blender-out/cubes_with_textures.blend"
+text scaled_image "/omega-blender-out/scaled.png"
+text textured_image "/omega-blender-out/textured.png"
+text sphere_image "/omega-blender-out/target.png"
+text basis_image "/omega-blender-out/basis.png"
+text shapes_project "/omega-blender-out/Shapes.omscene"
+text shape_pass "PASS shape keys, vertex drag, basis isolation, indexed subdivision, interpolation, GIF cancel, duplication, apply mix and v6 reload\n"
+text gzip_pass "PASS gzip Blender 2.62, corrupt trailer rejection, shape target, scaled spheres and textured scene geometry\n"
+text usd_test_name "Hull \"A\" \\ East"
+text usd_test_ok "PASS USD static and animated menu actions, cancellation, hidden object, mesh samples and playhead restoration\n"
+text cloth_image "/omega-blender-out/cloth.png"
+text brush_image "/omega-blender-out/weights.png"
+text cloth_scene "/omega-blender-out/Cloth.omscene"
+text cloth_usd "/omega-blender-out/Cloth.usda"
+text cloth_pass "PASS Mesh menu, painted cloth anchors, undo, duplicate isolation, Fields palette, v7 reload, reverse seek and animated USDA\n"
+text curve_path "/omega-blender-out/curves.blend"
+text extreme_path "/omega-blender-out/extreme.blend"
+text action_path "/omega-blender-out/action.blend"
+text euler_path "/omega-blender-out/euler.blend"
+text groups_path "/omega-blender-out/groups.blend"
+text library_path "/omega-blender-out/slots.blend"
+text remap_path "/omega-blender-out/remap.blend"
+text joint_image "/omega-blender-out/spatial.png"
+text rig_image "/omega-blender-out/branches.png"
+text branch_file "/omega-blender-out/Branches.omscene"
+text bound_path "/omega-blender-out/sculpt.blend"
+text bound_pass "PASS compressed Blender sculpt mesh, live bound bone, animated rotation and project reload\n"
+text tools_capture "/omega-blender-out/tools.png"
+text helix_file "/omega-blender-out/Spiral.omscene"
+text timing_file "/omega-blender-out/Timing.omscene"
+text timing_capture "/omega-blender-out/timing.png"
+text timing_pass "PASS Keys inspector, previous and next, retime, collision rejection, copy, delete, hold, linear, ease, v13 save, reload and undo\n"
+text helix_capture "/omega-blender-out/spiral.png"
+text fold_file "/omega-blender-out/Folds.omscene"
+text extra_pass "PASS Tools palette, discrete validation, Grid, Helix, animation, v12 reload, mesh bake and undo\n"
+text slot_status "PASS Blender 4.4 and 5.01 compressed slotted actions, quaternion and shape samples, reload and undo\n"
+text spatial_status "PASS rest armature menu, 34 named bones, three-axis pose, parent rejection, GIF restoration, pointer IK, duplicate, v11 reload and conversion\n"
+text groups_image "/omega-blender-out/groups.png"
+text groups_project "/omega-blender-out/Weights.omscene"
+text groups_joint "Upper joint"
+text groups_pass "PASS compressed Blender groups, lock, normalize, rename, paint, mask isolation, v10 save, reload and duplicate\n"
+text axes_capture "/omega-blender-out/axes.png"
+text keyed_capture "/omega-blender-out/keyed-nodes.png"
+text graph_project "/omega-blender-out/Bloom.omscene"
+text clip_project "/omega-blender-out/BakedCloth.omscene"
+text graph_pass "PASS Graph amount keys, scrub, markers, clear, GIF restoration, v9 reload, duplication, node deletion, undo\n"
+text clip_pass "PASS native cloth bake, cancel, 120 shape targets, exact frame recovery, save and undo\n"
+text axes_project "/omega-blender-out/Flight.omscene"
+text axes_pass "PASS transform inspector, all axes, invalid scale, interpolation, GIF cancellation, reset, duplicate, v8 reload and undo\n"
+text filter_pass "PASS Euler animation import, correction on three channels, equivalent vertex position and undo\n"
+text curve_pass "PASS imported gzip location curves, 4.02 action, timeline scrub, editable key, undo and project reload\n"
+text ring_capture "/omega-blender-out/ring.png"
+text ring_project "/omega-blender-out/Ring.omscene"
+text faces_capture "/omega-blender-out/faces.png"
+text faces_project "/omega-blender-out/Facets.omscene"
+text mesh_label "Prism 07"
+text check_faces_ok "PASS face picking, extrusion, inset, flip, delete, custom material, rename, duplicate, framing, v4 reload and undo\n"
+text hier_path "/omega-blender-out/hier-lfs.blend"
+text monkey_path "/omega-blender-out/suz-lfs.blend"
+text cubes_path "/omega-blender-out/cubes-lfs.blend"
+text hier_image "/omega-blender-out/hierarchy.png"
+text monkey_image "/omega-blender-out/monkey.png"
+text cubes_image "/omega-blender-out/cubes.png"
+text real_files_ok "PASS compressed Blender 2.78 hierarchy and 3.00 cubes and Monkey, framed, captured and undone\n"
+text geometry_ok "PASS pointer IK, graph navigation and removal, colliders, evaluated OBJ/STL, visible scene export, 4096-triangle subdivision and object 299 picking\n"
+text modified_project "/omega-blender-out/Rigged.omscene"
+text blend_capture "/omega-blender-out/blender-mesh.png"
+text quiet_check "OMEGA_BLENDER_BACKGROUND"
+text behind "orderBack:"
+text alpha_window "setAlphaValue:"
 text check_edit "PASS isolated mesh edit, transform field, materials, shading, resize\n"
 text check_files "PASS OBJ/STL round trips, selected mesh, 684-byte reset STL, synthetic .blend and truncation\n"
 text check_play "PASS timer playback, timeline scrub, pause, PNG readback, close callback\n"
@@ -194,6 +286,30 @@ settle
 wait_render
 expect eq snapshot ink_path 1 137
 ink = sample_frame
+for turn ulong 4
+click 2
+end
+wait_render
+expect and eq get camera 0 77.0f64 ne sample_frame ink 205
+expect eq snapshot alternate_view 1 206
+click 19
+for j ulong 4
+click add 50 j
+end
+wait_render
+expect and lt get counts 1 2608 ne sample_frame ink 207
+expect eq snapshot missing_tower 1 208
+for j ulong 4
+click add 50 j
+end
+click 63
+wait_render
+expect eq snapshot coast_wire 1 209
+click 89
+wait_render
+expect and eq get counts 1 2608 eq sample_frame ink 210
+expect eq snapshot coast_restored 1 211
+w = write 1 coast_geometry 0 len coast_geometry
 click 90
 wait_render
 expect eq snapshot coast_neon 1 196
@@ -385,15 +501,15 @@ expect eq get tool_mode 0 4 89
 x = mul div get projected 0 get projection_size 0 get viewport 0
 y = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
 expect eq vertex_at x sub y 98.0f64 0 90
-v = get local_v 0
+v = get local_v get vertex_base 0
 mouse_event 1 x y
 mouse_event 6 add x 48.0f64 add y 80.0f64
 mouse_event 2 add x 48.0f64 add y 80.0f64
-expect ne get local_v 0 v 91
+expect ne get local_v get vertex_base 0 v 91
 wait_render
 expect eq snapshot edit_path 1 92
 click 38
-expect eq get local_v 0 v 93
+expect eq get local_v get vertex_base 0 v 93
 click 64
 end
 
@@ -522,7 +638,28 @@ click 35
 expect and eq object_count 8 eq get active 0 7 31
 expect eq get counts 1 4632 32
 click 34
-expect eq object_count 8 33
+click 35
+expect and eq object_count 10 eq get row_slot 1 9 33
+click 49
+expect eq get hidden 9 1 212
+click 77
+click 7
+click 76
+expect and eq get active 0 9 eq get hidden 9 1 213
+click 101
+expect eq get active 0 0 214
+click 102
+click 41
+expect eq get active 0 9 215
+click 37
+click 38
+expect and eq object_count 10 eq get active 0 9 216
+click 37
+click 102
+click 40
+expect eq get active 0 8 218
+click 37
+expect eq object_count 8 217
 for i ulong 8
 click add 40 i
 expect eq get active 0 i 34
@@ -542,7 +679,7 @@ for i ulong 8
 click 37
 end
 expect and eq object_count 0 eq get counts 1 0 40
-expect eq pick 615.0f64 232.0f64 EMPTY 41
+expect eq pick 615.0f64 232.0f64 NO_SLOT 41
 click 34
 expect eq get counts 1 12 42
 click 7
@@ -556,6 +693,1122 @@ end
 fn test_seek time f64 to void
 set_float get controls 33 set_double time
 send_control 33
+end
+
+fn set_number tag ulong value f64 to void
+set_float get controls tag set_double value
+send_control tag
+end
+
+fn check_deform to void
+click 7
+click 41
+click 103
+expect eq get panel_state 0 1 219
+click 104
+click 124
+expect eq get tool_mode 0 6 237
+drag_test 544.0f64 386.0f64
+wait_render
+expect gt fabs get fx add FX_SIZE 2 5.0f64 238
+expect eq snapshot pose_capture 1 239
+click 38
+expect eq get fx add FX_SIZE 2 0.0f64 240
+click 103
+click 78
+test_seek 60.0f64
+set_number 106 64.0f64
+click 78
+test_seek 30.0f64
+expect eq get fx add FX_SIZE 2 32.0f64 220
+click 107
+set_number 108 -0.5f64
+set_number 109 3.0f64
+set_number 110 0.7f64
+click 111
+click 112
+set_number 117 0.0f64
+click 114
+set_number 118 1.0f64
+set_number 119 0.63f64
+expect eq get graph_size 1 3 221
+set_number 117 3.0f64
+expect eq get graph add node_pos 1 2 1 2.0f64 222
+click 115
+click 116
+click 113
+click 120
+expect eq get graph_size 1 3 223
+click 130
+click 133
+expect eq get graph add node_pos 1 2 2 0.0f64 241
+click 134
+click 135
+expect eq get panel_state 2 2 242
+click 120
+expect and eq get graph_size 1 2 eq get graph add node_pos 1 1 1 0.0f64 243
+click 38
+click 116
+wait_render
+expect eq snapshot graph_capture 1 244
+click 130
+wait_render
+expect eq snapshot panel_capture 1 224
+v = get world_v mul get first_vertex 1 3
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project modified_project 1 225
+click 74
+click 76
+expect and eq get graph_size 1 3 eq get fx add FX_SIZE 3 1.0f64 226
+expect eq get world_v mul get first_vertex 1 3 v 227
+click 121
+expect and eq get graph_size 1 0 eq get kind 1 3 228
+expect eq fapprox get world_v mul get first_vertex 1 3 v 0.00001f64 1 229
+click 38
+expect and eq get kind 1 1 eq get graph_size 1 3 230
+click 103
+click 92
+w = write 1 tools_ok 0 len tools_ok
+end
+
+fn check_chain to void
+click 7
+click 41
+set1 get ui 45 menu_perform 6
+click 103
+click 104
+click 151
+for j ulong 4
+click 152
+end
+expect and eq get extensions 1 4 eq get bone_panel 2 5 279
+click 154
+set_number 156 -20.0f64
+click 78
+test_seek 60.0f64
+set_number 156 50.0f64
+set_number 106 30.0f64
+click 78
+test_seek 30.0f64
+expect and eq joint_angle 1 4 15.0f64 eq joint_angle 1 5 15.0f64 280
+click 153
+expect eq get extensions 1 3 281
+click 38
+expect eq get extensions 1 4 282
+click 157
+expect eq joint_angle 1 5 0.0f64 283
+click 38
+set_number 106 17.5f64
+click 96
+expect eq joint_angle 1 5 0.0f64 284
+click 14
+expect and eq joint_angle 1 5 17.5f64 eq get playhead 0 30 285
+wait_render
+expect eq snapshot joint_capture 1 286
+click 124
+drag_test 385.0f64 433.0f64
+wait_render
+expect gt fabs joint_angle 1 5 0.1f64 287
+expect eq snapshot chain_capture 1 288
+click 78
+angle = joint_angle 1 5
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project chain_project 1 289
+click 7
+click 76
+expect and eq get extensions 1 4 eq joint_angle 1 5 angle 290
+click 92
+w = write 1 chain_status 0 len chain_status
+end
+
+fn check_generated_mesh to void
+click 7
+click 41
+click 11
+expect eq get nt 1 4096 245
+click 16
+expect and eq get io_result 0 1 eq get io_result 1 204884 246
+click 29
+expect and eq get nt 3 4096 eq get nv 3 12288 247
+click 7
+click 103
+click 125
+expect eq get fx 3 2.0f64 248
+click 125
+click 103
+set1 get ui 29 menu_perform 0
+click 36
+set_number 68 0.0f64
+set_number 69 0.0f64
+set_number 70 0.0f64
+set_number 72 0.52f64
+click 103
+click 112
+click 127
+set_number 119 9.0f64
+click 113
+set_number 119 0.23f64
+click 103
+click 90
+click 3
+click 3
+expect and eq get counts 1 2304 eq get nt 0 256 249
+wait_render
+expect eq snapshot ring_capture 1 250
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project ring_project 1 251
+click 15
+click 28
+expect and eq get nt 1 2304 eq get nv 1 1170 252
+click 49
+set1 get ui 29 menu_perform 10
+n = load_bytes home_path check_world ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+expect and gt n 0 eq parse_obj view part blend_bytes 0 n 1 253
+expect and eq get work_size 1 2304 eq fapprox get work_v 0 get world_v 0 0.00051f64 1 254
+click 40
+click 103
+click 121
+expect and eq get nt 0 2304 eq get graph_size 0 0 255
+click 103
+click 7
+expect eq reserve_slots 300 1 256
+for j ulong 3
+put hidden j ulong 1
+end
+create_object 299 0 0.0f64 0.0f64 0.0f64 1.0f64 1
+redraw
+update_ui
+expect eq pick 432.0f64 270.0f64 299 257
+stop_timer 1
+sized_frame 432.0f64 0 0 1
+render_rows get render_state 1
+expect eq get owners add mul div get render_state 1 2 get render_state 0 div get render_state 0 2 uint 299 258
+click 7
+click 92
+w = write 1 geometry_ok 0 len geometry_ok
+end
+
+fn check_motion to void
+click 7
+click 41
+set_number 69 2.2f64
+click 103
+click 107
+click 158
+set_number 159 4.5f64
+set_number 159 -3.0f64
+set_number 160 -1.3f64
+set_number 161 0.35f64
+expect eq get body_params 3 4.5f64 291
+test_seek 12.0f64
+z = get world_v add mul get first_vertex 1 3 2
+expect lt get motion 5 -0.4f64 292
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project motion_project 1 293
+click 162
+expect and eq get fx add FX_SIZE 3 0.0f64 eq get playhead 0 12 294
+click 38
+expect eq get fx add FX_SIZE 3 1.0f64 295
+click 39
+wait_render
+expect eq snapshot motion_capture 1 296
+click 77
+expect eq get project_bytes 7 uchar 53 297
+click 7
+click 76
+test_seek 100.0f64
+test_seek 12.0f64
+expect eq fapprox get world_v add mul get first_vertex 1 3 2 z EPS 1 298
+expect and eq get body_params 5 0.35f64 eq get poses add pose_pos 1 119 3 1.0f64 299
+click 103
+click 92
+w = write 1 motion_pass 0 len motion_pass
+end
+
+fn check_orbits to void
+set1 get ui 29 menu_perform 0
+click 34
+set_number 68 0.0f64
+set_number 69 0.0f64
+set_number 70 0.0f64
+set_number 72 0.36f64
+click 103
+click 127
+set_number 119 12.0f64
+click 127
+set_number 117 0.0f64
+set_number 119 6.0f64
+click 128
+set_number 119 2.7f64
+click 163
+click 112
+click 111
+set_number 118 1.0f64
+set_number 119 0.0f64
+expect and eq get copies 0 18 eq get counts 1 216 300
+click 114
+expect eq get graph node_pos 0 5 12.0f64 301
+click 130
+click 135
+expect eq get panel_state 2 5 302
+click 133
+expect eq get copies 0 7 303
+click 134
+expect eq get copies 0 18 304
+wait_render
+expect eq snapshot joined_capture 1 305
+click 130
+click 163
+click 103
+click 90
+set1 get ui 45 menu_perform 5
+start = get world_v 0
+test_seek 27.0f64
+expect gt fabs sub get world_v 0 start 0.1f64 306
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project orbits_project 1 307
+click 7
+click 76
+expect and eq get graph_size 0 6 eq get copies 0 18 308
+click 103
+click 121
+expect and eq get nt 0 216 eq get nv 0 144 309
+click 103
+click 92
+w = write 1 orbit_pass 0 len orbit_pass
+end
+
+fn check_groups to void
+if eq send1 cls ns_data data_from home_path groups_path 0
+ret
+end
+n = read_blender_file home_path groups_path
+expect eq import_blend n 1 413
+redraw
+update_ui
+set1 get ui 52 menu_perform 2
+expect and painting_group 0 eq get group_count 0 2 414
+click 201
+click 202
+expect eq brush_color_value 0 0 0.375f64 415
+set_number 175 2.0f64
+expect eq brush_color_value 0 0 0.625f64 416
+click 38
+click 174
+expect painting_group 0 417
+click 201
+click 202
+expect eq brush_color_value 0 0 0.75f64 418
+set_number 175 2.0f64
+set1 get controls 200 value_sel ns groups_joint
+send_control 200
+expect eq group_length add get group_base 0 1 len groups_joint 419
+set_number 176 0.86f64
+set_number 177 8.0f64
+x = mul div get projected 0 get projection_size 0 get viewport 0
+y = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
+mouse_event 1 x y
+mouse_event 2 x y
+expect and eq brush_color_value 0 0 0.86f64 eq group_value member_vertex 0 0 0 0.75f64 420
+click 197
+expect eq brush_color_value 0 0 0.0f64 421
+click 198
+click 202
+click 201
+wait_render
+expect eq snapshot groups_image 1 422
+before = get history 0
+locked = brush_color_value 0 0
+set_number 176 0.02f64
+mouse_event 1 x y
+mouse_event 2 x y
+expect and eq get history 0 before eq brush_color_value 0 0 locked 453
+set_number 175 -1.0f64
+expect eq get group_brush 2 1 454
+click 203
+expect eq get group_brush 2 0 427
+click 204
+value = brush_color_value 0 0
+click 205
+expect and eq vertex_weight 0 0 value not painting_group 0 428
+click 38
+expect eq vertex_weight 0 0 0.0f64 429
+click 174
+click 179
+click 11
+expect and eq get nv 0 26 eq get nt 0 48 455
+click 38
+expect and eq get nv 0 8 eq get group_count 0 2 456
+click 103
+click 104
+set_number 106 42.0f64
+click 103
+click 77
+expect and eq get io_result 0 1 eq get project_bytes 6 uchar 49 423
+expect eq write_data send1 cls ns_data data_from home_path check_project groups_project 1 424
+click 7
+click 76
+expect and eq get group_count 0 2 eq get group_lock add get group_base 0 1 uchar 1 425
+set1 get ui 30 menu_perform 2
+click 174
+click 199
+expect and eq get group_count 1 3 eq get group_count 0 2 426
+click 179
+click 92
+w = write 1 groups_pass 0 len groups_pass
+end
+
+fn check_slotted_files to void
+if eq send1 cls ns_data data_from home_path library_path 0
+ret
+end
+n = read_blender_file home_path library_path
+expect eq import_blend n 1 430
+redraw
+update_ui
+test_seek 10.0f64
+expect and lt fabs add get tx 0 0.1577489f64 0.000001f64 gt fabs get axes 4 1.0f64 431
+test_seek 20.0f64
+expect eq get tx 0 2.0f64 432
+click 38
+n = read_blender_file home_path remap_path
+expect eq import_blend n 1 433
+redraw
+update_ui
+test_seek 24.0f64
+expect and eq get counts 1 1976 eq get shape_data shape_pos 5 0 1.0f64 434
+click 77
+click 7
+click 76
+test_seek 1.0f64
+expect and eq get shape_data shape_pos 5 0 0.0f64 eq get nv 1 482 435
+click 92
+w = write 1 slot_status 0 len slot_status
+end
+
+fn check_branching to void
+if eq send1 cls ns_data data_from home_path check_arms 0
+ret
+end
+set1 get ui 29 menu_perform 13
+expect and eq get io_result 0 1 eq get counts 1 272 436
+click 41
+click 103
+click 151
+expect and eq get bone_panel 2 1 eq get rig_count 1 2 437
+set_number 209 2.0f64
+set_number 209 -1.0f64
+expect eq get rig_data rig_pos 1 1 1.0f64 438
+click 78
+test_seek 60.0f64
+set_number 207 40.0f64
+set_number 208 20.0f64
+set_number 156 -25.0f64
+click 78
+test_seek 30.0f64
+expect and eq get rig_data bone_track 1 1 0 20.0f64 eq get rig_data bone_track 1 1 1 10.0f64 439
+set_number 207 22.5f64
+click 96
+click 14
+expect eq get rig_data bone_track 1 1 0 22.5f64 440
+click 154
+click 152
+expect and eq get rig_count 1 3 eq get rig_data rig_pos 1 2 1.0f64 441
+set_number 213 0.72f64
+expect eq get rig_data add rig_pos 1 2 4 0.72f64 442
+click 38
+click 38
+expect eq get rig_count 1 2 443
+wait_render
+expect eq snapshot joint_image 1 444
+click 124
+drag_test 367.0f64 350.0f64
+wait_render
+expect gt fabs joint_angle 1 0 0.0001f64 445
+expect eq snapshot rig_image 1 446
+click 78
+click 77
+expect eq get io_result 0 1 447
+expect eq write_data send1 cls ns_data data_from home_path check_project branch_file 1 448
+click 7
+click 76
+expect and eq get rig_count 0 16 eq get rig_count 3 10 449
+set1 get ui 30 menu_perform 2
+expect and eq get rig_count 4 2 ne get rig_base 1 get rig_base 4 450
+click 7
+click 40
+if eq get panel_state 0 0
+click 103
+end
+click 104
+click 151
+click 206
+expect and eq get rig_count 0 2 eq get group_count 0 2 451
+click 38
+expect eq get rig_count 0 0 452
+if ne get panel_state 0 0
+click 103
+end
+click 92
+w = write 1 spatial_status 0 len spatial_status
+end
+
+text pose_status "PASS animated armature menu, eight rotation and two location tracks, editable XYZ offsets, scrub, save, undo and reload\n"
+text animated_joints "/omega-blender-out/Poses.omscene"
+text pose_import_capture "/omega-blender-out/poses.png"
+text pose_overview "/omega-blender-out/pose-overview.png"
+fn check_pose_import to void
+if eq send1 cls ns_data data_from home_path check_rotations 0
+ret
+end
+set1 get ui 29 menu_perform 14
+expect and eq get io_result 0 1 eq get pose_import_state 1 8 492
+expect eq get pose_import_state 2 2 520
+expect and eq object_count 1 eq get rig_count 0 10 493
+for t ulong 121
+expect eq get fx bone_key 0 t 1.0f64 494
+end
+test_seek 11.0f64
+click 103
+click 151
+set_number 240 0.125f64
+set_number 241 0.25f64
+set_number 242 -0.5f64
+click 78
+test_seek 21.0f64
+test_seek 11.0f64
+j = get bone_panel 2
+expect and eq get rig_data bone_track 0 j 2 0.125f64 eq get rig_data bone_track 0 j 4 -0.5f64 521
+wait_render
+expect eq snapshot pose_import_capture 1 495
+click 103
+wait_render
+expect eq snapshot pose_overview 1 523
+click 77
+expect and eq get io_result 0 1 eq get project_version 0 15 496
+expect eq write_data send1 cls ns_data data_from home_path check_project animated_joints 1 497
+click 7
+click 38
+expect and eq get rig_count 0 10 eq get playhead 0 11 498
+click 7
+click 76
+expect eq get rig_data bone_track 0 j 3 0.25f64 522
+test_seek 21.0f64
+expect and eq get rig_count 0 10 eq get fx bone_key 0 21 1.0f64 499
+click 92
+w = write 1 pose_status 0 len pose_status
+end
+
+fn check_bound_mesh to void
+if eq send1 cls ns_data data_from home_path bound_path 0
+ret
+end
+n = read_blender_file home_path bound_path
+expect eq import_blend n 1 457
+redraw
+update_ui
+expect and eq get nv 0 6146 eq get rig_count 0 1 458
+click 103
+click 151
+click 78
+test_seek 30.0f64
+set_number 156 50.0f64
+click 78
+test_seek 15.0f64
+expect eq joint_angle 0 0 25.0f64 459
+click 103
+click 77
+click 7
+click 76
+test_seek 30.0f64
+expect and eq joint_angle 0 0 50.0f64 eq get nt 0 12288 460
+click 92
+w = write 1 bound_pass 0 len bound_pass
+end
+
+fn check_new_nodes to void
+set1 get ui 29 menu_perform 0
+click 34
+set_number 68 0.0f64
+set_number 69 0.0f64
+set_number 70 0.0f64
+set_number 72 0.45f64
+click 103
+click 217
+click 126
+expect and eq get copies 0 9 eq get counts 1 108 461
+set_number 119 2.5f64
+expect eq get copies 0 9 462
+click 120
+click 113
+set_number 119 1.25f64
+click 114
+set_number 119 0.09f64
+click 127
+set_number 119 24.0f64
+click 128
+set_number 119 0.0f64
+click 130
+click 194
+test_seek 120.0f64
+set_number 119 360.0f64
+click 194
+test_seek 15.0f64
+expect and eq get graph 15 45.0f64 eq get copies 0 24 463
+wait_render
+expect eq snapshot tools_capture 1 464
+click 130
+click 217
+click 103
+click 90
+set1 get ui 45 menu_perform 6
+wait_render
+expect eq snapshot helix_capture 1 465
+click 77
+expect and eq get project_bytes 7 uchar 50 eq get io_result 0 1 466
+expect eq write_data send1 cls ns_data data_from home_path check_project helix_file 1 467
+click 7
+click 76
+test_seek 60.0f64
+expect and eq get graph 15 180.0f64 eq get counts 1 288 468
+click 103
+click 121
+expect and eq get graph_size 0 0 eq get nv 0 192 469
+click 38
+expect and eq get graph_size 0 4 eq get nv 0 8 470
+if ne get panel_state 0 0
+click 103
+end
+check_timing
+check_branches
+click 92
+w = write 1 extra_pass 0 len extra_pass
+end
+
+text switch_file "/omega-blender-out/Sockets.omscene"
+text switch_image "/omega-blender-out/sockets.png"
+text switched_ok "PASS graph branch output, muted copies, cloned keyframes, v14 save and reload, duplicate isolation and undo\n"
+fn check_branches to void
+if eq get panel_state 0 0
+click 103
+end
+if eq get panel_state 3 0
+click 130
+end
+expect eq get panel_state 2 4 500
+click 238
+expect and eq get graph_size 0 5 eq get amount_count 0 6 501
+click 115
+click 239
+expect and eq output_socket 0 4 eq get socket_need 5 0 502
+click 115
+click 237
+expect and eq get copies 0 1 eq get counts 1 12 503
+click 237
+click 116
+click 237
+expect and eq get copies 0 24 eq active_opcode node_pos 0 3 0 504
+wait_render
+expect eq snapshot switch_image 1 505
+click 77
+expect and eq get io_result 0 1 eq get project_version 0 14 506
+expect eq write_data send1 cls ns_data data_from home_path check_project switch_file 1 507
+click 7
+click 76
+expect and eq get graph_output 0 4 eq active_opcode node_pos 0 3 0 508
+set1 get ui 30 menu_perform 2
+expect and eq get graph_output 1 4 eq active_opcode node_pos 1 3 0 509
+click 38
+expect and eq object_count 1 eq get graph_size 0 5 510
+if ne get panel_state 3 0
+click 130
+end
+if ne get panel_state 0 0
+click 103
+end
+w = write 1 switched_ok 0 len switched_ok
+end
+
+fn check_timing to void
+click 222
+expect eq get timing_panel 0 1 477
+click 223
+expect eq get playhead 0 0 478
+click 224
+expect eq get playhead 0 120 479
+before = get history 0
+set_number 225 0.0f64
+click 226
+expect and eq get playhead 0 120 eq get history 0 before 480
+set_number 225 80.0f64
+click 226
+expect and has_amount 0 3 80 not has_amount 0 3 120 481
+set_number 225 100.0f64
+click 227
+expect and has_amount 0 3 100 eq get amount_count 0 3 482
+click 228
+expect and not has_amount 0 3 100 eq get amount_count 0 2 483
+click 38
+expect has_amount 0 3 100 484
+test_seek 20.0f64
+click 230
+expect eq get graph 15 0.0f64 485
+click 231
+expect eq get graph 15 90.0f64 486
+click 232
+expect eq get graph 15 56.25f64 487
+wait_render
+expect eq snapshot timing_capture 1 488
+click 233
+click 77
+expect and eq get project_version 0 13 eq get io_result 0 1 489
+expect eq write_data send1 cls ns_data data_from home_path check_project timing_file 1 490
+click 7
+click 76
+test_seek 60.0f64
+expect and eq get graph 15 303.75f64 eq get tween_mode 0 3 491
+w = write 1 timing_pass 0 len timing_pass
+end
+
+fn check_node_keys to void
+set1 get ui 29 menu_perform 0
+click 34
+set_number 68 0.0f64
+set_number 69 0.0f64
+set_number 70 0.0f64
+set_number 72 0.38f64
+click 90
+click 103
+click 127
+set_number 119 14.0f64
+click 130
+click 128
+set_number 119 -0.5f64
+click 194
+test_seek 60.0f64
+set_number 119 1.5f64
+click 194
+test_seek 120.0f64
+set_number 119 -0.5f64
+click 194
+test_seek 30.0f64
+expect and eq get graph 7 0.5f64 eq get amount_count 0 3 392
+click 194
+click 195
+expect not has_amount 0 1 30 393
+click 163
+click 112
+set_number 119 0.85f64
+click 194
+test_seek 60.0f64
+set_number 119 0.3f64
+click 194
+test_seek 45.0f64
+expect lt fabs sub get graph 11 0.575f64 EPS 394
+click 114
+click 163
+set1 get ui 45 menu_perform 6
+wait_render
+expect eq snapshot keyed_capture 1 395
+click 96
+expect eq get graph 7 -0.5f64 396
+click 14
+expect eq get graph 7 1.0f64 397
+click 77
+expect and eq get project_bytes 7 uchar 57 eq get io_result 0 1 398
+expect eq write_data send1 cls ns_data data_from home_path check_project graph_project 1 399
+click 7
+click 76
+test_seek 60.0f64
+expect and eq get graph 7 1.5f64 eq get graph 11 0.3f64 400
+set1 get ui 30 menu_perform 2
+expect eq get amount_count 1 5 401
+click 115
+click 120
+expect and eq get amount_count 0 5 eq get amount_count 1 3 402
+click 38
+expect eq get amount_count 1 5 403
+click 130
+click 103
+click 92
+w = write 1 graph_pass 0 len graph_pass
+end
+
+fn check_blender_mesh to void
+if eq send1 cls ns_data data_from home_path check_blend 0
+ret
+end
+set1 get ui 29 menu_perform 9
+expect and eq get io_result 0 1 eq object_count 1 231
+expect and eq get nv 0 8 eq get nt 0 12 232
+expect and eq name_length 0 4 eq get preset 0 CUSTOM_MAT 259
+click 11
+expect and eq get nv 0 26 eq get nt 0 48 233
+wait_render
+expect eq snapshot blend_capture 1 234
+click 38
+expect eq get nt 0 12 235
+click 38
+expect and eq object_count 7 eq get kind 2 13 236
+w = write 1 blend_ok 0 len blend_ok
+end
+
+fn check_legacy_file source view uchar * dest view uchar * objects ulong triangles_expected ulong to void
+n = read_blender_file home_path source
+expect and ne n NO_SLOT gt n 0 260
+expect eq import_blend n 1 261
+redraw
+update_ui
+expect and eq object_count objects eq get counts 1 triangles_expected 262
+set1 get ui 45 menu_perform 5
+wait_render
+expect eq snapshot dest 1 263
+click 38
+expect and eq object_count 7 eq get kind 2 13 264
+end
+
+fn check_legacy_files to void
+if eq send1 cls ns_data data_from home_path hier_path 0
+ret
+end
+check_legacy_file hier_path hier_image 13 156
+check_legacy_file cubes_path cubes_image 3 36
+check_legacy_file monkey_path monkey_image 1 968
+w = write 1 real_files_ok 0 len real_files_ok
+end
+
+fn check_compressed_shapes to void
+if eq send1 cls ns_data data_from home_path sphere_path 0
+ret
+end
+check_legacy_file scaled_path scaled_image 7 252
+check_legacy_file textured_path textured_image 4 48
+n = read_blender_file home_path sphere_path
+expect eq n 234044 310
+expect eq import_blend n 1 311
+expect eq get shape_count 0 1 312
+redraw
+update_ui
+set1 get ui 45 menu_perform 5
+click 164
+set_number 169 0.0f64
+wait_render
+expect eq snapshot basis_image 1 313
+set_number 169 1.0f64
+wait_render
+expect eq snapshot sphere_image 1 314
+click 164
+click 38
+click 38
+click 38
+expect eq get kind 2 13 315
+put compressed_bytes 59719 uchar 1
+expect eq decode_gzip 59720 0 316
+w = write 1 gzip_pass 0 len gzip_pass
+end
+
+fn check_curve_file source view uchar * value f64 to void
+n = read_blender_file home_path source
+expect eq import_blend n 1 361
+redraw
+update_ui
+test_seek 6.0f64
+expect lt fabs sub get tx 0 value 0.000002f64 362
+set_number 68 -0.25f64
+click 78
+test_seek 1.0f64
+test_seek 6.0f64
+expect eq get tx 0 -0.25f64 363
+click 77
+expect eq get io_result 0 1 364
+click 7
+click 76
+test_seek 6.0f64
+expect eq get tx 0 -0.25f64 365
+for k ulong 5
+click 38
+end
+expect and eq get kind 2 13 eq object_count 7 366
+end
+
+fn check_curves to void
+if eq send1 cls ns_data data_from home_path curve_path 0
+ret
+end
+check_curve_file curve_path 0.6332430243492126f64
+check_curve_file extreme_path 0.8327845335006714f64
+n = read_blender_file home_path action_path
+expect eq import_blend n 1 367
+redraw
+update_ui
+test_seek 20.0f64
+expect and eq get counts 1 5808 eq get tx 1 5.0f64 368
+click 38
+expect eq get kind 2 13 369
+w = write 1 curve_pass 0 len curve_pass
+end
+
+fn check_euler_ui to void
+if eq send1 cls ns_data data_from home_path euler_path 0
+ret
+end
+n = read_blender_file home_path euler_path
+expect eq import_blend n 1 370
+redraw
+update_ui
+click 41
+test_seek 23.0f64
+expect lt fabs sub get axes 8 81.3266f64 0.001f64 371
+v = mul get first_vertex 1 3
+x = get world_v v
+set1 get ui 52 menu_perform 5
+expect eq get axes_open 0 1 372
+click 193
+expect lt fabs add get axes 8 98.6734f64 0.001f64 373
+expect lt fabs sub get world_v v x 0.00001f64 374
+click 38
+expect lt fabs sub get axes 8 81.3266f64 0.001f64 375
+click 192
+click 38
+expect eq get kind 2 13 376
+w = write 1 filter_pass 0 len filter_pass
+end
+
+text projected_ok "PASS vertex drag reprojection, offscreen marks and spatial IK under rotated nonuniform scale\n"
+fn check_projected_edits to void
+click 7
+click 40
+if eq get axes_open 0 0
+click 184
+end
+set_number 185 1.25f64
+set_number 186 0.8f64
+set_number 187 1.1f64
+set_number 188 36.0f64
+set_number 189 -20.0f64
+set_number 190 55.0f64
+click 192
+click 73
+wait_render
+x = mul div get projected 0 get projection_size 0 get viewport 0
+y = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
+expect eq vertex_at x sub y 98.0f64 0 524
+mouse_event 1 x y
+mouse_event 6 add x 32.0f64 add y 24.0f64
+mouse_event 2 add x 32.0f64 add y 24.0f64
+wait_render
+sx = mul div get projected 0 get projection_size 0 get viewport 0
+sy = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
+expect lt fabs sub sub sx x 32.0f64 0.1f64 525
+expect lt fabs sub sub sy y 24.0f64 0.1f64 526
+put projected 0 -10.0f64
+vertex_marks
+click 38
+if eq get panel_state 0 0
+click 103
+end
+click 104
+click 151
+click 206
+set_number 207 30.0f64
+set_number 208 -40.0f64
+set_number 240 0.25f64
+click 124
+wait_render
+expect and eq get rig_count 0 2 eq selected_joint 0 1 527
+x = mul div get joints 6 f64 get render_state 0 get viewport 0
+y = mul sub 1.0f64 div get joints 7 f64 get render_state 1 get viewport 1
+expect eq drag_tip 0 x y 1 528
+for k ulong 3
+expect lt fabs sub get ik_target k rig_point 0 1 1 k 0.0001f64 529
+end
+click 64
+click 92
+w = write 1 projected_ok 0 len projected_ok
+end
+
+fn check_axes to void
+click 74
+click 40
+click 184
+expect eq get axes_open 0 1 377
+click 191
+click 78
+test_seek 60.0f64
+set_number 185 1.4f64
+set_number 186 0.8f64
+set_number 187 0.6f64
+set_number 188 30.0f64
+set_number 189 -50.0f64
+set_number 190 90.0f64
+set_number 185 0.0f64
+expect and eq get axes 0 1.4f64 eq object_angle 0 90.0f64 378
+set_number 69 0.64f64
+click 78
+note Keep the fins and window on the same flight path as the hull. Leave the stand at rest.
+for j ulong 4
+i = add j 1
+for k ulong 5
+put tx add mul i 5 k get tx k
+put axes add mul i 5 k get axes k
+end
+record_pose i 60
+end
+test_seek 30.0f64
+expect and eq get axes 3 15.0f64 eq get axes 4 -25.0f64 379
+expect and eq get axes 1 0.9f64 eq object_angle 0 45.0f64 380
+expect eq evaluated_local 0 1 381
+for j ulong mul get nv 0 3
+expect lt fabs sub get work_v j get local_v add get vertex_base 0 j 0.00001f64 382
+end
+wait_render
+expect eq snapshot axes_capture 1 383
+click 96
+expect eq get axes 3 0.0f64 384
+click 14
+expect eq get axes 3 15.0f64 385
+click 191
+expect eq get axes 0 1.0f64 386
+click 38
+expect eq get axes 4 -25.0f64 387
+click 192
+click 77
+expect and eq get io_result 0 1 eq get project_bytes 7 uchar 56 388
+expect eq write_data send1 cls ns_data data_from home_path check_project axes_project 1 389
+click 7
+click 76
+test_seek 60.0f64
+expect and eq get axes 3 30.0f64 eq get axes 2 0.6f64 390
+set1 get ui 30 menu_perform 2
+expect eq get axes add mul get active 0 5 4 -50.0f64 391
+click 92
+w = write 1 axes_pass 0 len axes_pass
+end
+
+fn check_shape_edits to void
+click 7
+click 164
+click 165
+click 170
+expect and eq get shape_count 0 1 eq get tool_mode 0 4 317
+base = get local_v get vertex_base 0
+x = mul div get projected 0 get projection_size 0 get viewport 0
+y = add 98.0f64 mul sub 1.0f64 div get projected 1 get projection_size 1 get viewport 1
+mouse_event 1 x y
+mouse_event 6 add x 50.0f64 add y 80.0f64
+mouse_event 2 add x 50.0f64 add y 80.0f64
+delta = get shape_data add shape_pos 0 0 SHAPE_HEAD
+expect and ne delta 0.0f64 eq base get local_v get vertex_base 0 318
+click 170
+set_number 169 0.0f64
+click 78
+test_seek 60.0f64
+set_number 169 1.0f64
+click 78
+test_seek 30.0f64
+expect eq get shape_data shape_pos 0 0 0.5f64 319
+click 11
+expect and eq get nt 0 48 eq get shape_data add shape_pos 0 0 SHAPE_HEAD delta 320
+click 38
+expect and eq get nt 0 12 eq get shape_count 0 1 360
+click 96
+expect eq get shape_data shape_pos 0 0 0.0f64 321
+click 14
+expect eq get shape_data shape_pos 0 0 0.5f64 322
+click 165
+click 167
+expect eq get shape_panel 2 0 323
+click 168
+click 166
+expect eq get shape_count 0 1 324
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project shapes_project 1 325
+set1 get ui 30 menu_perform 2
+expect and eq get shape_count 3 1 eq get shape_data add shape_pos 3 0 SHAPE_HEAD delta 326
+click 171
+expect and eq get shape_count 3 0 eq get shape_count 0 1 327
+expect eq fapprox get local_v get vertex_base 3 fma delta 0.5f64 base EPS 1 328
+click 38
+expect eq get shape_count 3 1 329
+click 76
+expect and eq object_count 3 eq get shape_data shape_pos 0 0 0.5f64 330
+click 164
+click 92
+w = write 1 shape_pass 0 len shape_pass
+end
+
+fn check_face_edits to void
+set1 get ui 29 menu_perform 0
+click 34
+set_number 68 2.0f64
+set_number 69 0.0f64
+set_number 70 0.0f64
+set_number 72 1.0f64
+set1 get ui 45 menu_perform 6
+expect eq get camera 4 2.0f64 265
+set1 get controls 137 value_sel ns mesh_label
+send_control 137
+expect eq and send1 send0 get controls 40 title_read equals ns mesh_label 1 1 266
+click 138
+set_number 139 0.32f64
+set_number 140 0.12f64
+set_number 141 0.87f64
+set_number 142 0.72f64
+expect and eq get preset 0 CUSTOM_MAT eq get mats 2 0.87f64 267
+click 143
+mouse_event 1 445.0f64 354.0f64
+mouse_event 2 445.0f64 354.0f64
+expect selected_face 0 268
+click 219
+expect eq get face_selection 2 1 471
+click 220
+expect and eq get nt 0 14 eq get nv 0 9 472
+click 38
+click 143
+mouse_event 1 445.0f64 354.0f64
+mouse_event 2 445.0f64 354.0f64
+expect and selected_face 0 eq get nt 0 12 473
+set_number 148 0.35f64
+click 145
+expect and eq get nv 0 11 eq get nt 0 18 269
+set_number 148 0.57f64
+set1 get ui 3 key_event test_event 10 9 14
+expect and eq get nv 0 14 eq get nt 0 24 270
+wait_render
+expect eq snapshot faces_capture 1 271
+click 77
+expect and eq get project_bytes 7 uchar 52 eq get io_result 0 1 272
+expect eq write_data send1 cls ns_data data_from home_path check_project faces_project 1 273
+click 147
+click 146
+expect and eq get nt 0 23 eq object_count 1 274
+expect eq stage_source 0 0 0 1 511
+expect eq pair_corners mul get nt 0 3 false 0 1 512
+for e ulong mul get nt 0 3
+h = edge_bucket get corner_vertex e get corner_vertex next_corner e
+if eq get edge_second h 0
+put face_selection 0 ulong 0
+put face_selection 1 div e 3
+put face_selection 2 rem e 3
+break
+end
+end
+refresh_face_panel
+click 235
+expect and eq get nt 0 24 eq get nv 0 14 513
+click 38
+expect eq get nt 0 23 514
+click 38
+expect eq get nt 0 24 275
+click 138
+set1 get ui 30 menu_perform 2
+expect and eq get mats 9 0.87f64 eq name_length 1 len mesh_label 276
+click 7
+click 76
+expect and eq get nt 0 24 eq get camera 4 2.0f64 277
+expect and eq get mats 5 0.72f64 eq name_length 0 len mesh_label 278
+click 92
+w = write 1 check_faces_ok 0 len check_faces_ok
 end
 
 fn check_project_io to void
@@ -576,7 +1829,7 @@ expect eq fapprox get tx 15 0.4f64 0.0001f64 1 107
 click 77
 expect and eq get io_result 0 1 gt get io_result 1 40000 108
 n = get io_result 1
-v = get local_v add mul V_STRIDE 3 3
+v = get local_v add get vertex_base 3 3
 click 74
 expect eq get kind 0 4 109
 click 76
@@ -584,7 +1837,7 @@ expect and eq get io_result 0 1 eq get io_result 1 n 110
 expect and eq get active 0 3 eq get playhead 0 60 111
 expect and eq get nt 3 48 eq get preset 3 2 112
 expect and eq get hidden 0 1 eq get camera 0 31.0f64 113
-expect and eq get art_mode 0 2 eq get local_v add mul V_STRIDE 3 3 v 114
+expect and eq get art_mode 0 2 eq get local_v add get vertex_base 3 3 v 114
 test_seek 120.0f64
 expect eq fapprox get tx 15 2.4f64 0.0001f64 1 115
 click 79
@@ -668,7 +1921,7 @@ bytes_at edit buf 365 dna_len
 put buf 369 uchar 4
 bytes_at edit buf 373 dna_str
 bytes_at edit buf 381 dna_end
-expect eq write_buffer ulong libptr buf 0 413 413 check_blend 1 60
+expect eq write_buffer ulong libptr buf 0 413 413 check_synthetic 1 60
 click 30
 expect and eq get io_result 0 1 eq get io_result 1 500 61
 expect eq inspect_bytes view part buf 0 412 0 62
@@ -714,6 +1967,176 @@ pump 0.05f64
 end
 expect eq get saving_png 0 0 152
 expect and eq get io_result 0 1 gt get io_result 1 10000 79
+end
+
+fn check_usd to void
+set1 get ui 29 menu_perform 11
+expect ne get usd_job 0 0 331
+wait_export
+expect eq get io_result 1 send0 send1 cls ns_data data_from home_path usd_path data_len 332
+click 7
+click 50
+click 184
+set_number 188 24.0f64
+set_number 189 -36.0f64
+set_number 185 1.5f64
+click 78
+click 192
+set1 get controls 137 value_sel ns usd_test_name
+send_control 137
+click 103
+click 107
+set_number 109 4.0f64
+click 127
+click 163
+click 114
+click 163
+click 103
+test_seek 37.0f64
+x = get world_v 0
+y = get world_v 1
+z = get world_v 2
+before = get history 0
+set1 get ui 29 menu_perform 12
+expect ne get usd_job 0 0 333
+pump 0.05f64
+click 14
+expect and eq get usd_job 0 0 eq get playhead 0 37 334
+expect eq send1 cls ns_data data_from home_path usd_motion_path 0 335
+expect and eq get world_v 0 x eq get world_v 1 y 336
+set1 get ui 29 menu_perform 12
+wait_export
+expect and eq get history 0 before eq get playhead 0 37 337
+expect and eq get world_v 0 x and eq get world_v 1 y eq get world_v 2 z 338
+expect eq get io_result 1 send0 send1 cls ns_data data_from home_path usd_motion_path data_len 339
+click 92
+w = write 1 usd_test_ok 0 len usd_test_ok
+end
+
+text spring_file "/omega-blender-out/Canvas.omscene"
+text spring_image "/omega-blender-out/bending.png"
+text spring_ok "PASS bend resistance, rejected invalid stiffness, pinned cloth with self-contact and undo\n"
+fn check_fabric to void
+set1 get ui 29 menu_perform 0
+set1 get ui 52 menu_perform 0
+expect and eq object_count 1 and cloth_enabled 0 eq get nv 0 170 340
+click 103
+click 158
+click 180
+expect not cloth_enabled 0 341
+click 180
+click 218
+test_seek 12.0f64
+expect and cloth_enabled 0 eq get fx 3 4.0f64 474
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project fold_file 1 475
+set_number 236 0.65f64
+set_number 236 1.5f64
+expect and eq get cloth_bend 0 0.65f64 eq get bend_count 0 407 515
+wait_render
+expect eq snapshot spring_image 1 516
+click 77
+expect and eq get project_version 0 14 eq get io_result 0 1 517
+expect eq write_data send1 cls ns_data data_from home_path check_project spring_file 1 518
+click 38
+expect and eq get cloth_bend 0 0.0f64 eq get fx 3 4.0f64 519
+w = write 1 spring_ok 0 len spring_ok
+test_seek 0.0f64
+click 218
+expect eq get fx 3 3.0f64 476
+click 182
+expect eq get tool_mode 0 8 342
+set_number 175 2.0f64
+set_number 176 0.75f64
+set_number 177 8.0f64
+set_number 176 2.0f64
+expect eq get brush_settings 1 0.75f64 343
+v = ulong 93
+p = mul v 3
+x = mul div get projected p get projection_size 0 get viewport 0
+y = add 98.0f64 mul sub 1.0f64 div get projected add p 1 get projection_size 1 get viewport 1
+before = get history 0
+mouse_event 1 x y
+mouse_event 6 add x 1.0f64 y
+mouse_event 2 add x 1.0f64 y
+expect and eq vertex_weight 0 v 0.75f64 eq get history 0 add before 1 344
+expect eq get influence_bone add div get vertex_base 0 3 v uint 1 345
+wait_render
+expect eq snapshot brush_image 1 346
+click 179
+click 38
+expect eq vertex_weight 0 v 0.0f64 347
+click 39
+set1 get ui 30 menu_perform 2
+expect eq vertex_weight 1 v 0.75f64 348
+click 174
+click 178
+expect and eq vertex_weight 1 v 0.0f64 eq vertex_weight 0 v 0.75f64 349
+click 179
+click 37
+click 103
+click 183
+click 129
+set_number 119 0.4f64
+expect eq get graph node_pos 0 0 24.0f64 350
+click 128
+set_number 119 0.12f64
+expect eq get graph node_pos 0 1 23.0f64 351
+click 183
+click 103
+test_seek 18.0f64
+wait_render
+expect eq snapshot cloth_image 1 352
+z = get world_v 50
+click 77
+expect and eq get project_bytes 7 uchar 55 eq get io_result 0 1 353
+expect eq write_data send1 cls ns_data data_from home_path check_project cloth_scene 1 354
+click 7
+click 76
+test_seek 3.0f64
+test_seek 18.0f64
+expect and eq get world_v 50 z eq vertex_weight 0 v 0.75f64 355
+path = home_path cloth_usd
+expect eq usd_start path true 1 356
+for j ulong 125
+rc = usd_step
+if eq rc 2
+break
+end
+end
+expect and eq get usd_job 6 1 eq get usd_job 7 0 357
+expect eq usd_finish path 2 1 358
+expect and eq get world_v 50 z eq get playhead 0 18 359
+before = get history 0
+set1 get ui 52 menu_perform 6
+expect ne get clip_job 0 0 404
+pump 0.04f64
+click 14
+expect and eq get clip_job 0 0 eq get history 0 before 405
+expect and eq get world_v 50 z eq get playhead 0 18 406
+set1 get ui 52 menu_perform 6
+for k ulong 1200
+if eq get clip_job 0 0
+break
+end
+pump 0.05f64
+end
+expect and eq get clip_job 0 0 eq get shape_count 0 120 407
+expect and eq get graph_size 0 0 not cloth_enabled 0 408
+test_seek 92.0f64
+test_seek 18.0f64
+expect lt fabs sub get world_v 50 z EPS 409
+click 77
+expect eq write_data send1 cls ns_data data_from home_path check_project clip_project 1 410
+click 38
+expect and cloth_enabled 0 eq get graph_size 0 2 411
+expect eq get world_v 50 z 412
+if ne get shape_panel 0 0
+click 164
+end
+w = write 1 clip_pass 0 len clip_pass
+click 92
+w = write 1 cloth_pass 0 len cloth_pass
 end
 
 fn check_alpha to void
@@ -815,9 +2238,38 @@ end
 fn check_app to int
 expect eq prepare_check_folder 1 167
 unused = send0 get ui 0 finish_launch
+if ne named 6 quiet_check 0
+set_float get ui 1 alpha_window 0.0f64
+set1 get ui 1 behind 0
+set1 get ui 1 set_focus get ui 3
+else
 set1 get ui 1 order_front 0
+end
 expect eq and send0 get ui 1 is_visible 1 1 85
 check_launch
+check_pose_import
+check_projected_edits
+check_branching
+check_bound_mesh
+check_slotted_files
+check_groups
+check_new_nodes
+check_usd
+check_fabric
+check_deform
+check_chain
+check_motion
+check_orbits
+check_node_keys
+check_blender_mesh
+check_legacy_files
+check_compressed_shapes
+check_curves
+check_euler_ui
+check_axes
+check_shape_edits
+check_face_edits
+check_generated_mesh
 if ne named 6 test_panel_var 0
 check_panels
 end

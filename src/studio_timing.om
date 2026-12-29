@@ -1,0 +1,257 @@
+note SPDX-License-Identifier: MIT
+const NO_TIME ulong 18446744073709551615
+global timing_rows f64 *
+note Track defaults: eased transforms, linear bones, shapes and node amounts.
+fn interpolate_time i ulong u f64 smooth bool to f64
+mode = get tween_mode i
+if eq mode 1
+ret 0.0f64
+end
+if or eq mode 3 and eq mode 0 smooth
+ret mul mul u u sub 3.0f64 mul 2.0f64 u
+end
+ret u
+end
+
+fn keyed_frames i ulong marked edit ulong * to void
+for t ulong 121
+v = ulong 0
+if ne get poses add pose_pos i t 3 0.0f64
+v = 1
+end
+if ne get fx bone_key i t 0.0f64
+v = add v 1
+end
+put marked t v
+end
+for k ulong get amount_count i bound 129922760704
+t = ulong get amount_keys add amount_pos i k 1
+put marked t add get marked t 1
+end
+for k ulong get shape_count i bound 4294967295
+p = add shape_pos i k 1
+for t ulong 121
+if ge get shape_data add p t 0.0f64
+put marked t add get marked t 1
+end
+end
+end
+end
+
+fn next_key i ulong time ulong forward bool to ulong
+marked = new ulong 121 ulong 0
+keyed_frames i edit marked
+for step ulong 120
+delta = add step 1
+if not forward
+delta = sub 121 delta
+end
+t = rem add time delta 121
+if ne get marked t 0
+ret t
+end
+end
+ret time
+end
+
+fn change_tween i ulong mode ulong to int
+if ge i slot_count
+ret 0
+end
+if gt mode 3
+ret 0
+end
+if eq get kind i EMPTY
+ret 0
+end
+if eq mode get tween_mode i
+ret 0
+end
+before = get history 0
+remember_scene
+if eq before get history 0
+ret 0
+end
+put tween_mode i mode
+sample_tracks i get playhead 0
+ret 1
+end
+
+fn sample_tracks i ulong time ulong to void
+evaluate_pose i time
+evaluate_bones i time
+evaluate_shapes i time
+evaluate_nodes i time
+end
+
+fn stage_key count ulong node f64 time f64 value f64 to ulong
+p = mul count 3
+put timing_rows p node
+put timing_rows add p 1 time
+put timing_rows add p 2 value
+ret add count 1
+end
+
+note Two linear passes per keyed node. Insert before the first later key or at the end.
+fn stage_column i ulong span view ulong 2 src ulong dst ulong keep bool count ulong to ulong
+first = get span 0
+node = get amount_keys amount_pos i first
+insert = false
+value = 0.0f64
+for j ulong sub get span 1 first bound 121
+p = amount_pos i add first j
+if eq get amount_keys add p 1 f64 src
+insert = lt dst 121
+value = get amount_keys add p 2
+break
+end
+end
+total = count
+for j ulong sub get span 1 first bound 121
+p = amount_pos i add first j
+time = get amount_keys add p 1
+if and insert gt time f64 dst
+total = stage_key total node f64 dst value
+insert = false
+end
+if or keep ne time f64 src
+total = stage_key total node time get amount_keys add p 2
+end
+end
+if insert
+total = stage_key total node f64 dst value
+end
+ret total
+end
+
+note Stage all changed triples before recording any edit. At most one new key per keyed node.
+fn stage_timing i ulong src ulong dst ulong keep bool to ulong
+n = get amount_count i
+if eq n 0
+ret 0
+end
+size = n
+if keep
+size = add size n
+if gt n get graph_size i
+size = add n get graph_size i
+end
+end
+r = enlarge timing_rows mul size 3
+if ne r 0
+ret NO_TIME
+end
+cursor = ulong 0
+count = ulong 0
+span = new ulong 2 ulong 0
+while lt cursor n bound 1073741823
+node = get amount_keys amount_pos i cursor
+put span 0 cursor
+for j ulong 121
+if eq cursor n
+break
+end
+q = amount_pos i cursor
+if ne get amount_keys q node
+break
+end
+cursor = add cursor 1
+end
+put span 1 cursor
+count = stage_column i view span src dst keep count
+end
+if eq reserve_amounts i count 0
+ret NO_TIME
+end
+ret count
+end
+
+fn retime_bones i ulong src ulong dst ulong keep bool to void
+base = bone_key i src
+if eq get fx base 0.0f64
+ret
+end
+if lt dst 121
+for k ulong 3
+put fx add bone_key i dst k get fx add base k
+end
+for k ulong get extensions i bound 4294967293
+q = add extra_angle i k 1
+put chain_data add q dst get chain_data add q src
+end
+for j ulong get rig_count i bound 4294967295
+for k ulong RIG_TRACKS
+q = add bone_track i j k 1
+put rig_data add q dst get rig_data add q src
+end
+end
+end
+if not keep
+put fx base 0.0f64
+end
+end
+
+note Destination 121 deletes the selected frame. Reject occupied targets atomically.
+fn retime_frame i ulong src ulong dst ulong keep bool to int
+if ge i slot_count
+ret 0
+end
+if eq get kind i EMPTY
+ret 0
+end
+if or ge src 121 or gt dst 121 and eq dst 121 keep
+ret 0
+end
+marked = new ulong 121 ulong 0
+keyed_frames i edit marked
+if eq get marked src 0
+ret 0
+end
+if lt dst 121
+if ne get marked dst 0
+ret 0
+end
+end
+count = stage_timing i src dst keep
+if eq count NO_TIME
+ret 0
+end
+before = get history 0
+remember_scene
+if eq before get history 0
+ret 0
+end
+for k ulong mul count 3 bound 389768282112
+put amount_keys add get amount_base i k get timing_rows k
+end
+put amount_count i count
+p = pose_pos i src
+if ne get poses add p 3 0.0f64
+if lt dst 121
+for k ulong 5
+q = add pose_pos i dst k
+put poses q get poses add p k
+put axis_keys q get axis_keys add p k
+end
+end
+if not keep
+put poses add p 3 0.0f64
+end
+end
+retime_bones i src dst keep
+for j ulong get shape_count i bound 4294967295
+q = add shape_pos i j 1
+if lt dst 121
+put shape_data add q dst get shape_data add q src
+end
+if not keep
+put shape_data add q src -1.0f64
+end
+end
+if lt dst 121
+seek_frame dst
+else
+sample_tracks i src
+end
+ret 1
+end

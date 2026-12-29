@@ -1,0 +1,769 @@
+note SPDX-License-Identifier: MIT
+note Read legacy and slotted actions through their SDNA. Sample local transform channels at integer frames.
+text dna_anim "AnimData"
+text dna_action "bAction"
+text dna_curve "FCurve"
+text dna_triple "BezTriple"
+text dna_anim_ptr "*adt"
+text dna_action_ptr "*action"
+text dna_curves "curves"
+text dna_index "array_index"
+text dna_path "*rna_path"
+text dna_handles "*bezt"
+text dna_vector "vec[3][3]"
+text dna_interpolation "ipo"
+text dna_modifier_list "modifiers"
+text path_location "location"
+text path_euler "rotation_euler"
+text path_scale "scale"
+text path_quat "rotation_quaternion"
+text path_axis "rotation_axis_angle"
+text slot_type "ActionSlot"
+text slot_handle "slot_handle"
+text slot_id "handle"
+text slot_list "**slot_array"
+text slot_count_field "slot_array_num"
+text layer_type "ActionLayer"
+text layer_list "**layer_array"
+text layer_count_field "layer_array_num"
+text layer_influence "influence"
+text strip_type_name "ActionStrip"
+text strip_list "**strip_array"
+text strip_count_field "strip_array_num"
+text strip_kind "strip_type"
+text strip_index "data_index"
+text strip_start "frame_start"
+text strip_end "frame_end"
+text strip_offset "frame_offset"
+text key_data_type "ActionStripKeyframeData"
+text key_data_list "**strip_keyframe_data_array"
+text key_data_count "strip_keyframe_data_array_num"
+text bag_type "ActionChannelBag"
+text bag_type_alt "ActionChannelbag"
+text bag_list "**channelbag_array"
+text bag_count "channelbag_array_num"
+text fcurve_list "**fcurve_array"
+text fcurve_count "fcurve_array_num"
+global layered ulong 28
+global curve_range f64 4
+global shape_channel ulong 3
+text key_path "key_blocks["
+text value_path "].value"
+global rotation_samples f64 484
+global motion_mode ulong 1
+global curve_layout ulong 18
+global curve_samples f64 1089
+global reading_pose ulong 1
+
+fn resolve_layers anim ulong act ulong to void
+put layered 0 NO_SLOT
+layer = dna_find layer_type
+strip = dna_find strip_type_name
+slot = dna_find slot_type
+data = dna_find key_data_type
+bag = dna_find bag_type
+if eq bag NO_SLOT
+bag = dna_find bag_type_alt
+end
+if or or eq layer NO_SLOT eq strip NO_SLOT or eq slot NO_SLOT or eq data NO_SLOT eq bag NO_SLOT
+ret
+end
+put layered 1 field_position act slot_list 8
+put layered 2 field_position act slot_count_field 4
+put layered 3 get dna_sizes slot
+put layered 4 field_position slot slot_id 4
+put layered 5 field_position act layer_list 8
+put layered 6 field_position act layer_count_field 4
+put layered 7 get dna_sizes layer
+put layered 8 field_position layer layer_influence 4
+put layered 9 field_position layer strip_list 8
+put layered 10 field_position layer strip_count_field 4
+put layered 11 get dna_sizes strip
+put layered 12 field_position strip strip_kind 1
+put layered 13 field_position strip strip_index 4
+put layered 14 field_position strip strip_start 4
+put layered 15 field_position strip strip_end 4
+put layered 16 field_position strip strip_offset 4
+put layered 17 field_position act key_data_list 8
+put layered 18 field_position act key_data_count 4
+put layered 19 get dna_sizes data
+put layered 20 field_position data bag_list 8
+put layered 21 field_position data bag_count 4
+put layered 22 get dna_sizes bag
+put layered 23 field_position bag slot_handle 4
+put layered 24 field_position bag fcurve_list 8
+put layered 25 field_position bag fcurve_count 4
+for j ulong 25
+if eq get layered add j 1 NO_SLOT
+ret
+end
+end
+put layered 0 field_position anim slot_handle 4
+end
+
+fn resolve_curves version ulong to void
+put curve_layout 0 NO_SLOT
+put layered 0 NO_SLOT
+put curve_layout 1 version
+obj = dna_find dna_object
+anim = dna_find dna_anim
+act = dna_find dna_action
+curve = dna_find dna_curve
+key = dna_find dna_triple
+if or or eq obj NO_SLOT eq anim NO_SLOT or eq act NO_SLOT or eq curve NO_SLOT eq key NO_SLOT
+ret
+end
+put curve_layout 2 get dna_sizes anim
+put curve_layout 3 get dna_sizes act
+put curve_layout 4 get dna_sizes curve
+put curve_layout 5 get dna_sizes key
+put curve_layout 6 field_position anim dna_action_ptr 8
+put curve_layout 7 field_position act dna_curves 16
+put curve_layout 8 field_position curve dna_next 8
+put curve_layout 9 field_position curve dna_index 4
+put curve_layout 10 field_position curve dna_path 8
+put curve_layout 11 field_position curve dna_handles 8
+put curve_layout 12 field_position curve dna_vcount 4
+put curve_layout 13 field_position key dna_vector 36
+put curve_layout 14 field_position key dna_interpolation 1
+put curve_layout 15 field_position curve dna_flag 2
+put curve_layout 16 field_position curve dna_modifier_list 16
+put curve_layout 17 field_position curve dna_prev 8
+for j ulong 16
+if eq get curve_layout add 2 j NO_SLOT
+ret
+end
+end
+put curve_layout 0 field_position obj dna_anim_ptr 8
+resolve_layers anim act
+end
+
+fn cubic_value a f64 b f64 c f64 d f64 t f64 to f64
+u = flerp a b t
+v = flerp b c t
+w = flerp c d t
+ret flerp flerp u v t flerp v w t t
+end
+
+note Older files shortened the pair together. Since 2.91 each handle spans at most one segment.
+fn handle_factor span f64 dx1 f64 dx2 f64 to f64
+if lt get curve_layout 1 291
+dx1 = add dx1 dx2
+end
+ret div span fmax span dx1
+end
+
+fn curve_parameter x0 f64 x1 f64 x2 f64 x3 f64 time f64 to f64
+lo = 0.0f64
+hi = 1.0f64
+for k ulong 48
+mid = mul 0.5f64 add lo hi
+if lt cubic_value x0 x1 x2 x3 mid time
+lo = mid
+else
+hi = mid
+end
+end
+ret mul 0.5f64 add lo hi
+end
+
+fn sample_bezier a ulong b ulong x0 f64 x3 f64 time f64 to f64
+span = sub x3 x0
+dx1 = fmax 0.0f64 sub raw_float add a 24 x0
+dx2 = fmax 0.0f64 sub x3 raw_float b
+s1 = handle_factor span dx1 dx2
+s2 = handle_factor span dx2 dx1
+t = curve_parameter x0 fma dx1 s1 x0 fma neg dx2 s2 x3 x3 time
+y0 = raw_float add a 16
+y3 = raw_float add b 16
+ret cubic_value y0 flerp y0 raw_float add a 28 s1 flerp y3 raw_float add b 4 s2 y3 t
+end
+
+fn sample_segment left ulong right ulong time f64 to f64
+mode = ulong get blend_bytes add left get curve_layout 14
+a = add left get curve_layout 13
+b = add right get curve_layout 13
+x0 = raw_float add a 12
+y0 = raw_float add a 16
+x3 = raw_float add b 12
+y3 = raw_float add b 16
+if ge time x3
+ret y3
+end
+if or le time x0 eq mode 0
+ret y0
+end
+span = sub x3 x0
+if eq mode 1
+ret flerp y0 y3 div sub time x0 span
+end
+ret sample_bezier a b x0 x3 time
+end
+
+fn validate_curve keys ulong count ulong stride ulong to int
+prev = -1.0e30f64
+for j ulong count bound 16777216
+p = add keys mul j stride
+v = add p get curve_layout 13
+for k ulong 3
+q = add v mul k 12
+if not and le fabs raw_float q 1000000.0f64 le fabs raw_float add q 4 1000000.0f64
+ret 0
+end
+end
+if le raw_float add v 12 prev
+ret 0
+end
+prev = raw_float add v 12
+if gt get blend_bytes add p get curve_layout 14 uchar 2
+ret 1
+end
+end
+ret 2
+end
+
+fn sample_curve curve ulong axis ulong to int
+count = raw_u32 add curve get curve_layout 12
+ptr = raw_ptr add curve get curve_layout 11
+if or eq count 0 eq ptr 0
+ret 1
+end
+stride = get curve_layout 5
+keys = data_block add curve get curve_layout 11 mul count stride
+if eq keys 0
+ret 0
+end
+result = validate_curve keys count stride
+if ne result 2
+ret result
+end
+idx = ulong 0
+for t ulong 121
+if or lt f64 t get curve_range 0 gt f64 t get curve_range 1
+continue
+end
+time = sub f64 t get curve_range 2
+while lt add idx 1 count bound 16777216
+q = add keys mul add idx 1 stride
+if gt raw_float add add q get curve_layout 13 12 time
+break
+end
+idx = add idx 1
+end
+left = add keys mul idx stride
+sample = raw_float add add left get curve_layout 13 16
+if lt add idx 1 count
+sample = sample_segment left add left stride time
+end
+if not le fabs sample 1000000.0f64
+ret 0
+end
+sample = mul sample get curve_range 3
+if ge axis 13
+if ne get shape_channel 1 0
+base = shape_pos get shape_channel 0 sub axis 13
+put shape_data add base add t 1 fclamp sample 0.0f64 1.0f64
+end
+else
+if lt axis 9
+put curve_samples add mul t 9 axis sample
+else
+put rotation_samples add mul t 4 sub axis 9 sample
+end
+end
+end
+ret 2
+end
+
+fn motion_action o ulong to ulong
+if eq get curve_layout 0 NO_SLOT
+ret 0
+end
+adt = data_block add o get curve_layout 0 get curve_layout 2
+if eq adt 0
+ret 0
+end
+ret file_block raw_ptr add adt get curve_layout 6 get curve_layout 3 17217
+end
+
+fn curve_channel curve ulong to ulong
+ptr = add curve get curve_layout 10
+path = data_block ptr 6
+if eq path 0
+ret NO_SLOT
+end
+if match_dna path path_scale
+ret 6
+end
+if eq get motion_mode 0 0
+if ne data_block ptr add len path_quat 1 0
+if match_dna path path_quat
+ret 9
+end
+end
+end
+if eq get motion_mode 0 65535
+if ne data_block ptr add len path_axis 1 0
+if match_dna path path_axis
+ret 9
+end
+end
+end
+if and match_dna path path_location ne data_block ptr 9 0
+ret 0
+end
+if and gt get motion_mode 0 0 le get motion_mode 0 6
+if and match_dna path path_euler ne data_block ptr 15 0
+ret 3
+end
+end
+ret NO_SLOT
+end
+
+note Match the complete RNA path, including Blender's escaped quotes and backslashes.
+fn target_path ptr ulong name ulong to bool
+size = ulong 0
+for k ulong 64
+c = get blend_bytes add name k
+if eq c uchar 0
+break
+end
+size = add size 1
+if or eq c uchar 34 eq c uchar 92
+size = add size 1
+end
+end
+path = data_block ptr add size add 3 add len key_path len value_path
+if eq path 0
+ret false
+end
+for k ulong len key_path
+if ne get blend_bytes add path k get key_path k
+ret false
+end
+end
+p = add path len key_path
+if ne get blend_bytes p uchar 34
+ret false
+end
+p = add p 1
+for k ulong 64
+c = get blend_bytes add name k
+if eq c uchar 0
+ret and eq get blend_bytes p uchar 34 match_dna add p 1 value_path
+end
+if or eq c uchar 34 eq c uchar 92
+if ne get blend_bytes p uchar 92
+ret false
+end
+p = add p 1
+end
+if ne get blend_bytes p c
+ret false
+end
+p = add p 1
+end
+ret false
+end
+
+fn read_channel curve ulong to int
+if ne and raw_short add curve get curve_layout 15 1040 0
+ret 1
+end
+if ne raw_ptr add curve get curve_layout 16 0
+ret 1
+end
+if ne get reading_pose 0 0
+ret collect_pose_curve curve
+end
+if ne get shape_channel 2 0
+for j ulong get shape_channel 2
+if target_path add curve get curve_layout 10 get target_names j
+if ne raw_u32 add curve get curve_layout 9 0
+ret 0
+end
+ret sample_curve curve add j 13
+end
+end
+ret 1
+end
+channel = curve_channel curve
+if eq channel NO_SLOT
+ret 1
+end
+axis = raw_u32 add curve get curve_layout 9
+if or gt axis 3 and eq axis 3 ne channel 9
+ret 0
+end
+result = sample_curve curve add channel axis
+if eq result 2
+bit = shl ulong 1 div channel 3
+if eq channel 9
+bit = 2
+end
+put curve_channels 0 or get curve_channels 0 bit
+end
+ret result
+end
+
+note SDNA arrays are arrays of opaque block keys, never contiguous arrays of structs.
+fn pointer_array owner ulong idx ulong to ulong
+count = raw_u32 add owner get layered add idx 1
+if or eq count 0 gt count get blend_blocks 0
+ret 0
+end
+ret data_block add owner get layered idx mul count 8
+end
+
+fn array_record array ulong index ulong size ulong to ulong
+if eq array 0
+ret 0
+end
+ret data_block add array mul index 8 size
+end
+
+fn slot_exists action ulong handle ulong to bool
+arr = pointer_array action 1
+if eq arr 0
+ret false
+end
+for j ulong raw_u32 add action get layered 2
+p = array_record arr j get layered 3
+if eq p 0
+ret false
+end
+if eq raw_u32 add p get layered 4 handle
+ret true
+end
+end
+ret false
+end
+
+fn read_bag bag ulong to int
+n = raw_u32 add bag get layered 25
+if eq n 0
+ret 1
+end
+arr = pointer_array bag 24
+if eq arr 0
+ret 0
+end
+for j ulong n
+curve = array_record arr j get curve_layout 4
+if eq curve 0
+ret 0
+end
+if eq read_channel curve 0
+ret 0
+end
+end
+ret 1
+end
+
+fn read_strip action ulong strip ulong handle ulong to int
+if ne get blend_bytes add strip get layered 12 uchar 0
+ret 1
+end
+idx = raw_u32 add strip get layered 13
+if ge idx raw_u32 add action get layered 18
+ret 0
+end
+data = array_record pointer_array action 17 idx get layered 19
+if eq data 0
+ret 0
+end
+for k ulong 3
+put curve_range k raw_float add strip get layered add k 14
+end
+if not and le get curve_range 0 get curve_range 1 le fabs get curve_range 2 1000000.0f64
+ret 0
+end
+n = raw_u32 add data get layered 21
+if eq n 0
+ret 1
+end
+arr = pointer_array data 20
+if eq arr 0
+ret 0
+end
+found = false
+for j ulong n
+bag = array_record arr j get layered 22
+if eq bag 0
+ret 0
+end
+if eq raw_u32 add bag get layered 23 handle
+if found
+ret 0
+end
+if eq read_bag bag 0
+ret 0
+end
+found = true
+end
+end
+ret 1
+end
+
+note Blender 4.4 files may also store a compatibility list for the first slot. Never mix it into another slot.
+fn read_layer action ulong adt ulong to int
+handle = raw_u32 add adt get layered 0
+if eq handle 0
+ret 1
+end
+if not slot_exists action handle
+ret 0
+end
+if ne raw_u32 add action get layered 6 1
+ret 1
+end
+layer = array_record pointer_array action 5 0 get layered 7
+if eq layer 0
+ret 0
+end
+value = raw_float add layer get layered 8
+if not and ge value 0.0f64 le value 1.0f64
+ret 0
+end
+if or eq value 0.0f64 ne raw_u32 add layer get layered 10 1
+ret 1
+end
+put curve_range 3 value
+strip = array_record pointer_array layer 9 0 get layered 11
+if eq strip 0
+ret 0
+end
+ret read_strip action strip handle
+end
+
+fn seed_orientation o ulong mode ulong to void
+if and ne mode 0 ne mode 65535
+ret
+end
+for j ulong 4
+p = add add o get schema_fields 27 mul j 4
+if eq mode 65535
+p = add o get schema_fields 29
+if ne j 0
+p = add add o get schema_fields 28 mul sub j 1 4
+end
+end
+for t ulong 121
+put rotation_samples add mul t 4 j raw_float p
+end
+end
+end
+
+fn read_action o ulong to int
+put curve_channels 0 ulong 0
+action = motion_action o
+if eq action 0
+ret 1
+end
+put motion_mode 0 raw_short add o get schema_fields 18
+seed_orientation o get motion_mode 0
+for j ulong 1089
+column = add 15 div rem j 9 3
+put curve_samples j raw_float add add o get schema_fields column mul rem j 3 4
+end
+adt = data_block add o get curve_layout 0 get curve_layout 2
+ret read_channels action adt
+end
+
+fn import_shape_action i ulong record ulong count ulong apply ulong to int
+if or eq count 0 or eq get curve_layout 0 NO_SLOT eq get schema_fields 66 NO_SLOT
+ret 1
+end
+offset = field_position dna_find dna_key dna_anim_ptr 8
+if eq offset NO_SLOT
+ret 1
+end
+adt = data_block add record offset get curve_layout 2
+if eq adt 0
+ret 1
+end
+action = file_block raw_ptr add adt get curve_layout 6 get curve_layout 3 17217
+if eq action 0
+ret 1
+end
+put shape_channel 0 i
+put shape_channel 1 apply
+put shape_channel 2 count
+ok = read_channels action adt
+put shape_channel 2 ulong 0
+ret ok
+end
+
+fn read_channels action ulong adt ulong to int
+put curve_range 0 0.0f64
+put curve_range 1 120.0f64
+put curve_range 2 0.0f64
+put curve_range 3 1.0f64
+if ne get layered 0 NO_SLOT
+if ne raw_u32 add action get layered 6 0
+ret read_layer action adt
+end
+end
+refpos = add action get curve_layout 7
+addr = raw_ptr refpos
+if eq addr 0
+ret 1
+end
+previous = ulong 0
+for j ulong get blend_blocks 0 bound 16777216
+if eq addr 0
+break
+end
+curve = data_block refpos get curve_layout 4
+if eq curve 0
+ret 0
+end
+if ne raw_ptr add curve get curve_layout 17 previous
+ret 0
+end
+previous = addr
+refpos = add curve get curve_layout 8
+addr = raw_ptr refpos
+if eq read_channel curve 0
+ret 0
+end
+end
+if or ne addr 0 ne previous raw_ptr add add action get curve_layout 7 8
+ret 0
+end
+ret 1
+end
+
+note Decompose the sampled Blender matrix before the existing Y-up mapping. At gimbal lock fix Z to zero.
+fn sample_matrix t ulong m view Mat4 to void
+p = add mul t 9 3
+cy = fsqrt fma get m m 0 get m m 0 mul get m m 1 get m m 1
+put curve_samples add p 1 fatan2 neg get m m 2 cy
+if lt cy 0.00000001f64
+put curve_samples p fatan2 neg get m m 9 get m m 5
+put curve_samples add p 2 0.0f64
+else
+put curve_samples p fatan2 get m m 6 get m m 10
+put curve_samples add p 2 fatan2 get m m 1 get m m 0
+end
+end
+
+fn sampled_rotation matrix edit Mat4 t ulong mode ulong to int
+tmp = new Mat4 0.0f64
+step = new Mat4 0.0f64
+q = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+unit = new Quat 0.0f64 0.0f64 0.0f64 0.0f64
+v = new Vec3 0.0f64 0.0f64 0.0f64
+axis = new Vec3 0.0f64 0.0f64 0.0f64
+if or eq mode 0 eq mode 65535
+p = mul t 4
+w = get rotation_samples p
+v3_set v get rotation_samples add p 1 get rotation_samples add p 2 get rotation_samples add p 3
+if eq mode 0
+q_set q w get v x get v y get v z
+else
+if eq w 0.0f64
+q_identity q
+else
+if not gt v3_norm axis v EPS
+ret 0
+end
+q_from_axis_angle q axis w
+end
+end
+if not gt q_norm unit q EPS
+ret 0
+end
+q_to_mat4 matrix unit
+else
+if gt mode 6
+ret 0
+end
+m4_identity matrix
+for k ulong 3
+j = sub ulong get euler_order add mul sub mode 1 3 k 48
+a = get curve_samples add add mul t 9 3 j
+if eq j 0
+m4_rotate_x step a
+end
+if eq j 1
+m4_rotate_y step a
+end
+if eq j 2
+m4_rotate_z step a
+end
+m4_mul tmp step matrix
+m4_copy matrix tmp
+end
+end
+ret 1
+end
+
+fn sample_orientation t ulong mode ulong to int
+matrix = new Mat4 0.0f64
+if eq sampled_rotation matrix t mode 0
+ret 0
+end
+sample_matrix t matrix
+ret 1
+end
+
+note Static objects retain the flattened import path. Preserve original XYZ angles when available.
+fn animated_basis o ulong to int
+if ne get schema_fields 30 NO_SLOT
+if ne raw_ptr add o get schema_fields 30 0
+ret hierarchy_motion o
+end
+end
+if eq read_action o 0
+ret 0
+end
+if eq and get curve_channels 0 6 0
+ret 1
+end
+for t ulong 121
+if ne get motion_mode 0 1
+if eq sample_orientation t get motion_mode 0 0
+ret 0
+end
+end
+for j ulong 3
+p = add mul t 9 j
+if not valid_axis j get curve_samples add p 6
+put curve_channels 0 and get curve_channels 0 1
+ret 1
+end
+if not valid_axis 3 frad2deg get curve_samples add p 3
+ret 0
+end
+end
+end
+ret 1
+end
+
+fn publish_motion i ulong to void
+if eq get curve_channels 0 0
+ret
+end
+for t ulong 121
+q = mul t 9
+p = pose_pos i t
+put poses p get curve_samples q
+put poses add p 1 get curve_samples add q 2
+put poses add p 2 neg get curve_samples add q 1
+put poses add p 3 1.0f64
+put poses add p 4 0.0f64
+if ne and get curve_channels 0 6 0
+put axis_keys p get curve_samples add q 6
+put axis_keys add p 1 get curve_samples add q 8
+put axis_keys add p 2 get curve_samples add q 7
+put axis_keys add p 3 frad2deg get curve_samples add q 3
+put axis_keys add p 4 neg frad2deg get curve_samples add q 4
+put poses add p 4 frad2deg get curve_samples add q 5
+if and ne get motion_mode 0 1 ne t 0
+changed = unwrap_key sub p 5 p true
+end
+end
+end
+evaluate_pose i 0
+end

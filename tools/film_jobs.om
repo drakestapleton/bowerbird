@@ -92,6 +92,7 @@ text g_c "];[c"
 text g_d "][d"
 text g_overlay_w_w_2_h_h_2_sh "]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1,format=yuv420p,trim=duration="
 text g_shown "[v"
+text g_riff "RIFF"
 text g_one_frame "]overlay=(W-w)/2:(H-h)/2:shortest=1,trim=end_frame=1,scale=4*iw:4*ih:flags=bicubic,zoompan=z='"
 text g_closer "1+0.06*on/"
 text g_back "1.06-0.06*on/"
@@ -107,6 +108,7 @@ text g_concat_n "concat=n="
 text g_v_1_a_1_picture_clips ":v=1:a=1[picture][clips]"
 text g_mark_6 ";["
 text g_track ":a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay="
+text g_both_sides ":a]pan=stereo|c0=c0|c1=c0,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay="
 text g_all_track ":all=1[t"
 text g_mix_clips ";[clips]"
 text g_track_name "[t"
@@ -120,8 +122,8 @@ text a_0_v_0 "0:v:0"
 text a_0_a "0:a?"
 text g_subtitles "subtitles="
 text g_fontsdir ":fontsdir="
-text g_force_style_fontname_l ":force_style='FontName=Liberation Sans,Bold=1,FontSize=12.5,PrimaryColour=&H00FFFFFF,OutlineColour=&H00181410,BackColour=&H80000000,BorderStyle=1,Outline=1.1,Shadow=0.4,Alignment=2,MarginV=62,MarginL=24,MarginR=24'"
-text g_force_style_fontname_l_2 ":force_style='FontName=Liberation Sans,Bold=1,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00181410,BackColour=&H80000000,BorderStyle=1,Outline=1.2,Shadow=0.5,Alignment=2,MarginV=22,MarginL=30,MarginR=30'"
+text g_force_style_fontname_l ":force_style='FontName=Liberation Sans,Bold=1,FontSize=14,Spacing=0.2,PrimaryColour=&H00FFFFFF,OutlineColour=&H00100C08,BackColour=&H60000000,BorderStyle=1,Outline=1.9,Shadow=0.7,Alignment=2,MarginV=62,MarginL=24,MarginR=24'"
+text g_force_style_fontname_l_2 ":force_style='FontName=Liberation Sans,Bold=1,FontSize=18,Spacing=0.2,PrimaryColour=&H00FFFFFF,OutlineColour=&H00100C08,BackColour=&H60000000,BorderStyle=1,Outline=1.9,Shadow=0.7,Alignment=2,MarginV=22,MarginL=30,MarginR=30'"
 text a_copy "copy"
 text g_padded ":a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur="
 text g_cut_sound ",atrim=duration="
@@ -139,8 +141,9 @@ note Every part: argument number, 1 for a picture, hundredths of a second, has s
 note For a clip they are where to begin and where to end, in hundredths, 0 for its end. For a picture the last is 1 to move closer, 2 to move back.
 note The last number of all is how long the newest clip is.
 const MOST_SOUNDS ulong 8
-global tracks ulong 24
-note Every recording: argument number, hundredths of a second before it starts, letters in its name
+const TRACK ulong 4
+global tracks ulong 32
+note Every recording: argument number, hundredths of a second before it starts, letters in its name, 1 when it is a WAV with one channel
 global words_in uchar 1048576
 global srt_out uchar 2097152
 global srt_n ulong 1
@@ -599,7 +602,7 @@ end
 note ---- Clips and pictures joined into one film ----
 fn sound_facts slot ulong n ulong j ulong to bool
 note sound=voice.wav@2.5 starts after two and a half seconds. True when the file is there.
-  row = mul j 3
+  row = mul j TRACK
   put tracks row slot
   put tracks add row 1 0
   z = n
@@ -619,7 +622,25 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   for i ulong z bound 4096
     put words i get words add i len o_sound
   end
+  put tracks add row 3 one_channel z
   ret here words z
+end
+
+fn one_channel n ulong to ulong
+note A voice has one channel. Spread over two speakers it would lose half its strength, so it is told apart.
+  fd = fopen words 0 n 0 0
+  if lt fd 0
+    ret 0
+  end
+  r = read int fd io 0 24
+  s = fclose int fd
+  if or lt r 24 not same_first io 24 g_riff
+    ret 0
+  end
+  if and eq get io 22 1 eq get io 23 0
+    ret 1
+  end
+  ret 0
 end
 
 fn part_ask row ulong i ulong n ulong to bool
@@ -846,9 +867,9 @@ fn film_args count ulong sounds ulong to void
     arg_bytes words get parts add row 4
   end
   for j ulong sounds bound MOST_SOUNDS
-    r = read_arg get tracks mul j 3 6
+    r = read_arg get tracks mul j TRACK 6
     arg ff_in
-    n = get tracks add mul j 3 2
+    n = get tracks add mul j TRACK 2
     arg_start n
     for i ulong n bound 4096
       put words i get words add i len o_sound
@@ -937,8 +958,12 @@ fn film_args count ulong sounds ulong to void
     for j ulong sounds bound MOST_SOUNDS
       piece g_mark_6
       text_num add count j
-      piece g_track
-      text_num mul 10 get tracks add mul j 3 1
+      if ne get tracks add mul j TRACK 3 0
+        piece g_both_sides
+      else
+        piece g_track
+      end
+      text_num mul 10 get tracks add mul j TRACK 1
       piece g_all_track
       text_num j
       piece g_mark_5

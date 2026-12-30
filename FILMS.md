@@ -42,6 +42,7 @@ A part that has another shape than the film is shown whole, over a soft, darker 
 - `turn=` of 20 to 30 degrees over four seconds is calm. Over 60 is hard to look at.
 - One idea in a caption. If a sentence is long, give its picture more seconds.
 - Leave half a second before the first word and after the last.
+- Every spoken line comes out equally strong, so lines made one by one fit together. Music does not: make it quieter before you add it.
 
 ## How long it takes
 

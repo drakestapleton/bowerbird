@@ -330,6 +330,63 @@ fn keep_sound to bool
   ret true
 end
 
+note ---- Loud enough for a phone ----
+const MOST_SAMPLES ulong 7200000
+const LOUD ulong 5000
+const HIGHEST ulong 31000
+note LOUD is how strong the spoken parts are on average, of 32768. HIGHEST is the largest a sample may become.
+fn size_at t ulong to ulong
+note How far sample t is from silence, 0 to 32768.
+  v = add ulong get spoken mul t 2 mul 256 ulong get spoken add mul t 2 1
+  if ge v 32768
+    v = sub 65536 v
+  end
+  ret v
+end
+
+fn make_loud to void
+note Every recording gets the same strength, so lines made one by one sound like one voice in one place.
+  count = div get spoken_n 0 2
+  top = ulong 0
+  for t ulong count bound MOST_SAMPLES
+    v = size_at t
+    if gt v top
+      top = v
+    end
+  end
+  if eq top 0
+    ret
+  end
+  note Pauses do not count: only samples of at least a twentieth of the highest.
+  power = ulong 0
+  many = ulong 0
+  for t ulong count bound MOST_SAMPLES
+    v = size_at t
+    if ge mul v 20 top
+      power = add power mul v v
+      many = add many 1
+    end
+  end
+  power = div power many
+  strong = ulong 1
+  while le mul add strong 1 add strong 1 power bound 32768
+    strong = add strong 1
+  end
+  gain = div mul LOUD 4096 strong
+  most = div mul HIGHEST 4096 top
+  if gt gain most
+    gain = most
+  end
+  for t ulong count bound MOST_SAMPLES
+    v = div mul size_at t gain 4096
+    if ge get spoken add mul t 2 1 128
+      v = rem sub 65536 v 65536
+    end
+    put spoken mul t 2 uchar rem v 256
+    put spoken add mul t 2 1 uchar div v 256
+  end
+end
+
 text wav_head "RIFF....WAVEfmt "
 
 fn save_spoken to bool
@@ -452,6 +509,7 @@ fn speak to int
     p = stop
     most = 80
   end
+  make_loud
   if not save_spoken
     ret 4
   end

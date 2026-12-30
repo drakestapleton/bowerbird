@@ -1,0 +1,93 @@
+note Shared memory words for macOS. The compiler has them only for Linux.
+global bb_regs uchar 128
+global bb_fn ulong 3
+global bb_name uchar 32
+text bb_mmap "mmap"
+text bb_munmap "munmap"
+text bb_copy "memcpy"
+fn bb_put off ulong v ulong to void
+  for i ulong 8
+    put bb_regs add off i uchar and shr v mul i 8 255
+  end
+end
+fn bb_find slot ulong s view uchar * to ulong
+  if ne get bb_fn slot 0
+    ret get bb_fn slot
+  end
+  for i ulong len s
+    put bb_name i get s i
+  end
+  put bb_name len s uchar 0
+  bb_put 0 18446744073709551614
+  bb_put 8 ulong libptr bb_name 0 32
+  unused = libcall ulong libfn 1 bb_regs 0 128
+  put bb_fn slot bb_result
+  ret get bb_fn slot
+end
+fn bb_result to ulong
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get bb_regs i mul i 8
+  end
+  ret v
+end
+note MAP_SHARED with MAP_ANONYMOUS is 33 on Linux and 4097 on macOS.
+fn hostflags f int to int
+  if eq f 33
+    ret 4097
+  end
+  ret f
+end
+fn hostmapnew fd int off ulong n ulong prot int flags int to long
+  p = bb_find 0 bb_mmap
+  bb_put 0 0
+  bb_put 8 ulong n
+  bb_put 16 ulong prot
+  bb_put 24 ulong hostflags flags
+  bb_put 32 ulong long fd
+  bb_put 40 ulong off
+  unused = libcall p bb_regs 0 128
+  ret bitcast long bb_result
+end
+fn hostmapdrop a long to int
+  ret 0
+end
+fn hostmapread a long skip ulong p_buf ulong n ulong to long
+  p = bb_find 2 bb_copy
+  bb_put 0 p_buf
+  bb_put 8 add ulong a skip
+  bb_put 16 n
+  unused = libcall p bb_regs 0 128
+  ret long n
+end
+fn hostmapwrite a long skip ulong p_buf ulong n ulong to long
+  p = bb_find 2 bb_copy
+  bb_put 0 add ulong a skip
+  bb_put 8 p_buf
+  bb_put 16 n
+  unused = libcall p bb_regs 0 128
+  ret long n
+end
+global bb_cell uchar 8
+fn hostmapget a long skip ulong n ulong to ulong
+  for i ulong 8
+    put bb_cell i uchar 0
+  end
+  cpufence
+  unused = hostmapread a skip ulong libptr bb_cell 0 8 n
+  cpufence
+  v = ulong 0
+  for i ulong 8
+    v = or v shl ulong get bb_cell i mul i 8
+  end
+  ret v
+end
+fn hostmapset a long skip ulong n ulong v ulong to long
+  for i ulong 8
+    put bb_cell i uchar and shr v mul i 8 255
+  end
+  cpufence
+  unused = hostmapwrite a skip ulong libptr bb_cell 0 8 n
+  cpufence
+  ret 0
+end

@@ -21,8 +21,6 @@ global view_forward f64 3
 global vertex_target ulong 2
 text ppm_a "P6\n"
 text ppm_b "\n255\n"
-text image_data "initWithData:"
-text no_image "Could not display the viewport image."
 
 fn make_camera aspect f64 cam edit Camera to void
 yaw = fdeg2rad get camera 0
@@ -907,48 +905,4 @@ v = get joints add mul j 2 1
 joint_disk u v add r 3.0f64 uint 0x101725
 joint_disk u v r uint 0xfafaff
 end
-end
-
-fn finish_frame to int
-n = add get render_state 2 mul 3 mul get render_state 0 get render_state 1
-if ne get print_style 0 0
-styled_edges
-end
-if eq get render_state 5 1
-if eq get shading 0 2
-outline
-end
-put render_state 7 n
-ret 1
-end
-if or eq get print_style 0 0 and gt get tool_mode 0 0 le get tool_mode 0 4
-outline
-end
-vertex_marks
-mark_face
-draw_rig
-data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
-img = send1 send0 cls ns_image alloc image_data data
-if eq img 0
-status no_image
-ret 0
-end
-set1 get ui 3 image_sel img
-unused = send0 img release_obj
-put render_state 8 add get render_state 8 1
-ret 1
-end
-
-fn viewport_size to void
-unused = send0 get ui 3 bounds
-put viewport 0 fmax 1.0f64 reg_float 80
-put viewport 1 fmax 1.0f64 reg_float 88
-end
-
-fn sized_frame longest f64 ssaa ulong save ulong draft ulong to void
-viewport_size
-w = get viewport 0
-h = get viewport 1
-s = div longest fmax w h
-start_frame ulong fmax 8.0f64 fma w s 0.5f64 ulong fmax 8.0f64 fma h s 0.5f64 ssaa save draft
 end

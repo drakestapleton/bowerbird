@@ -1,0 +1,89 @@
+note SPDX-License-Identifier: MIT
+note The Mac side of the renderer: load the bundled art, measure the window and show a finished frame.
+note tools/still.om has the versions for a computer without a window.
+text image_data "initWithData:"
+text no_image "Could not display the viewport image."
+
+fn resource suffix view uchar * address ulong count ulong to int
+dir = send0 send0 cls ns_bundle main_bundle resources
+path = send1 dir append_string ns suffix
+if ne load_bytes path address count count
+ret 0
+end
+ret 1
+end
+
+fn load_art to int
+if eq load_environment 0
+ret 0
+end
+for j ulong 98304
+put light_omega j get g_env_rgb j
+end
+if eq resource file_box ulong libptr light_box 0 98304 98304 0
+ret 0
+end
+if eq resource file_dusk ulong libptr light_dusk 0 98304 98304 0
+ret 0
+end
+if eq resource file_night ulong libptr light_night 0 98304 98304 0
+ret 0
+end
+if eq resource file_pan_dusk ulong libptr sky_dusk 0 6291456 6291456 0
+ret 0
+end
+if eq resource file_pan_night ulong libptr sky_night 0 6291456 6291456 0
+ret 0
+end
+if eq resource file_grain ulong libptr metal_grain 0 262144 262144 0
+ret 0
+end
+if eq resource file_clay ulong libptr cap_clay 0 196608 196608 0
+ret 0
+end
+ret resource file_paint ulong libptr cap_paint 0 196608 196608
+end
+
+fn finish_frame to int
+n = add get render_state 2 mul 3 mul get render_state 0 get render_state 1
+if ne get print_style 0 0
+styled_edges
+end
+if eq get render_state 5 1
+if eq get shading 0 2
+outline
+end
+put render_state 7 n
+ret 1
+end
+if or eq get print_style 0 0 and gt get tool_mode 0 0 le get tool_mode 0 4
+outline
+end
+vertex_marks
+mark_face
+draw_rig
+data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+img = send1 send0 cls ns_image alloc image_data data
+if eq img 0
+status no_image
+ret 0
+end
+set1 get ui 3 image_sel img
+unused = send0 img release_obj
+put render_state 8 add get render_state 8 1
+ret 1
+end
+
+fn viewport_size to void
+unused = send0 get ui 3 bounds
+put viewport 0 fmax 1.0f64 reg_float 80
+put viewport 1 fmax 1.0f64 reg_float 88
+end
+
+fn sized_frame longest f64 ssaa ulong save ulong draft ulong to void
+viewport_size
+w = get viewport 0
+h = get viewport 1
+s = div longest fmax w h
+start_frame ulong fmax 8.0f64 fma w s 0.5f64 ulong fmax 8.0f64 fma h s 0.5f64 ssaa save draft
+end

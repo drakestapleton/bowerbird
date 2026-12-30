@@ -1,5 +1,5 @@
 note SPDX-License-Identifier: MIT
-note Omega Blender studio renderer: PBR-lite shading, smooth normals, Schlick Fresnel,
+note Bowerbird studio renderer: PBR-lite shading, smooth normals, Schlick Fresnel,
 note satin reflective studio grid floor, Blender-orange selection rim glow, and
 note equirectangular Omega Diffusion environment map sampling.
 

@@ -6,10 +6,10 @@ text order_front "makeKeyAndOrderFront:"
 text run_app "run"
 text quit_app "terminate:"
 text is_visible "isVisible"
-text opened "Omega Blender: window visible\n"
+text opened "Bowerbird: window visible\n"
 text runtime_error "AppKit initialization failed\n"
 global live ulong 1
-global timer ulong 3
+global timer ulong 4
 text ns_timer "NSTimer"
 text schedule "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"
 text invalidate "invalidate"
@@ -204,6 +204,10 @@ end
 
 fn tick who ulong to void
 if eq who 0
+ret
+end
+if eq who get timer 3
+create_tick
 ret
 end
 if eq who get timer 2
@@ -504,6 +508,10 @@ end
 end
 
 fn dispatch tag ulong to void
+if and ge tag 300 le tag 304
+create_action tag
+ret
+end
 i = get active 0
 if or ne get saving_png 0 0 ne get clip_job 0 0
 finish_export 0
@@ -694,6 +702,9 @@ put tool_mode 0 ulong 0
 end
 status ready
 end
+if or or eq tag 7 eq tag 74 or or eq tag 86 eq tag 92 and ge tag 80 le tag 83
+drop_own_sky
+end
 if eq tag 86
 empty_document
 end
@@ -748,6 +759,9 @@ stop_timer 1
 file_action tag
 if or ne get video V_OPEN 0 ne get photo I_OPEN 0
 ret
+end
+if and eq tag 76 eq get io_result 0 1
+drop_own_sky
 end
 if and or eq tag 122 armature_file tag eq get io_result 0 1
 rebuild
@@ -1213,6 +1227,8 @@ end
 end
 if eq k 2
 if eq b sel on_close
+stop_creating
+stop_timer 3
 stop_video
 finish_export 0
 stop_timer 0

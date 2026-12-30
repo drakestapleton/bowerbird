@@ -1,24 +1,24 @@
 #!/bin/sh
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-# Standalone Pure Seeded Omega build & host-verification script for apps/omega-diffusion.
+# Standalone Pure Seeded Omega build and host check for the picture, video and sound engine.
 # Compiles the full Image + HyperLoRA + Video (OMAV01 60fps / LTX-2.3) + 48 kHz Sound
 # + Blackwell GB10 (SM121) parity suite using only omc and MIT omega-compiler units.
 set -eu
 
 SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)"
-DIFF="$ROOT/apps/omega-diffusion"
+ROOT="$SCRIPT_DIR/support"
+DIFF="$SCRIPT_DIR"
 
 HOST_M="$(uname -m 2>/dev/null || echo aarch64)"
 case "$HOST_M" in
   x86_64|amd64)
-    DEFAULT_OMC="seed/out/omc-x86_64"
+    DEFAULT_OMC="$HOME/.local/bin/omc"
     ARCH="${ARCH:-x86}"
     TARGET="${TARGET:-x86linux}"
     ;;
   *)
-    DEFAULT_OMC="seed/out/omc"
+    DEFAULT_OMC="$HOME/.local/bin/omc"
     ARCH="${ARCH:-a64}"
     TARGET="${TARGET:-a64linux}"
     ;;
@@ -27,20 +27,16 @@ esac
 OMC="${OMC:-$DEFAULT_OMC}"
 if [ -x "$OMC" ]; then
   :
-elif [ -x "$ROOT/$OMC" ]; then
-  OMC="$ROOT/$OMC"
 elif command -v "$OMC" >/dev/null 2>&1; then
   OMC="$(command -v "$OMC")"
-elif [ -x "$ROOT/seed/out/omc" ]; then
-  OMC="$ROOT/seed/out/omc"
 elif command -v omc >/dev/null 2>&1; then
   OMC="$(command -v omc)"
 else
-  printf 'error: omc compiler not found (tried %s, %s/seed/out/omc, and omc on PATH)\n' "$OMC" "$ROOT" >&2
+  printf 'error: omc compiler not found (tried %s and omc on PATH)\n' "$OMC" >&2
   exit 1
 fi
 
-OUT_DIR="${OUT_DIR:-$ROOT/build/omega-diffusion}"
+OUT_DIR="${OUT_DIR:-$SCRIPT_DIR/../build/engine}"
 MODE="core"
 OFFLINE_ONLY=0
 KEEP_OM=0
@@ -63,13 +59,13 @@ Modes:
 Options:
   --offline-only  With --check, skip tests that need local model weights on disk
   --keep-om       Keep concatenated intermediate .om files in OUT_DIR
-  --out DIR       Output directory (default: \$ROOT/build/omega-diffusion)
+  --out DIR       Output directory (default: build/engine)
 
 Environment overrides:
-  OMC     Path to omc compiler (default: seed/out/omc, or omc on PATH)
+  OMC     Path to omc compiler (default: ~/.local/bin/omc, or omc on PATH)
   ARCH    CPU SIMD flavor: a64 or x86 (default: auto from uname -m)
   TARGET  Host target: a64linux or x86linux (default: auto from uname -m)
-  OUT_DIR Output directory (default: \$ROOT/build/omega-diffusion)
+  OUT_DIR Output directory (default: build/engine)
 EOF
 }
 

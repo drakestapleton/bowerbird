@@ -6,8 +6,6 @@ global runtime ulong 8
 global ui ulong 64
 global controls ulong 320
 global clicks ulong 5
-global message uchar 512
-global mpos ulong 1
 global home uchar 512
 global file_path uchar 1024
 global checks ulong 1
@@ -22,7 +20,7 @@ text reg_pair "objc_registerClassPair"
 text get_env "getenv"
 text str_copy "strlcpy"
 text home_var "HOME"
-text test_var "OMEGA_BLENDER_CHECK"
+text test_var "BOWERBIRD_CHECK"
 text ns_string "NSString"
 text from_utf "stringWithUTF8String:"
 text to_utf "UTF8String"
@@ -46,7 +44,7 @@ text data_bytes "dataWithBytes:length:"
 text data_copy "getBytes:length:"
 text data_len "length"
 text save_data "writeToFile:atomically:"
-text folder "/omega-blender-out"
+text folder "/bowerbird-out"
 text env_file "/env_sky.ppm"
 text ns_delegate "OmegaStudioDelegate"
 text ns_canvas "OmegaViewport"
@@ -78,7 +76,6 @@ text title_sel "setTitle:"
 text image_sel "setImage:"
 text set_double "setDoubleValue:"
 text double_value "doubleValue"
-text dot "."
 
 fn reg off ulong v ulong to void
 for i ulong 8
@@ -194,52 +191,6 @@ note sel and pack_c both use cstr, so pack the value only after resolving the se
 m = sel from_utf
 reg 16 pack_c s
 ret call0 get ui 15 m
-end
-
-fn msg_start to void
-put mpos 0 ulong 0
-end
-
-fn msg_byte b uchar to void
-p = get mpos 0
-if lt p 511
-put message p b
-put mpos 0 add p 1
-end
-end
-
-fn msg_str s view uchar * to void
-for i ulong len s
-msg_byte get s i
-end
-end
-
-fn msg_num n ulong to void
-tmp = new uchar 20 uchar 0
-v = n
-cnt = ulong 0
-for i ulong 20
-put tmp i uchar add 48 rem v 10
-cnt = add cnt 1
-v = div v 10
-if eq v 0
-break
-end
-end
-for i ulong cnt
-msg_byte get tmp sub sub cnt i 1
-end
-end
-
-fn msg_float num f64 to void
-v = ulong fma fabs num 100.0f64 0.5f64
-if and lt num 0.0f64 gt v 0
-msg_byte uchar 45
-end
-msg_num div v 100
-msg_str dot
-msg_num rem div v 10 10
-msg_num rem v 10
 end
 
 fn msg_ns to ulong

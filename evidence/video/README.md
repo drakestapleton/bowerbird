@@ -1,4 +1,6 @@
-# Video and picture workspaces: evidence
+# Checks of the video and picture workspaces, December 30, 2026
+
+These runs happened before the project was named Bowerbird. Commands, paths and logs show its old working name.
 
 Verified on 2026-12-30 (UTC), macOS arm64, compiler SHA-256 `208cf56cb944294dccf4c901723fe13e2a54205a29ed314c304823205a0a4390`.
 

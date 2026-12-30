@@ -972,7 +972,20 @@ put un_freeu_s2 0 s2
 end
 end
 
+note The worker records who started it. When that program is gone, nobody wants the picture, so stop before the next step.
+global sm_parent long 1
+
+fn sm_stop_if_alone to void
+if eq get sm_parent 0 0
+ret
+end
+if ne getppid get sm_parent 0
+exit 71
+end
+end
+
 fn sm_run_step nlat ulong h_lat ulong w_lat ulong k ulong use_cfg ulong to void
+sm_stop_if_alone
 s = get sm_sigmas k
 sn = get sm_sigmas add k 1
 tk = get sm_t_f32 k

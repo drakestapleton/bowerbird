@@ -19,6 +19,8 @@ const ST_DT_I32 ulong 5
 const ST_DT_U8 ulong 6
 const ST_DT_F64 ulong 7
 
+note Set when this program may not use every core of a 20-core Grace processor. vae.om then leaves core choice to the system.
+global vae_free_cores ulong 1
 global st_hdr_buf uchar 16777216
 global st_hdr_len ulong 1
 global st_data_base ulong 1

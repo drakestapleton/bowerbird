@@ -1,0 +1,51 @@
+note SPDX-License-Identifier: MIT
+note Build a short line of text in one buffer.
+global message uchar 512
+global mpos ulong 1
+text dot "."
+
+fn msg_start to void
+put mpos 0 ulong 0
+end
+
+fn msg_byte b uchar to void
+p = get mpos 0
+if lt p 511
+put message p b
+put mpos 0 add p 1
+end
+end
+
+fn msg_str s view uchar * to void
+for i ulong len s
+msg_byte get s i
+end
+end
+
+fn msg_num n ulong to void
+tmp = new uchar 20 uchar 0
+v = n
+cnt = ulong 0
+for i ulong 20
+put tmp i uchar add 48 rem v 10
+cnt = add cnt 1
+v = div v 10
+if eq v 0
+break
+end
+end
+for i ulong cnt
+msg_byte get tmp sub sub cnt i 1
+end
+end
+
+fn msg_float num f64 to void
+v = ulong fma fabs num 100.0f64 0.5f64
+if and lt num 0.0f64 gt v 0
+msg_byte uchar 45
+end
+msg_num div v 100
+msg_str dot
+msg_num rem div v 10 10
+msg_num rem v 10
+end

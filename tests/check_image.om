@@ -1,13 +1,13 @@
 note SPDX-License-Identifier: MIT
-note Native still-image check. It drives the real window with $HOME/omega-blender-out/banner.png, a PNG of at most 4096 pixels wide,
+note Native still-image check. It drives the real window with $HOME/bowerbird-out/banner.png, a PNG of at most 4096 pixels wide,
 note then reads the exported PNG back and compares every pixel.
 text is_on "isEnabled"
-text image_absent "NOT_RUN image: omega-blender-out/banner.png is absent\n"
-text image_view_file "/omega-blender-out/image.png"
-text clear_file "/omega-blender-out/clear.png"
-text linked_photo "/omega-blender-out/linked.png"
-text hard_photo "/omega-blender-out/hard.png"
-text upper_photo "/omega-blender-out/BANNER.PNG"
+text image_absent "NOT_RUN image: bowerbird-out/banner.png is absent\n"
+text image_view_file "/bowerbird-out/image.png"
+text clear_file "/bowerbird-out/clear.png"
+text linked_photo "/bowerbird-out/linked.png"
+text hard_photo "/bowerbird-out/hard.png"
+text upper_photo "/bowerbird-out/BANNER.PNG"
 text sample_words "Placeholder text"
 text second_words "Second line"
 text block_words "█"

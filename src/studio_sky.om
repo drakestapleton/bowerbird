@@ -1,0 +1,93 @@
+note SPDX-License-Identifier: MIT
+note Turn any picture into the sky and the light of the 3D scene.
+note The picture covers half the horizon and is mirrored for the other half, so it closes without a seam.
+global sky_pixels uchar 9437184
+global sky_own uchar 6291456
+global light_own uchar 98304
+global own_sky ulong 1
+global light_cache ulong 1
+
+fn own_sky_on to bool
+if eq get own_sky 0 0
+ret false
+end
+ret eq get art_mode 0 2
+end
+
+fn own_sky_row dy f64 to f64
+note The horizon sits 62 percent of the way down, where most landscapes have it.
+ret fclamp fma dy -0.62f64 0.62f64 0.0f64 1.0f64
+end
+
+fn sky_mix p ulong right ulong below ulong across f64 down f64 to f64
+a = f64 get sky_pixels p
+b = f64 get sky_pixels add p right
+c = f64 get sky_pixels add p below
+d = f64 get sky_pixels add add p below right
+top = fma sub b a across a
+low = fma sub d c across c
+ret fma sub low top down top
+end
+
+fn light_from_sky to void
+note Each light texel is the average of an 8 by 8 block of the finished sky.
+for j ulong 128
+dy = fcos mul PI div add f64 j 0.5f64 128.0f64
+row = ulong mul own_sky_row dy 1016.0f64
+for i ulong 256
+for c ulong 3
+total = ulong 0
+for y ulong 8
+for x ulong 8
+total = add total ulong get sky_own add mul add mul add row y 2048 add mul i 8 x 3 c
+end
+end
+put light_own add mul add mul j 256 i 3 c uchar div total 64
+end
+end
+end
+end
+
+fn take_sky w ulong h ulong step ulong to bool
+note Read sky_pixels, top row first, step bytes for each pixel.
+if or or lt w 64 lt h 64 or gt w 1536 gt h 1536
+ret false
+end
+if or lt step 3 gt step 4
+ret false
+end
+for y ulong 1024
+sy = div mul f64 y f64 sub h 1 1023.0f64
+y0 = ulong sy
+below = mul mul w step ulong 1
+if ge add y0 1 h
+below = 0
+end
+for x ulong 2048
+t = x
+if ge x 1024
+t = sub 2047 x
+end
+sx = div mul f64 t f64 sub w 1 1023.0f64
+x0 = ulong sx
+right = step
+if ge add x0 1 w
+right = 0
+end
+p = mul add mul y0 w x0 step
+q = mul add mul y 2048 x 3
+for c ulong 3
+put sky_own add q c uchar ulong add sky_mix add p c right below sub sx f64 x0 sub sy f64 y0 0.5f64
+end
+end
+end
+light_from_sky
+put own_sky 0 ulong 1
+put light_cache 0 ulong 99
+ret true
+end
+
+fn drop_own_sky to void
+put own_sky 0 ulong 0
+put light_cache 0 ulong 99
+end

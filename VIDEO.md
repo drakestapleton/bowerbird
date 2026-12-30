@@ -1,6 +1,6 @@
 # Video and picture workspaces
 
-Omega Blender opens an MP4 or a PNG in place of the 3D view. The scene stays in memory and returns unchanged with **3D scene**.
+Bowerbird opens an MP4 or a PNG in place of the 3D view. The scene stays in memory and returns unchanged with **3D scene**.
 
 ## What is a port and what is a wrapper
 
@@ -51,6 +51,10 @@ The export copies the compressed video and sound without encoding them again, so
 - Subtitles, chapters and time code tracks are left out.
 - A trimmed MP4 can still hold hidden frames before a cut, back to the previous key frame. Players skip them. Do not rely on a trim to remove private footage.
 - Only formats that the Mac can play and copy into an MP4 work. Protected video is refused.
+
+### Captions from the sound
+
+**Create > Captions for the open video** listens to the original file and writes an `.srt` next to it, with the same name. It never replaces a file. The times belong to the original video, not to your cut. It hears English only and makes mistakes, so read the captions before you use them.
 
 ## Put text on a picture
 

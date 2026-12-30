@@ -1,4 +1,6 @@
-# Omega Blender verification
+# Checks of the first build, December 29, 2026
+
+These runs happened before the project was named Bowerbird. Commands, paths and logs show its old working name.
 
 Verified on 2026-12-29 (UTC). Job `ob-qa.SHVCaE`, Apple M2, macOS 26.6.2 (25G83), native `a64macos`. The local project has no Git revision. [Source, assets and executable hashes](source.sha256) identify the build.
 

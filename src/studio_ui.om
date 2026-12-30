@@ -76,7 +76,7 @@ text max_value "setMaxValue:"
 text continuous "setContinuous:"
 text center_window "center"
 text empty_label ""
-text window_title "Omega Blender"
+text window_title "Bowerbird"
 text add_title "Add"
 text cube_name "Cube"
 text sphere_name "Sphere"
@@ -197,8 +197,8 @@ text ic_clear "minus.diamond"
 text key_tip "Record location, rotation and scale on the current frame"
 text open_title "Open"
 text save_title "Save"
-text open_tip "Open an Omega Blender project, an MP4 video or a PNG picture"
-text save_tip "Save the scene as an Omega Blender project"
+text open_tip "Open a Bowerbird project, an MP4 video or a PNG picture"
+text save_tip "Save the scene as a Bowerbird project"
 text ic_open "folder"
 text ic_save "square.and.arrow.down"
 text omega_title "Omega"
@@ -1064,7 +1064,7 @@ for j ulong 6
 tag = add j 80
 off = ulong 1
 if lt j 4
-highlight tag eq get art_mode 0 j
+highlight tag and eq get art_mode 0 j or ne j 2 not own_sky_on
 if and eq mode 1 eq look 0
 off = 0
 end

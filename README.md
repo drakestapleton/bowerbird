@@ -1,30 +1,100 @@
-# Omega Blender
+# Bowerbird
 
-An interactive 3D editor for Apple Silicon Macs. The scene, renderer, controls, native bridge, file operations and tests are written in Pure Seeded Omega (OM-2). The application uses AppKit, Core Graphics and ImageIO through the Omega foreign function interface. Rendering runs locally on the CPU. All artwork travels with the app.
+Bowerbirds collect bright things and build a stage out of them. Bowerbird is my studio for making things on an Apple Silicon Mac: 3D scenes, animation, video, pictures and captions, with Omega Diffusion built in to draw what you describe.
 
-It also trims MP4 video and puts text on PNG pictures. See [Video and picture workspaces](VIDEO.md).
+![A satin bowerbird with blue beads, drawn by Bowerbird on a CPU](docs/bird.jpg)
 
-This is an independent editor that covers a subset of Blender workflows. It is not a port of Blender and does not match its full feature set. See [what is missing](#blender-compatibility).
-
-![Bones, graph, cloth and key editing](evidence/expanded/editors.jpg)
-
-## Open it
+I drew this with Bowerbird on December 30, 2026, on a CPU with no graphics card, in 4 minutes 9 seconds on ten cores:
 
 ```sh
-APP_OUT="$PWD/candidate/video" sh build.sh --app
-open candidate/video/OmegaBlender.app
+bowerbird picture bird.png "a satin bowerbird beside its bower of twigs decorated with blue bottle caps and flowers, forest floor, soft morning light, photograph" 512x512 11
 ```
 
-The app is locally ad hoc signed and not notarized. Packaged apps are not stored in Git. The first commit holds the original editor, which has an eight-object limit and none of the features below. Its package is kept in `out/` in the original working folder.
+Everything is written in [Omega](https://omegese.com). There is no Python, no CUDA and no web service. I use artificial intelligence in my work on it.
 
-## Try the editor
+## What it does
+
+| Part | What you can do |
+| --- | --- |
+| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Export PNG, GIF, OBJ and USD. |
+| **Video** | Cut and trim an MP4 without losing quality. |
+| **Pictures** | Put text on a PNG. |
+| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Get captions from the speech in a video. |
+
+![A sunrise lake drawn from words, then the same lake behind and on a 3D rocket](docs/sky-scene.jpg)
+
+On the left is what the engine drew for "sunrise over misty mountains and a calm lake". On the right is a 3D scene that uses it as its sky and its light. Look at the rocket's window.
+
+![Six example projects](docs/examples.jpg)
+
+These are six of the [example projects](examples), rendered by `bowerbird-still` with no window.
+
+## What works and what I have not checked
+
+| Part | State |
+| --- | --- |
+| 3D, animation, project files, video cutting rules | Tests pass on Linux ARM64 and passed on an Apple M2 |
+| The Mac app before the Create menu | Passed its full window check on an Apple M2 on December 30, 2026 ([record](evidence/video/README.md)) |
+| The Mac app with the Create menu | **Compiled, not run yet** |
+| Drawing on a CPU, skies, speech, listening, captions | Run on a DGX Spark (Linux ARM64) on December 30, 2026 |
+| The same programs on a Mac and on Linux x86-64 | Compiled, not run yet |
+| 3D scenes on Linux x86-64 | **Not working.** The scene test fails there, under an x86-64 emulator |
+| Drawing on the GB10 GPU | Compiled here. It ran in my omega-mv repository, not from this one |
+
+The app is signed only for local use and Apple has not notarized it. It has no autosave. Projects do not store a described sky, so keep the PNG.
+
+## Build it
+
+You need the [Omega compiler](https://omegese.com/CURRENT.tsv) at `~/.local/bin/omc`, or set `OMC`.
+
+```sh
+sh build.sh              # tests, no window and no model needed
+sh build.sh --app        # tests, then build/Bowerbird.app on an Apple Silicon Mac
+sh build.sh --engine     # the bowerbird command and its programs, in build/
+sh build.sh --install    # copy those programs to ~/.local/bin
+```
+
+Then `open build/Bowerbird.app`.
+
+## Models
+
+The model files are large and have their own terms, so they are not in this repository.
+
+| For | Put here |
+| --- | --- |
+| Pictures and skies | `~/models/realvisxl-v5-lightning/RealVisXL_V5.0_Lightning_fp16.safetensors` with `clip_bpe.bin` beside it |
+| Captions | `~/.local/share/omega-voice/whisper/` (Whisper tiny.en) |
+| Speaking | `~/.local/share/omega-voice/kokoro/` (Kokoro-82M) |
+
+`BOWERBIRD_MODELS` changes the first folder. `clip_bpe.bin` is the word table of the picture model in Omega's own format. This repository does not have a tool to make it yet.
+
+A small Mac can ask a bigger computer to draw. Build and install Bowerbird there, make sure `ssh NAME` works without a password, and write that name into `~/.config/bowerbird/host` on the Mac. Your words and the picture travel over SSH and nowhere else.
+
+## The bowerbird command
+
+```sh
+bowerbird picture NEW.png "what to draw" [WIDTHxHEIGHT] [SEED]
+bowerbird captions CLIP NEW.srt
+bowerbird listen RECORDING.wav
+bowerbird say NEW.wav "One English sentence." [VOICE]
+bowerbird check PICTURE.png
+bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
+```
+
+It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
+
+## Try the 3D editor
 
 1. The app opens on **Coast**. Press **Space** to see the gulls, water and clouds move. Pick **Ember** or **Indigo**, or drag the sun.
 2. Switch between **Studio**, **Ink**, **Neon** and **Blueprint**. Each style renders the current meshes.
 3. Open **Deform** and add **Twist**, **Array** or **Helix** nodes. **Graph** edits their connections, mutes a node or picks the output.
 4. Choose **Bind** for a rig, **Bones** to edit the chain and **Make 3D** for branching bones with three-axis rotation and offsets. **Pose IK** drags a bone tip in the viewport.
 5. Choose **Mesh > Add cloth grid** and press **Space**. **Physics** sets self-contact, bend stiffness, mass and damping.
-6. Open one of the [example projects](examples) with **File > Open project**.
+6. Choose **Create > New sky for the 3D scene**, or **Use a PNG as the sky** if you have one.
+
+![Bones, graph, cloth and key editing](evidence/expanded/editors.jpg)
+
+The [video and picture guide](VIDEO.md) covers the other two workspaces.
 
 ## Controls
 
@@ -72,37 +142,32 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 
 The app cannot write `.blend` files, run Blender add-ons, render with Cycles or EEVEE, or evaluate Blender's Geometry Nodes, fluids, particles or full physics. Gzip files use the macOS zlib. Zstandard files, the default for compressed Blender 3.0 and later, need an existing Homebrew `zstd` at `/opt/homebrew/opt/zstd`.
 
-## Build and test
+## Checks in a real window
 
-Use the [Omega compiler](https://omegese.com/CURRENT.tsv) installed at `~/.local/bin/omc` or set `OMC`.
-
-```sh
-sh build.sh              # foundation, studio and video core tests
-sh build.sh --app        # tests, app bundle and signature check
-sh build.sh --codegen    # Linux ARM64 and x86-64 test executables, not run
-```
-
-App builds go to `candidate/expanded/`. Set `APP_OUT` to build elsewhere. Set `BLEND_FIXTURES` to a directory of uncompressed `.raw` Blender files to run the import tests. They expect the specific files listed in the [verification record](evidence/expanded/README.md).
-
-The native check opens a real AppKit window. Use a fresh home for every run. `OMEGA_BLENDER_BACKGROUND=1` keeps the window transparent and behind others. `OMEGA_BLENDER_CHECK_PANELS=1` also opens and cancels the file panels. Tests that need a Blender file are skipped when it is absent from `$check_home/omega-blender-out`. The video and picture checks need an MP4 of at least 20 seconds with sound as `clip.mp4` and a PNG as `banner.png` in the same folder, and report `NOT_RUN` without them. `OMEGA_BLENDER_CHECK_VIDEO=1` stops after those two. They need the macOS video decoder, which some sandboxes block.
+The native check opens a real AppKit window on a Mac. Use a fresh home for every run. `BOWERBIRD_BACKGROUND=1` keeps the window transparent and behind others. `BOWERBIRD_CHECK_PANELS=1` also opens and cancels the file panels.
 
 ```sh
 check_home=$(mktemp -d)
-HOME="$check_home" OMEGA_BLENDER_CHECK=1 OMEGA_BLENDER_BACKGROUND=1 \
-  "$PWD/candidate/expanded/OmegaBlender.app/Contents/MacOS/OmegaBlender"
+HOME="$check_home" BOWERBIRD_CHECK=1 BOWERBIRD_BACKGROUND=1 \
+  "$PWD/build/Bowerbird.app/Contents/MacOS/Bowerbird"
 ```
 
-## Source and art
+Set `BLEND_FIXTURES` to a folder of uncompressed `.raw` Blender files to run the import tests. They expect the files listed in the [record](evidence/expanded/README.md).
 
-| Source | Responsibility |
+## Where things are
+
+| Folder | What it holds |
 | --- | --- |
-| `studio_scene`, `studio_project`, `studio_timing` | Objects, history, saved projects and keys |
-| `studio_mesh`, `studio_topology`, `studio_shapes`, `studio_groups` | Mesh editing, boundaries, shape keys and vertex groups |
-| `studio_effects`, `studio_branches`, `studio_fabric`, `studio_armature` | Node graph, rigid bodies, cloth and rigs |
-| `studio_blend`, `studio_curves`, `studio_hierarchy`, `studio_pose_import` | Blender geometry, animation, parenting and poses |
-| `studio_view`, `studio_print`, `studio_art` | Rasterization, ray tracing and styles |
-| `video_core` | Omega port of part of the OpenCut classic editing core |
-| `studio_video`, `studio_image` | Video and picture workspaces over AVFoundation, AppKit and CoreGraphics |
-| `studio_ui`, `studio_tools`, `studio_menu`, `studio_files`, `studio_usd`, `app_macos` | Native interface and file operations |
+| `src/` | The app: 3D core, renderer, video, pictures, the Create menu and the Mac window |
+| `engine/` | [Omega Diffusion](engine/README.md) and speech |
+| `tools/` | The `bowerbird` command and the renderer with no window |
+| `tests/`, `evidence/` | Tests, and the records of earlier runs |
+| `assets/`, `examples/` | Bundled art and example projects |
 
-The application and foundation sources are [MIT licensed](LICENSE). `video_core.om` is derived from OpenCut, also MIT, with its [own notice](licenses/OpenCut-MIT.txt). See [artwork credits](assets/CREDITS.md) for the bundled media. The [original verification record](evidence/README.md) applies to the preserved build in `out/`.
+[Working on the source](DEVELOPING.md) lists the rules the code relies on.
+
+## Licenses and credits
+
+My code is [MIT](LICENSE). The speech code is [Apache-2.0 with LLVM exceptions](engine/voice/LICENSE). `src/video_core.om` is ported from [OpenCut classic](https://github.com/OpenCut-app/opencut-classic), also MIT, with its [own notice](licenses/OpenCut-MIT.txt). The bundled panoramas and textures are CC0 from Poly Haven, ambientCG and the Blender community ([credits](assets/CREDITS.md)). See the [notice](NOTICE).
+
+Bowerbird is independent. It is not affiliated with or endorsed by the Blender Foundation or OpenCut.

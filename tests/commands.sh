@@ -1,0 +1,44 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Refusals of the bowerbird command. No model is read and no picture is drawn.
+# usage: commands.sh PATH_TO_BOWERBIRD
+set -eu
+bird=$1
+d="$(mktemp -d "${TMPDIR:-/tmp}/bowerbird-commands.XXXXXX")"
+trap 'rm -rf "$d"' EXIT INT TERM
+: > "$d/there.png"; : > "$d/there.wav"; : > "$d/there.srt"
+count=0
+want() {
+  code=$1; shift
+  got=0
+  env -u BOWERBIRD_ENGINE BOWERBIRD_MODELS="$d/none" BOWERBIRD_HOST="$host" HOME="$d" \
+    "$bird" "$@" >/dev/null 2>&1 </dev/null || got=$?
+  if [ "$got" != "$code" ]; then echo "FAIL expected $code, got $got: $*"; exit 1; fi
+  count=$((count + 1))
+}
+host=
+want 2
+want 2 bogus
+want 2 picture
+want 2 picture "$d/a.jpg" "a cat"
+want 3 picture "$d/there.png" "a cat"
+want 3 picture "$d/no-folder/a.png" "a cat"
+want 2 picture "$d/a.png" ""
+want 2 picture "$d/a.png" "<a style file>"
+want 2 picture "$d/a.png" "a cat" 100x100
+want 2 picture "$d/a.png" "a cat" 1536x1536
+want 2 picture "$d/a.png" "a cat" 512x512 12z
+want 21 picture "$d/a.png" "a cat" 512x512 12
+want 2 say "$d/a.wav"
+want 2 say "$d/a.png" "Hello."
+want 3 say "$d/there.wav" "Hello."
+want 2 captions "$d/none.mp4" "$d/a.png"
+want 3 captions "$d/none.mp4" "$d/there.srt"
+want 30 captions "$d/none.mp4" "$d/a.srt"
+want 2 check "$d/there.png"
+want 0 voices
+host="-oProxyCommand=touch $d/ran"
+want 2 picture "$d/a.png" "a cat"
+if [ -e "$d/ran" ]; then echo "FAIL a host setting ran a command"; exit 1; fi
+if [ "$(ls "$d" | wc -l | tr -d ' ')" != 3 ]; then echo "FAIL a refusal left a file"; ls "$d"; exit 1; fi
+echo "PASS bowerbird command: $count refusals and listings, no file left behind"

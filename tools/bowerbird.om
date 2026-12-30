@@ -1,0 +1,1266 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The one command behind the app: make a picture, caption a clip, write down speech, speak a sentence.
+note It starts the engine programs that sit beside it. Prompts travel as data, never through a shell.
+text help "bowerbird picture NEW.png \"what to draw\" [WIDTHxHEIGHT] [SEED]\nbowerbird captions CLIP NEW.srt\nbowerbird listen RECORDING.wav\nbowerbird say NEW.wav \"One English sentence.\" [VOICE]\nbowerbird voices\nbowerbird check PICTURE.png\nbowerbird serve    (one picture request on standard input, the PNG on standard output)\n"
+text e_args "bowerbird: check the arguments. Run bowerbird help.\n"
+text png_end ".png"
+text wav_end ".wav"
+text srt_end ".srt"
+text e_png "bowerbird: name the new picture with .png at the end.\n"
+text e_wav "bowerbird: name the new recording with .wav at the end.\n"
+text e_srt "bowerbird: name the new captions with .srt at the end.\n"
+text e_size "bowerbird: on a CPU a picture can have up to 1024 pixels on each side.\n"
+text e_exists "bowerbird: that file is already there, or its folder is missing. Choose a new name.\n"
+text e_engine "bowerbird: an engine program is missing beside bowerbird. Run build.sh --engine.\n"
+text e_model "bowerbird: no picture model on this computer, and no other computer is set. See Models in README.md.\n"
+text e_remote "bowerbird: the other computer did not send a picture back.\n"
+text e_draw "bowerbird: the picture engine stopped before it finished.\n"
+text e_audio "bowerbird: could not read sound from that file.\n"
+text e_quiet "bowerbird: no speech found.\n"
+text e_ears "bowerbird: the speech model is missing or did not run. See Models in README.md.\n"
+text c_picture "picture"
+text c_captions "captions"
+text c_hear "listen"
+text c_say "say"
+text c_voices "voices"
+text c_check "check"
+text c_serve "serve"
+text w_cpu "bowerbird-paint"
+text w_gpu "bowerbird-paint-gb10"
+text w_hear "bowerbird-listen"
+text w_say "bowerbird-speak"
+text v_home "HOME="
+text v_host "BOWERBIRD_HOST="
+text v_models "BOWERBIRD_MODELS="
+text v_gpu "BOWERBIRD_ENGINE=gpu"
+text v_agent "SSH_AUTH_SOCK="
+text local_bin "/.local/bin/"
+text host_file "/.config/bowerbird/host"
+text models_dir "/models"
+text paint_model "/realvisxl-v5-lightning/RealVisXL_V5.0_Lightning_fp16.safetensors"
+text hear_model "/.local/share/omega-voice/whisper"
+text say_model "/.local/share/omega-voice/kokoro"
+text o_verify "--verify"
+text o_voices "--list-voices"
+text heart "af_heart"
+text ssh_path "/usr/bin/ssh"
+text ssh_opt "-o"
+text ssh_batch "BatchMode=yes"
+text ssh_wait "ConnectTimeout=8"
+text ssh_run ".local/bin/bowerbird serve"
+text mac_sound "/usr/bin/afconvert"
+text mac_f "-f"
+text mac_wave "WAVE"
+text mac_d "-d"
+text mac_kind "LEI16@16000"
+text mac_c "-c"
+text one "1"
+text any_sound "/usr/bin/ffmpeg"
+text ff_quiet "-v"
+text ff_error "error"
+text ff_in "-i"
+text ff_nov "-vn"
+text ff_ac "-ac"
+text ff_ar "-ar"
+text ff_rate "16000"
+text ff_plain "-bitexact"
+text ff_codec "-c:a"
+text ff_pcm "pcm_s16le"
+text tmp_a "/tmp/bowerbird-"
+text tmp_wav "/sound.wav"
+text tmp_part "/part.wav"
+text tmp_png "/picture.png"
+text dash "-"
+text zero "0"
+text colon ":"
+text comma ","
+text tab "\t"
+text nl "\n"
+text arrow " --> "
+text recipe "\t8\t2.2\t"
+text finish "\tomega_ultra\t\t"
+const STEP ulong 3200
+const STEPS_MAX ulong 72000
+global homep uchar 2048
+global modelp uchar 2048
+global hostp uchar 256
+global agentp uchar 2048
+global selfp uchar 4096
+global destp uchar 2048
+global words uchar 4096
+global extra uchar 256
+global tmpd uchar 256
+global namep uchar 2048
+global envl uchar 8192
+global envb uchar 4096
+global cmd uchar 32768
+global io uchar 65536
+global ans uchar 16384
+global fds uchar 8
+global wst uchar 4
+global level uint 72000
+note Lengths: 0 home, 1 models, 2 host, 3 agent, 4 own folder, 5 dest, 6 words, 7 extra, 8 temp, 9 name. 10 GPU, 11 packet end.
+global cnt ulong 16
+global want ulong 3
+
+fn say s view uchar * to void
+  r = write 2 s 0 len s
+end
+
+fn same_word a view uchar * n ulong s view uchar * to bool
+  if ne n len s
+    ret false
+  end
+  for i ulong n bound 8192
+    if ne get a i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn starts a view uchar * n ulong s view uchar * to bool
+  if le n len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn here a view uchar * n ulong to bool
+  fd = fopen a 0 n 0 0
+  if lt fd 0
+    ret false
+  end
+  z = fclose int fd
+  ret true
+end
+
+fn ends_with a view uchar * n ulong s view uchar * to bool
+  if le n len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a add sub n len s i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- Child programs: an argument packet and a small environment. ----
+fn arg_start n ulong to void
+  p = get cnt 11
+  if gt add add p 2 n len cmd
+    say e_args
+    exit 2
+  end
+  put cmd 0 uchar add get cmd 0 1
+  put cmd p uchar and n 255
+  put cmd add p 1 uchar shr n 8
+  put cnt 11 add p 2
+end
+
+fn arg_bytes a view uchar * n ulong to void
+  p = get cnt 11
+  if gt add p n len cmd
+    say e_args
+    exit 2
+  end
+  for i ulong n bound 32768
+    put cmd add p i get a i
+  end
+  put cnt 11 add p n
+end
+
+fn arg s view uchar * to void
+  arg_start len s
+  arg_bytes s len s
+end
+
+fn arg2 a view uchar * n ulong s view uchar * to void
+  arg_start add n len s
+  arg_bytes a n
+  arg_bytes s len s
+end
+
+fn program_at a view uchar * n ulong s view uchar * to void
+  put cmd 0 uchar 0
+  put cmd 1 uchar 0
+  put cnt 11 ulong 2
+  arg2 a n s
+end
+
+fn env_add p ulong s view uchar * a view uchar * n ulong to ulong
+  size = add len s n
+  if gt add add p 2 size len envb
+    ret p
+  end
+  put envb 0 uchar add get envb 0 1
+  put envb p uchar and size 255
+  put envb add p 1 uchar shr size 8
+  q = add p 2
+  for i ulong len s
+    put envb add q i get s i
+  end
+  q = add q len s
+  for i ulong n bound 4096
+    put envb add q i get a i
+  end
+  ret add q n
+end
+
+fn become to void
+  put envb 0 uchar 0
+  put envb 1 uchar 0
+  p = env_add 2 v_home homep get cnt 0
+  if ne get cnt 3 0
+    p = env_add p v_agent agentp get cnt 3
+  end
+  r = execenv cmd 0 get cnt 11 envb 0 p
+  say e_engine
+  exit 72
+end
+
+fn finished pid long to int
+  if lt pid 0
+    ret 70
+  end
+  w = waitpid int pid wst 0 4 0
+  if ne w pid
+    ret 70
+  end
+  if ne get wst 0 0
+    ret 71
+  end
+  ret int get wst 1
+end
+
+fn pair which ulong to int
+  v = uint 0
+  for i ulong 4
+    v = or v shl uint get fds add mul which 4 i mul uint i 8
+  end
+  ret bitcast int v
+end
+
+fn write_all fd int a view uchar * n ulong to bool
+  p = ulong 0
+  while lt p n bound 65537
+    r = write fd a p sub n p
+    if le r 0
+      ret false
+    end
+    p = add p ulong r
+  end
+  ret true
+end
+
+note ---- Settings ----
+fn read_settings to void
+  for j ulong ulong envcnt bound 2097152
+    r = envread j envl 0 len envl
+    if le r 0
+      continue
+    end
+    n = ulong r
+    if starts envl n v_home
+      m = sub n len v_home
+      if le m 1024
+        for i ulong m bound 1024
+          put homep i get envl add i len v_home
+        end
+        put cnt 0 m
+      end
+    end
+    if starts envl n v_models
+      m = sub n len v_models
+      if le m 1024
+        for i ulong m bound 1024
+          put modelp i get envl add i len v_models
+        end
+        put cnt 1 m
+      end
+    end
+    if starts envl n v_host
+      m = sub n len v_host
+      if le m 200
+        for i ulong m bound 200
+          put hostp i get envl add i len v_host
+        end
+        put cnt 2 m
+      end
+    end
+    if starts envl n v_agent
+      m = sub n len v_agent
+      if le m 1024
+        for i ulong m bound 1024
+          put agentp i get envl add i len v_agent
+        end
+        put cnt 3 m
+      end
+    end
+    if same_word envl n v_gpu
+      put cnt 10 ulong 1
+    end
+  end
+  h = get cnt 0
+  if or eq h 0 ne get homep 0 47
+    say e_args
+    exit 2
+  end
+  if eq get cnt 1 0
+    for i ulong h bound 1024
+      put modelp i get homep i
+    end
+    for i ulong len models_dir
+      put modelp add h i get models_dir i
+    end
+    put cnt 1 add h len models_dir
+  end
+  if eq get cnt 2 0
+    for i ulong h bound 1024
+      put namep i get homep i
+    end
+    for i ulong len host_file
+      put namep add h i get host_file i
+    end
+    fd = fopen namep 0 add h len host_file 0 0
+    if ge fd 0
+      r = read int fd hostp 0 200
+      z = fclose int fd
+      n = ulong 0
+      while lt long n r bound 201
+        if le get hostp n 32
+          break
+        end
+        n = add n 1
+      end
+      put cnt 2 n
+    end
+  end
+end
+
+fn good_host to bool
+  note A host name, or a name from the SSH configuration. Never an option.
+  n = get cnt 2
+  if or eq n 0 eq get hostp 0 45
+    ret false
+  end
+  for i ulong n bound 256
+    c = get hostp i
+    ok = or and ge c 48 le c 57 or and ge c 65 le c 90 and ge c 97 le c 122
+    ok = or ok or eq c 45 or eq c 46 or eq c 95 eq c 64
+    if not ok
+      ret false
+    end
+  end
+  ret true
+end
+
+fn own_folder to bool
+  n = argread 0 selfp 0 len selfp
+  if le n 0
+    ret false
+  end
+  for i ulong ulong n bound 4096
+    if eq get selfp i 47
+      put cnt 4 add i 1
+    end
+  end
+  if eq get cnt 4 0
+    note Found through PATH. The usual place is .local/bin.
+    h = get cnt 0
+    for i ulong h bound 1024
+      put selfp i get homep i
+    end
+    for i ulong len local_bin
+      put selfp add h i get local_bin i
+    end
+    put cnt 4 add h len local_bin
+  end
+  ret true
+end
+
+fn read_arg k ulong slot ulong to bool
+  note Slot 5 is a path, 6 the words, 7 the extra word.
+  r = long 0
+  if eq slot 5
+    r = argread k destp 0 len destp
+  end
+  if eq slot 6
+    r = argread k words 0 sub len words 1
+  end
+  if eq slot 7
+    r = argread k extra 0 len extra
+  end
+  if le r 0
+    ret false
+  end
+  put cnt slot ulong r
+  ret true
+end
+
+fn clean_words to bool
+  note No control characters. The engine reads < as a style file, so it is refused in a prompt.
+  ink = false
+  for i ulong get cnt 6 bound 4096
+    c = get words i
+    if or lt c 32 or eq c 127 eq c 60
+      ret false
+    end
+    if ne c 32
+      ink = true
+    end
+  end
+  ret ink
+end
+
+fn number_at a view uchar * from ulong n ulong to ulong
+  v = ulong 0
+  if ge from n
+    ret 0
+  end
+  if gt sub n from 18
+    ret 0
+  end
+  for i ulong sub n from bound 19
+    c = get a add from i
+    if or lt c 48 gt c 57
+      ret 0
+    end
+    v = add mul v 10 ulong sub c 48
+  end
+  ret v
+end
+
+fn fair_size to bool
+  w = get want 0
+  h = get want 1
+  if or or lt w 256 gt w 1536 or lt h 256 gt h 1536
+    ret false
+  end
+  ret and and eq rem w 32 0 eq rem h 32 0 le mul w h 1572864
+end
+
+fn set_size n ulong to bool
+  mark = n
+  for i ulong n bound 256
+    if eq get extra i 120
+      mark = i
+      break
+    end
+  end
+  if ge mark n
+    ret false
+  end
+  put want 0 number_at extra 0 mark
+  put want 1 number_at extra add mark 1 n
+  ret fair_size
+end
+
+note ---- Text assembly in the packet buffer ----
+fn text_num v ulong to void
+  tmp = new uchar 20 uchar 0
+  x = v
+  c = ulong 0
+  for i ulong 20
+    put tmp i uchar add 48 rem x 10
+    c = add c 1
+    x = div x 10
+    if eq x 0
+      break
+    end
+  end
+  p = get cnt 11
+  for i ulong c
+    put cmd add p i get tmp sub sub c i 1
+  end
+  put cnt 11 add p c
+end
+
+fn make_temp to bool
+  put cnt 11 ulong 0
+  arg_bytes tmp_a len tmp_a
+  text_num ulong getpid
+  arg_bytes dash 1
+  text_num ulong monons
+  n = get cnt 11
+  for i ulong n bound 200
+    put tmpd i get cmd i
+  end
+  put cnt 8 n
+  r = makedir tmpd 0 n 448
+  ret eq r 0
+end
+
+fn temp_name s view uchar * to void
+  n = get cnt 8
+  for i ulong n bound 256
+    put namep i get tmpd i
+  end
+  for i ulong len s
+    put namep add n i get s i
+  end
+  put cnt 9 add n len s
+end
+
+fn drop_temp to void
+  temp_name tmp_wav
+  r = unlink namep 0 get cnt 9
+  temp_name tmp_part
+  r = unlink namep 0 get cnt 9
+  temp_name tmp_png
+  r = unlink namep 0 get cnt 9
+  r = rmdir tmpd 0 get cnt 8
+end
+
+note ---- Pictures ----
+fn local_model to bool
+  n = get cnt 1
+  for i ulong n bound 1024
+    put namep i get modelp i
+  end
+  for i ulong len paint_model
+    put namep add n i get paint_model i
+  end
+  ret here namep add n len paint_model
+end
+
+fn verify_dest to int
+  note The engine seals each picture with a checksum record. Read it back.
+  pid = fork
+  if eq pid 0
+    z = dupfd 2 1 0
+    program_at selfp get cnt 4 w_cpu
+    arg o_verify
+    arg_start get cnt 5
+    arg_bytes destp get cnt 5
+    become
+  end
+  if ne finished pid 0
+    say e_draw
+    ret 24
+  end
+  ret 0
+end
+
+fn paint_here to int
+  if and eq get cnt 10 0 or gt get want 0 1024 gt get want 1 1024
+    say e_size
+    ret 2
+  end
+  note The engine takes one line of tab-separated fields and writes the file itself. Its messages go to standard error.
+  r = pipefds fds 0 8 524288
+  if lt r 0
+    ret 70
+  end
+  rd = pair 0
+  wr = pair 1
+  pid = fork
+  if eq pid 0
+    a = dupfd rd 0 0
+    b = dupfd 2 1 0
+    if or lt a 0 lt b 0
+      exit 70
+    end
+    if ne get cnt 10 0
+      program_at selfp get cnt 4 w_gpu
+    else
+      program_at selfp get cnt 4 w_cpu
+    end
+    arg2 modelp get cnt 1 paint_model
+    become
+  end
+  z = fclose rd
+  put cnt 11 ulong 0
+  arg_bytes destp get cnt 5
+  arg_bytes tab 1
+  text_num get want 0
+  arg_bytes tab 1
+  text_num get want 1
+  arg_bytes recipe len recipe
+  text_num get want 2
+  arg_bytes finish len finish
+  arg_bytes words get cnt 6
+  arg_bytes nl 1
+  sent = write_all wr cmd get cnt 11
+  z = fclose wr
+  code = finished pid
+  if or not sent ne code 0
+    say e_draw
+    ret 24
+  end
+  ret verify_dest
+end
+
+fn paint_there to int
+  note Ask the other computer over SSH. The request goes in on standard input and the PNG comes back on standard output.
+  if not good_host
+    say e_args
+    ret 2
+  end
+  r = pipefds fds 0 8 524288
+  if lt r 0
+    ret 70
+  end
+  rd = pair 0
+  wr = pair 1
+  r = pipefds fds 0 8 524288
+  if lt r 0
+    ret 70
+  end
+  back = pair 0
+  give = pair 1
+  pid = fork
+  if eq pid 0
+    a = dupfd rd 0 0
+    b = dupfd give 1 0
+    if or lt a 0 lt b 0
+      exit 70
+    end
+    put cmd 0 uchar 0
+    put cmd 1 uchar 0
+    put cnt 11 ulong 2
+    arg ssh_path
+    arg ssh_opt
+    arg ssh_batch
+    arg ssh_opt
+    arg ssh_wait
+    arg_start get cnt 2
+    arg_bytes hostp get cnt 2
+    arg ssh_run
+    become
+  end
+  z = fclose rd
+  z = fclose give
+  put cnt 11 ulong 0
+  text_num get want 0
+  arg_bytes tab 1
+  text_num get want 1
+  arg_bytes tab 1
+  text_num get want 2
+  arg_bytes tab 1
+  arg_bytes words get cnt 6
+  arg_bytes nl 1
+  ok = write_all wr cmd get cnt 11
+  z = fclose wr
+  dst = fopen destp 0 get cnt 5 193 420
+  total = ulong 0
+  if lt dst 0
+    ok = false
+  end
+  while ok bound 1048576
+    r = read back io 0 len io
+    if eq r -4
+      continue
+    end
+    if le r 0
+      ok = eq r 0
+      break
+    end
+    total = add total ulong r
+    if gt total 67108864
+      ok = false
+      break
+    end
+    ok = write_all int dst io ulong r
+  end
+  z = fclose back
+  code = finished pid
+  if ge dst 0
+    z = fclose int dst
+  end
+  if or or not ok ne code 0 eq total 0
+    if ge dst 0
+      r = unlink destp 0 get cnt 5
+    end
+    say e_remote
+    ret 22
+  end
+  if ne verify_dest 0
+    r = unlink destp 0 get cnt 5
+    ret 22
+  end
+  ret 0
+end
+
+fn new_file to bool
+  note Claim the name first, so a long job cannot end in a refusal. Never write over a file.
+  fd = fopen destp 0 get cnt 5 193 420
+  if lt fd 0
+    ret false
+  end
+  z = fclose int fd
+  r = unlink destp 0 get cnt 5
+  ret true
+end
+
+fn picture to int
+  put want 0 ulong 1024
+  put want 1 ulong 768
+  put want 2 ulong 707
+  if or lt argcnt 4 gt argcnt 6
+    say e_args
+    ret 2
+  end
+  if or or not read_arg 2 5 not read_arg 3 6 or not clean_words gt get cnt 5 1500
+    say e_args
+    ret 2
+  end
+  if ge argcnt 5
+    if not read_arg 4 7
+      say e_args
+      ret 2
+    end
+    if not set_size get cnt 7
+      say e_args
+      ret 2
+    end
+  end
+  if eq argcnt 6
+    if not read_arg 5 7
+      say e_args
+      ret 2
+    end
+    put want 2 number_at extra 0 get cnt 7
+    if eq get want 2 0
+      say e_args
+      ret 2
+    end
+  end
+  if not ends_with destp get cnt 5 png_end
+    say e_png
+    ret 2
+  end
+  if not new_file
+    say e_exists
+    ret 3
+  end
+  if local_model
+    ret paint_here
+  end
+  if ne get cnt 2 0
+    ret paint_there
+  end
+  say e_model
+  ret 21
+end
+
+fn serve to int
+  note One request: width, height, seed and words, separated by tabs.
+  n = ulong 0
+  while lt n 4400 bound 4401
+    r = read 0 io n 1
+    if le r 0
+      break
+    end
+    if eq get io n 10
+      break
+    end
+    n = add n 1
+  end
+  column = ulong 0
+  start = ulong 0
+  for i ulong n bound 4400
+    if and eq get io i 9 lt column 3
+      put want column number_at io start i
+      column = add column 1
+      start = add i 1
+    end
+  end
+  if or ne column 3 ge sub n start 4095
+    say e_args
+    ret 2
+  end
+  for i ulong sub n start bound 4095
+    put words i get io add start i
+  end
+  put cnt 6 sub n start
+  if or not fair_size or eq get want 2 0 not clean_words
+    say e_args
+    ret 2
+  end
+  if not local_model
+    say e_model
+    ret 21
+  end
+  if not make_temp
+    ret 70
+  end
+  temp_name tmp_png
+  m = get cnt 9
+  for i ulong m bound 256
+    put destp i get namep i
+  end
+  put cnt 5 m
+  code = paint_here
+  if eq code 0
+    fd = fopen destp 0 m 0 0
+    while ge fd 0 bound 1048576
+      r = read int fd io 0 len io
+      if le r 0
+        break
+      end
+      if not write_all 1 io ulong r
+        code = 70
+        break
+      end
+    end
+    z = fclose int fd
+  end
+  drop_temp
+  ret code
+end
+
+note ---- Speech ----
+fn run_listener a view uchar * n ulong to void
+  program_at selfp get cnt 4 w_hear
+  arg2 homep get cnt 0 hear_model
+  arg_start n
+  arg_bytes a n
+  become
+end
+
+fn convert_sound to int
+  note Take the sound track out as 16 kHz mono. macOS has a converter. On Linux this uses ffmpeg.
+  temp_name tmp_wav
+  pid = fork
+  if eq pid 0
+    put cmd 0 uchar 0
+    put cmd 1 uchar 0
+    put cnt 11 ulong 2
+    if here mac_sound len mac_sound
+      arg mac_sound
+      arg mac_f
+      arg mac_wave
+      arg mac_d
+      arg mac_kind
+      arg mac_c
+      arg one
+      arg_start get cnt 5
+      arg_bytes destp get cnt 5
+    else
+      arg any_sound
+      arg ff_quiet
+      arg ff_error
+      arg ff_in
+      arg_start get cnt 5
+      arg_bytes destp get cnt 5
+      arg ff_nov
+      arg ff_ac
+      arg one
+      arg ff_ar
+      arg ff_rate
+      arg ff_plain
+      arg ff_codec
+      arg ff_pcm
+    end
+    arg_start get cnt 9
+    arg_bytes namep get cnt 9
+    become
+  end
+  ret finished pid
+end
+
+fn half p ulong to int
+  v = or int get io p shl int get io add p 1 8
+  if ge v 32768
+    v = sub v 65536
+  end
+  ret v
+end
+
+fn long_at p ulong to ulong
+  v = ulong 0
+  for i ulong 4
+    v = or v shl ulong get io add p i mul i 8
+  end
+  ret v
+end
+
+fn find_data fd int to ulong
+  note Offset of the samples. want 0 keeps the count of bytes. Only 16 kHz mono PCM16 comes this way.
+  r = read fd io 0 len io
+  if lt r 44
+    ret 0
+  end
+  n = ulong r
+  p = ulong 12
+  good = false
+  while lt add p 24 n bound 256
+    size = long_at add p 4
+    if eq long_at p 544501094
+      good = and and eq half add p 8 1 eq half add p 10 1 and eq long_at add p 12 16000 eq half add p 22 16
+    end
+    if eq long_at p 1635017060
+      if not good
+        ret 0
+      end
+      total = fseek fd 0 2
+      if lt total long add p 8
+        ret 0
+      end
+      room = sub ulong total add p 8
+      put want 0 room
+      if lt size room
+        put want 0 size
+      end
+      ret add p 8
+    end
+    p = add p add 8 add size and size 1
+  end
+  ret 0
+end
+
+fn put_word p ulong v ulong to void
+  for i ulong 4
+    put io add p i uchar and shr v mul i 8 255
+  end
+end
+
+fn cut_part fd int data ulong first ulong last ulong to bool
+  note Copy steps [first, last) into a small WAV of its own.
+  temp_name tmp_part
+  dst = fopen namep 0 get cnt 9 577 384
+  if lt dst 0
+    ret false
+  end
+  size = mul sub last first STEP
+  put_word 0 1179011410
+  put_word 4 add 36 size
+  put_word 8 1163280727
+  put_word 12 544501094
+  put_word 16 16
+  put_word 20 65537
+  put_word 24 16000
+  put_word 28 32000
+  put_word 32 1048578
+  put_word 36 1635017060
+  put_word 40 size
+  ok = write_all int dst io 44
+  s = fseek fd long add data mul first STEP 0
+  left = size
+  while and ok gt left 0 bound 1024
+    room = left
+    if gt room len io
+      room = len io
+    end
+    r = read fd io 0 room
+    if le r 0
+      ok = false
+      break
+    end
+    ok = write_all int dst io ulong r
+    left = sub left ulong r
+  end
+  z = fclose int dst
+  ret ok
+end
+
+const DEAF ulong 99999
+fn hear_part to ulong
+  note Bytes of text in ans, or DEAF when the listener failed.
+  r = pipefds fds 0 8 524288
+  if lt r 0
+    ret DEAF
+  end
+  rd = pair 0
+  wr = pair 1
+  pid = fork
+  if eq pid 0
+    z = dupfd wr 1 0
+    temp_name tmp_part
+    run_listener namep get cnt 9
+  end
+  z = fclose wr
+  n = ulong 0
+  while lt n len ans bound 16385
+    r = read rd ans n sub len ans n
+    if le r 0
+      break
+    end
+    n = add n ulong r
+  end
+  z = fclose rd
+  if ne finished pid 0
+    ret DEAF
+  end
+  while gt n 0 bound 16385
+    if gt get ans sub n 1 32
+      break
+    end
+    n = sub n 1
+  end
+  ret n
+end
+
+fn stamp tenths ulong to void
+  note Hours, minutes, seconds, milliseconds.
+  secs = div tenths 10
+  parts = new ulong 3 0
+  put parts 0 div secs 3600
+  put parts 1 rem div secs 60 60
+  put parts 2 rem secs 60
+  for i ulong 3
+    if lt get parts i 10
+      arg_bytes zero 1
+    end
+    text_num get parts i
+    if lt i 2
+      arg_bytes colon 1
+    end
+  end
+  arg_bytes comma 1
+  text_num rem tenths 10
+  arg_bytes zero 1
+  arg_bytes zero 1
+end
+
+fn caption_parts fd int data ulong dst int to int
+  count = div get want 0 STEP
+  if or eq count 0 gt count STEPS_MAX
+    ret 30
+  end
+  s = fseek fd long data 0
+  peak = uint 0
+  for i ulong count bound 72000
+    r = read fd io 0 STEP
+    if ne r long STEP
+      ret 30
+    end
+    total = uint 0
+    for j ulong 1600
+      v = half mul j 2
+      if lt v 0
+        v = neg v
+      end
+      total = add total uint v
+    end
+    total = div total 1600
+    put level i total
+    if gt total peak
+      peak = total
+    end
+  end
+  if lt peak 40
+    say e_quiet
+    ret 31
+  end
+  quiet = add div peak 14 1
+  first = ulong 0
+  shown = ulong 0
+  while lt first count bound 72001
+    note Skip silence. Then run to a pause of three steps after two seconds, or to the quietest step before nine.
+    if lt get level first quiet
+      first = add first 1
+      continue
+    end
+    last = add first 90
+    if gt last count
+      last = count
+    end
+    till = last
+    low = uint 4294967295
+    calm = ulong 0
+    for i ulong sub last first bound 91
+      k = add first i
+      v = get level k
+      if lt v quiet
+        calm = add calm 1
+      else
+        calm = 0
+      end
+      if and ge calm 3 ge i 20
+        till = sub k 1
+        break
+      end
+      if and and ge i 50 eq last add first 90 lt v low
+        low = v
+        till = k
+      end
+    end
+    note A tenth of a second before the sound keeps soft first letters.
+    a = first
+    if gt a 0
+      a = sub a 1
+    end
+    if le till first
+      till = add first 1
+    end
+    if not cut_part fd data a till
+      ret 30
+    end
+    n = hear_part
+    if eq n DEAF
+      say e_ears
+      ret 32
+    end
+    if gt n 0
+      shown = add shown 1
+      put cnt 11 ulong 0
+      text_num shown
+      arg_bytes nl 1
+      stamp a
+      arg_bytes arrow len arrow
+      stamp till
+      arg_bytes nl 1
+      arg_bytes ans n
+      arg_bytes nl 1
+      arg_bytes nl 1
+      if not write_all dst cmd get cnt 11
+        ret 3
+      end
+    end
+    first = till
+  end
+  if eq shown 0
+    say e_quiet
+    ret 31
+  end
+  ret 0
+end
+
+fn captions to int
+  if ne argcnt 4
+    say e_args
+    ret 2
+  end
+  if not read_arg 3 5
+    say e_args
+    ret 2
+  end
+  if not ends_with destp get cnt 5 srt_end
+    say e_srt
+    ret 2
+  end
+  dst = fopen destp 0 get cnt 5 193 420
+  if lt dst 0
+    say e_exists
+    ret 3
+  end
+  code = int 30
+  on = get cnt 5
+  for i ulong on bound 2048
+    put words i get destp i
+  end
+  if and read_arg 2 5 make_temp
+    if eq convert_sound 0
+      temp_name tmp_wav
+      fd = fopen namep 0 get cnt 9 0 0
+      if ge fd 0
+        data = find_data int fd
+        if gt data 0
+          code = caption_parts int fd data int dst
+        end
+        z = fclose int fd
+      end
+    end
+    drop_temp
+  end
+  if eq code 30
+    say e_audio
+  end
+  z = fclose int dst
+  if ne code 0
+    r = unlink words 0 on
+  end
+  ret code
+end
+
+fn speak to int
+  if or lt argcnt 4 gt argcnt 5
+    say e_args
+    ret 2
+  end
+  if or or not read_arg 2 5 not read_arg 3 6 not clean_words
+    say e_args
+    ret 2
+  end
+  put cnt 7 ulong 0
+  if eq argcnt 5
+    if not read_arg 4 7
+      say e_args
+      ret 2
+    end
+  end
+  if not ends_with destp get cnt 5 wav_end
+    say e_wav
+    ret 2
+  end
+  if not new_file
+    say e_exists
+    ret 3
+  end
+  program_at selfp get cnt 4 w_say
+  arg2 homep get cnt 0 say_model
+  if eq get cnt 7 0
+    arg heart
+  else
+    arg_start get cnt 7
+    arg_bytes extra get cnt 7
+  end
+  arg_start get cnt 5
+  arg_bytes destp get cnt 5
+  arg_start get cnt 6
+  arg_bytes words get cnt 6
+  become
+  ret 72
+end
+
+fn main to int
+  if lt argcnt 2
+    say help
+    ret 2
+  end
+  read_settings
+  if not own_folder
+    say e_args
+    ret 2
+  end
+  r = argread 1 extra 0 len extra
+  if le r 0
+    say help
+    ret 2
+  end
+  n = ulong r
+  if same_word extra n c_picture
+    ret picture
+  end
+  if same_word extra n c_serve
+    ret serve
+  end
+  if same_word extra n c_captions
+    ret captions
+  end
+  if same_word extra n c_say
+    ret speak
+  end
+  if same_word extra n c_voices
+    program_at selfp get cnt 4 w_say
+    arg o_voices
+    become
+  end
+  hear = same_word extra n c_hear
+  if and eq argcnt 3 or hear same_word extra n c_check
+    if not read_arg 2 5
+      say e_args
+      ret 2
+    end
+    if hear
+      run_listener destp get cnt 5
+    end
+    program_at selfp get cnt 4 w_cpu
+    arg o_verify
+    arg_start get cnt 5
+    arg_bytes destp get cnt 5
+    become
+  end
+  say help
+  ret 2
+end

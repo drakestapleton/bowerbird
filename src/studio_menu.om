@@ -8,7 +8,7 @@ text create_item "addItemWithTitle:action:keyEquivalent:"
 text menu_file "File"
 text menu_edit "Edit"
 text menu_view "View"
-text menu_quit "Quit Omega Blender"
+text menu_quit "Quit Bowerbird"
 text menu_new "New empty scene"
 text menu_open "Open project, MP4 or PNG..."
 text menu_save "Save project as..."
@@ -137,6 +137,12 @@ command_item pictures add_text_name empty_label 297
 command_item pictures delete_text_name empty_label 283
 command_item pictures video_back_menu empty_label 282
 put ui 60 pictures
+made = new_menu bar create_menu
+command_item made create_picture_menu empty_label 300
+command_item made create_sky_menu empty_label 301
+command_item made open_sky_menu empty_label 304
+command_item made create_words_menu empty_label 302
+command_item made create_stop_menu empty_label 303
 set1 get ui 0 set_menu bar
 put ui 29 files
 put ui 30 ed

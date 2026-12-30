@@ -1,0 +1,75 @@
+note SPDX-License-Identifier: MIT
+note A generated picture as the sky: refusals, orientation, the mirrored seam and the light it gives.
+text sky_pass "PASS picture as sky: sizes refused, top and bottom kept, seam closed, light follows the picture, other lighting ignores it\n"
+
+fn put_gradient w ulong h ulong step ulong to void
+note Red falls from top to bottom, green rises from left to right, blue is fixed.
+for y ulong h bound 1536
+for x ulong w bound 1536
+p = mul add mul y w x step
+put sky_pixels p uchar sub 250 div mul y 200 h
+put sky_pixels add p 1 uchar div mul x 200 w
+put sky_pixels add p 2 uchar 77
+end
+end
+end
+
+fn sky_byte x ulong y ulong c ulong to long
+ret long get sky_own add mul add mul y 2048 x 3 c
+end
+
+fn close_to a long b long to bool
+d = sub a b
+ret and ge d -2 le d 2
+end
+
+fn main to int
+if or or take_sky 63 640 3 take_sky 1537 640 3 or take_sky 640 32 3 take_sky 640 480 5
+ret 1
+end
+if ne get own_sky 0 0
+ret 2
+end
+put_gradient 1536 640 4
+if not take_sky 1536 640 4
+ret 3
+end
+if or not close_to sky_byte 0 0 0 250 not close_to sky_byte 0 1023 0 51
+ret 4
+end
+if or not close_to sky_byte 0 500 1 0 not close_to sky_byte 1023 500 1 199
+ret 5
+end
+for y ulong 1024
+for c ulong 3
+if or ne sky_byte 0 y c sky_byte 2047 y c ne sky_byte 1023 y c sky_byte 1024 y c
+ret 6
+end
+end
+end
+put art_mode 0 ulong 0
+if own_sky_on
+ret 7
+end
+put art_mode 0 ulong 2
+if not own_sky_on
+ret 8
+end
+choose_lighting
+note Light from above is redder than light from the ground, and blue is the picture's own.
+up = long get g_env_rgb 0
+down = long get g_env_rgb 97536
+if or lt sub up down 150 not close_to long get g_env_rgb 2 77
+ret 9
+end
+c = studio_sky 1.0f64 1.0f64 0.0f64
+if not close_to long shr c 16 250
+ret 10
+end
+drop_own_sky
+if own_sky_on
+ret 11
+end
+r = write 1 sky_pass 0 len sky_pass
+ret 0
+end

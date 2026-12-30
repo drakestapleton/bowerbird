@@ -1,4 +1,4 @@
-Omega Blender
+Bowerbird
 Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 
 License identifier: MIT
@@ -13,5 +13,14 @@ src/video_core.om is an Omega port of part of OpenCut classic
 Copyright 2025-2026 OpenCut. MIT License.
 License text: licenses/OpenCut-MIT.txt
 
-Omega Blender is an independent project and is not affiliated with or
+engine/ is Omega Diffusion, from my omega-mv repository. Its picture, video
+and support code is under the MIT License.
+
+engine/voice/ is under the Apache License, Version 2.0 with LLVM Exceptions.
+License text: engine/voice/LICENSE. Notice: engine/voice/NOTICE.
+
+Model files are not included. RealVisXL V5.0 Lightning, Whisper tiny.en and
+Kokoro-82M belong to their authors and have their own terms.
+
+Bowerbird is an independent project and is not affiliated with or
 endorsed by the Blender Foundation or OpenCut.

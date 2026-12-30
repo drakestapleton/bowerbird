@@ -1,0 +1,267 @@
+om2
+note SPDX-License-Identifier: MIT
+note Render one saved project to a PPM on standard output, with no window. Any picture can be the sky.
+note still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT
+global arg_path uchar 4096
+global arg_len ulong 1
+global head uchar 64
+global row_buf uchar 65536
+global stage uchar 7077888
+text still_usage "still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT > NEW.ppm\n"
+text still_art "still: the assets folder is missing or incomplete.\n"
+text still_project "still: could not open that project.\n"
+text still_sky "still: the sky must be a binary PPM from 64 to 1536 pixels on each side.\n"
+text env_file "/env_sky.ppm"
+
+fn complain s view uchar * to void
+r = write 2 s 0 len s
+end
+
+fn take_arg idx ulong to bool
+r = argread idx arg_path 0 4000
+if or lt r 1 gt r 3999
+ret false
+end
+put arg_len 0 ulong r
+put arg_path ulong r uchar 0
+ret true
+end
+
+fn asset suffix view uchar * to int
+if not take_arg 1
+ret -1
+end
+n = get arg_len 0
+for i ulong len suffix
+put arg_path add n i get suffix i
+end
+ret int fopen arg_path 0 add n len suffix 0 0
+end
+
+fn fill fd int n ulong to bool
+p = ulong 0
+while lt p n bound 16777216
+r = read fd stage p sub n p
+if le r 0
+ret false
+end
+p = add p ulong r
+end
+ret true
+end
+
+fn art_file suffix view uchar * n ulong to bool
+fd = asset suffix
+if lt fd 0
+ret false
+end
+ok = fill fd n
+z = fclose fd
+ret ok
+end
+
+fn load_art to bool
+if not art_file env_file 98319
+ret false
+end
+for j ulong 98304
+put g_env_rgb j get stage add j 15
+put light_omega j get stage add j 15
+end
+put g_env_ok 0 ulong 1
+if not art_file file_box 98304
+ret false
+end
+for j ulong 98304
+put light_box j get stage j
+end
+if not art_file file_dusk 98304
+ret false
+end
+for j ulong 98304
+put light_dusk j get stage j
+end
+if not art_file file_night 98304
+ret false
+end
+for j ulong 98304
+put light_night j get stage j
+end
+if not art_file file_pan_dusk 6291456
+ret false
+end
+for j ulong 6291456
+put sky_dusk j get stage j
+end
+if not art_file file_pan_night 6291456
+ret false
+end
+for j ulong 6291456
+put sky_night j get stage j
+end
+if not art_file file_grain 262144
+ret false
+end
+for j ulong 262144
+put metal_grain j get stage j
+end
+if not art_file file_clay 196608
+ret false
+end
+for j ulong 196608
+put cap_clay j get stage j
+end
+if not art_file file_paint 196608
+ret false
+end
+for j ulong 196608
+put cap_paint j get stage j
+end
+ret true
+end
+
+fn ppm_number fd int to ulong
+v = ulong 0
+found = false
+for i ulong 12
+r = read fd head 0 1
+if ne r 1
+ret 0
+end
+c = ulong get head 0
+if or lt c 48 gt c 57
+if found
+ret v
+end
+continue
+end
+found = true
+v = add mul v 10 sub c 48
+end
+ret 0
+end
+
+fn load_sky to bool
+fd = int fopen arg_path 0 get arg_len 0 0 0
+if lt fd 0
+ret false
+end
+r = read fd head 0 2
+if or or ne r 2 ne get head 0 80 ne get head 1 54
+z = fclose fd
+ret false
+end
+w = ppm_number fd
+h = ppm_number fd
+top = ppm_number fd
+ok = and and ge w 64 le w 1536 and and ge h 64 le h 1536 eq top 255
+if ok
+ok = fill fd mul mul w h 3
+for i ulong mul mul w h 3 bound 7077888
+put sky_pixels i get stage i
+end
+end
+z = fclose fd
+if not ok
+ret false
+end
+ret take_sky w h 3
+end
+
+fn load_project_file to bool
+fd = int fopen arg_path 0 get arg_len 0 0 0
+if lt fd 0
+ret false
+end
+n = ulong 0
+while true bound 4096
+r = read fd row_buf 0 len row_buf
+if le r 0
+break
+end
+grown = enlarge project_bytes add n ulong r
+if ne grown 0
+z = fclose fd
+ret false
+end
+for i ulong ulong r bound 65536
+put project_bytes add n i get row_buf i
+end
+n = add n ulong r
+end
+z = fclose fd
+ret ne restore_project n 0
+end
+
+fn size_arg idx ulong to ulong
+if not take_arg idx
+ret 0
+end
+v = ulong 0
+for i ulong get arg_len 0 bound 4000
+c = ulong get arg_path i
+if or or lt c 48 gt c 57 gt i 4
+ret 0
+end
+v = add mul v 10 sub c 48
+end
+ret v
+end
+
+fn main to int
+if ne argcnt 6
+complain still_usage
+ret 2
+end
+w = size_arg 4
+h = size_arg 5
+if or or lt w 64 lt h 64 or gt w 1920 gt h 1440
+complain still_usage
+ret 2
+end
+if not load_art
+complain still_art
+ret 3
+end
+reset_scene
+if not take_arg 2
+ret 2
+end
+if not load_project_file
+complain still_project
+ret 4
+end
+if not take_arg 3
+ret 2
+end
+if ne get arg_path 0 45
+if not load_sky
+complain still_sky
+ret 5
+end
+note Only the Studio style shows a sky.
+put shading 0 ulong 1
+put art_mode 0 ulong 2
+put art_mode 2 ulong 0
+end
+put viewport 0 f64 w
+put viewport 1 f64 h
+rebuild
+start_frame w h 1 1 0
+while lt get render_state 3 h bound 4096
+render_rows 48
+end
+n = add get render_state 2 mul 3 mul w h
+if ne get print_style 0 0
+styled_edges
+end
+p = ulong 0
+while lt p n bound 1048576
+k = write 1 pixels p sub n p
+if le k 0
+ret 6
+end
+p = add p ulong k
+end
+ret 0
+end

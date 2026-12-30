@@ -1,5 +1,5 @@
 note SPDX-License-Identifier: MIT
-note omega-blender CLI: renders a BVH-accelerated, keyframe-animated 3-object scene
+note bowerbird CLI: renders a BVH-accelerated, keyframe-animated 3-object scene
 note (Cube + reflective UV Sphere + Cylinder) with 2x2 supersampling anti-aliasing,
 note 1-bounce reflections, hard shadows, and Blinn-Phong shading to binary PPM (P6).
 

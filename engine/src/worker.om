@@ -441,6 +441,26 @@ note Default (including sigmapulsar euler_a): Omega quality pipeline
 sm_set_omega_preset 1
 end
 
+note Always 19 processes, because each one holds a fixed share of a large picture. With fewer cores they take turns.
+note The fixed core order in vae.om is for a 20-core Grace processor with every core free. Elsewhere the system chooses.
+fn wk_choose_cores to void
+mask = new uchar 128 0
+n = cpuget 0 mask 0 128
+cores = ulong 0
+i = ulong 0
+while and gt n 0 lt i 128 bound 128
+b = ulong get mask i
+while gt b 0 bound 8
+cores = add cores and b 1
+b = shr b 1
+end
+i = add i 1
+end
+if ne cores 20
+put vae_free_cores 0 ulong 1
+end
+end
+
 fn wk_render_sdxl out_len ulong plen ulong w ulong h ulong steps ulong seed ulong to int
 pv = new uchar 4096 0
 clean_p = new uchar 4096 0
@@ -457,6 +477,7 @@ put sm_prompt_fnv 0 ph
 clen = lora_parse_prompt pv plen clean_p get wk_mfd 0
 eos_pos = bpe_encode clean_p clen
 
+wk_choose_cores
 put sm_nw 0 19
 put sm_vae_nw 0 19
 if ne sm_generate get wk_mshm 0 get wk_mfd 0 eos_pos h w steps seed 0
@@ -792,6 +813,7 @@ lcli = wk_check_lora_cli
 if ge lcli 0
 ret lcli
 end
+put sm_parent 0 getppid
 if ne wk_parse_model_arg 0
 wk_wstr 2 wk_err_args
 ret 1

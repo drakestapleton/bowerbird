@@ -1,4 +1,6 @@
-# Expanded build verification
+# Checks of the expanded build, December 29, 2026
+
+These runs happened before the project was named Bowerbird. Commands, paths and logs show its old working name.
 
 Verified on 2026-12-29 (UTC). Job `ob-expand.KooNzV`, builds `ten` and `portable`. Apple M2, 8 GB, macOS 26.6.2 (25G83), native `a64macos`. Compiler `omc` v2.1.2, SHA-256 `001c4f768805e6bb64504167681a13124c3a23cc93d394c02a223d2a214c0c38`. The project was put in Git after this run. [Source hashes](source.sha256) and [output hashes](outputs.sha256) identify the build.
 

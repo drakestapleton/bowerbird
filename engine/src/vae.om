@@ -750,6 +750,9 @@ ret sub w 5
 end
 
 fn vae_pin_worker w ulong to void
+if ne get vae_free_cores 0 0
+ret
+end
 cpu = vae_grace_cpu w
 i = ulong 0
 while lt i 8 bound 16

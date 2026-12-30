@@ -9,7 +9,6 @@ global sky_night uchar 6291456
 global cap_clay uchar 196608
 global cap_paint uchar 196608
 global metal_grain uchar 262144
-global light_cache ulong 1
 global camera_axes f64 6
 text file_box "/softbox.rgb"
 text file_dusk "/dusk_light.rgb"
@@ -21,48 +20,11 @@ text file_clay "/clay.rgb"
 text file_paint "/paint.rgb"
 text missing_art "Missing studio resources. Rebuild the application bundle.\n"
 
-fn resource suffix view uchar * address ulong count ulong to int
-dir = send0 send0 cls ns_bundle main_bundle resources
-path = send1 dir append_string ns suffix
-if ne load_bytes path address count count
-ret 0
-end
-ret 1
-end
-
-fn load_art to int
-if eq load_environment 0
-ret 0
-end
-for j ulong 98304
-put light_omega j get g_env_rgb j
-end
-if eq resource file_box ulong libptr light_box 0 98304 98304 0
-ret 0
-end
-if eq resource file_dusk ulong libptr light_dusk 0 98304 98304 0
-ret 0
-end
-if eq resource file_night ulong libptr light_night 0 98304 98304 0
-ret 0
-end
-if eq resource file_pan_dusk ulong libptr sky_dusk 0 6291456 6291456 0
-ret 0
-end
-if eq resource file_pan_night ulong libptr sky_night 0 6291456 6291456 0
-ret 0
-end
-if eq resource file_grain ulong libptr metal_grain 0 262144 262144 0
-ret 0
-end
-if eq resource file_clay ulong libptr cap_clay 0 196608 196608 0
-ret 0
-end
-ret resource file_paint ulong libptr cap_paint 0 196608 196608
-end
-
 fn choose_lighting to void
 m = get art_mode 0
+if own_sky_on
+m = 4
+end
 if eq m get light_cache 0
 ret
 end
@@ -73,6 +35,9 @@ val = get light_box j
 end
 if eq m 2
 val = get light_dusk j
+end
+if eq m 4
+val = get light_own j
 end
 if eq m 3
 val = uchar div add mul 3 ulong val ulong get light_night j 4
@@ -102,6 +67,9 @@ end
 
 fn studio_sky dx f64 dy f64 dz f64 to uint
 u = fma INV_TAU fatan2 dz dx 0.5f64
+if own_sky_on
+ret panorama view sky_own u own_sky_row dy
+end
 if eq get art_mode 0 2
 v = fma dy -0.37f64 0.345f64
 ret panorama view sky_dusk add u 0.32f64 v

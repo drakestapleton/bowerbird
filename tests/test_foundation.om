@@ -1,8 +1,8 @@
 note SPDX-License-Identifier: MIT
-note Native self-test suite for omega-blender foundation (Pure Seeded Omega)
+note Native self-test suite for bowerbird foundation (Pure Seeded Omega)
 
-text ok_msg "PASS omega-blender foundation tests (42/42)\n"
-text fail_msg "FAIL omega-blender foundation test\n"
+text ok_msg "PASS bowerbird foundation tests (42/42)\n"
+text fail_msg "FAIL bowerbird foundation test\n"
 
 fn test_scalar to int
 if ne fapprox fsin 0.0f64 0.0f64 0.000000001 1

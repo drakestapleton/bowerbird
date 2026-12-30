@@ -1,0 +1,20 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Same range reductions as phase_twin.om. A reciprocal enters [0,1] in one step.
+note Keeping that step outside pt_atan_unit avoids a recursive call in seeded speech units.
+fn pt_atan_unit x f64 to f64
+  if gt x 0.2679491924311227f64
+    s3 = 1.7320508075688772f64
+    num = sub mul s3 x 1.0f64
+    den = add s3 x
+    ret add 0.5235987755982988f64 pt_atan_poly div num den
+  end
+  ret pt_atan_poly x
+end
+
+fn pt_atan_pos x f64 to f64
+  if gt x 1.0f64
+    ret sub PT_HALF_PI pt_atan_unit div 1.0f64 x
+  end
+  ret pt_atan_unit x
+end

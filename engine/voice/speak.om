@@ -1,0 +1,80 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note English speech from a stock voice. No playback and no replacement of existing files.
+fn speak to int
+  if ne argcnt 5
+    ret 2
+  end
+  if not modelDir
+    ret 2
+  end
+  vn = argread 2 g_vsel 0 64
+  if le vn 0
+    ret 3
+  end
+  put g_vslen 0 ulong vn
+  if not match_voice_id
+    ret 3
+  end
+  on = argread 3 g_outp 0 len g_outp
+  tn = argread 4 g_txt 0 len g_txt
+  if or le on 0 le tn 0
+    ret 2
+  end
+  put g_oplen 0 ulong on
+  put g_tlen 0 ulong tn
+  letters = false
+  for i ulong ulong tn bound 4096
+    c = get g_txt i
+    if is_alpha c
+      letters = true
+    else
+      if not or or eq c 32 eq c 44 or or eq c 46 eq c 33 eq c 63
+        ret 7
+      end
+    end
+  end
+  if not letters
+    ret 7
+  end
+  vLoadDict
+  text_to_kokoro_tokens
+  if gt get g_ntoks 0 div len g_den 640
+    ret 7
+  end
+  if not load_voice_pack sub get g_ntoks 0 2 false
+    ret 5
+  end
+  if not load_kokoro_weights false
+    ret 5
+  end
+  run_bert_and_enc
+  run_text_encoder
+  run_predictor
+  run_decoder_pre
+  run_istft_gen
+  if eq get g_nsamp 0 0
+    ret 4
+  end
+  if not write_wav_24k
+    ret 4
+  end
+  ret 0
+end
+
+fn main to int
+  if eq argcnt 2
+    n = argread 1 g_nm 0 len g_nm
+    if eq n long len s_f_list
+      if nm_eq_lit ulong n s_f_list
+        wr_lit 1 s_vlist
+        ret 0
+      end
+    end
+  end
+  rc = speak
+  if ne rc 0
+    wr_lit 2 usage
+  end
+  ret rc
+end

@@ -1,0 +1,185 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Copyright 2024-2026 M. Drake Stapleton and Contributors
+note Adapted for native Omega Linux from omega-droids 752d817e426491cde83cecb860c6435aa6775c26, cockpit/voice.
+global g_nm uchar 512
+global g_fds uchar 64
+global g_st uchar 16
+global g_num uchar 32
+global g_path uchar 2048
+global g_dir uchar 1024
+global g_dlen ulong 1
+global g_outp uchar 1024
+global g_oplen ulong 1
+global g_txt uchar 4096
+global g_tlen ulong 1
+global g_vsel uchar 128
+global g_vslen ulong 1
+global g_io uchar 8388608
+global g_hdr uchar 65536
+global g_hlen ulong 1
+global g_fsize ulong 1
+global g_dstart ulong 1
+global g_fp ulong 1
+global g_cp ulong 12
+note 6 dedicated F32 weight slabs (<= 16.5M floats each, total ~85.5M floats = 342 MB BSS)
+global g_wb f32 13000000
+global g_wp f32 16500000
+global g_wd0 f32 16500000
+global g_wd1 f32 13500000
+global g_wd2 f32 14000000
+global g_wg f32 13000000
+global g_top ulong 6
+global g_off ulong 512
+global g_tmpg f32 2048
+
+note Style vector, tokens, durations, activations (time-major [T, C])
+global g_ref_s f32 256
+global g_toks ulong 512
+global g_ntoks ulong 1
+global g_dur ulong 512
+global g_nframes ulong 1
+
+global g_b0 f32 400000
+global g_b1 f32 400000
+global g_bq f32 200000
+global g_bk f32 200000
+global g_bv f32 200000
+global g_den f32 262144
+global g_ten f32 262144
+global g_en f32 262144
+global g_asr f32 262144
+global g_asr_r f32 32768
+global g_f0 f32 1024
+global g_nv f32 1024
+global g_f0c f32 512
+global g_nvc f32 512
+
+global g_x0 f32 5000000
+global g_x1 f32 5000000
+global g_x2 f32 5000000
+global g_x3 f32 5000000
+global g_har f32 900000
+global g_wav f32 200000
+global g_nsamp ulong 1
+
+global g_hann20 f32 20
+global g_cos20 f32 220
+global g_sin20 f32 220
+global g_mu f32 1280
+global g_inv f32 1280
+global g_gam f32 1280
+global g_bet f32 1280
+global g_rng ulong 1
+
+text s_mfile "/kokoro-v1_0.safetensors"
+text s_vpre "/voices/"
+text s_vsuf ".safetensors"
+text s_doff "\"data_offsets\":["
+
+text v_0 "af_heart"
+text v_1 "af_bella"
+text v_2 "af_alloy"
+text v_3 "af_aoede"
+text v_4 "am_adam"
+text v_5 "am_michael"
+text v_6 "bf_emma"
+text v_7 "bm_george"
+
+text s_vlist "4\ten-US\tHeart (Kokoro-82M)\taf_heart\n4\ten-US\tBella (Kokoro-82M)\taf_bella\n4\ten-US\tAlloy (Kokoro-82M)\taf_alloy\n4\ten-US\tAoede (Kokoro-82M)\taf_aoede\n4\ten-US\tAdam (Kokoro-82M)\tam_adam\n4\ten-US\tMichael (Kokoro-82M)\tam_michael\n4\ten-GB\tEmma (Kokoro-82M)\tbf_emma\n4\ten-GB\tGeorge (Kokoro-82M)\tbm_george\n# SELECTED: quality=4 name=Heart (Kokoro-82M) id=af_heart\n"
+
+note Compact English -> Kokoro IPA token-ID lexicon (pipe-delimited word=id,id,...)
+text s_lex "|the=81,83|and=72,56,46|are=69,123|for=48,76,123|you=52,63,158|all=156,76,54|one=65,156,138,56|two=62,156,63,158|three=119,123,156,51,158|four=48,156,76,123|five=48,156,25,64|six=61,156,102,53,61|seven=61,156,86,64,83,56|eight=156,24,62|nine=56,156,25,56|is=102,68|to=62,63,158|of=138,64|in=102,56|on=156,69,56|a=83|this=81,156,102,61|that=81,156,72,62|with=65,156,102,81|from=48,123,156,138,55|have=50,156,72,64|hello=50,83,54,156,31|world=65,156,87,158,54,46|omega=31,55,156,24,92,83|droids=46,123,156,41,46,68|droid=46,123,156,41,46|online=156,69,56,54,157,25,56|ready=123,156,86,46,51|voice=64,156,41,61|neural=56,156,135,123,83,54|speech=61,58,156,51,158,133|local=54,156,31,53,83,54|offline=156,76,48,54,157,25,56|apple=156,72,58,83,54|silicon=61,156,102,54,102,53,83,56|system=61,156,102,61,62,83,55|systems=61,156,102,61,62,83,55,68|zero=68,156,102,123,31|pure=58,52,156,135,123|running=123,156,138,56,102,112|sovereign=61,156,69,64,123,83,56|natural=56,156,72,133,85,83,54|every=156,86,64,123,51|check=133,156,86,53|passed=58,156,72,61,62|complete=53,83,55,58,54,156,51,158,62|verified=64,156,86,123,102,48,25,46|verification=64,157,86,123,102,48,102,53,156,24,131,83,56|mission=55,156,102,131,83,56|control=53,83,56,62,123,156,31,54|network=56,156,86,62,65,87,158,53|cloud=53,54,156,39,46|now=56,156,39|here=50,156,102,123|today=62,83,46,156,24|good=92,156,135,46|morning=55,156,76,123,56,102,112|welcome=65,156,86,54,53,83,55|clear=53,54,156,102,123|signal=61,156,102,92,56,83,54|sound=61,156,39,56,46|audio=156,76,46,51,31|model=55,156,69,46,83,54|fast=48,156,72,61,62|clean=53,54,156,51,158,56|build=44,156,102,54,46|code=53,156,31,46|we=65,156,51,158|can=53,156,72,56|speak=61,58,156,51,158,53|listen=54,156,102,61,83,56|without=65,102,81,156,39,62|any=156,86,56,51|server=61,156,87,158,64,85|your=52,156,76,123|our=156,39,85|native=56,156,24,62,102,64|machine=55,83,131,156,51,158,56|test=62,156,86,61,62|green=92,123,156,51,158,56|status=61,62,156,24,62,83,61|nominal=56,156,69,55,102,56,83,54|kokoro=53,156,31,53,83,123,31|whisper=65,156,102,61,58,85|studio=61,62,156,63,158,46,51,31|cockpit=53,156,69,53,58,102,62|"
+
+note Tensor names
+text suf_wg ".weight_g"
+text suf_wv ".weight_v"
+text suf_b ".bias"
+text suf_w ".weight"
+text tb_we "bert.embeddings.word_embeddings.weight"
+text tb_pe "bert.embeddings.position_embeddings.weight"
+text tb_te "bert.embeddings.token_type_embeddings.weight"
+text tb_lnw "bert.embeddings.LayerNorm.weight"
+text tb_lnb "bert.embeddings.LayerNorm.bias"
+text tb_mw "bert.encoder.embedding_hidden_mapping_in.weight"
+text tb_mb "bert.encoder.embedding_hidden_mapping_in.bias"
+text tb_qw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.query.weight"
+text tb_qb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.query.bias"
+text tb_kw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.key.weight"
+text tb_kb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.key.bias"
+text tb_vw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.value.weight"
+text tb_vb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.value.bias"
+text tb_dw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.dense.weight"
+text tb_db "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.dense.bias"
+text tb_alnw "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.LayerNorm.weight"
+text tb_alnb "bert.encoder.albert_layer_groups.0.albert_layers.0.attention.LayerNorm.bias"
+text tb_fw "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn.weight"
+text tb_fb "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn.bias"
+text tb_fow "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn_output.weight"
+text tb_fob "bert.encoder.albert_layer_groups.0.albert_layers.0.ffn_output.bias"
+text tb_flnw "bert.encoder.albert_layer_groups.0.albert_layers.0.full_layer_layer_norm.weight"
+text tb_flnb "bert.encoder.albert_layer_groups.0.albert_layers.0.full_layer_layer_norm.bias"
+text tb_bew "bert_encoder.weight"
+text tb_beb "bert_encoder.bias"
+text tt_emb "text_encoder.embedding.weight"
+text tt_cnn "text_encoder.cnn."
+text tt_c0 ".0"
+text tt_g ".1.gamma"
+text tt_bt ".1.beta"
+text tt_lstm "text_encoder.lstm"
+text sl_wih ".weight_ih_l0"
+text sl_whh ".weight_hh_l0"
+text sl_bih ".bias_ih_l0"
+text sl_bhh ".bias_hh_l0"
+text sl_wihr ".weight_ih_l0_reverse"
+text sl_whhr ".weight_hh_l0_reverse"
+text sl_bihr ".bias_ih_l0_reverse"
+text sl_bhhr ".bias_hh_l0_reverse"
+text tp_te "predictor.text_encoder.lstms."
+text tp_fcw ".fc.weight"
+text tp_fcb ".fc.bias"
+text tp_lstm "predictor.lstm"
+text tp_dpw "predictor.duration_proj.linear_layer.weight"
+text tp_dpb "predictor.duration_proj.linear_layer.bias"
+text tp_sh "predictor.shared"
+text tp_f0 "predictor.F0."
+text tp_n "predictor.N."
+text tp_f0pw "predictor.F0_proj.weight"
+text tp_f0pb "predictor.F0_proj.bias"
+text tp_npw "predictor.N_proj.weight"
+text tp_npb "predictor.N_proj.bias"
+text td_f0c "decoder.F0_conv"
+text td_nc "decoder.N_conv"
+text td_asr "decoder.asr_res.0"
+text td_enc "decoder.encode"
+text td_dec "decoder.decode."
+text s_c1 ".conv1"
+text s_c2 ".conv2"
+text s_c11 ".conv1x1"
+text s_n1w ".norm1.fc.weight"
+text s_n1b ".norm1.fc.bias"
+text s_n2w ".norm2.fc.weight"
+text s_n2b ".norm2.fc.bias"
+text s_pl ".pool"
+text tg_ups "decoder.generator.ups."
+text tg_nc "decoder.generator.noise_convs."
+text tg_nr "decoder.generator.noise_res."
+text tg_rb "decoder.generator.resblocks."
+text tg_msw "decoder.generator.m_source.l_linear.weight"
+text tg_msb "decoder.generator.m_source.l_linear.bias"
+text tg_cp "decoder.generator.conv_post"
+text s_convs1 ".convs1."
+text s_convs2 ".convs2."
+text s_ad1 ".adain1."
+text s_ad2 ".adain2."
+text s_al1 ".alpha1."
+text s_al2 ".alpha2."
+
+text usage "Use omega-speak MODEL_DIR VOICE OUTPUT.wav \"English sentence\" or --list-voices.\n"
+text s_f_list "--list-voices"
+note ARPABET to the Kokoro vocabulary in config.json. Each record holds a
+note two-column phone (space padded), a three-digit token and a length flag.
+text vDict "/usr/share/pocketsphinx/model/en-us/cmudict-en-us.dict"
+global vDsize ulong 1
+text vVowels "AA069+AE072 AH138 AO076+AW039 AY025 EH086 ER087+EY024 IH102 IY051+OW031 OY041 UH135 UW063+"
+text vOther "B 044 CH133 D 046 DH081 F 048 G 092 HH050 JH082 K 053 L 054 M 055 N 056 NG112 P 058 R 123 S 061 SH131 T 062 TH119 V 064 W 065 Y 052 Z 068 ZH147 "
+text vRules "Using spelling rules for words outside the built-in lexicon.\n"

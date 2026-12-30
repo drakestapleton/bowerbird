@@ -39,6 +39,11 @@ ffmpeg -v error -nostdin -f lavfi -i "sine=f=880:d=9" voice.wav
 want 0 "$B" film film.mp4 270x480 card.png@0.5 shot.mp4 clip.mp4 card.png@1
 [ "$(count film.mp4)" = 90 ] || fail "0.5 + 0.5 + 1 + 1 seconds are not $(count film.mp4) frames"
 [ "$(look v stream=duration film.mp4)" = 3.000000 ] || fail "the length is $(look v stream=duration film.mp4)"
+# A stretch of a clip, and pictures that move slowly closer and back: exact lengths, a real move, and calm steps.
+want 0 "$B" film moved.mp4 270x480 card.png@1in clip.mp4@0.2-0.7 card.png@1out clip.mp4@0.3
+[ "$(count moved.mp4)" = 84 ] || fail "1 + 0.5 + 1 + 0.3 seconds are not $(count moved.mp4) frames"
+at() { ffmpeg -v error -nostdin -i moved.mp4 -vf "select=eq(n\\,$1)" -frames:v 1 -f md5 -; }
+[ "$(at 1)" != "$(at 28)" ] || fail "the picture does not move"
 want 0 "$B" film voiced.mp4 same shot.mp4 card.png@1 sound=voice.wav
 want 0 "$B" film placed.mp4 same card.png@3 sound=voice.wav@0.5 sound=voice.wav@2
 loud() { ffmpeg -nostdin -ss "$1" -t 0.3 -i placed.mp4 -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \(-*[0-9]*\).*/\1/p'; }
@@ -61,6 +66,10 @@ want 2 "$B" film new.mp4 271x480 clip.mp4
 want 2 "$B" film new.mp4 1920x1920 clip.mp4
 want 2 "$B" film new.mp4 same card.png@0
 want 2 "$B" film new.mp4 same words.srt
+want 2 "$B" film new.mp4 same clip.mp4@0.5-0.5
+want 2 "$B" film new.mp4 same clip.mp4@x-1
+want 2 "$B" film new.mp4 same clip.mp4@0.5-60
+want 2 "$B" film new.mp4 same card.png@in
 want 42 "$B" film new.mp4 same missing.mp4
 want 42 "$B" film new.mp4 same missing.png@2
 want 42 "$B" film new.mp4 same card.png@1 sound=missing.wav
@@ -70,4 +79,4 @@ want 40 "$B" shot words.srt new.mp4 128x224 seconds=0.5
 want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 seconds=0
 want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 turn=400
 [ ! -e new.mp4 ] || fail "a refused film left a file"
-echo "PASS film commands: shot, join, voice, captions, exact lengths, 15 refusals, no file left behind"
+echo "PASS film commands: shot, join, voice, captions, slow moves, stretches of clips, exact lengths, 19 refusals, no file left behind"

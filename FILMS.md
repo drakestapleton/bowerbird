@@ -2,6 +2,10 @@
 
 Everything here works from the menus and from the `bowerbird` command. The menus start the same command, so both give the same film. Films go to `~/Videos/Bowerbird`, pictures to `~/Pictures/Bowerbird`. Nothing is ever written over: every step makes a new file.
 
+![Seven pictures from a 17 second film: a bird, a rocket, a coast and a title, with captions](docs/film.jpg)
+
+I made this one on a DGX Spark from start to finish in Bowerbird: the bird from words, three 3D shots, five spoken lines, a title and captions.
+
 ## The short way, in the window
 
 1. **Set a scene.** Open a project or start from Coast or Rocket. Choose a style, a palette or a described sky.
@@ -19,7 +23,7 @@ bowerbird shot examples/Neon.omscene rocket.mp4 1080x1920 seconds=4 turn=30
 bowerbird shot examples/Sunset.omscene coast.mp4 1080x1920 seconds=4 turn=24
 bowerbird say one.wav "I described a bird, and my program drew it."
 bowerbird say two.wav "Then I built a rocket."
-bowerbird film cut.mp4 1080x1920 card.png@3.5 rocket.mp4 coast.mp4 sound=one.wav@0.4 sound=two.wav@3.7
+bowerbird film cut.mp4 1080x1920 card.png@3.5in rocket.mp4@0.5-3 coast.mp4 sound=one.wav@0.4 sound=two.wav@3.7
 bowerbird captions cut.mp4 words.srt
 bowerbird titles cut.mp4 words.srt finished.mp4
 ```
@@ -27,7 +31,7 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 | Command | What to know |
 | --- | --- |
 | `shot PROJECT NEW.mp4 SIZE` | `seconds=` from 0.5 to 600. The timeline takes four seconds and then repeats. `turn=` is how many degrees the camera goes round in all, `turn=-30` the other way. `zoom=100` is the camera's own distance. An upright film steps back by itself, `zoom=61`, so that the subject fits. |
-| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
+| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
 | `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
 
 A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.

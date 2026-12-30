@@ -25,7 +25,8 @@ text e_mp4 "bowerbird: name the new film with .mp4 at the end.\n"
 text e_wide "bowerbird: a film is 128 to 1920 pixels on each side, even numbers, and not more than 1920x1080 in all.\n"
 text e_scene "bowerbird: could not draw that project. The assets folder must be next to the programs folder.\n"
 text e_ffmpeg "bowerbird: ffmpeg is missing, or it could not make the film.\n"
-text e_part "bowerbird: each part is an .mp4, or a .png with its seconds, like card.png@3. Up to 40 parts.\n"
+text e_part "bowerbird: a part is clip.mp4, or clip.mp4@1-3.5 for a stretch of it, or a picture with its seconds, like card.png@3, card.png@3in or card.png@3out. Up to 40 parts.\n"
+text e_short "bowerbird: a clip is shorter than the stretch you asked for.\n"
 text e_facts "bowerbird: could not read one of the clips.\n"
 text e_titles "bowerbird: no captions in that file. Use an .srt, like the one bowerbird captions makes.\n"
 note The words that ffmpeg takes: a_ is a whole argument, g_ a piece of one.
@@ -91,6 +92,13 @@ text g_c "];[c"
 text g_d "][d"
 text g_overlay_w_w_2_h_h_2_sh "]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1,format=yuv420p,trim=duration="
 text g_shown "[v"
+text g_one_frame "]overlay=(W-w)/2:(H-h)/2:shortest=1,trim=end_frame=1,scale=4*iw:4*ih:flags=bicubic,zoompan=z='"
+text g_closer "1+0.06*on/"
+text g_back "1.06-0.06*on/"
+text g_middle "':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d="
+text g_zoom_size ":s="
+text g_zoom_end ":fps=30,setsar=1,format=yuv420p"
+text a_ss "-ss"
 text g_mark_4 "];"
 text g_v "[v"
 text g_s "][s"
@@ -124,8 +132,12 @@ global filmw ulong 8
 note 0 width, 1 height, 2 tenths of a second, 3 turn, 4 zoom in hundredths, 5 the clip has sound, 6 its width, 7 its height
 global rdfd int 64
 global kid long 64
-global parts ulong 205
-note Every part: first argument number, 1 for a picture, hundredths of a second, has sound
+const PART ulong 7
+const CLIP_LONG ulong 280
+global parts ulong 281
+note Every part: argument number, 1 for a picture, hundredths of a second, has sound, letters in its name, and two more.
+note For a clip they are where to begin and where to end, in hundredths, 0 for its end. For a picture the last is 1 to move closer, 2 to move back.
+note The last number of all is how long the newest clip is.
 const MOST_SOUNDS ulong 8
 global tracks ulong 24
 note Every recording: argument number, hundredths of a second before it starts, letters in its name
@@ -556,7 +568,7 @@ note Size and sound of the clip named in a, into filmw 5 to 7.
     end
     if eq k 1
       note Its length in hundredths of a second, rounded up.
-      put parts 200 div add v 1199 1200
+      put parts CLIP_LONG div add v 1199 1200
     end
     if eq k 4
       put filmw 6 v
@@ -610,6 +622,40 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   ret here words z
 end
 
+fn part_ask row ulong i ulong n ulong to bool
+note What stands after the @ of a part: 3, 3in or 3out for a picture, 3 or 1-3.5 for a clip.
+  z = n
+  if eq get words sub i 3 112
+    if and eq get words sub n 1 110 eq get words sub n 2 105
+      z = sub n 2
+      put parts add row 6 1
+    end
+    if and and eq get words sub n 1 116 eq get words sub n 2 117 eq get words sub n 3 111
+      z = sub n 3
+      put parts add row 6 2
+    end
+    put parts add row 2 mul 10 tenths_at words add i 1 z
+    ret ne get parts add row 2 0
+  end
+  from = ulong 0
+  hyphen = i
+  for k ulong sub n i bound 4096
+    if eq get words add i k 45
+      hyphen = add i k
+    end
+  end
+  if ne hyphen i
+    from = mul 10 tenths_at words add i 1 hyphen
+    if and eq from 0 ne get words add i 1 48
+      ret false
+    end
+  end
+  until = mul 10 tenths_at words add hyphen 1 n
+  put parts add row 5 from
+  put parts add row 6 until
+  ret gt until from
+end
+
 fn film to int
   if or lt argcnt 5 gt argcnt 52
     say e_args
@@ -655,17 +701,22 @@ fn film to int
       say e_part
       ret 2
     end
-    row = mul count 5
+    row = mul count PART
     put parts row slot
     put parts add row 1 0
     put parts add row 2 300
     put parts add row 4 n
-    note A picture may say how long it stays: card.png@2.5
+    put parts add row 5 0
+    put parts add row 6 0
+    note A part may say how much of it is shown: card.png@2.5 or clip.mp4@1-3.5
     for i ulong n bound 4096
       if and eq get words i 64 gt i 4
-        if and and eq get words sub i 4 46 eq get words sub i 3 112 and eq get words sub i 2 110 eq get words sub i 1 103
-          put parts add row 2 mul 10 tenths_at words add i 1 n
+        if or ends_with words i png_end ends_with words i mp4_end
           put parts add row 4 i
+          if not part_ask row i n
+            say e_part
+            ret 2
+          end
         end
       end
     end
@@ -693,7 +744,15 @@ fn film to int
         ret 42
       end
       put parts add row 3 get filmw 5
-      put parts add row 2 get parts 200
+      put parts add row 2 get parts CLIP_LONG
+      until = get parts add row 6
+      if ne until 0
+        if gt until get parts CLIP_LONG
+          say e_short
+          ret 2
+        end
+        put parts add row 2 sub until get parts add row 5
+      end
       if and same_size eq count 0
         first_clip
       end
@@ -759,7 +818,7 @@ end
 fn film_args count ulong sounds ulong to void
   ffmpeg_start
   for i ulong count bound 40
-    row = mul i 5
+    row = mul i PART
     r = read_arg get parts row 6
     if ne get parts add row 1 0
       arg a_loop
@@ -770,6 +829,17 @@ fn film_args count ulong sounds ulong to void
       p = arg_open
       hundredths get parts add row 2
       arg_close p
+    else
+      if ne get parts add row 6 0
+        arg a_ss
+        p = arg_open
+        hundredths get parts add row 5
+        arg_close p
+        arg a_t
+        p = arg_open
+        hundredths get parts add row 2
+        arg_close p
+      end
     end
     arg ff_in
     arg_start get parts add row 4
@@ -813,23 +883,41 @@ fn film_args count ulong sounds ulong to void
     text_num i
     piece g_d
     text_num i
-    piece g_overlay_w_w_2_h_h_2_sh
-    hundredths get parts add mul i 5 2
+    note A picture that moves is drawn four times larger first, so that it glides and does not tremble.
+    row = mul i PART
+    if and ne get parts add row 1 0 ne get parts add row 6 0
+      frames = div mul get parts add row 2 30 100
+      piece g_one_frame
+      if eq get parts add row 6 1
+        piece g_closer
+      else
+        piece g_back
+      end
+      text_num frames
+      piece g_middle
+      text_num frames
+      piece g_zoom_size
+      film_wh g_x
+      piece g_zoom_end
+    else
+      piece g_overlay_w_w_2_h_h_2_sh
+      hundredths get parts add row 2
+    end
     piece g_shown
     text_num i
     piece g_mark_4
     note Each part's sound is as long as its picture, or a later part would be heard too early.
-    if ne get parts add mul i 5 3 0
+    if ne get parts add mul i PART 3 0
       piece g_mark_2
       text_num i
       piece g_padded
-      hundredths get parts add mul i 5 2
+      hundredths get parts add mul i PART 2
       piece g_cut_sound
-      hundredths get parts add mul i 5 2
+      hundredths get parts add mul i PART 2
       piece g_sound_name
     else
       piece g_silence
-      hundredths get parts add mul i 5 2
+      hundredths get parts add mul i PART 2
       piece g_stereo
     end
     text_num i

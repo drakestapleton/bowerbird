@@ -39,7 +39,7 @@ These are six of the [example projects](examples), rendered by `bowerbird-still`
 | The Mac app before the Create menu | Passed its full window check on an Apple M2 on December 30, 2026 ([record](evidence/video/README.md)) |
 | The app on Linux x86-64, window and menus | Passed its full window check on December 30, 2026, on a virtual screen, and I used the menus with a mouse there |
 | The app on Linux ARM64 | Every check in a real window passed on a DGX Spark on December 30, 2026. The window is the same picture there and on x86-64, pixel for pixel |
-| Film commands | Tests pass on Linux x86-64 |
+| Film commands | Tests pass on Linux x86-64 and on a DGX Spark, where I made a finished film with them |
 | The Mac app with the Create menu | **Compiled, not run yet** |
 | Drawing on a CPU, skies, speech, listening, captions | Run on a DGX Spark (Linux ARM64) on December 30, 2026 |
 | The same programs on a Mac and on Linux x86-64 | Compiled, not run yet |

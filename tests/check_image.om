@@ -28,9 +28,9 @@ end
 fn draw_strip rep ulong first ulong second bool to void
 note Sixteen rows from the top, as plain RGBA in the source's colour space.
 f = symbol make_bitmap
-p = ulong libptr strip_a 0 262144
+p = at_strip_a 0 262144
 if second
-p = ulong libptr strip_b 0 262144
+p = at_strip_b 0 262144
 end
 wide = get photo I_WIDE
 reg 0 p
@@ -274,7 +274,7 @@ if file_there upper_photo
 refuse_photo upper_photo 754
 end
 expect eq file_count add files 2 755
-expect eq write_data send2 cls ns_data data_bytes ulong libptr strip_a 0 4096 4096 clear_file 1 756
+expect eq write_data send2 cls ns_data data_bytes at_strip_a 0 4096 4096 clear_file 1 756
 expect eq open_image home_path clear_file 0 757
 expect and eq get photo I_OPEN 1 eq get word_count 0 1 758
 enter_number 291 9.0f64

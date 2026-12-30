@@ -1,0 +1,22 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note How many processors this program may use, 48 at most.
+fn processors to ulong
+  mask = new uchar 128 0
+  r = cpuget 0 mask 0 128
+  n = ulong 0
+  for i ulong 128
+    v = ulong get mask i
+    while ne v 0 bound 8
+      n = add n and v 1
+      v = shr v 1
+    end
+  end
+  if eq n 0
+    ret 1
+  end
+  if gt n 48
+    ret 48
+  end
+  ret n
+end

@@ -13,6 +13,15 @@ src/video_core.om is an Omega port of part of OpenCut classic
 Copyright 2025-2026 OpenCut. MIT License.
 License text: licenses/OpenCut-MIT.txt
 
+src/film/ is the MP4 reader and writer of my omega-mv repository, and
+src/linux/kit_zstd.om is the Zstandard decoder of its GPU driver, both changed
+here. MIT License.
+
+assets/LiberationSans-Regular.ttf and assets/LiberationSans-Bold.ttf are
+unchanged. Digitized data copyright (c) 2010 Google Corporation. Copyright (c)
+2012 Red Hat, Inc. SIL Open Font License, Version 1.1.
+License text: licenses/Liberation-OFL.txt
+
 engine/ is Omega Diffusion, from my omega-mv repository. Its picture, video
 and support code is under the MIT License.
 

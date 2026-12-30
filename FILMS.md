@@ -1,0 +1,56 @@
+# Make a film with Bowerbird
+
+Everything here works from the menus and from the `bowerbird` command. The menus start the same command, so both give the same film. Films go to `~/Videos/Bowerbird`, pictures to `~/Pictures/Bowerbird`. Nothing is ever written over: every step makes a new file.
+
+## The short way, in the window
+
+1. **Set a scene.** Open a project or start from Coast or Rocket. Choose a style, a palette or a described sky.
+2. **Film it.** Choose **Create > Upright film of the 3D scene** for a phone, or **Wide film** for a screen. Eight seconds, 30 pictures a second. You can keep working while it draws. The film opens when it is done.
+3. **Cut.** **S** splits, **Q** and **W** trim to the playhead, **Delete** closes the gap. **Command+E** (Ctrl+E on Linux) exports the cut without losing quality. Open the exported file to go on.
+4. **Join.** **Video > Add a clip or a picture at the end**. A picture stays for three seconds.
+5. **Speak.** **Create > Read words aloud** makes a recording. Move the playhead to where it should start, then **Video > Add a voice or music at the playhead**. Do that once for every line.
+6. **Caption.** **Create > Captions for the open video** listens and writes an `.srt`. Read it and fix it in any text editor. **Video > Put captions on the picture** draws it into the film.
+
+## The same film from the command line
+
+```sh
+bowerbird picture card.png "a satin bowerbird beside blue beads, forest floor" 768x1024
+bowerbird shot examples/Neon.omscene rocket.mp4 1080x1920 seconds=4 turn=30
+bowerbird shot examples/Sunset.omscene coast.mp4 1080x1920 seconds=4 turn=24
+bowerbird say one.wav "I described a bird, and my program drew it."
+bowerbird say two.wav "Then I built a rocket."
+bowerbird film cut.mp4 1080x1920 card.png@3.5 rocket.mp4 coast.mp4 sound=one.wav@0.4 sound=two.wav@3.7
+bowerbird captions cut.mp4 words.srt
+bowerbird titles cut.mp4 words.srt finished.mp4
+```
+
+| Command | What to know |
+| --- | --- |
+| `shot PROJECT NEW.mp4 SIZE` | `seconds=` from 0.5 to 600. The timeline takes four seconds and then repeats. `turn=` is how many degrees the camera goes round in all, `turn=-30` the other way. `zoom=100` is the camera's own distance. An upright film steps back by itself, `zoom=61`, so that the subject fits. |
+| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
+| `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
+
+A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.
+
+## What makes a film easy to watch
+
+- Upright, 1080x1920, for a phone.
+- `turn=` of 20 to 30 degrees over four seconds is calm. Over 60 is hard to look at.
+- One idea in a caption. If a sentence is long, give its picture more seconds.
+- Leave half a second before the first word and after the last.
+
+## How long it takes
+
+Three upright shots of four seconds each, 360 pictures, took six minutes on six cores of a DGX Spark, with four samples in each pixel. `shot` uses every core it may use, up to 48. To leave some free, start it with `taskset -c 0-7 nice -n 19 bowerbird shot ...`. Joining and captions take seconds.
+
+## Limits
+
+- 30 pictures a second, up to 1920x1080 or 1080x1920.
+- Each step from the Video menu packs the film again. For many parts and voices, one `bowerbird film` command does it all in one go and keeps the most detail.
+- In the window the voice is Heart. `bowerbird voices` lists eight, and `bowerbird say` takes one as its last word.
+- Without a graphics card a picture can have up to 1024 pixels on each side, so 576x1024 is the largest upright one.
+- Hard cuts only. No fades between clips.
+- The camera goes round the point it looks at. It has no keys of its own yet.
+- Ink, Neon and Blueprint draw their sky as a backdrop, so it stays still while the camera turns.
+- `ffmpeg` with libx264 packs the film, and with libass draws the captions.
+- Captions hear English only, and they make mistakes. Read them.

@@ -1,0 +1,30 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 9: what needs the app's own arrays.
+
+note Packed .blend files are unpacked by Omega itself. The bytes made, 0 when the file is damaged.
+fn decode_gzip n ulong to ulong
+a = k_blob N_NSData n
+mem_in at_compressed_bytes 0 n n kf a 0
+b = k_blob N_NSData len blend_bytes
+got = unpack_gzip kf a 0 add kf a 0 n kf b 0 len blend_bytes
+if eq got NOT_GOOD
+ret 0
+end
+mem_out kf b 0 at_blend_bytes 0 got got
+ret got
+end
+
+fn decode_zstd n ulong to ulong
+for i ulong n bound 16777216
+put zs_in i get compressed_bytes i
+end
+got = zstd_whole n
+if gt got len blend_bytes
+ret 0
+end
+for i ulong got bound 16777216
+put blend_bytes i get zs_out i
+end
+ret got
+end

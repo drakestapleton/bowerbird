@@ -174,7 +174,7 @@ text s_ad2 ".adain2."
 text s_al1 ".alpha1."
 text s_al2 ".alpha2."
 
-text usage "Use omega-speak MODEL_DIR VOICE OUTPUT.wav \"English sentence\" or --list-voices.\n"
+text usage "Use omega-speak MODEL_DIR VOICE OUTPUT.wav \"English text\", --read \"English text\" or --list-voices.\n"
 text s_f_list "--list-voices"
 note ARPABET to the Kokoro vocabulary in config.json. Each record holds a
 note two-column phone (space padded), a three-digit token and a length flag.

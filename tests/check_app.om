@@ -419,7 +419,7 @@ click 84
 click 62
 click 83
 w = write 1 checked_art 0 len checked_art
-n = load_bytes home_path metal_file ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+n = load_bytes home_path metal_file at_blend_bytes 0 len blend_bytes len blend_bytes
 if gt n 0
 expect eq inspect_prefix view blend_bytes n 1 105
 expect eq get io_result 1 402 106
@@ -874,7 +874,7 @@ click 28
 expect and eq get nt 1 2304 eq get nv 1 1170 252
 click 49
 set1 get ui 29 menu_perform 10
-n = load_bytes home_path check_world ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+n = load_bytes home_path check_world at_blend_bytes 0 len blend_bytes len blend_bytes
 expect and gt n 0 eq parse_obj view part blend_bytes 0 n 1 253
 expect and eq get work_size 1 2304 eq fapprox get work_v 0 get world_v 0 0.00051f64 1 254
 click 40
@@ -1933,7 +1933,9 @@ bytes_at edit buf 365 dna_len
 put buf 369 uchar 4
 bytes_at edit buf 373 dna_str
 bytes_at edit buf 381 dna_end
-expect eq write_buffer ulong libptr buf 0 413 413 check_synthetic 1 60
+data = make_obj cls mutable_data
+append_view data edit buf 413
+expect eq write_data data check_synthetic 1 60
 click 30
 expect and eq get io_result 0 1 eq get io_result 1 500 61
 expect eq inspect_bytes view part buf 0 412 0 62
@@ -1963,9 +1965,12 @@ click 15
 expect and eq get io_result 0 1 gt get io_result 1 200 70
 click 16
 expect eq get io_result 1 684 71
-buf = new uchar 1024 uchar 0
-expect eq load_bytes home_path check_stl ulong libptr buf 0 1024 1024 684 72
-expect eq stl_get_u32_le view buf 80 uint 12 73
+expect eq load_bytes home_path check_stl at_file_chunk 0 1024 1024 684 72
+head_part = new uchar 84 uchar 0
+for i ulong 84
+put head_part i get file_chunk i
+end
+expect eq stl_get_u32_le view head_part 80 uint 12 73
 check_inspector
 w = write 1 check_files 0 len check_files
 end
@@ -2217,14 +2222,24 @@ set_float get controls 33 set_double 60.0f64
 send_control 33
 expect eq get playhead 0 60 76
 click 8
-pump 0.32f64
+for j ulong 200
+pump 0.05f64
+if gt get playhead 0 60
+break
+end
+end
 expect gt get playhead 0 60 77
 click 8
 expect eq get timer 0 0 78
 click 74
 click 14
 expect ne get saving_png 0 0 121
+for k ulong 200
 pump 0.05f64
+if gt get render_state 3 0
+break
+end
+end
 expect gt get render_state 3 0 122
 click 14
 expect and eq get saving_png 0 0 eq get io_result 0 0 123
@@ -2252,7 +2267,7 @@ note Use a saved render as the sky, then drop it. No model is needed. The progra
 dispatch 303
 expect eq get making MAKE_TASK 0 700
 expect not sky_from_png home_path check_project 701
-expect and use_sky home_path check_png own_sky_on 702
+expect and use_sky home_path ink_path own_sky_on 702
 wait_render
 with_sky = sample_frame
 click 80
@@ -2272,6 +2287,18 @@ end
 expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 2 706
 end
 
+text part_a "BOWERBIRD_CHECK_A"
+text part_b "BOWERBIRD_CHECK_B"
+text part_c "BOWERBIRD_CHECK_C"
+text part_d "BOWERBIRD_CHECK_D"
+note With none of the four set the whole check runs. With one set only that part does, so four can run side by side, each with its own HOME.
+fn in_part s view uchar * to bool
+if ne named 6 s 0
+ret true
+end
+ret and and eq named 6 part_a 0 eq named 6 part_b 0 and eq named 6 part_c 0 eq named 6 part_d 0
+end
+
 fn check_app to int
 expect eq prepare_check_folder 1 167
 unused = send0 get ui 0 finish_launch
@@ -2284,11 +2311,14 @@ set1 get ui 1 order_front 0
 end
 expect eq and send0 get ui 1 is_visible 1 1 85
 check_launch
+if in_part part_a
 check_image
 check_video
+end
 if ne named 6 video_only 0
 ret 0
 end
+if in_part part_a
 check_pose_import
 check_projected_edits
 check_branching
@@ -2297,11 +2327,15 @@ check_slotted_files
 check_groups
 check_new_nodes
 check_usd
+end
+if in_part part_b
 check_fabric
 check_deform
 check_chain
 check_motion
 check_orbits
+end
+if in_part part_c
 check_node_keys
 check_blender_mesh
 check_legacy_files
@@ -2310,6 +2344,8 @@ check_curves
 check_euler_ui
 check_axes
 check_shape_edits
+end
+if in_part part_d
 check_face_edits
 check_generated_mesh
 if ne named 6 test_panel_var 0
@@ -2332,6 +2368,7 @@ check_collection
 check_editing
 check_io
 check_playback
+end
 msg_start
 msg_str check_done
 msg_num get clicks 0

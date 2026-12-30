@@ -37,6 +37,20 @@ want 3 captions "$d/none.mp4" "$d/there.srt"
 want 30 captions "$d/none.mp4" "$d/a.srt"
 want 2 check "$d/there.png"
 want 0 voices
+speak="$(dirname "$bird")/bowerbird-speak"
+read_as() {
+  got="$("$speak" --read "$1")" || { echo "FAIL cannot read: $1"; exit 1; }
+  if [ "$got" != "$2" ]; then echo "FAIL read '$1' as: $got"; exit 1; fi
+}
+if [ -x "$speak" ]; then
+  read_as "It's 2.7 seconds." "It's two point seven seconds."
+  read_as '"1,024 pixels" for $5 (93%)!' "one thousand twenty four pixels for five dollars, ninety three percent!"
+  read_as "In 2026: 1000000 well-known 3D things & #1..." "In two thousand twenty six:
+one million well known three D things and number one."
+  read_as "One sentence that is quite long, with a pause in it, and more than eighty letters. Then a short one." "One sentence that is quite long, with a pause in it,
+and more than eighty letters. Then a short one."
+  if "$speak" --read "Привет" >/dev/null 2>&1; then echo "FAIL read letters it does not know"; exit 1; fi
+fi
 host="-oProxyCommand=touch $d/ran"
 want 2 picture "$d/a.png" "a cat"
 if [ -e "$d/ran" ]; then echo "FAIL a host setting ran a command"; exit 1; fi

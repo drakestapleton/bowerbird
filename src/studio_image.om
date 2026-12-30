@@ -165,7 +165,7 @@ unused = invoke f
 end
 
 fn word_string i ulong to ulong
-ret send1 get ui 15 from_utf ulong libptr word_text mul i WORD_BYTES WORD_BYTES
+ret send1 get ui 15 from_utf at_word_text mul i WORD_BYTES WORD_BYTES
 end
 
 fn styled_words i ulong to ulong
@@ -502,7 +502,7 @@ ret
 end
 i = get word_picked 0
 s = send0 send0 get controls 284 field_text to_utf
-reg 0 ulong libptr message 0 512
+reg 0 at_message 0 512
 reg 8 s
 reg 16 512
 n = invoke get runtime 7
@@ -549,7 +549,7 @@ end
 
 fn read_hex to void
 s = send0 send0 get controls 288 field_text to_utf
-reg 0 ulong libptr message 0 512
+reg 0 at_message 0 512
 reg 8 s
 reg 16 512
 n = invoke get runtime 7
@@ -785,7 +785,7 @@ end
 if lt send0 data data_len 8
 ret image_refused
 end
-unused = send2 data data_copy ulong libptr message 0 8 8
+unused = send2 data data_copy at_message 0 8 8
 if ne get message 0 uchar 137
 ret image_refused
 end

@@ -1,0 +1,105 @@
+note SPDX-License-Identifier: MIT
+note Packed .blend files on a Mac: zlib of the system, and Zstandard when Homebrew has it.
+text gzip_library "/usr/lib/libz.1.dylib"
+text gzip_init "inflateInit2_"
+text gzip_inflate "inflate"
+text gzip_end "inflateEnd"
+text gzip_version "zlibVersion"
+global gzip_handle ulong 1
+global zstream uchar 112
+text zstd_library "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib"
+text zstd_decode "ZSTD_decompress"
+global zstd_handle ulong 1
+
+fn compression_symbol handle ulong name view uchar * to ulong
+reg 0 handle
+reg 8 pack_c name
+ret invoke ulong libfn 1
+end
+
+note LP64 z_stream on macOS. Inflate a single gzip member, including its CRC and size trailer.
+fn stream_set offset ulong word ulong to void
+for j ulong 8
+put zstream add offset j uchar and shr word mul 8 j 255
+end
+end
+
+fn stream_get offset ulong to ulong
+word = ulong 0
+for j ulong 8
+word = or word shl ulong get zstream add offset j mul 8 j
+end
+ret word
+end
+
+fn decode_gzip n ulong to ulong
+if eq get gzip_handle 0 0
+put gzip_handle 0 framework gzip_library
+end
+h = get gzip_handle 0
+if eq h 0
+ret NO_SLOT
+end
+zinit = compression_symbol h gzip_init
+zrun = compression_symbol h gzip_inflate
+zfinish = compression_symbol h gzip_end
+zversion = compression_symbol h gzip_version
+if or or eq zinit 0 eq zrun 0 or eq zfinish 0 eq zversion 0
+ret NO_SLOT
+end
+for j ulong len zstream
+put zstream j uchar 0
+end
+stream_set 0 ulong libptr compressed_bytes 0 n
+stream_set 8 n
+stream_set 24 ulong libptr blend_bytes 0 len blend_bytes
+stream_set 32 len blend_bytes
+ptr = ulong libptr zstream 0 len zstream
+v = invoke zversion
+reg 0 ptr
+reg 8 31
+reg 16 v
+reg 24 len zstream
+if ne invoke zinit 0
+ret 0
+end
+reg 0 ptr
+reg 8 4
+result = invoke zrun
+reg 0 ptr
+ended = invoke zfinish
+if or ne ended 0 or ne result 1 ne stream_get 16 n
+ret 0
+end
+ret stream_get 40
+end
+
+note Optional host decompression only. Use the installed library by absolute path, never execute a file command.
+fn decode_zstd n ulong to ulong
+if eq get zstd_handle 0 0
+put zstd_handle 0 framework zstd_library
+end
+if eq get zstd_handle 0 0
+ret NO_SLOT
+end
+decode_fn = compression_symbol get zstd_handle 0 zstd_decode
+if eq decode_fn 0
+ret NO_SLOT
+end
+reg 0 ulong libptr blend_bytes 0 len blend_bytes
+reg 8 len blend_bytes
+reg 16 ulong libptr compressed_bytes 0 n
+reg 24 n
+out_size = invoke decode_fn
+if gt out_size len blend_bytes
+ret 0
+end
+ret out_size
+end
+
+fn append_view data ulong a edit uchar * n ulong to void
+note Bytes of a local array can be handed over only while its function runs, which it does here.
+if ne n 0
+unused = send2 data append_chunk ulong libptr a 0 n n
+end
+end

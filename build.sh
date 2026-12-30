@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # sh build.sh              run the tests that need no window and no model
 # sh build.sh --engine     build the bowerbird command and its programs into build/
-# sh build.sh --app        run the tests and build Bowerbird.app with the programs inside (Apple Silicon Mac)
+# sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
@@ -19,6 +19,14 @@ case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) target=x86linux ;;
   *) echo "unsupported host: $(uname -s)-$(uname -m)" >&2; exit 1 ;;
 esac
+
+# An x86-64 processor from about 2013 on has a multiply-add instruction. Without this flag Omega does it in software,
+# with the same results and about a third of the speed. The programs then need such a processor.
+CHIP=""
+if [ "$target" = x86linux ] && [ "${1:-}" != "--codegen" ] && grep -qw fma /proc/cpuinfo 2>/dev/null; then
+  CHIP="--chip x64-linux"
+fi
+export CHIP
 
 LIB_UNITS="
   $DIR/src/bli_types.om
@@ -57,22 +65,90 @@ RENDER_UNITS="
   $DIR/src/studio_view.om
 "
 
-app_units() {
-  cat "$DIR/src/studio_text.om" "$DIR/src/appkit.om" "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
+# The window app. src/mac or src/linux answers the messages that the shared files send.
+app_shared() {
+  cat "$DIR/src/studio_text.om" "$DIR/src/bridge.om"
+}
+
+app_main() {
+  cat "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
     "$DIR/src/studio_print.om" "$DIR/src/studio_view.om" "$DIR/src/studio_screen.om" "$DIR/src/studio_ui.om" \
     "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" "$DIR/src/video_core.om" "$DIR/src/studio_files.om" \
     "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_menu.om" \
-    "$DIR/src/app_macos.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
+    "$DIR/src/app.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
+}
+
+# app_memory SYSTEM: at_NAME gives the place of an array to the window's side. On a Mac that is its address.
+# On Linux it is the array's number and an offset, and these functions read and write by that number.
+app_memory() {
+  { studio_units; app_shared; app_main; cat "$DIR/src/linux/"*.om; } | grep -oE '\bat_[a-z_]+ ' | sort -u | sed 's/^at_//; s/ $//' |
+    awk -v side="$1" -v globals="$({ studio_units; app_shared; app_main; } | awk '$1 == "global" && $3 == "uchar" { printf "%s ", $2 }')" '
+    BEGIN { n = split(globals, g, " "); for (i = 1; i <= n; i++) is_global[g[i]] = 1 }
+    is_global[$1] { name[++count] = $1 }
+    END {
+      for (i = 1; i <= count; i++) {
+        printf "fn at_%s off ulong n ulong to ulong\n", name[i]
+        if (side == "mac") printf "ret ulong libptr %s off n\nend\n\n", name[i]
+        else printf "if gt add off n len %s\ntrap 3\nend\nret or shl ulong %d 40 off\nend\n\n", name[i], i + 1
+      }
+      if (side == "mac") exit
+      printf "fn at_store off ulong to ulong\nret or shl ulong 1 40 off\nend\n\n"
+      printf "fn k_peek a ulong to uchar\nk = shr a 40\ni = and a 1099511627775\nif eq k 1\nret get store i\nend\n"
+      for (i = 1; i <= count; i++) printf "if eq k %d\nret get %s i\nend\n", i + 1, name[i]
+      printf "trap 3\nend\n\n"
+      printf "fn k_poke a ulong v uchar to void\nk = shr a 40\ni = and a 1099511627775\nif eq k 1\nput store i v\nret\nend\n"
+      for (i = 1; i <= count; i++) printf "if eq k %d\nput %s i v\nret\nend\n", i + 1, name[i]
+      printf "trap 3\nend\n\n"
+      printf "note Bytes from place a into the store.\nfn mem_in a ulong n ulong target ulong to void\nif eq n 0\nret\nend\nk = shr a 40\ni = and a 1099511627775\n"
+      printf "if eq k 1\nfor j ulong n bound 4294967296\nput store add target j get store add i j\nend\nret\nend\n"
+      for (i = 1; i <= count; i++) printf "if eq k %d\nfor j ulong n bound 4294967296\nput store add target j get %s add i j\nend\nret\nend\n", i + 1, name[i]
+      printf "trap 3\nend\n\n"
+      printf "note Bytes from the store to place a.\nfn mem_out source ulong a ulong n ulong to void\nif eq n 0\nret\nend\nk = shr a 40\ni = and a 1099511627775\n"
+      printf "if eq k 1\nfor j ulong n bound 4294967296\nput store add i j get store add source j\nend\nret\nend\n"
+      for (i = 1; i <= count; i++) printf "if eq k %d\nfor j ulong n bound 4294967296\nput %s add i j get store add source j\nend\nret\nend\n", i + 1, name[i]
+      printf "trap 3\nend\n"
+    }'
+}
+
+# app_names: every N_... and F_... that src/linux uses gets a number, and its name goes into one table.
+# In an N_ name an underscore stands for a colon. An F_ name is taken as it is.
+app_names() {
+  { cat "$DIR/src/linux/"*.om | sed -n 's/^note NAME \(N_[a-z_A-Z]*\) \(.*\)$/A_\1 \2/p'
+    cat "$DIR/src/linux/"*.om | grep -oE '\b[NF]_[A-Za-z0-9_]+' | sort -u
+    { app_shared; app_main; } | sed -n 's/^text [a-z_0-9]* "\([A-Za-z_][A-Za-z0-9_:]*\)"$/T_\1/p' | sort -u
+  } | awk '
+    /^A_/ { alias[substr($1, 3)] = $2; next }
+    { kind = substr($0, 1, 1); word = substr($0, 3) }
+    kind == "N" { gsub(/_/, ":", word); if ($0 in alias) word = alias[$0] }
+    { if (!(word in number)) { if (kind == "T") next; number[word] = ++count; table = table word "|" }
+      if (kind != "T") printf "const %s ulong %d\n", $0, number[word] }
+    END { printf "text KIT_NAMES \"%s\"\n", table }'
+}
+
+app_source() {
+  printf 'target %s\nom2\n' "$1"
+  # shellcheck disable=SC2086
+  cat $LIB_UNITS
+  studio_units
+  app_shared
+  if [ "$1" = a64macos ]; then
+    cat "$DIR/src/mac/appkit.om"
+    app_main
+    cat "$DIR/src/mac/unpack.om"
+    app_memory mac
+  else
+    app_names
+    for part in core draw x11 files views loop media calls zstd; do
+      cat "$DIR/src/linux/kit_$part.om"
+    done
+    app_main
+    cat "$DIR/src/linux/kit_start.om"
+    app_memory linux
+  fi
 }
 
 compile_app() {
-  {
-    printf 'target a64macos\nom2\n'
-    # shellcheck disable=SC2086
-    cat $LIB_UNITS
-    studio_units
-    app_units
-  } | "$OMC" --out "$1"
+  app_source "$1" | "$OMC" $CHIP --out "$2"
 }
 
 # compile_render TARGET MAIN OUT: a program over the shared renderer
@@ -85,7 +161,7 @@ compile_render() {
     # shellcheck disable=SC2086
     cat $RENDER_UNITS
     grep -v '^om2$' "$2"
-  } | "$OMC" --out "$3"
+  } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then
     codesign -s - -f "$3"
   fi
@@ -96,7 +172,7 @@ compile_video_test() {
   {
     printf 'target %s\nom2\n' "$1"
     cat "$DIR/src/video_core.om" "$DIR/tests/test_video.om"
-  } | "$OMC" --out "$2"
+  } | "$OMC" $CHIP --out "$2"
   if [ "$1" = "a64macos" ]; then
     codesign -s - -f "$2"
   fi
@@ -112,19 +188,43 @@ compile_test() {
       studio_units
     fi
     cat "$DIR/tests/test_$2.om"
-  } | "$OMC" --out "$3"
+  } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then
     codesign -s - -f "$3"
   fi
   chmod +x "$3"
 }
 
+# compile_film TARGET OUT: joins and trims films without encoding them again.
+compile_film() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    cat "$DIR/src/film/mp4_io.om" "$DIR/src/film/mp4_box.om" "$DIR/src/film/mp4_plan.om" "$DIR/src/film/mp4_write.om" "$DIR/tools/film.om"
+  } | "$OMC" $CHIP --out "$2"
+}
+
 build_programs() {
   sh "$DIR/engine/programs.sh" "$1" "$2"
   compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still"
+  compile_film "$1" "$2/bowerbird-film"
 }
 
-PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still"
+# build_linux_app TARGET FOLDER PROGRAMS: a folder that runs from anywhere.
+build_linux_app() {
+  mkdir -p "$2/assets" "$2/programs"
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film; do
+    cp "$3/$name" "$2/programs/$name.new"
+    mv "$2/programs/$name.new" "$2/programs/$name"
+  done
+  cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/"*.ttf \
+    "$DIR/assets/CREDITS.md" "$DIR/licenses/OpenCut-MIT.txt" "$DIR/licenses/Liberation-OFL.txt" "$2/assets/"
+  compile_app "$1" "$2/Bowerbird.new"
+  chmod +x "$2/Bowerbird.new"
+  mv "$2/Bowerbird.new" "$2/Bowerbird"
+  ls -l "$2/Bowerbird"
+}
+
+PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film"
 
 case "${1:-}" in
   "" | --app | --render) ;;
@@ -135,10 +235,13 @@ case "${1:-}" in
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
       build_programs "$arch" "$OUT_DIR/$arch"
+      compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
     # codesign is only on a Mac, so elsewhere these files are compiled but cannot start.
     sh "$DIR/engine/programs.sh" a64macos "$OUT_DIR/a64macos"
-    compile_app "$OUT_DIR/a64macos/Bowerbird"
+    { printf 'target a64macos\nom2\n'; cat "$DIR/src/film/mp4_io.om" "$DIR/src/film/mp4_box.om" "$DIR/src/film/mp4_plan.om" "$DIR/src/film/mp4_write.om" "$DIR/tools/film.om"; } |
+      "$OMC" --out "$OUT_DIR/a64macos/bowerbird-film"
+    compile_app a64macos "$OUT_DIR/a64macos/Bowerbird"
     ls -l "$OUT_DIR"/a64linux* "$OUT_DIR"/x86linux* "$OUT_DIR/a64macos"
     exit 0
     ;;
@@ -156,6 +259,8 @@ case "${1:-}" in
         echo "installed ~/.local/bin/$name"
       fi
     done
+    mkdir -p "$HOME/.local/share/bowerbird/assets"
+    cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/CREDITS.md" "$HOME/.local/share/bowerbird/assets/"
     exit 0
     ;;
   *)
@@ -175,6 +280,7 @@ compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
+sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"
@@ -195,7 +301,7 @@ if [ "${1:-}" = "--render" ]; then
     printf 'target %s\nom2\n' "$target"
     # shellcheck disable=SC2086
     cat $LIB_UNITS "$DIR/src/main.om"
-  } | "$OMC" --out "$OUT_DIR/bowerbird"
+  } | "$OMC" $CHIP --out "$OUT_DIR/bowerbird"
   if [ "$target" = "a64macos" ]; then
     codesign -s - -f "$OUT_DIR/bowerbird"
   fi
@@ -207,17 +313,17 @@ fi
 
 if [ "${1:-}" = "--app" ]; then
   if [ "$target" != "a64macos" ]; then
-    echo "interactive AppKit app build requires a64macos (got $target)" >&2
-    exit 1
+    build_linux_app "$target" "$DIR/build/Bowerbird" "$OUT_DIR/programs"
+    exit 0
   fi
   mkdir -p "$APP_OUT/Bowerbird.app/Contents/MacOS" "$APP_OUT/Bowerbird.app/Contents/Resources" "$APP_OUT/Bowerbird.app/Contents/Helpers"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film; do
     cp "$OUT_DIR/programs/$name" "$APP_OUT/Bowerbird.app/Contents/Helpers/$name"
   done
   cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/Rocket.icns" \
     "$DIR/assets/CREDITS.md" "$DIR/licenses/OpenCut-MIT.txt" "$APP_OUT/Bowerbird.app/Contents/Resources/"
   APP_BIN="$APP_OUT/Bowerbird.app/Contents/MacOS/Bowerbird"
-  compile_app "$APP_BIN.new"
+  compile_app a64macos "$APP_BIN.new"
   codesign -s - -f "$APP_BIN.new"
   chmod +x "$APP_BIN.new"
   mv "$APP_BIN.new" "$APP_BIN"

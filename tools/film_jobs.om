@@ -1,0 +1,1215 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The film part of the bowerbird program: a 3D scene as a film, clips and pictures joined with sound, and captions on the picture.
+note bowerbird-still draws the 3D frames, bowerbird-film reads the clips, and ffmpeg packs the pictures and the sound.
+const NOT_FOUND ulong 18446744073709551615
+text tmp_srt "/words.srt"
+text c_shot "shot"
+text c_film "film"
+text c_titles "titles"
+text w_same "same"
+text w_still "bowerbird-still"
+text w_facts_tool "bowerbird-film"
+text w_facts "facts"
+text mp4_end ".mp4"
+text o_seconds "seconds="
+text o_turn "turn="
+text o_zoom "zoom="
+text o_sound "sound="
+text assets_near "../assets"
+text assets_mac "../Resources"
+text assets_home "/.local/share/bowerbird/assets"
+text assets_one "/env_sky.ppm"
+text mac_ffmpeg "/opt/homebrew/bin/ffmpeg"
+text e_mp4 "bowerbird: name the new film with .mp4 at the end.\n"
+text e_wide "bowerbird: a film is 128 to 1920 pixels on each side, even numbers, and not more than 1920x1080 in all.\n"
+text e_scene "bowerbird: could not draw that project. The assets folder must be next to the programs folder.\n"
+text e_ffmpeg "bowerbird: ffmpeg is missing, or it could not make the film.\n"
+text e_part "bowerbird: each part is an .mp4, or a .png with its seconds, like card.png@3. Up to 40 parts.\n"
+text e_facts "bowerbird: could not read one of the clips.\n"
+text e_titles "bowerbird: no captions in that file. Use an .srt, like the one bowerbird captions makes.\n"
+note The words that ffmpeg takes: a_ is a whole argument, g_ a piece of one.
+text a_nostdin "-nostdin"
+text g_mark "."
+text a_c_v "-c:v"
+text a_libx264 "libx264"
+text a_preset "-preset"
+text a_medium "medium"
+text a_crf "-crf"
+text a_18 "18"
+text a_profile_v "-profile:v"
+text a_high "high"
+text a_pix_fmt "-pix_fmt"
+text a_yuv420p "yuv420p"
+text a_g "-g"
+text a_30 "30"
+text a_colorspace "-colorspace"
+text a_bt709 "bt709"
+text a_color_primaries "-color_primaries"
+text a_color_trc "-color_trc"
+text a_color_range "-color_range"
+text a_tv "tv"
+text a_movflags "-movflags"
+text a_faststart "+faststart"
+text a_map_metadata "-map_metadata"
+text a_1 "-1"
+text a_fflags "-fflags"
+text a_bitexact "+bitexact"
+text a_n "-n"
+text a_c_a "-c:a"
+text a_aac "aac"
+text a_b_a "-b:a"
+text a_192k "192k"
+text a_ar "-ar"
+text a_48000 "48000"
+text a_f "-f"
+text a_rawvideo "rawvideo"
+text a_rgb24 "rgb24"
+text a_s "-s"
+text g_x "x"
+text a_r "-r"
+text a_i "-i"
+text a_vf "-vf"
+text a_scale_out_color_matrix "scale=out_color_matrix=bt709:out_range=tv"
+text g_video "video "
+text a_loop "-loop"
+text a_1_2 "1"
+text a_framerate "-framerate"
+text a_t "-t"
+text a_filter_complex "-filter_complex"
+text g_mark_2 "["
+text g_v_fps_30_format_yuv420 ":v]fps=30,format=yuv420p,setsar=1,split[a"
+text g_b "][b"
+text g_a "];[a"
+text g_scale "]scale="
+text g_mark_3 ":"
+text g_force_original_aspect ":force_original_aspect_ratio=increase,crop="
+text g_gblur_sigma_28_lutyuv ",gblur=sigma=28,lutyuv=y=val*0.55[c"
+text g_b_2 "];[b"
+text g_force_original_aspect_2 ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos[d"
+text g_c "];[c"
+text g_d "][d"
+text g_overlay_w_w_2_h_h_2_sh "]overlay=(W-w)/2:(H-h)/2:shortest=1,setsar=1,format=yuv420p,trim=duration="
+text g_shown "[v"
+text g_mark_4 "];"
+text g_v "[v"
+text g_s "][s"
+text g_mark_5 "]"
+text g_concat_n "concat=n="
+text g_v_1_a_1_picture_clips ":v=1:a=1[picture][clips]"
+text g_mark_6 ";["
+text g_track ":a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay="
+text g_all_track ":all=1[t"
+text g_mix_clips ";[clips]"
+text g_track_name "[t"
+text g_amix "amix=inputs="
+text g_mixed ":duration=first:normalize=0,alimiter=limit=0.95:level=0[heard]"
+text g_clips_anull_heard ";[clips]anull[heard]"
+text a_map "-map"
+text a_picture "[picture]"
+text a_heard "[heard]"
+text a_0_v_0 "0:v:0"
+text a_0_a "0:a?"
+text g_subtitles "subtitles="
+text g_fontsdir ":fontsdir="
+text g_force_style_fontname_l ":force_style='FontName=Liberation Sans,Bold=1,FontSize=12.5,PrimaryColour=&H00FFFFFF,OutlineColour=&H00181410,BackColour=&H80000000,BorderStyle=1,Outline=1.1,Shadow=0.4,Alignment=2,MarginV=62,MarginL=24,MarginR=24'"
+text g_force_style_fontname_l_2 ":force_style='FontName=Liberation Sans,Bold=1,FontSize=16,PrimaryColour=&H00FFFFFF,OutlineColour=&H00181410,BackColour=&H80000000,BorderStyle=1,Outline=1.2,Shadow=0.5,Alignment=2,MarginV=22,MarginL=30,MarginR=30'"
+text a_copy "copy"
+text g_padded ":a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur="
+text g_cut_sound ",atrim=duration="
+text g_sound_name "[s"
+text g_silence "aevalsrc=0:c=stereo:s=48000:d="
+text g_stereo ",aformat=sample_fmts=fltp:channel_layouts=stereo[s"
+global filmw ulong 8
+note 0 width, 1 height, 2 tenths of a second, 3 turn, 4 zoom in hundredths, 5 the clip has sound, 6 its width, 7 its height
+global rdfd int 64
+global kid long 64
+global parts ulong 205
+note Every part: first argument number, 1 for a picture, hundredths of a second, has sound
+const MOST_SOUNDS ulong 8
+global tracks ulong 24
+note Every recording: argument number, hundredths of a second before it starts, letters in its name
+global words_in uchar 1048576
+global srt_out uchar 2097152
+global srt_n ulong 1
+
+fn same_first a view uchar * n ulong s view uchar * to bool
+  if lt n len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn film_size n ulong to bool
+  cross = n
+  for i ulong n bound 256
+    if eq get extra i 120
+      cross = i
+      break
+    end
+  end
+  if ge cross n
+    ret false
+  end
+  w = number_at extra 0 cross
+  h = number_at extra add cross 1 n
+  put filmw 0 w
+  put filmw 1 h
+  if or or lt w 128 gt w 1920 or lt h 128 gt h 1920
+    ret false
+  end
+  ret and and eq rem w 2 0 eq rem h 2 0 le mul w h 2073600
+end
+
+note Tenths from text such as 8 or 2.5, starting at from. 0 when it is no number.
+fn tenths_at a view uchar * from ulong n ulong to ulong
+  v = ulong 0
+  after = false
+  digits = ulong 0
+  for i ulong sub n from bound 16
+    c = get a add from i
+    if and eq c 46 not after
+      after = true
+      continue
+    end
+    if or lt c 48 gt c 57
+      ret 0
+    end
+    v = add mul v 10 ulong sub c 48
+    if after
+      ret v
+    end
+    digits = add digits 1
+  end
+  if eq digits 0
+    ret 0
+  end
+  ret mul v 10
+end
+
+fn mp4_name k ulong to int
+  if not read_arg k 5
+    say e_args
+    ret 2
+  end
+  if not ends_with destp get cnt 5 mp4_end
+    say e_mp4
+    ret 2
+  end
+  if not new_file
+    say e_exists
+    ret 3
+  end
+  ret 0
+end
+
+fn ffmpeg_start to void
+  put cmd 0 uchar 0
+  put cmd 1 uchar 0
+  put cnt 11 ulong 2
+  if here mac_ffmpeg len mac_ffmpeg
+    arg mac_ffmpeg
+  else
+    arg any_sound
+  end
+  arg ff_quiet
+  arg ff_error
+  arg a_nostdin
+end
+
+fn arg_num v ulong to void
+note One number as an argument of its own. Its length goes in after the digits.
+  p = get cnt 11
+  put cnt 11 add p 2
+  put cmd 0 uchar add get cmd 0 1
+  text_num v
+  arg_close p
+end
+
+note An argument put together from pieces: arg_open, then arg_bytes and text_num, then arg_close.
+fn arg_open to ulong
+  p = get cnt 11
+  put cnt 11 add p 2
+  c = add add ulong get cmd 0 shl ulong get cmd 1 8 1
+  put cmd 0 uchar and c 255
+  put cmd 1 uchar shr c 8
+  ret p
+end
+
+fn arg_close p ulong to void
+  n = sub get cnt 11 add p 2
+  put cmd p uchar and n 255
+  put cmd add p 1 uchar shr n 8
+end
+
+fn piece s view uchar * to void
+  arg_bytes s len s
+end
+
+note Seconds with two places from hundredths.
+fn hundredths v ulong to void
+  text_num div v 100
+  piece g_mark
+  text_num div rem v 100 10
+  text_num rem v 10
+end
+
+note How every film is packed: H.264 that phones and sites take, a key picture each second so cuts are clean, no program names in the file.
+fn pack_args to void
+  arg a_c_v
+  arg a_libx264
+  arg a_preset
+  arg a_medium
+  arg a_crf
+  arg a_18
+  arg a_profile_v
+  arg a_high
+  arg a_pix_fmt
+  arg a_yuv420p
+  arg a_g
+  arg a_30
+  arg a_colorspace
+  arg a_bt709
+  arg a_color_primaries
+  arg a_bt709
+  arg a_color_trc
+  arg a_bt709
+  arg a_color_range
+  arg a_tv
+  arg a_movflags
+  arg a_faststart
+  arg a_map_metadata
+  arg a_1
+  arg a_fflags
+  arg a_bitexact
+  arg a_n
+  arg_start get cnt 5
+  arg_bytes destp get cnt 5
+end
+
+fn sound_args to void
+  arg a_c_a
+  arg a_aac
+  arg a_b_a
+  arg a_192k
+  arg a_ar
+  arg a_48000
+end
+
+fn drop_new code int to int
+note A film that did not finish is removed. Its name was claimed by this run, so nothing of the user's is there.
+  if ne code 0
+    r = unlink destp 0 get cnt 5
+  end
+  ret code
+end
+
+note ---- A 3D scene as a film ----
+fn move_fd from int target int to void
+  r = dupfd from target 0
+end
+
+fn has_art a view uchar * n ulong s view uchar * to bool
+  for i ulong n bound 4096
+    put namep i get a i
+  end
+  m = add n len s
+  if gt add m len assets_one len namep
+    ret false
+  end
+  for i ulong len s
+    put namep add n i get s i
+  end
+  for i ulong len assets_one
+    put namep add m i get assets_one i
+  end
+  ret here namep add m len assets_one
+end
+
+fn arg_assets to void
+note The bundled skies and textures: beside the programs folder, inside the Mac app, or where --install puts them.
+  n = get cnt 4
+  if le n 1900
+    if has_art selfp n assets_near
+      arg2 selfp n assets_near
+      ret
+    end
+    if has_art selfp n assets_mac
+      arg2 selfp n assets_mac
+      ret
+    end
+  end
+  arg2 homep get cnt 0 assets_home
+end
+
+fn shot to int
+  if or lt argcnt 5 gt argcnt 8
+    say e_args
+    ret 2
+  end
+  bad = mp4_name 3
+  if ne bad 0
+    ret bad
+  end
+  if or not read_arg 4 7 not film_size get cnt 7
+    say e_wide
+    ret 2
+  end
+  put filmw 2 40
+  put filmw 3 360
+  put filmw 4 100
+  if gt get filmw 1 get filmw 0
+    note A standing picture sees less to the sides, so step back.
+    put filmw 4 165
+  end
+  for k ulong ulong sub argcnt 5
+    if not read_arg add 5 k 7
+      say e_args
+      ret 2
+    end
+    n = get cnt 7
+    known = false
+    if same_first extra n o_seconds
+      put filmw 2 tenths_at extra len o_seconds n
+      known = and ge get filmw 2 5 le get filmw 2 6000
+    end
+    if same_first extra n o_turn
+      back = eq get extra len o_turn 45
+      from = len o_turn
+      if back
+        from = add from 1
+      end
+      v = number_at extra from n
+      if le v 360
+        known = true
+        put filmw 3 add 360 v
+        if back
+          put filmw 3 sub 360 v
+        end
+      end
+    end
+    if same_first extra n o_zoom
+      v = number_at extra len o_zoom n
+      if and ge v 20 le v 500
+        known = true
+        put filmw 4 div 10000 v
+      end
+    end
+    if not known
+      say e_args
+      ret 2
+    end
+  end
+  total = mul get filmw 2 3
+  team = processors
+  if gt team total
+    team = total
+  end
+  for i ulong team bound 48
+    if lt pipefds fds 0 8 524288 0
+      ret 70
+    end
+    pid = fork
+    if eq pid 0
+      move_fd pair 1 1
+      program_at selfp get cnt 4 w_still
+      arg_assets
+      if not read_arg 2 6
+        exit 2
+      end
+      arg_start get cnt 6
+      arg_bytes words get cnt 6
+      arg dash
+      arg_num get filmw 0
+      arg_num get filmw 1
+      arg_num i
+      arg_num team
+      arg_num total
+      arg_num get filmw 3
+      arg_num get filmw 4
+      become
+    end
+    put kid i pid
+    z = fclose pair 1
+    put rdfd i pair 0
+  end
+  if lt pipefds fds 0 8 524288 0
+    ret 70
+  end
+  packer = fork
+  if eq packer 0
+    move_fd pair 0 0
+    ffmpeg_start
+    arg a_f
+    arg a_rawvideo
+    arg a_pix_fmt
+    arg a_rgb24
+    arg a_s
+    p = arg_open
+    text_num get filmw 0
+    piece g_x
+    text_num get filmw 1
+    arg_close p
+    arg a_r
+    arg a_30
+    arg a_i
+    arg dash
+    arg a_vf
+    arg a_scale_out_color_matrix
+    pack_args
+    become
+  end
+  z = fclose pair 0
+  sink = pair 1
+  size = mul mul get filmw 0 get filmw 1 3
+  good = true
+  for f ulong total bound 18000
+    from = get rdfd rem f team
+    left = size
+    while gt left 0 bound 4294967296
+      want_now = left
+      if gt want_now len io
+        want_now = len io
+      end
+      r = read from io 0 want_now
+      if le r 0
+        good = false
+        break
+      end
+      if not write_all sink io ulong r
+        good = false
+        break
+      end
+      left = sub left ulong r
+    end
+    if not good
+      break
+    end
+  end
+  z = fclose sink
+  for i ulong team bound 48
+    z = fclose get rdfd i
+  end
+  drawn = true
+  for i ulong team bound 48
+    if ne finished get kid i 0
+      drawn = false
+    end
+  end
+  packed = finished packer
+  if or not good not drawn
+    say e_scene
+    ret drop_new 40
+  end
+  if ne packed 0
+    say e_ffmpeg
+    ret drop_new 41
+  end
+  ret 0
+end
+
+note ---- What a clip is ----
+fn clip_facts a view uchar * n ulong to bool
+note Size and sound of the clip named in a, into filmw 5 to 7.
+  if lt pipefds fds 0 8 524288 0
+    ret false
+  end
+  pid = fork
+  if eq pid 0
+    move_fd pair 1 1
+    program_at selfp get cnt 4 w_facts_tool
+    arg w_facts
+    arg_start n
+    arg_bytes a n
+    become
+  end
+  z = fclose pair 1
+  m = ulong 0
+  while lt m len io bound 65537
+    r = read pair 0 io m sub len io m
+    if le r 0
+      break
+    end
+    m = add m ulong r
+  end
+  z = fclose pair 0
+  if or ne finished pid 0 not same_first io m g_video
+    ret false
+  end
+  note video START LENGTH STEP SCALE WIDTH HEIGHT and the nine numbers of its turn
+  p = ulong 6
+  turned_by = ulong 0
+  for k ulong 15
+    v = ulong 0
+    while lt p m bound 32
+      c = get io p
+      p = add p 1
+      if or lt c 48 gt c 57
+        break
+      end
+      v = add mul v 10 ulong sub c 48
+    end
+    if eq k 1
+      note Its length in hundredths of a second, rounded up.
+      put parts 200 div add v 1199 1200
+    end
+    if eq k 4
+      put filmw 6 v
+    end
+    if eq k 5
+      put filmw 7 v
+    end
+    if eq k 7
+      turned_by = v
+    end
+  end
+  if ne turned_by 0
+    v = get filmw 6
+    put filmw 6 get filmw 7
+    put filmw 7 v
+  end
+  put filmw 5 0
+  for i ulong m bound 65536
+    if and eq get io i 10 lt add i 6 m
+      if and and eq get io add i 1 115 eq get io add i 2 111 eq get io add i 3 117
+        put filmw 5 1
+      end
+    end
+  end
+  ret and gt get filmw 6 0 gt get filmw 7 0
+end
+
+note ---- Clips and pictures joined into one film ----
+fn sound_facts slot ulong n ulong j ulong to bool
+note sound=voice.wav@2.5 starts after two and a half seconds. True when the file is there.
+  row = mul j 3
+  put tracks row slot
+  put tracks add row 1 0
+  z = n
+  for i ulong n bound 4096
+    if and eq get words i 64 gt i add len o_sound 5
+      if or eq get words sub i 4 46 eq get words sub i 5 46
+        put tracks add row 1 mul 10 tenths_at words add i 1 n
+        z = i
+        if and eq get tracks add row 1 0 ne get words add i 1 48
+          ret false
+        end
+      end
+    end
+  end
+  z = sub z len o_sound
+  put tracks add row 2 z
+  for i ulong z bound 4096
+    put words i get words add i len o_sound
+  end
+  ret here words z
+end
+
+fn film to int
+  if or lt argcnt 5 gt argcnt 52
+    say e_args
+    ret 2
+  end
+  bad = mp4_name 2
+  if ne bad 0
+    ret bad
+  end
+  if not read_arg 3 7
+    say e_wide
+    ret 2
+  end
+  same_size = same_word extra get cnt 7 w_same
+  if not same_size
+    if not film_size get cnt 7
+      say e_wide
+      ret 2
+    end
+  end
+  count = ulong 0
+  sounds = ulong 0
+  for k ulong ulong sub argcnt 4
+    slot = add 4 k
+    if not read_arg slot 6
+      say e_args
+      ret 2
+    end
+    n = get cnt 6
+    if same_first words n o_sound
+      if or ge sounds MOST_SOUNDS eq n len o_sound
+        say e_args
+        ret 2
+      end
+      if not sound_facts slot n sounds
+        say e_facts
+        ret 42
+      end
+      sounds = add sounds 1
+      continue
+    end
+    if ge count 40
+      say e_part
+      ret 2
+    end
+    row = mul count 5
+    put parts row slot
+    put parts add row 1 0
+    put parts add row 2 300
+    put parts add row 4 n
+    note A picture may say how long it stays: card.png@2.5
+    for i ulong n bound 4096
+      if and eq get words i 64 gt i 4
+        if and and eq get words sub i 4 46 eq get words sub i 3 112 and eq get words sub i 2 110 eq get words sub i 1 103
+          put parts add row 2 mul 10 tenths_at words add i 1 n
+          put parts add row 4 i
+        end
+      end
+    end
+    n = get parts add row 4
+    if ends_with words n png_end
+      put parts add row 1 1
+      if or eq get parts add row 2 0 gt get parts add row 2 60000
+        say e_part
+        ret 2
+      end
+      if not here words n
+        say e_facts
+        ret 42
+      end
+      if and same_size eq count 0
+        first_picture n
+      end
+    else
+      if not ends_with words n mp4_end
+        say e_part
+        ret 2
+      end
+      if not clip_facts words n
+        say e_facts
+        ret 42
+      end
+      put parts add row 3 get filmw 5
+      put parts add row 2 get parts 200
+      if and same_size eq count 0
+        first_clip
+      end
+    end
+    count = add count 1
+  end
+  if eq count 0
+    say e_part
+    ret 2
+  end
+  pid = fork
+  if eq pid 0
+    film_args count sounds
+    become
+  end
+  if ne finished pid 0
+    say e_ffmpeg
+    ret drop_new 41
+  end
+  ret 0
+end
+
+fn first_clip to void
+note The film takes the size of its first clip, made even, and no larger than 1920x1080 in all.
+  w = get filmw 6
+  h = get filmw 7
+  for k ulong 64
+    if and and le w 1920 le h 1920 le mul w h 2073600
+      break
+    end
+    w = div mul w 31 32
+    h = div mul h 31 32
+  end
+  put filmw 0 mul div w 2 2
+  put filmw 1 mul div h 2 2
+end
+
+fn first_picture n ulong to void
+note A film that begins with a picture is upright or wide, as the picture is.
+  put filmw 0 1920
+  put filmw 1 1080
+  fd = fopen words 0 n 0 0
+  if lt fd 0
+    ret
+  end
+  r = read int fd io 0 24
+  z = fclose int fd
+  if lt r 24
+    ret
+  end
+  w = ulong 0
+  h = ulong 0
+  for i ulong 4
+    w = or shl w 8 ulong get io add 16 i
+    h = or shl h 8 ulong get io add 20 i
+  end
+  if gt h w
+    put filmw 0 1080
+    put filmw 1 1920
+  end
+end
+
+fn film_args count ulong sounds ulong to void
+  ffmpeg_start
+  for i ulong count bound 40
+    row = mul i 5
+    r = read_arg get parts row 6
+    if ne get parts add row 1 0
+      arg a_loop
+      arg a_1_2
+      arg a_framerate
+      arg a_30
+      arg a_t
+      p = arg_open
+      hundredths get parts add row 2
+      arg_close p
+    end
+    arg ff_in
+    arg_start get parts add row 4
+    arg_bytes words get parts add row 4
+  end
+  for j ulong sounds bound MOST_SOUNDS
+    r = read_arg get tracks mul j 3 6
+    arg ff_in
+    n = get tracks add mul j 3 2
+    arg_start n
+    for i ulong n bound 4096
+      put words i get words add i len o_sound
+    end
+    arg_bytes words n
+  end
+  arg a_filter_complex
+  g = arg_open
+  for i ulong count bound 40
+    piece g_mark_2
+    text_num i
+    note The empty sides show the same picture, soft and darker, so no part of the film is blank.
+    piece g_v_fps_30_format_yuv420
+    text_num i
+    piece g_b
+    text_num i
+    piece g_a
+    text_num i
+    piece g_scale
+    film_wh g_mark_3
+    piece g_force_original_aspect
+    film_wh g_mark_3
+    piece g_gblur_sigma_28_lutyuv
+    text_num i
+    piece g_b_2
+    text_num i
+    piece g_scale
+    film_wh g_mark_3
+    piece g_force_original_aspect_2
+    text_num i
+    piece g_c
+    text_num i
+    piece g_d
+    text_num i
+    piece g_overlay_w_w_2_h_h_2_sh
+    hundredths get parts add mul i 5 2
+    piece g_shown
+    text_num i
+    piece g_mark_4
+    note Each part's sound is as long as its picture, or a later part would be heard too early.
+    if ne get parts add mul i 5 3 0
+      piece g_mark_2
+      text_num i
+      piece g_padded
+      hundredths get parts add mul i 5 2
+      piece g_cut_sound
+      hundredths get parts add mul i 5 2
+      piece g_sound_name
+    else
+      piece g_silence
+      hundredths get parts add mul i 5 2
+      piece g_stereo
+    end
+    text_num i
+    piece g_mark_4
+  end
+  for i ulong count bound 40
+    piece g_v
+    text_num i
+    piece g_s
+    text_num i
+    piece g_mark_5
+  end
+  piece g_concat_n
+  text_num count
+  piece g_v_1_a_1_picture_clips
+  if ne sounds 0
+    for j ulong sounds bound MOST_SOUNDS
+      piece g_mark_6
+      text_num add count j
+      piece g_track
+      text_num mul 10 get tracks add mul j 3 1
+      piece g_all_track
+      text_num j
+      piece g_mark_5
+    end
+    piece g_mix_clips
+    for j ulong sounds bound MOST_SOUNDS
+      piece g_track_name
+      text_num j
+      piece g_mark_5
+    end
+    piece g_amix
+    text_num add sounds 1
+    piece g_mixed
+  else
+    piece g_clips_anull_heard
+  end
+  arg_close g
+  arg a_map
+  arg a_picture
+  arg a_map
+  arg a_heard
+  sound_args
+  pack_args
+end
+
+fn film_wh between view uchar * to void
+  text_num get filmw 0
+  piece between
+  text_num get filmw 1
+end
+
+note ---- Captions on the picture ----
+fn out_text s view uchar * n ulong to void
+  p = get srt_n 0
+  if gt add p n len srt_out
+    ret
+  end
+  for i ulong n bound 1048576
+    put srt_out add p i get s i
+  end
+  put srt_n 0 add p n
+end
+
+fn out_words from ulong until ulong to void
+  p = get srt_n 0
+  if gt add p sub until from len srt_out
+    ret
+  end
+  for i ulong sub until from bound 1048576
+    c = get words_in add from i
+    if lt c 32
+      c = 32
+    end
+    put srt_out add p i c
+  end
+  put srt_n 0 add p sub until from
+end
+
+fn out_time ms ulong to void
+  put cnt 11 0
+  secs = div ms 1000
+  row = new ulong 3 0
+  put row 0 div secs 3600
+  put row 1 rem div secs 60 60
+  put row 2 rem secs 60
+  for i ulong 3
+    if lt get row i 10
+      arg_bytes zero 1
+    end
+    text_num get row i
+    if lt i 2
+      arg_bytes colon 1
+    end
+  end
+  arg_bytes comma 1
+  ms_left = rem ms 1000
+  if lt ms_left 100
+    arg_bytes zero 1
+  end
+  if lt ms_left 10
+    arg_bytes zero 1
+  end
+  text_num ms_left
+  out_text cmd get cnt 11
+end
+
+fn time_at p ulong n ulong to ulong
+note Milliseconds of hh:mm:ss,mmm at p, or NOT_FOUND.
+  if gt add p 12 n
+    ret NOT_FOUND
+  end
+  v = new ulong 4 0
+  k = ulong 0
+  for i ulong 12
+    c = get words_in add p i
+    if or or eq i 2 eq i 5 eq i 8
+      k = add k 1
+      continue
+    end
+    if or lt c 48 gt c 57
+      ret NOT_FOUND
+    end
+    put v k add mul get v k 10 ulong sub c 48
+  end
+  ret add mul add mul add mul get v 0 60 get v 1 60 get v 2 1000 get v 3
+end
+
+fn line_end p ulong n ulong to ulong
+  q = p
+  while and lt q sub n 1 ne get words_in q 10 bound 1048577
+    q = add q 1
+  end
+  ret q
+end
+
+note One caption in short pieces that can be read on a phone. Each piece stays as long as its share of the letters.
+fn short_captions from ulong until ulong start ulong stop ulong most ulong number ulong to ulong
+  a = from
+  shown = number
+  whole = sub until from
+  while lt a until bound 1048576
+    while lt a until bound 1048576
+      if gt get words_in a 32
+        break
+      end
+      a = add a 1
+    end
+    if ge a until
+      break
+    end
+    b = until
+    if gt sub until a most
+      note Share what is left evenly, so that no word stands alone at the end.
+      left = sub until a
+      pieces = div add left sub most 1 most
+      aim = add a div left pieces
+      b = aim
+      while lt b until bound 1048576
+        if le get words_in b 32
+          break
+        end
+        b = add b 1
+      end
+      if gt sub b a most
+        b = aim
+        while gt b add a 1 bound 1048576
+          if le get words_in b 32
+            break
+          end
+          b = sub b 1
+        end
+        if le b add a 1
+          b = aim
+        end
+      end
+    end
+    t0 = add start div mul sub stop start sub a from whole
+    t1 = add start div mul sub stop start sub b from whole
+    if eq b until
+      t1 = stop
+    end
+    shown = add shown 1
+    put cnt 11 0
+    text_num shown
+    arg_bytes nl 1
+    out_text cmd get cnt 11
+    out_time t0
+    out_text arrow len arrow
+    out_time t1
+    out_text nl 1
+    out_words a b
+    out_text nl 1
+    out_text nl 1
+    a = b
+  end
+  ret shown
+end
+
+fn read_captions n ulong most ulong to ulong
+note Every line with a time and an arrow starts a caption. Its words go on to the next empty line.
+  p = ulong 0
+  shown = ulong 0
+  while lt p n bound 1048576
+    q = line_end p n
+    t0 = time_at p n
+    if and ne t0 NOT_FOUND lt add p 29 n
+      t1 = time_at add p 17 n
+      if and ne t1 NOT_FOUND gt t1 t0
+        a = add q 1
+        b = a
+        while lt b n bound 1048576
+          e = line_end b n
+          if le e add b 1
+            blank = true
+            for i ulong sub e b bound 2
+              if gt get words_in add b i 32
+                blank = false
+              end
+            end
+            if blank
+              break
+            end
+          end
+          b = add e 1
+        end
+        if gt b n
+          b = n
+        end
+        if gt b a
+          shown = short_captions a b t0 t1 most shown
+        end
+        p = b
+        continue
+      end
+    end
+    p = add q 1
+  end
+  ret shown
+end
+
+fn plain_path a view uchar * n ulong to bool
+note Letters that need no care inside a filter.
+  for i ulong n bound 4096
+    c = get a i
+    ok = or or and ge c 48 le c 57 and ge c 65 le c 90 and ge c 97 le c 122
+    ok = or ok or or eq c 47 eq c 46 or eq c 45 eq c 95
+    if not ok
+      ret false
+    end
+  end
+  ret true
+end
+
+fn titles to int
+  if ne argcnt 5
+    say e_args
+    ret 2
+  end
+  bad = mp4_name 4
+  if ne bad 0
+    ret bad
+  end
+  if not read_arg 2 6
+    say e_args
+    ret 2
+  end
+  if not clip_facts words get cnt 6
+    say e_facts
+    ret 42
+  end
+  upright = gt get filmw 7 get filmw 6
+  most = ulong 64
+  if upright
+    most = 34
+  end
+  if not read_arg 3 6
+    say e_args
+    ret 2
+  end
+  fd = fopen words 0 get cnt 6 0 0
+  n = ulong 0
+  if ge fd 0
+    while lt n len words_in bound 1048577
+      r = read int fd words_in n sub len words_in n
+      if le r 0
+        break
+      end
+      n = add n ulong r
+    end
+    z = fclose int fd
+  end
+  if lt n 30
+    say e_titles
+    ret 43
+  end
+  if eq read_captions n most 0
+    say e_titles
+    ret 43
+  end
+  if not make_temp
+    ret 70
+  end
+  temp_name tmp_srt
+  dst = fopen namep 0 get cnt 9 193 384
+  ok = false
+  if ge dst 0
+    ok = true
+    p = ulong 0
+    m = get srt_n 0
+    while lt p m bound 2097153
+      r = write int dst srt_out p sub m p
+      if le r 0
+        ok = false
+        break
+      end
+      p = add p ulong r
+    end
+    z = fclose int dst
+  end
+  code = int 41
+  if ok
+    pid = fork
+    if eq pid 0
+      title_args upright
+      become
+    end
+    code = finished pid
+  end
+  temp_name tmp_srt
+  r = unlink namep 0 get cnt 9
+  r = rmdir tmpd 0 get cnt 8
+  if ne code 0
+    say e_ffmpeg
+    ret drop_new 41
+  end
+  ret 0
+end
+
+fn title_args upright bool to void
+  ffmpeg_start
+  r = read_arg 2 6
+  arg ff_in
+  arg_start get cnt 6
+  arg_bytes words get cnt 6
+  arg a_map
+  arg a_0_v_0
+  arg a_map
+  arg a_0_a
+  arg a_vf
+  g = arg_open
+  piece g_subtitles
+  arg_bytes namep get cnt 9
+  if plain_path selfp get cnt 4
+    piece g_fontsdir
+    arg_bytes selfp get cnt 4
+    piece assets_near
+  end
+  note Bold white letters with a dark edge. On a standing film they are larger and stay above the buttons that phones draw.
+  if upright
+    piece g_force_style_fontname_l
+  else
+    piece g_force_style_fontname_l_2
+  end
+  arg_close g
+  arg a_c_a
+  arg a_copy
+  pack_args
+end
+
+fn film_command n ulong to int
+note Do the job that the first word names. -1 when it is not one of these.
+  if same_word extra n c_shot
+    ret shot
+  end
+  if same_word extra n c_film
+    ret film
+  end
+  if same_word extra n c_titles
+    ret titles
+  end
+  ret -1
+end

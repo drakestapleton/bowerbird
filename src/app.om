@@ -508,7 +508,7 @@ end
 end
 
 fn dispatch tag ulong to void
-if and ge tag 300 le tag 304
+if and ge tag 300 le tag 310
 create_action tag
 ret
 end
@@ -1201,7 +1201,8 @@ dispatch 18
 end
 end
 
-fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+note Every call from the window arrives here: 0 a control was used, 1 a timer, 2 the window or a text changed, 3 and 4 mouse and keys.
+fn app_callback k ulong a ulong b ulong c ulong d ulong to ulong
 if eq k 2
 if or eq b sel first_mouse eq b sel accepts_focus
 ret 1

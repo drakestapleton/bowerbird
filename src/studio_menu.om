@@ -128,6 +128,9 @@ command_item movies split_name empty_label 261
 command_item movies trim_start_name empty_label 262
 command_item movies trim_end_name empty_label 263
 command_item movies delete_clip_name empty_label 264
+command_item movies add_part_menu empty_label 307
+command_item movies add_sound_menu empty_label 308
+command_item movies add_titles_menu empty_label 309
 command_item movies video_back_menu empty_label 256
 put ui 59 movies
 pictures = new_menu bar image_menu
@@ -141,6 +144,9 @@ made = new_menu bar create_menu
 command_item made create_picture_menu empty_label 300
 command_item made create_sky_menu empty_label 301
 command_item made open_sky_menu empty_label 304
+command_item made create_upright_menu empty_label 306
+command_item made create_wide_menu empty_label 305
+command_item made create_voice_menu empty_label 310
 command_item made create_words_menu empty_label 302
 command_item made create_stop_menu empty_label 303
 set1 get ui 0 set_menu bar

@@ -1,6 +1,8 @@
 # Bowerbird
 
-Bowerbirds collect bright things and build a stage out of them. Bowerbird is my studio for making things on an Apple Silicon Mac: 3D scenes, animation, video, pictures and captions, with Omega Diffusion built in to draw what you describe.
+Bowerbirds collect bright things and build a stage out of them. Bowerbird is my studio for making 3D scenes, animation, films, pictures and captions, with Omega Diffusion built in to draw what you describe. It runs in a window on Linux, on ARM64 and x86-64, and there is a Mac version.
+
+![Bowerbird on Linux: the Coast scene in the Ink style, with its tools](docs/window.jpg)
 
 ![A satin bowerbird with blue beads, drawn by Bowerbird on a CPU](docs/bird.jpg)
 
@@ -10,16 +12,16 @@ I drew this with Bowerbird on December 30, 2026, on a CPU with no graphics card,
 bowerbird picture bird.png "a satin bowerbird beside its bower of twigs decorated with blue bottle caps and flowers, forest floor, soft morning light, photograph" 512x512 11
 ```
 
-Everything is written in [Omega](https://omegese.com). There is no Python, no CUDA and no web service. I use artificial intelligence in my work on it.
+Everything is written in [Omega](https://omegese.com). On Linux that includes the window itself: the menus, buttons, letters, file panels and pictures are drawn by Omega code that talks to the display directly, with no toolkit. There is no Python, no CUDA and no web service. I use artificial intelligence in my work on it.
 
 ## What it does
 
 | Part | What you can do |
 | --- | --- |
 | **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Export PNG, GIF, OBJ and USD. |
-| **Video** | Cut and trim an MP4 without losing quality. |
+| **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
-| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Get captions from the speech in a video. |
+| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Have words read aloud. Get captions from the speech in a video. |
 
 ![A sunrise lake drawn from words, then the same lake behind and on a 3D rocket](docs/sky-scene.jpg)
 
@@ -35,13 +37,16 @@ These are six of the [example projects](examples), rendered by `bowerbird-still`
 | --- | --- |
 | 3D, animation, project files, video cutting rules | Tests pass on Linux ARM64 and passed on an Apple M2 |
 | The Mac app before the Create menu | Passed its full window check on an Apple M2 on December 30, 2026 ([record](evidence/video/README.md)) |
+| The app on Linux x86-64, window and menus | Passed its full window check on December 30, 2026, on a virtual screen, and I used the menus with a mouse there |
+| The app on Linux ARM64 | Every check in a real window passed on a DGX Spark on December 30, 2026. The window is the same picture there and on x86-64, pixel for pixel |
+| Film commands | Tests pass on Linux x86-64 |
 | The Mac app with the Create menu | **Compiled, not run yet** |
 | Drawing on a CPU, skies, speech, listening, captions | Run on a DGX Spark (Linux ARM64) on December 30, 2026 |
 | The same programs on a Mac and on Linux x86-64 | Compiled, not run yet |
-| 3D scenes on Linux x86-64 | **Not working.** The scene test fails there, under an x86-64 emulator |
+| 3D scenes on Linux x86-64 | Work with Omega 2.1.5. **Older compilers build a program that fails its tests** |
 | Drawing on the GB10 GPU | Compiled here. It ran in my omega-mv repository, not from this one |
 
-The app is signed only for local use and Apple has not notarized it. It has no autosave. Projects do not store a described sky, so keep the PNG.
+The Mac app is signed only for local use and Apple has not notarized it. It has no autosave. Projects do not store a described sky, so keep the PNG.
 
 ## Build it
 
@@ -49,12 +54,14 @@ You need the [Omega compiler](https://omegese.com/CURRENT.tsv) at `~/.local/bin/
 
 ```sh
 sh build.sh              # tests, no window and no model needed
-sh build.sh --app        # tests, then build/Bowerbird.app on an Apple Silicon Mac
+sh build.sh --app        # tests, then build/Bowerbird/ on Linux or build/Bowerbird.app on an Apple Silicon Mac
 sh build.sh --engine     # the bowerbird command and its programs, in build/
 sh build.sh --install    # copy those programs to ~/.local/bin
 ```
 
-Then `open build/Bowerbird.app`.
+On Linux, run `build/Bowerbird/Bowerbird`. The folder can be moved anywhere. It needs an X11 display, or XWayland, and `ffmpeg` for films. `BOWERBIRD_SCALE=2` makes everything twice as large for a sharp screen. On a Mac, `open build/Bowerbird.app`.
+
+On x86-64 the build uses the multiply-add instruction when the computer has it. The pictures are the same to the last byte and draw about four times faster.
 
 ## Models
 
@@ -76,7 +83,10 @@ A small Mac can ask a bigger computer to draw. Build and install Bowerbird there
 bowerbird picture NEW.png "what to draw" [WIDTHxHEIGHT] [SEED]
 bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
-bowerbird say NEW.wav "One English sentence." [VOICE]
+bowerbird say NEW.wav "English text." [VOICE]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
+bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
+bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
 bowerbird check PICTURE.png
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
 ```
@@ -97,6 +107,8 @@ It never writes over a file. The same words, size and seed give the same picture
 The [video and picture guide](VIDEO.md) covers the other two workspaces.
 
 ## Controls
+
+On Linux, use Ctrl where this says Command.
 
 | Action | Control |
 | --- | --- |
@@ -140,17 +152,23 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 | Armatures | Rest bones, a single vertex-group armature modifier, bone rotation, location on unconnected bones | Bone scale, connected-bone location, bone constraints, inverse kinematics settings |
 | Actions | Legacy actions and slotted actions with one layer and strip | NLA, multiple layers or strips, F-curve modifiers |
 
-The app cannot write `.blend` files, run Blender add-ons, render with Cycles or EEVEE, or evaluate Blender's Geometry Nodes, fluids, particles or full physics. Gzip files use the macOS zlib. Zstandard files, the default for compressed Blender 3.0 and later, need an existing Homebrew `zstd` at `/opt/homebrew/opt/zstd`.
+The app cannot write `.blend` files, run Blender add-ons, render with Cycles or EEVEE, or evaluate Blender's Geometry Nodes, fluids, particles or full physics. On Linux, Omega code unpacks both kinds of compressed file. On a Mac, gzip files use the system zlib, and Zstandard files, the default for compressed Blender 3.0 and later, need an existing Homebrew `zstd` at `/opt/homebrew/opt/zstd`.
 
 ## Checks in a real window
 
-The native check opens a real AppKit window on a Mac. Use a fresh home for every run. `BOWERBIRD_BACKGROUND=1` keeps the window transparent and behind others. `BOWERBIRD_CHECK_PANELS=1` also opens and cancels the file panels.
+The app can check itself in its own window. It clicks, types and drags through every part, and reads its files back. Use a fresh home for every run. `BOWERBIRD_CHECK_PANELS=1` also opens and cancels the file panels. On a Mac, `BOWERBIRD_BACKGROUND=1` keeps the window transparent and behind others.
 
 ```sh
+# Linux: makes its own test clip and picture, then runs the four parts side by side on virtual screens
+sh tests/window.sh
+
+# Mac
 check_home=$(mktemp -d)
 HOME="$check_home" BOWERBIRD_CHECK=1 BOWERBIRD_BACKGROUND=1 \
   "$PWD/build/Bowerbird.app/Contents/MacOS/Bowerbird"
 ```
+
+On a Mac the video part needs a clip of at least 20 seconds with sound at `$HOME/bowerbird-out/clip.mp4`, the picture part a PNG at `$HOME/bowerbird-out/banner.png`. They say NOT_RUN without them. `BOWERBIRD_CHECK_A=1`, `_B`, `_C` or `_D` runs one quarter of it.
 
 Set `BLEND_FIXTURES` to a folder of uncompressed `.raw` Blender files to run the import tests. They expect the files listed in the [record](evidence/expanded/README.md).
 
@@ -158,9 +176,11 @@ Set `BLEND_FIXTURES` to a folder of uncompressed `.raw` Blender files to run the
 
 | Folder | What it holds |
 | --- | --- |
-| `src/` | The app: 3D core, renderer, video, pictures, the Create menu and the Mac window |
+| `src/` | The app: 3D core, renderer, video, pictures and the Create menu |
+| `src/linux/`, `src/mac/` | The window on each system |
+| `src/film/` | Reading and writing MP4 files |
 | `engine/` | [Omega Diffusion](engine/README.md) and speech |
-| `tools/` | The `bowerbird` command and the renderer with no window |
+| `tools/` | The `bowerbird` command, the film tools and the renderer with no window |
 | `tests/`, `evidence/` | Tests, and the records of earlier runs |
 | `assets/`, `examples/` | Bundled art and example projects |
 
@@ -168,6 +188,6 @@ Set `BLEND_FIXTURES` to a folder of uncompressed `.raw` Blender files to run the
 
 ## Licenses and credits
 
-My code is [MIT](LICENSE). The speech code is [Apache-2.0 with LLVM exceptions](engine/voice/LICENSE). `src/video_core.om` is ported from [OpenCut classic](https://github.com/OpenCut-app/opencut-classic), also MIT, with its [own notice](licenses/OpenCut-MIT.txt). The bundled panoramas and textures are CC0 from Poly Haven, ambientCG and the Blender community ([credits](assets/CREDITS.md)). See the [notice](NOTICE).
+My code is [MIT](LICENSE). The speech code is [Apache-2.0 with LLVM exceptions](engine/voice/LICENSE). `src/video_core.om` is ported from [OpenCut classic](https://github.com/OpenCut-app/opencut-classic), also MIT, with its [own notice](licenses/OpenCut-MIT.txt). The letters on Linux are Liberation Sans, under the [SIL Open Font License](licenses/Liberation-OFL.txt). The bundled panoramas and textures are CC0 from Poly Haven, ambientCG and the Blender community ([credits](assets/CREDITS.md)). See the [notice](NOTICE).
 
 Bowerbird is independent. It is not affiliated with or endorsed by the Blender Foundation or OpenCut.

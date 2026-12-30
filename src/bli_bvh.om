@@ -203,6 +203,45 @@ end
 ret cast_world dst ray
 end
 
+note One ray against the box of a node: how far away it enters, or FAR_AWAY when it misses or enters no nearer than best.
+note cast_line holds the ray: 0 to 2 where it starts, 3 to 5 one over its direction, 6 to 8 not zero where it runs along that side.
+const FAR_AWAY f64 1000000000000.0
+global cast_line f64 9
+fn box_entry node ulong best f64 to bool
+o = mul node 6
+near_t = 0.0f64
+far_t = 1000000000000.0f64
+for k ulong 3
+low = sub get bvh_bounds add o k get cast_line k
+high = sub get bvh_bounds add add o k 3 get cast_line k
+if ne get cast_line add 6 k 0.0f64
+if or gt low 0.0f64 lt high 0.0f64
+ret false
+end
+else
+inv = get cast_line add 3 k
+low = mul low inv
+high = mul high inv
+near_t = fmax near_t fmin low high
+far_t = fmin far_t fmax low high
+end
+end
+if gt near_t far_t
+ret false
+end
+ret lt near_t best
+end
+
+fn cast_axis k ulong start f64 d f64 to void
+put cast_line k start
+put cast_line add 3 k 0.0f64
+put cast_line add 6 k 1.0f64
+if ge fabs d EPS
+put cast_line add 3 k div 1.0f64 d
+put cast_line add 6 k 0.0f64
+end
+end
+
 fn cast_world dst edit MeshHit ray view Ray3 to int
 put dst hit 0
 put dst tri_idx uint 0
@@ -212,11 +251,13 @@ put dst v 0.0f64
 put dst nx 0.0f64
 put dst ny 0.0f64
 put dst nz 0.0f64
+cast_axis 0 get ray ox get ray dx
+cast_axis 1 get ray oy get ray dy
+cast_axis 2 get ray oz get ray dz
 
 stk = new ulong 64 ulong 0
 sp = ulong 1
 put stk 0 ulong 0
-box = new Aabb3 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
 bh = new HitInfo 0 0.0f64 0.0f64 0.0f64
 v0 = new Vec3 0.0f64 0.0f64 0.0f64
 v1 = new Vec3 0.0f64 0.0f64 0.0f64
@@ -226,23 +267,15 @@ nrm = new Vec3 0.0f64 0.0f64 0.0f64
 while gt sp 0 bound 4294967295
 sp = sub sp 1
 nd = get stk sp
-bvh_load_aabb box nd
-if eq ray_aabb bh ray box 0
-continue
-end
-if ge get bh t get dst t
+if not box_entry nd get dst t
 continue
 end
 mo = mul nd 4
 if eq get bvh_meta add mo 3 uint 1
 first = ulong get bvh_meta mo
-cnt = ulong get bvh_meta add mo 2
-for k ulong cnt bound 2147483647
+for k ulong ulong get bvh_meta add mo 2 bound 2147483647
 ti = ulong get bvh_order add first k
-t3 = mul ti 3
-world_vert v0 ulong get world_t t3
-world_vert v1 ulong get world_t add t3 1
-world_vert v2 ulong get world_t add t3 2
+load_corners v0 v1 v2 ti
 if eq ray_triangle bh ray v0 v1 v2 1
 if lt get bh t get dst t
 put dst hit 1
@@ -250,10 +283,6 @@ put dst tri_idx uint ti
 put dst t get bh t
 put dst u get bh u
 put dst v get bh v
-mesh_tri_normal nrm v0 v1 v2
-put dst nx get nrm x
-put dst ny get nrm y
-put dst nz get nrm z
 end
 end
 end
@@ -266,5 +295,20 @@ sp = add sp 1
 end
 end
 end
+if eq get dst hit 1
+note Only the nearest one needs its direction.
+load_corners v0 v1 v2 ulong get dst tri_idx
+mesh_tri_normal nrm v0 v1 v2
+put dst nx get nrm x
+put dst ny get nrm y
+put dst nz get nrm z
+end
 ret get dst hit
+end
+
+fn load_corners v0 edit Vec3 v1 edit Vec3 v2 edit Vec3 ti ulong to void
+t3 = mul ti 3
+world_vert v0 ulong get world_t t3
+world_vert v1 ulong get world_t add t3 1
+world_vert v2 ulong get world_t add t3 2
 end

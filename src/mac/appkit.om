@@ -1,0 +1,154 @@
+note SPDX-License-Identifier: MIT
+note The Mac side of the window: AppKit itself, reached through its own runtime.
+text appkit_path "/System/Library/Frameworks/AppKit.framework/AppKit"
+text foundation_path "/System/Library/Frameworks/Foundation.framework/Foundation"
+text get_class "objc_getClass"
+text reg_name "sel_registerName"
+text send_msg "objc_msgSend"
+text make_pair "objc_allocateClassPair"
+text add_method "class_addMethod"
+text reg_pair "objc_registerClassPair"
+text get_env "getenv"
+text str_copy "strlcpy"
+text test_var "BOWERBIRD_CHECK"
+text sig_event "v@:@"
+text bool_focus "B@:"
+text bool_event "B@:@"
+text helper_part "/Contents/Helpers/bowerbird"
+text films_folder "/Movies/Bowerbird"
+text films_words "Movies > Bowerbird"
+
+fn pack_c s view uchar * to ulong
+for i ulong len s
+put cstr i get s i
+end
+put cstr len s uchar 0
+ret ulong libptr cstr 0 512
+end
+
+fn invoke p ulong to ulong
+unused = libcall p regs 0 128
+ret bitcast ulong reg_float 0
+end
+
+fn symbol s view uchar * to ulong
+reg 0 18446744073709551614
+reg 8 pack_c s
+ret invoke ulong libfn 1
+end
+
+fn named idx ulong s view uchar * to ulong
+reg 0 pack_c s
+ret invoke get runtime idx
+end
+
+fn cls s view uchar * to ulong
+ret named 0 s
+end
+
+fn sel s view uchar * to ulong
+ret named 1 s
+end
+
+fn subclass parent ulong name view uchar * to ulong
+reg 0 parent
+reg 8 pack_c name
+reg 16 0
+ret invoke get runtime 3
+end
+
+fn method c ulong name view uchar * callback ulong to void
+m = sel name
+if eq m sel first_mouse
+reg 24 pack_c bool_event
+else
+if eq m sel accepts_focus
+reg 24 pack_c bool_focus
+else
+reg 24 pack_c sig_event
+end
+end
+reg 0 c
+reg 8 m
+reg 16 callback
+ok = invoke get runtime 4
+if eq and ok 1 0
+exit 51
+end
+end
+
+fn register_classes to void
+dc = subclass cls ns_obj ns_delegate
+method dc on_action ulong libfn 2
+method dc on_tick ulong libfn 3
+method dc on_close ulong libfn 4
+method dc on_resize ulong libfn 4
+method dc text_changed ulong libfn 4
+reg 0 dc
+unused = invoke get runtime 5
+put ui 6 make_obj dc
+vc = subclass cls ns_iv ns_canvas
+method vc first_mouse ulong libfn 4
+method vc accepts_focus ulong libfn 4
+method vc key_event ulong libfn 6
+method vc on_down ulong libfn 5
+method vc on_drag ulong libfn 6
+method vc on_up ulong libfn 6
+method vc on_scroll ulong libfn 6
+reg 0 vc
+unused = invoke get runtime 5
+put ui 3 make_obj vc
+end
+
+fn framework path view uchar * to ulong
+reg 0 pack_c path
+reg 8 2
+ret invoke ulong libfn 0
+end
+
+fn app_init_runtime to int
+if or eq framework foundation_path 0 eq framework appkit_path 0
+ret 0
+end
+put runtime 0 symbol get_class
+put runtime 1 symbol reg_name
+put runtime 2 symbol send_msg
+put runtime 3 symbol make_pair
+put runtime 4 symbol add_method
+put runtime 5 symbol reg_pair
+put runtime 6 symbol get_env
+put runtime 7 symbol str_copy
+for i ulong 8
+if eq get runtime i 0
+ret 0
+end
+end
+if ne named 6 test_var 0
+put checks 0 ulong 1
+end
+hp = named 6 home_var
+if eq hp 0
+ret 0
+end
+reg 0 ulong libptr home 0 512
+reg 8 hp
+reg 16 512
+n = invoke get runtime 7
+if or ge n 512 ne get home 0 uchar 47
+ret 0
+end
+put ui 15 cls ns_string
+ret 1
+end
+
+fn ns s view uchar * to ulong
+note sel and pack_c both use cstr, so pack the value only after resolving the selector.
+m = sel from_utf
+reg 16 pack_c s
+ret call0 get ui 15 m
+end
+
+fn libback k ulong a ulong b ulong c ulong d ulong e ulong to ulong
+unused = e
+ret app_callback k a b c d
+end

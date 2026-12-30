@@ -2,6 +2,8 @@ om2
 note SPDX-License-Identifier: MIT
 note Render one saved project to a PPM on standard output, with no window. Any picture can be the sky.
 note still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT
+note With five more numbers it draws the frames of a film, one after another as plain RGB, so that several can share the work:
+note FIRST EVERY COUNT TURN ZOOM. TURN is 360 plus the degrees the camera goes round in all, ZOOM the camera's distance in hundredths.
 global arg_path uchar 4096
 global arg_len ulong 1
 global head uchar 64
@@ -208,14 +210,62 @@ end
 ret v
 end
 
+fn draw_one w ulong h ulong named bool to int
+start_frame w h 1 1 0
+while lt get render_state 3 h bound 4096
+render_rows 48
+end
+n = add get render_state 2 mul 3 mul w h
+if ne get print_style 0 0
+styled_edges
+end
+p = get render_state 2
+if named
+p = 0
+end
+while lt p n bound 1048576
+k = write 1 pixels p sub n p
+if le k 0
+ret 6
+end
+p = add p ulong k
+end
+ret 0
+end
+
+fn draw_film w ulong h ulong to int
+note 30 frames a second, one turn of the 120 frame timeline every four seconds.
+f = size_arg 6
+every = size_arg 7
+count = size_arg 8
+turned = sub f64 size_arg 9 360.0f64
+if or eq every 0 gt count 18000
+ret 2
+end
+yaw = get camera 0
+put camera 2 mul get camera 2 div f64 size_arg 10 100.0f64
+while lt f count bound 18001
+seek_frame rem f 120
+put camera 0 add yaw mul turned sub div f64 f f64 count 0.5f64
+rebuild
+bad = draw_one w h false
+if ne bad 0
+ret bad
+end
+f = add f every
+end
+ret 0
+end
+
 fn main to int
-if ne argcnt 6
+as_film = eq argcnt 11
+if and ne argcnt 6 not as_film
 complain still_usage
 ret 2
 end
 w = size_arg 4
 h = size_arg 5
-if or or lt w 64 lt h 64 or gt w 1920 gt h 1440
+if or or lt w 64 lt h 64 or gt w 1920 or gt h 1920 gt mul w h 2764800
 complain still_usage
 ret 2
 end
@@ -247,21 +297,9 @@ end
 put viewport 0 f64 w
 put viewport 1 f64 h
 rebuild
-start_frame w h 1 1 0
-while lt get render_state 3 h bound 4096
-render_rows 48
+if as_film
+ret draw_film w h
 end
-n = add get render_state 2 mul 3 mul w h
-if ne get print_style 0 0
-styled_edges
+ret draw_one w h true
 end
-p = ulong 0
-while lt p n bound 1048576
-k = write 1 pixels p sub n p
-if le k 0
-ret 6
-end
-p = add p ulong k
-end
-ret 0
-end
+

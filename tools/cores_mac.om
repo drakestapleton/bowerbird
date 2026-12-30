@@ -1,0 +1,6 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note macOS has no call for this that Omega offers, so use the eight that every Apple Silicon Mac has at least.
+fn processors to ulong
+  ret 8
+end

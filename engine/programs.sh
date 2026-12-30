@@ -22,7 +22,7 @@ if [ "$target" = x86linux ]; then arch=x86; fi
 # build NAME: compile the units on standard input
 build() {
   { printf 'target %s\nom2\n' "$target"; grep -v '^om2$'; } > "$work/$1.om"
-  "$OMC" --out "$work/$1" < "$work/$1.om"
+  "$OMC" ${CHIP:-} --out "$work/$1" < "$work/$1.om"
   chmod 755 "$work/$1"
   if [ "$target" = a64macos ] && command -v codesign >/dev/null 2>&1; then
     codesign -s - -f "$work/$1"
@@ -54,7 +54,9 @@ voice_units() {
   cat "$V/host.om" "$V/$1-core.om" "$V/$1.om"
 }
 
-build bowerbird < "$here/../tools/bowerbird.om"
+cores=linux
+if [ "$target" = a64macos ]; then cores=mac; fi
+cat "$here/../tools/bowerbird.om" "$here/../tools/film_jobs.om" "$here/../tools/cores_$cores.om" | build bowerbird
 voice_units listen | build bowerbird-listen
 voice_units speak | build bowerbird-speak
 if [ "$target" = a64macos ]; then

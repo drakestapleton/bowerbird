@@ -1,0 +1,366 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bowerbird-film: what an MP4 holds, and cutting it without encoding it again.
+note   bowerbird-film facts FILE
+note   bowerbird-film cut NEW.mp4 COUNT FILE... (FILE_NUMBER START LENGTH)...
+note Times are ticks of 1/120000 second, the app's own clock, so every cut lands on the frame that the app shows.
+note The reader and writer in src/film are Omega's own (omega-mp4). This file adds cuts made of many pieces from up to 16 files.
+const TICKS ulong 120000
+text word_facts "facts"
+text word_cut "cut"
+text say_video "video "
+text say_sound "sound "
+text no_video "this file has no video track"
+note The pieces: file, start, length.
+global piece ulong 1536
+global piece_n ulong 1
+
+fn same_text a view uchar * n ulong b view uchar * to bool
+if ne n len b
+ret false
+end
+for i ulong n bound 64
+if ne get a i get b i
+ret false
+end
+end
+ret true
+end
+
+fn arg_number k ulong to ulong
+b = new uchar 32 0
+r = argread k b 0 32
+if or le r 0 gt r 19
+quit 1 eusage
+end
+v = ulong 0
+for i ulong ulong r bound 32
+c = get b i
+if or lt c 48 gt c 57
+quit 1 eusage
+end
+v = add mul v 10 ulong sub c 48
+end
+ret v
+end
+
+note Movie ticks of file f to the app's ticks.
+fn to_ticks f ulong v ulong up bool to ulong
+ret pmd v TICKS fget f FMTS up
+end
+
+fn edit_count s ulong to ulong
+if eq tg s KEDM 0
+ret 1
+end
+ret tg s KNE
+end
+
+fn edit_long s ulong i ulong to ulong
+if eq tg s KEDM 0
+d = tg s KED
+if ne d 0
+ret d
+end
+ret pmd tg s KMDUR fget tg s KFILE FMTS tg s KTS false
+end
+ret get eld add mul s NE i
+end
+
+fn edit_media s ulong i ulong to long
+if eq tg s KEDM 0
+ret 0
+end
+ret get elm add mul s NE i
+end
+
+note Where track s starts to show something and how long it lasts from there, in the app's ticks: walk 0 and 1.
+global walked ulong 2
+fn track_span s ulong to void
+f = tg s KFILE
+p = ulong 0
+first = ulong 0
+seen_one = false
+for i ulong edit_count s bound 512
+if and not seen_one ge edit_media s i 0
+first = p
+seen_one = true
+end
+p = padd p edit_long s i
+end
+put walked 0 to_ticks f first false
+put walked 1 sub to_ticks f p false get walked 0
+end
+
+fn find_track f ulong kind ulong to ulong
+base = fget f FTK0
+for t ulong fget f FNTK bound 8
+s = add base t
+if and eq tg s KHDLR kind gt tg s KNS 0
+ret s
+end
+end
+ret 999
+end
+
+fn say_number v ulong to void
+onum v
+obyte 32
+end
+
+fn facts to void
+v = find_track 0 BVIDE
+if eq v 999
+quit 22 no_video
+end
+ostr say_video
+track_span v
+say_number get walked 0
+say_number get walked 1
+note The shortest time between two pictures. The last picture may be cut short, so it does not count.
+n = tg v KNS
+gs = tg v KSB
+least = ulong 4294967295
+for i ulong n bound 1048576
+d = ulong get sdur add gs i
+if and and gt d 0 lt d least or lt add i 1 n eq n 1
+least = d
+end
+end
+say_number least
+say_number tg v KTS
+note Width and height, then the picture's own turn, both from the track header.
+p = tg v KTKP
+q = add p 8
+o = ulong 40
+if eq rd8 0 q 1
+o = 52
+end
+say_number shr rd32 0 add add q o 36 16
+say_number shr rd32 0 add add q o 40 16
+for i ulong 9
+say_number rd32 0 add add q o mul i 4
+end
+say_number n
+say_number tg v KNSYN
+ofourcc tg v KCC
+obyte 10
+a = find_track 0 BSOUN
+if ne a 999
+ostr say_sound
+track_span a
+say_number get walked 0
+say_number get walked 1
+say_number tg a KTS
+ofourcc tg a KCC
+obyte 10
+end
+say_edits v 0
+if ne a 999
+say_edits a 1
+end
+oflush
+end
+
+note A track made of several pieces: where each starts in the film, where in the stored track, and how long it is.
+text say_edit "edit "
+fn say_edits s ulong which ulong to void
+n = edit_count s
+if lt n 2
+ret
+end
+f = tg s KFILE
+p = ulong 0
+for i ulong n bound 512
+d = edit_long s i
+m = edit_media s i
+a = to_ticks f p false
+p = padd p d
+b = to_ticks f p false
+if lt m 0
+continue
+end
+ostr say_edit
+say_number which
+say_number a
+say_number pmd ulong m TICKS tg s KTS false
+say_number sub b a
+obyte 10
+end
+end
+
+note Add the part from a to b (the app's ticks) of track s to the new track t.
+fn add_part t ulong s ulong a ulong b ulong to void
+f = tg s KFILE
+p = ulong 0
+done_to = a
+for i ulong edit_count s bound 512
+d = edit_long s i
+p0 = to_ticks f p false
+p = padd p d
+p1 = to_ticks f p false
+lo = a
+if gt p0 lo
+lo = p0
+end
+hi = b
+if lt p1 hi
+hi = p1
+end
+if ge lo hi
+continue
+end
+m = edit_media s i
+if lt m 0
+gap t sub hi lo
+else
+ts = tg s KTS
+m0 = padd ulong m pmd sub lo p0 ts TICKS false
+m1 = padd ulong m pmd sub hi p0 ts TICKS true
+x0 = pfirst s m0 false
+x1 = plast_soft s x0 m1
+if eq x1 x0
+gap t sub hi lo
+else
+before = pget t PMDUR
+d0 = plong get sdts add tg s KSB x0
+at_media = sub plong padd before m0 d0
+if lt at_media 0
+quit 33 eunsup
+end
+ptake t s x0 x1
+pedit t sub hi lo at_media
+end
+end
+done_to = hi
+end
+note A track that ends early is kept in step with the others.
+if lt done_to b
+gap t sub b done_to
+end
+end
+
+fn gap t ulong d ulong to void
+e = pget t PNE
+if gt e 0
+if eq get pem add mul t NE sub e 1 -1
+k = add mul t NE sub e 1
+put pel k add get pel k d
+ret
+end
+end
+pedit t d -1
+end
+
+fn plast_soft s ulong x0 ulong m1 ulong to ulong
+note One past the last sample shown before m1, or x0 when there is none.
+gs = tg s KSB
+lim = plong m1
+e = x0
+for j ulong sub tg s KNS x0 bound 1048576
+if lt pct add gs add x0 j lim
+e = add add x0 j 1
+end
+end
+ret e
+end
+
+fn cut_all count ulong to void
+pinit 0
+put pmts 0 TICKS
+total = ulong 0
+for i ulong get piece_n 0 bound 512
+total = padd total get piece add mul i 3 2
+end
+for turn ulong 2
+kind = BVIDE
+if eq turn 1
+kind = BSOUN
+end
+s0 = find_track 0 kind
+if eq s0 999
+if eq turn 0
+quit 22 no_video
+end
+continue
+end
+t = pnew s0
+for i ulong get piece_n 0 bound 512
+f = get piece mul i 3
+a = get piece add mul i 3 1
+b = padd a get piece add mul i 3 2
+s = find_track f kind
+if eq s 999
+gap t sub b a
+continue
+end
+if ne f 0
+if ne tg s KTS tg s0 KTS
+quit 43 ejts
+end
+if pdiff s0 s
+quit 42 ejdesc
+end
+end
+add_part t s a b
+end
+pset t PTKD total
+end
+pfin
+unused = add count 0
+end
+
+fn main to int
+b = new uchar 32 0
+n = ulong argcnt
+if lt n 3
+quit 1 eusage
+end
+r = argread 1 b 0 32
+if le r 0
+quit 1 eusage
+end
+if same_text b ulong r word_facts
+openin 2 0
+bparse 0
+facts
+ret 0
+end
+if not same_text b ulong r word_cut
+quit 1 eusage
+end
+if lt n 8
+quit 1 eusage
+end
+r = argread 2 opath 0 4096
+if le r 0
+quit 1 eusage
+end
+put opl 0 ulong r
+count = arg_number 3
+if or eq count 0 or gt count NF gt add count 7 n
+quit 1 eusage
+end
+left = sub sub n 4 count
+if or ne rem left 3 0 gt left 1536
+quit 1 eusage
+end
+for f ulong count bound 16
+openin add 4 f f
+bparse f
+end
+for i ulong left bound 1536
+v = arg_number add add 4 count i
+if and eq rem i 3 0 ge v count
+quit 1 eusage
+end
+if and eq rem i 3 2 eq v 0
+quit 35 erange
+end
+put piece i v
+end
+put piece_n 0 div left 3
+cut_all count
+woutput
+ret 0
+end

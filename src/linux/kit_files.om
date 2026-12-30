@@ -1,0 +1,2020 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 4: files, PNG in and out, GIF out, and the packing that they use.
+const NOT_GOOD ulong 18446744073709551615
+global path_buf uchar 8192
+global stat_buf uchar 128
+
+note ---- paths and files ----
+fn path_of o ulong to ulong
+note Text o into path_buf. Its length, or 0 when it cannot be a path.
+n = kf o 1
+if or eq o 0 or eq n 0 gt n 4000
+ret 0
+end
+for i ulong n bound 4096
+c = k_byte o i
+if eq c 0
+ret 0
+end
+put path_buf i c
+end
+ret n
+end
+
+fn path_there o ulong to bool
+n = path_of o
+if eq n 0
+ret false
+end
+ret eq stat path_buf 0 n stat_buf 0 128 0
+end
+
+note Kind and size from the last look: folder when true.
+fn stat_folder to bool
+ret eq and shl ulong get stat_buf 17 8 61440 16384
+end
+
+fn stat_word a ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get stat_buf add a i mul i 8
+end
+ret v
+end
+
+note The whole file as data, or 0.
+fn file_read o ulong to ulong
+n = path_of o
+if eq n 0
+ret 0
+end
+fd = fopen path_buf 0 n 524288 0
+if lt fd 0
+ret 0
+end
+r = fstat int fd stat_buf 0 128
+size = stat_word 48
+if or ne r 0 or stat_folder gt size 2147483648
+z = fclose int fd
+ret 0
+end
+d = k_blob N_NSData size
+p = ulong 0
+while lt p size bound 1000000
+r = read int fd store add kf d 0 p sub size p
+if eq r -4
+continue
+end
+if le r 0
+break
+end
+p = add p ulong r
+end
+z = fclose int fd
+kset d 1 p
+ret d
+end
+
+fn write_out fd int d ulong to bool
+n = kf d 1
+p = ulong 0
+while lt p n bound 1000000
+r = write fd store add kf d 0 p sub n p
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+p = add p ulong r
+end
+ret true
+end
+note Two names for the rename call: count, then length and bytes of each.
+global pair_buf uchar 8300
+
+fn pair_add at_n ulong n ulong to ulong
+put pair_buf at_n uchar and n 255
+put pair_buf add at_n 1 uchar shr n 8
+for i ulong n bound 4096
+put pair_buf add add at_n 2 i get path_buf i
+end
+ret add add at_n 2 n
+end
+
+fn file_move from ulong target_o ulong to bool
+put pair_buf 0 2
+put pair_buf 1 0
+n = path_of from
+if eq n 0
+ret false
+end
+p = pair_add 2 n
+n = path_of target_o
+if or eq n 0 gt add p n 4000
+ret false
+end
+p = pair_add p n
+ret eq renames pair_buf 0 p 0 0
+end
+
+fn file_drop o ulong to bool
+n = path_of o
+if eq n 0
+ret false
+end
+ret eq unlink path_buf 0 n 0
+end
+
+text k_part ".part-"
+note Write beside the target first, so a full disk never leaves half a file under the real name.
+fn file_write d ulong o ulong to bool
+kb0
+kbs o
+kbt k_part
+kbu ulong getpid
+side = kb_text
+n = path_of side
+if eq n 0
+ret false
+end
+fd = fopen path_buf 0 n 524865 420
+if lt fd 0
+ret false
+end
+ok = write_out int fd d
+z = fclose int fd
+if and ok eq z 0
+if file_move side o
+ret true
+end
+end
+gone = file_drop side
+ret false
+end
+
+fn make_folders o ulong to bool
+n = path_of o
+if eq n 0
+ret false
+end
+for i ulong n bound 4096
+if and gt i 0 eq get path_buf i 47
+r = makedir path_buf 0 i 493
+end
+end
+r = makedir path_buf 0 n 493
+if path_there o
+ret stat_folder
+end
+ret false
+end
+
+note ---- unpacking: DEFLATE from store to store ----
+note Codes for letters and lengths, then distances: how many of each length, and the letters in order. A quick table for short codes.
+global hf_count uint 32
+global hf_sym ushort 640
+global hf_quick ushort 2048
+global hf_len uchar 640
+global hf_first uint 16
+text len_extra "\t"
+global df_base ushort 64
+global df_more uchar 64
+
+fn df_start to void
+if ne get df_base 0 0
+ret
+end
+b = ulong 3
+for i ulong 28
+e = ulong 0
+if ge i 8
+e = sub div i 4 1
+end
+put df_base i ushort b
+put df_more i uchar e
+b = add b shl ulong 1 e
+end
+put df_base 28 258
+b = 1
+for i ulong 30
+e = ulong 0
+if ge i 4
+e = sub div i 2 1
+end
+put df_base add 32 i ushort b
+put df_more add 32 i uchar e
+b = add b shl ulong 1 e
+end
+end
+
+note Build code t (0 letters, 1 distances) from n lengths at hf_len lo.
+fn hf_build t ulong lo ulong n ulong to bool
+c = mul t 16
+for i ulong 16
+put hf_count add c i 0
+end
+for i ulong n bound 640
+k = add c ulong get hf_len add lo i
+put hf_count k add get hf_count k 1
+end
+left = long 1
+at_sym = uint 0
+code = uint 0
+starts = new uint 16 0
+firsts = new uint 16 0
+for l ulong 15
+k = add l 1
+m = get hf_count add c k
+left = sub shl left 1 long m
+if lt left 0
+ret false
+end
+put starts k at_sym
+put firsts k code
+at_sym = add at_sym m
+code = shl add code m 1
+end
+for i ulong n bound 640
+k = ulong get hf_len add lo i
+if ne k 0
+s = get starts k
+put hf_sym add mul t 320 ulong s ushort i
+put starts k add s 1
+end
+end
+note Codes of up to 10 bits: length and place in one look.
+for i ulong 1024
+put hf_quick add mul t 1024 i 0
+end
+for i ulong n bound 640
+k = ulong get hf_len add lo i
+if and ne k 0 le k 10
+v = get firsts k
+put firsts k add v 1
+back = ulong 0
+for j ulong k
+back = or back shl and shr ulong v j 1 sub sub k 1 j
+end
+while lt back 1024 bound 1024
+put hf_quick add mul t 1024 back ushort add mul i 16 k
+back = add back shl ulong 1 k
+end
+end
+end
+ret true
+end
+note Bits waiting, their number, the read place and the end.
+global df ulong 4
+
+fn df_need n ulong to void
+while lt get df 1 n bound 8
+b = ulong 0
+if lt get df 2 get df 3
+b = ulong get store get df 2
+end
+put df 2 add get df 2 1
+put df 0 or get df 0 shl b get df 1
+put df 1 add get df 1 8
+end
+end
+
+fn df_bits n ulong to ulong
+if eq n 0
+ret 0
+end
+df_need n
+v = and get df 0 sub shl ulong 1 n 1
+put df 0 shr get df 0 n
+put df 1 sub get df 1 n
+ret v
+end
+
+fn hf_read t ulong to ulong
+df_need 15
+b = get df 0
+q = ulong get hf_quick add mul t 1024 and b 1023
+if ne q 0
+n = and q 15
+put df 0 shr b n
+put df 1 sub get df 1 n
+ret shr q 4
+end
+c = mul t 16
+code = long 0
+first = long 0
+index = long 0
+for l ulong 15
+code = or code long and shr b l 1
+m = long get hf_count add add c l 1
+if lt code add first m
+put df 0 shr b add l 1
+put df 1 sub get df 1 add l 1
+ret ulong get hf_sym add mul t 320 ulong add index sub code first
+end
+index = add index m
+first = shl add first m 1
+code = shl code 1
+end
+ret 999
+end
+
+fn hf_plain to void
+for i ulong 288
+v = uchar 8
+if and ge i 144 lt i 256
+v = 9
+end
+if and ge i 256 lt i 280
+v = 7
+end
+put hf_len i v
+end
+ok = hf_build 0 0 288
+for i ulong 32
+put hf_len i 5
+end
+ok = hf_build 1 0 32
+end
+text hf_order "\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t"
+
+fn order_at i ulong to ulong
+note 16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15
+if lt i 3
+ret add 16 i
+end
+if eq i 3
+ret 0
+end
+if eq rem i 2 0
+ret add 6 div i 2
+end
+ret sub 9 div sub i 1 2
+end
+
+fn hf_given to bool
+nl = add df_bits 5 257
+nd = add df_bits 5 1
+nc = add df_bits 4 4
+if or gt nl 286 gt nd 30
+ret false
+end
+for i ulong 19
+put hf_len i 0
+end
+for i ulong nc bound 19
+put hf_len order_at i uchar df_bits 3
+end
+if not hf_build 0 0 19
+ret false
+end
+got = new uchar 330 0
+i = ulong 0
+total = add nl nd
+while lt i total bound 330
+s = hf_read 0
+if gt s 18
+ret false
+end
+if lt s 16
+put got i uchar s
+i = add i 1
+continue
+end
+v = uchar 0
+n = ulong 0
+if eq s 16
+if eq i 0
+ret false
+end
+v = get got sub i 1
+n = add 3 df_bits 2
+end
+if eq s 17
+n = add 3 df_bits 3
+end
+if eq s 18
+n = add 11 df_bits 7
+end
+if gt add i n total
+ret false
+end
+for j ulong n bound 138
+put got i v
+i = add i 1
+end
+end
+for j ulong nl bound 286
+put hf_len j get got j
+end
+if not hf_build 0 0 nl
+ret false
+end
+for j ulong nd bound 30
+put hf_len j get got add nl j
+end
+ret hf_build 1 0 nd
+end
+
+note Unpack from place a to last into place b with room for most bytes. The bytes made, or NOT_GOOD.
+fn unpack a ulong last ulong b ulong most ulong to ulong
+df_start
+put df 0 0
+put df 1 0
+put df 2 a
+put df 3 last
+q = b
+stop_at = add b most
+while true bound 100000000
+final = df_bits 1
+sort = df_bits 2
+if eq sort 3
+ret NOT_GOOD
+end
+if eq sort 0
+put df 2 sub get df 2 div get df 1 8
+put df 0 0
+put df 1 0
+n = df_bits 16
+m = df_bits 16
+if or ne add n m 65535 or gt add get df 2 n last gt add q n stop_at
+ret NOT_GOOD
+end
+s = get df 2
+for i ulong n bound 65536
+put store q get store add s i
+q = add q 1
+end
+put df 2 add s n
+else
+if eq sort 1
+hf_plain
+else
+if not hf_given
+ret NOT_GOOD
+end
+end
+while true bound 9223372036854775807
+s = hf_read 0
+if lt s 256
+if ge q stop_at
+ret NOT_GOOD
+end
+put store q uchar s
+q = add q 1
+continue
+end
+if eq s 256
+break
+end
+if gt s 285
+ret NOT_GOOD
+end
+s = sub s 257
+n = add ulong get df_base s df_bits ulong get df_more s
+t = hf_read 1
+if gt t 29
+ret NOT_GOOD
+end
+d = add ulong get df_base add 32 t df_bits ulong get df_more add 32 t
+if or gt d sub q b gt add q n stop_at
+ret NOT_GOOD
+end
+from = sub q d
+for i ulong n bound 258
+put store q get store from
+q = add q 1
+from = add from 1
+end
+end
+if gt get df 2 add last 8
+ret NOT_GOOD
+end
+end
+if ne final 0
+ret sub q b
+end
+end
+ret NOT_GOOD
+end
+
+note Gzip: skip its header, then unpack. The bytes made, or NOT_GOOD.
+fn unpack_gzip a ulong last ulong b ulong most ulong to ulong
+if lt sub last a 18
+ret NOT_GOOD
+end
+flags = get store add a 3
+p = add a 10
+if ne and flags 4 0
+p = add add p 2 add ulong get store p shl ulong get store add p 1 8
+end
+for turn ulong 2
+bit = uchar 8
+if eq turn 1
+bit = 16
+end
+if ne and flags bit 0
+while and lt p last ne get store p 0 bound 65536
+p = add p 1
+end
+p = add p 1
+end
+end
+if ne and flags 2 0
+p = add p 2
+end
+if ge p last
+ret NOT_GOOD
+end
+n = unpack p last b most
+if eq n NOT_GOOD
+ret n
+end
+want = ulong 0
+for i ulong 4
+want = or want shl ulong get store add sub last 4 i mul i 8
+end
+if ne and n 4294967295 want
+ret NOT_GOOD
+end
+sum = crc_of b n
+have = uint 0
+for i ulong 4
+have = or have shl uint get store add sub last 8 i mul uint i 8
+end
+if ne sum have
+ret NOT_GOOD
+end
+ret n
+end
+
+note ---- checks ----
+global crc_table uint 256
+
+fn crc_start to void
+if ne get crc_table 1 0
+ret
+end
+for i ulong 256
+c = uint i
+for j ulong 8
+if ne and c 1 0
+c = xor shr c 1 3988292384
+else
+c = shr c 1
+end
+end
+put crc_table i c
+end
+end
+
+fn crc_of a ulong n ulong to uint
+crc_start
+c = uint 4294967295
+for i ulong n bound 4294967295
+c = xor shr c 8 get crc_table ulong and xor c uint get store add a i 255
+end
+ret xor c 4294967295
+end
+
+note ---- PNG in ----
+fn be32 a ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or shl v 8 ulong get store add a i
+end
+ret v
+end
+note What the picture says of itself: 0 width, 1 height, 2 bits, 3 colour kind, 4 woven rows, 5 colours listed, 6 a clear colour is named, 7 to 9 that colour
+global png_info ulong 10
+global png_colors uchar 1024
+text png_first "\t"
+
+fn sample_at a ulong i ulong bits ulong to ulong
+note Sample i of a row at a, as stored.
+if eq bits 8
+ret ulong get store add a i
+end
+if eq bits 16
+ret or shl ulong get store add a mul i 2 8 ulong get store add add a mul i 2 1
+end
+v = ulong get store add a div mul i bits 8
+ret and shr v sub sub 8 bits rem mul i bits 8 sub shl ulong 1 bits 1
+end
+
+fn to_byte v ulong bits ulong to uchar
+if eq bits 8
+ret uchar v
+end
+if eq bits 16
+note The nearest of 256 steps.
+ret uchar div add mul v 255 32767 65535
+end
+ret uchar div mul v 255 sub shl ulong 1 bits 1
+end
+
+fn png_ways sort ulong to ulong
+if eq sort 2
+ret 3
+end
+if eq sort 4
+ret 2
+end
+if eq sort 6
+ret 4
+end
+ret 1
+end
+
+note Undo the row filters of h rows of n bytes at a. False when a filter is unknown.
+fn unfilter a ulong n ulong h ulong bpp ulong to bool
+p = a
+for j ulong h bound 65536
+sort = get store p
+row = add p 1
+above = sub row add n 1
+if gt sort 4
+ret false
+end
+for i ulong n bound 1048576
+x = add row i
+l = uchar 0
+if ge i bpp
+l = get store sub x bpp
+end
+u = uchar 0
+if gt j 0
+u = get store add above i
+end
+if eq sort 1
+put store x add get store x l
+end
+if eq sort 2
+put store x add get store x u
+end
+if eq sort 3
+put store x add get store x uchar div add uint l uint u 2
+end
+if eq sort 4
+ul = uchar 0
+if and gt j 0 ge i bpp
+ul = get store sub add above i bpp
+end
+put store x add get store x paeth l u ul
+end
+end
+p = add row n
+end
+ret true
+end
+
+fn paeth a uchar b uchar c uchar to uchar
+base = sub add int a int b int c
+pa = sub base int a
+p_b = sub base int b
+pc = sub base int c
+if lt pa 0
+pa = neg pa
+end
+if lt p_b 0
+p_b = neg p_b
+end
+if lt pc 0
+pc = neg pc
+end
+if and le pa p_b le pa pc
+ret a
+end
+if le p_b pc
+ret b
+end
+ret c
+end
+
+note Put one row of w pixels at a into picture o, from x0 in steps of dx on row y.
+fn png_row o ulong a ulong w ulong x0 ulong dx ulong y ulong to void
+bits = get png_info 2
+sort = get png_info 3
+wide = kf o 3
+ways = png_ways sort
+note The usual kinds take the short way.
+q = add kf o 0 mul add mul y wide x0 4
+for i ulong w bound 65536
+if eq sort 3
+c = mul sample_at a i bits 4
+for k ulong 4
+put store add q k get png_colors and add c k 1023
+end
+else
+clear = uchar 255
+if ge sort 4
+clear = to_byte sample_at a sub mul add i 1 ways 1 bits bits
+end
+if or eq sort 0 eq sort 4
+v = sample_at a mul i ways bits
+g = to_byte v bits
+put store q g
+put store add q 1 g
+put store add q 2 g
+if and ne get png_info 6 0 eq v get png_info 7
+clear = 0
+end
+else
+same = ne get png_info 6 0
+for k ulong 3
+v = sample_at a add mul i ways k bits
+if ne v get png_info add 7 k
+same = false
+end
+put store add q k to_byte v bits
+end
+if same
+clear = 0
+end
+end
+put store add q 3 clear
+end
+q = add q mul dx 4
+end
+end
+
+fn new_picture w ulong h ulong bpp ulong to ulong
+o = k_blob N_pixels mul mul w h bpp
+kset o 3 w
+kset o 4 h
+kset o 5 bpp
+ret o
+end
+
+note The picture in data d, or 0. Field 6: some of it is clear. Field 7: chunks about its colours, kept for saving.
+fn png_open d ulong to ulong
+a = kf d 0
+n = kf d 1
+if lt n 57
+ret 0
+end
+if or ne be32 a 2303741511 ne be32 add a 4 218765834
+ret 0
+end
+if or ne be32 add a 8 13 ne be32 add a 12 1229472850
+ret 0
+end
+w = be32 add a 16
+h = be32 add a 20
+bits = ulong get store add a 24
+sort = ulong get store add a 25
+woven = ulong get store add a 28
+if or or eq w 0 eq h 0 or gt w 65535 or gt h 65535 gt mul w h 100000000
+ret 0
+end
+fits = false
+if eq sort 0
+fits = or or eq bits 1 eq bits 2 or eq bits 4 or eq bits 8 eq bits 16
+end
+if eq sort 3
+fits = or or eq bits 1 eq bits 2 or eq bits 4 eq bits 8
+end
+if or eq sort 2 or eq sort 4 eq sort 6
+fits = or eq bits 8 eq bits 16
+end
+if or not fits gt woven 1
+ret 0
+end
+for i ulong 10
+put png_info i 0
+end
+put png_info 2 bits
+put png_info 3 sort
+for i ulong 256
+for k ulong 3
+put png_colors add mul i 4 k 0
+end
+put png_colors add mul i 4 3 255
+end
+about = k_new N_NSData
+packed = k_new N_NSData
+k_room packed n
+p = add a 8
+last = add a n
+seen_end = false
+some_clear = or eq sort 4 eq sort 6
+while le add p 12 last bound 1000000
+size = be32 p
+tag = be32 add p 4
+body = add p 8
+if gt add add body size 4 last
+break
+end
+if eq tag 1229209940
+q = add kf packed 0 kf packed 1
+for i ulong size bound 2147483648
+put store add q i get store add body i
+end
+kset packed 1 add kf packed 1 size
+end
+if and eq tag 1347179589 le size 768
+for i ulong div size 3 bound 256
+for k ulong 3
+put png_colors add mul i 4 k get store add body add mul i 3 k
+end
+end
+put png_info 5 div size 3
+end
+if eq tag 1951551059
+some_clear = true
+if eq sort 3
+for i ulong size bound 65536
+if lt i 256
+put png_colors add mul i 4 3 get store add body i
+end
+end
+else
+if or and eq sort 0 ge size 2 and eq sort 2 ge size 6
+put png_info 6 1
+for k ulong 3
+if lt mul k 2 size
+put png_info add 7 k or shl ulong get store add body mul k 2 8 ulong get store add add body mul k 2 1
+end
+end
+end
+end
+end
+note iCCP, sRGB, gAMA, cHRM, pHYs
+if or or eq tag 1766015824 eq tag 1934772034 or eq tag 1732332865 or eq tag 1665684045 eq tag 1883789683
+m = kf about 1
+k_room about add m add size 12
+for i ulong add size 12 bound 16777216
+put store add add kf about 0 m i get store add p i
+end
+kset about 1 add m add size 12
+end
+if eq tag 1229278788
+seen_end = true
+break
+end
+p = add add body size 4
+end
+if or not seen_end or lt kf packed 1 6 and eq sort 3 eq get png_info 5 0
+ret 0
+end
+ways = png_ways sort
+bpp = div add mul ways bits 7 8
+total = ulong 0
+for pass ulong 7
+pw = pass_wide pass w woven
+ph = pass_high pass h woven
+if and gt pw 0 gt ph 0
+total = add total mul ph add 1 div add mul mul pw ways bits 7 8
+end
+end
+raw = k_blob N_NSData total
+z = kf packed 0
+if ne and get store z 15 8
+ret 0
+end
+got = unpack add z 2 add z kf packed 1 kf raw 0 total
+if ne got total
+ret 0
+end
+o = new_picture w h 4
+if some_clear
+kset o 6 1
+end
+kset o 7 about
+q = kf raw 0
+for pass ulong 7
+pw = pass_wide pass w woven
+ph = pass_high pass h woven
+if or eq pw 0 eq ph 0
+continue
+end
+stride = div add mul mul pw ways bits 7 8
+if not unfilter q stride ph bpp
+ret 0
+end
+for j ulong ph bound 65536
+if eq woven 0
+png_row o add q 1 pw 0 1 j
+else
+png_row o add q 1 pw pass_x pass pass_dx pass add pass_y pass mul j pass_dy pass
+end
+q = add q add stride 1
+end
+end
+ret o
+end
+
+note The seven passes of a woven picture. Without weaving, pass 0 is the whole picture.
+fn pass_x p ulong to ulong
+if eq p 1
+ret 4
+end
+if eq p 3
+ret 2
+end
+if eq p 5
+ret 1
+end
+ret 0
+end
+
+fn pass_y p ulong to ulong
+if eq p 2
+ret 4
+end
+if eq p 4
+ret 2
+end
+if eq p 6
+ret 1
+end
+ret 0
+end
+
+fn pass_dx p ulong to ulong
+if le p 1
+ret 8
+end
+if le p 3
+ret 4
+end
+if le p 5
+ret 2
+end
+ret 1
+end
+
+fn pass_dy p ulong to ulong
+if le p 2
+ret 8
+end
+if le p 4
+ret 4
+end
+ret 2
+end
+
+fn pass_wide p ulong w ulong woven ulong to ulong
+if eq woven 0
+if eq p 0
+ret w
+end
+ret 0
+end
+x = pass_x p
+if le w x
+ret 0
+end
+ret div add sub w x sub pass_dx p 1 pass_dx p
+end
+
+fn pass_high p ulong h ulong woven ulong to ulong
+if eq woven 0
+if eq p 0
+ret h
+end
+ret 0
+end
+y = pass_y p
+if le h y
+ret 0
+end
+ret div add sub h y sub pass_dy p 1 pass_dy p
+end
+
+note ---- packing: DEFLATE from store into data o ----
+global pk_head uint 32768
+global pk_prev uint 32768
+const PK_MAX ulong 65536
+global pk_what ushort 65536
+global pk_far ushort 65536
+global pk_freq uint 640
+global pk_code uint 640
+global pk_len uchar 640
+global tr_freq uint 640
+global tr_up ushort 640
+note Bits waiting, their number, the write place.
+global pk ulong 3
+
+fn pk_bits v ulong n ulong to void
+b = or get pk 0 shl v get pk 1
+c = add get pk 1 n
+q = get pk 2
+while ge c 8 bound 8
+put store q uchar and b 255
+q = add q 1
+b = shr b 8
+c = sub c 8
+end
+put pk 0 b
+put pk 1 c
+put pk 2 q
+end
+
+global pk_len_big uchar 640
+global tr_depth ulong 640
+note Code lengths of at most most bits for n letters counted at lo, then the codes, already turned round.
+fn pk_tree lo ulong n ulong most ulong to void
+while true bound 32
+count = ulong n
+for i ulong n bound 320
+put tr_freq i get pk_freq add lo i
+put pk_len add lo i 0
+end
+alive = ulong 0
+for i ulong n bound 320
+if ne get tr_freq i 0
+alive = add alive 1
+end
+end
+note A decoder wants at least two codes.
+i = ulong 0
+while lt alive 2 bound 2
+while ne get tr_freq i 0 bound 320
+i = add i 1
+end
+put tr_freq i 1
+alive = add alive 1
+end
+while gt alive 1 bound 320
+a = ulong 999
+b = ulong 999
+for j ulong count bound 640
+f = get tr_freq j
+if ne f 0
+if eq a 999
+a = j
+else
+if lt f get tr_freq a
+b = a
+a = j
+else
+if eq b 999
+b = j
+else
+if lt f get tr_freq b
+b = j
+end
+end
+end
+end
+end
+end
+put tr_freq count add get tr_freq a get tr_freq b
+put tr_up a ushort count
+put tr_up b ushort count
+put tr_freq a 0
+put tr_freq b 0
+put pk_len_big a 1
+put pk_len_big b 1
+put pk_len_big count 0
+count = add count 1
+alive = sub alive 1
+end
+note The last node made is the root. Walk down from it.
+root = sub count 1
+put tr_depth root 0
+longest = ulong 0
+for j ulong root bound 640
+k = sub sub root 1 j
+if ne get pk_len_big k 0
+d = add get tr_depth ulong get tr_up k 1
+put tr_depth k d
+put pk_len_big k 0
+if lt k n
+put pk_len add lo k uchar d
+if gt d longest
+longest = d
+end
+end
+end
+end
+if le longest most
+break
+end
+for i2 ulong n bound 320
+f = get pk_freq add lo i2
+if ne f 0
+put pk_freq add lo i2 or shr f 1 1
+end
+end
+end
+next = new uint 17 0
+code = uint 0
+for l ulong 15
+c = uint 0
+for i3 ulong n bound 320
+if eq ulong get pk_len add lo i3 add l 1
+c = add c 1
+end
+end
+put next add l 1 code
+code = shl add code c 1
+end
+for i4 ulong n bound 320
+l = ulong get pk_len add lo i4
+if ne l 0
+v = get next l
+put next l add v 1
+r = uint 0
+for j ulong l bound 16
+r = or shl r 1 and shr v uint j 1
+end
+put pk_code add lo i4 r
+end
+end
+end
+
+fn len_slot n ulong to ulong
+s = ulong 0
+while and lt s 28 le ulong get df_base add s 1 n bound 32
+s = add s 1
+end
+ret s
+end
+
+fn far_slot d ulong to ulong
+s = ulong 0
+while and lt s 29 le ulong get df_base add 33 s d bound 32
+s = add s 1
+end
+ret s
+end
+
+note Write n waiting tokens as one block.
+fn pk_block n ulong final ulong to void
+for i ulong 640
+put pk_freq i 0
+end
+for i ulong n bound 65536
+w = ulong get pk_what i
+if lt w 256
+put pk_freq w add get pk_freq w 1
+else
+s = add 257 len_slot sub w 253
+put pk_freq s add get pk_freq s 1
+t = add 320 far_slot ulong get pk_far i
+put pk_freq t add get pk_freq t 1
+end
+end
+put pk_freq 256 1
+pk_tree 0 286 15
+pk_tree 320 30 15
+nl = ulong 286
+while and gt nl 257 eq get pk_len sub nl 1 0 bound 30
+nl = sub nl 1
+end
+nd = ulong 30
+while and gt nd 1 eq get pk_len add 319 nd 0 bound 30
+nd = sub nd 1
+end
+pk_bits final 1
+pk_bits 2 2
+pk_bits sub nl 257 5
+pk_bits sub nd 1 5
+note Lengths as plain numbers with runs of zeros.
+for i ulong 19
+put pk_freq add 600 i 0
+end
+runs = new uchar 330 0
+extra = new uchar 330 0
+r = ulong 0
+total = add nl nd
+i5 = ulong 0
+while lt i5 total bound 330
+v = pk_len_at i5 nl
+if eq v 0
+z = ulong 1
+while and lt z 138 lt add i5 z total bound 138
+if ne pk_len_at add i5 z nl 0
+break
+end
+z = add z 1
+end
+if ge z 11
+put runs r 18
+put extra r uchar sub z 11
+r = add r 1
+i5 = add i5 z
+continue
+end
+if ge z 3
+put runs r 17
+put extra r uchar sub z 3
+r = add r 1
+i5 = add i5 z
+continue
+end
+end
+put runs r v
+r = add r 1
+i5 = add i5 1
+end
+for j ulong r bound 330
+k = add 600 ulong get runs j
+put pk_freq k add get pk_freq k 1
+end
+pk_tree 600 19 7
+nc = ulong 19
+while and gt nc 4 eq get pk_len add 600 order_at sub nc 1 0 bound 19
+nc = sub nc 1
+end
+pk_bits sub nc 4 4
+for j ulong nc bound 19
+pk_bits ulong get pk_len add 600 order_at j 3
+end
+for j ulong r bound 330
+v2 = ulong get runs j
+pk_bits ulong get pk_code add 600 v2 ulong get pk_len add 600 v2
+if eq v2 17
+pk_bits ulong get extra j 3
+end
+if eq v2 18
+pk_bits ulong get extra j 7
+end
+end
+for i ulong n bound 65536
+w = ulong get pk_what i
+if lt w 256
+pk_bits ulong get pk_code w ulong get pk_len w
+else
+m = sub w 253
+s = len_slot m
+pk_bits ulong get pk_code add 257 s ulong get pk_len add 257 s
+pk_bits sub m ulong get df_base s ulong get df_more s
+d = ulong get pk_far i
+t = far_slot d
+pk_bits ulong get pk_code add 320 t ulong get pk_len add 320 t
+pk_bits sub d ulong get df_base add 32 t ulong get df_more add 32 t
+end
+end
+pk_bits ulong get pk_code 256 ulong get pk_len 256
+end
+
+fn pk_len_at i ulong nl ulong to uchar
+if lt i nl
+ret get pk_len i
+end
+ret get pk_len add 320 sub i nl
+end
+
+fn pk_hash a ulong to ulong
+v = or ulong get store a or shl ulong get store add a 1 8 shl ulong get store add a 2 16
+ret and shr mul v 2654435761 17 32767
+end
+
+note A zlib stream of n bytes at a, added to data o.
+fn pack_into o ulong a ulong n ulong to void
+df_start
+k_room o add add kf o 1 add n div n 4 8192
+note The room may have moved the block that o had, never a.
+put pk 0 0
+put pk 1 0
+put pk 2 add kf o 0 kf o 1
+pk_bits 40056 16
+for i ulong 32768
+put pk_head i 0
+end
+i = ulong 0
+t = ulong 0
+s1 = ulong 1
+s2 = ulong 0
+while lt i n bound 9223372036854775807
+best = ulong 0
+far = ulong 0
+if le add i 3 n
+h = pk_hash add a i
+c = ulong get pk_head h
+most = sub n i
+if gt most 258
+most = 258
+end
+for turn ulong 24
+if eq c 0
+break
+end
+p = sub c 1
+if gt sub i p 32767
+break
+end
+if or eq best 0 eq get store add add a p best get store add add a i best
+m = ulong 0
+while lt m most bound 258
+if ne get store add add a p m get store add add a i m
+break
+end
+m = add m 1
+end
+if gt m best
+best = m
+far = sub i p
+if ge best most
+break
+end
+end
+end
+c = ulong get pk_prev and p 32767
+end
+put pk_prev and i 32767 get pk_head h
+put pk_head h uint add i 1
+end
+if ge best 4
+put pk_what t ushort add 253 best
+put pk_far t ushort far
+for j ulong best bound 258
+v = ulong get store add a i
+s1 = add s1 v
+if ge s1 65521
+s1 = sub s1 65521
+end
+s2 = add s2 s1
+if ge s2 65521
+s2 = sub s2 65521
+end
+if and gt j 0 le add i 3 n
+h = pk_hash add a i
+put pk_prev and i 32767 get pk_head h
+put pk_head h uint add i 1
+end
+i = add i 1
+end
+else
+v = ulong get store add a i
+s1 = add s1 v
+if ge s1 65521
+s1 = sub s1 65521
+end
+s2 = add s2 s1
+if ge s2 65521
+s2 = sub s2 65521
+end
+put pk_what t ushort v
+i = add i 1
+end
+t = add t 1
+if eq t PK_MAX
+last = ulong 0
+if eq i n
+last = 1
+end
+pk_block t last
+t = 0
+if eq last 1
+t = 99999999
+break
+end
+end
+end
+if ne t 99999999
+pk_block t 1
+end
+if ne get pk 1 0
+pk_bits 0 sub 8 get pk 1
+end
+q = get pk 2
+put store q uchar shr s2 8
+put store add q 1 uchar and s2 255
+put store add q 2 uchar shr s1 8
+put store add q 3 uchar and s1 255
+kset o 1 sub add q 4 kf o 0
+end
+
+note ---- PNG out ----
+fn data_byte o ulong v ulong to void
+n = kf o 1
+k_room o add n 1
+put store add kf o 0 n uchar v
+kset o 1 add n 1
+end
+
+fn data_be32 o ulong v ulong to void
+data_byte o and shr v 24 255
+data_byte o and shr v 16 255
+data_byte o and shr v 8 255
+data_byte o and v 255
+end
+
+fn set_be32 a ulong v ulong to void
+for i ulong 4
+put store add a i uchar and shr v mul 8 sub 3 i 255
+end
+end
+
+fn chunk_open o ulong tag ulong to ulong
+p = kf o 1
+data_be32 o 0
+data_be32 o tag
+ret p
+end
+
+fn chunk_shut o ulong p ulong to void
+n = sub sub kf o 1 p 8
+set_be32 add kf o 0 p n
+c = crc_of add add kf o 0 p 4 add n 4
+data_be32 o ulong c
+end
+
+note Picture p as a PNG file.
+fn png_save p ulong to ulong
+w = kf p 3
+h = kf p 4
+bpp = kf p 5
+out_ways = bpp
+if and eq bpp 4 eq kf p 6 0
+out_ways = 3
+end
+o = k_new N_NSData
+data_be32 o 2303741511
+data_be32 o 218765834
+c = chunk_open o 1229472850
+data_be32 o w
+data_be32 o h
+data_byte o 8
+if eq out_ways 4
+data_byte o 6
+else
+data_byte o 2
+end
+data_byte o 0
+data_byte o 0
+data_byte o 0
+chunk_shut o c
+about = kf p 7
+if ne about 0
+m = kf o 1
+n = kf about 1
+k_room o add m n
+for i ulong n bound 16777216
+put store add add kf o 0 m i get store add kf about 0 i
+end
+kset o 1 add m n
+end
+stride = mul w out_ways
+raw = k_blob N_NSData mul h add stride 1
+q = kf raw 0
+plain = k_blob N_NSData mul 2 stride
+now = kf plain 0
+before = add now stride
+for i ulong stride bound 1048576
+put store add before i 0
+end
+for j ulong h bound 65536
+s = add kf p 0 mul mul j w bpp
+t = now
+for i ulong w bound 65536
+for k ulong out_ways
+put store add t k get store add s k
+end
+t = add t out_ways
+s = add s bpp
+end
+note Take the filter whose bytes are smallest in all: none, left, above or the blend of three.
+best = ulong 0
+low = ulong 18446744073709551615
+for sort ulong 5
+if eq sort 3
+continue
+end
+sum = ulong 0
+for i ulong stride bound 1048576
+v = filter_byte sort now before i out_ways
+if ge v 128
+sum = add sum ulong sub 0 v
+else
+sum = add sum ulong v
+end
+end
+if lt sum low
+low = sum
+best = sort
+end
+end
+put store q uchar best
+q = add q 1
+for i ulong stride bound 1048576
+put store q filter_byte best now before i out_ways
+q = add q 1
+end
+swap = now
+now = before
+before = swap
+end
+c = chunk_open o 1229209940
+pack_into o kf raw 0 kf raw 1
+chunk_shut o c
+c = chunk_open o 1229278788
+chunk_shut o c
+ret o
+end
+
+fn filter_byte sort ulong now ulong before ulong i ulong bpp ulong to uchar
+x = get store add now i
+if eq sort 0
+ret x
+end
+l = uchar 0
+if ge i bpp
+l = get store sub add now i bpp
+end
+if eq sort 1
+ret sub x l
+end
+u = get store add before i
+if eq sort 2
+ret sub x u
+end
+ul = uchar 0
+if ge i bpp
+ul = get store sub add before i bpp
+end
+ret sub x paeth l u ul
+end
+
+note ---- PPM in: the app's own frames ----
+fn ppm_open d ulong to ulong
+a = kf d 0
+n = kf d 1
+if lt n 12
+ret 0
+end
+if or ne get store a 80 ne get store add a 1 54
+ret 0
+end
+p = ulong 2
+vals = new ulong 3 0
+for k ulong 3
+while and lt p n le get store add a p 32 bound 64
+p = add p 1
+end
+v = ulong 0
+while lt p n bound 10
+c = get store add a p
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+p = add p 1
+end
+put vals k v
+end
+p = add p 1
+w = get vals 0
+h = get vals 1
+if or ne get vals 2 255 or eq w 0 or eq h 0 or gt w 65535 or gt h 65535 lt n add p mul mul w h 3
+ret 0
+end
+note Share the bytes of d instead of copying them.
+o = k_new N_pixels
+kset o 0 add a p
+kset o 1 mul mul w h 3
+kset o 3 w
+kset o 4 h
+kset o 5 3
+kset o 8 d
+ret o
+end
+
+note The first picture of a GIF. Data d, or 0 when it is damaged.
+global gd_before ushort 4096
+global gd_last uchar 4096
+global gd_out uchar 4097
+fn gif_open d ulong to ulong
+n = kf d 1
+if lt n 14
+ret 0
+end
+flags = ulong k_byte d 10
+table = ulong 13
+p = ulong 13
+if ne and flags 128 0
+p = add p mul 3 shl ulong 2 and flags 7
+end
+note Pass the blocks that say things about the film.
+while true bound 100000
+if ge add p 11 n
+ret 0
+end
+c = k_byte d p
+if eq c 44
+break
+end
+if ne c 33
+ret 0
+end
+p = add p 2
+while true bound 10000000
+if ge p n
+ret 0
+end
+size = ulong k_byte d p
+p = add add p 1 size
+if eq size 0
+break
+end
+end
+end
+w = or ulong k_byte d add p 5 shl ulong k_byte d add p 6 8
+h = or ulong k_byte d add p 7 shl ulong k_byte d add p 8 8
+flags = ulong k_byte d add p 9
+p = add p 10
+if ne and flags 128 0
+table = p
+p = add p mul 3 shl ulong 2 and flags 7
+end
+if or or eq w 0 eq h 0 or ne and flags 64 0 ge add p 2 n
+ret 0
+end
+least = ulong k_byte d p
+if or lt least 2 gt least 8
+ret 0
+end
+p = add p 1
+o = new_picture w h 3
+q = kf o 0
+stop = add q mul mul w h 3
+clear_code = shl ulong 1 least
+next_code = add clear_code 2
+bits = add least 1
+old = ulong 65535
+first = uchar 0
+have = ulong 0
+held = ulong 0
+left = ulong 0
+while lt q stop bound 1000000000
+while lt have bits bound 3
+if eq left 0
+if ge p n
+ret 0
+end
+left = ulong k_byte d p
+p = add p 1
+if eq left 0
+ret 0
+end
+end
+if ge p n
+ret 0
+end
+held = or held shl ulong k_byte d p have
+have = add have 8
+p = add p 1
+left = sub left 1
+end
+code = and held sub shl ulong 1 bits 1
+held = shr held bits
+have = sub have bits
+if eq code clear_code
+next_code = add clear_code 2
+bits = add least 1
+old = 65535
+continue
+end
+if eq code add clear_code 1
+ret 0
+end
+if or gt code next_code and eq old 65535 ge code clear_code
+ret 0
+end
+k = ulong 0
+c2 = code
+if eq code next_code
+put gd_out 0 first
+k = 1
+c2 = old
+end
+while ge c2 clear_code bound 4097
+put gd_out k get gd_last c2
+k = add k 1
+c2 = ulong get gd_before c2
+end
+first = uchar c2
+put gd_out k first
+k = add k 1
+if and ne old 65535 lt next_code 4096
+put gd_before next_code ushort old
+put gd_last next_code first
+next_code = add next_code 1
+if and eq next_code shl ulong 1 bits lt bits 12
+bits = add bits 1
+end
+end
+old = code
+while and gt k 0 lt q stop bound 4097
+k = sub k 1
+t = add table mul 3 ulong get gd_out k
+for i ulong 3
+put store add q i k_byte d add t i
+end
+q = add q 3
+end
+end
+ret o
+end
+
+fn picture_open d ulong to ulong
+if or eq d 0 lt kf d 1 8
+ret 0
+end
+if and eq k_byte d 0 71 and eq k_byte d 1 73 eq k_byte d 2 70
+ret gif_open d
+end
+if eq get store kf d 0 80
+ret ppm_open d
+end
+ret png_open d
+end
+
+note ---- GIF out ----
+global gf_hist uint 32768
+global gf_map uchar 32768
+global gf_order ushort 32768
+note Boxes of colours: first, count
+global gf_from ulong 256
+global gf_count ulong 256
+global gf_next ushort 1048576
+note Bits waiting, their number, bytes in the block, letters
+global gf ulong 4
+global gf_block uchar 256
+
+text gif_head "GIF89a"
+text gif_loop "NETSCAPE2.0"
+fn gif_start w ulong h ulong to ulong
+o = k_new N_NSData
+for i ulong len gif_head
+data_byte o ulong get gif_head i
+end
+gif_16 o w
+gif_16 o h
+data_byte o 112
+data_byte o 0
+data_byte o 0
+note Play for ever.
+data_byte o 33
+data_byte o 255
+data_byte o 11
+for i ulong len gif_loop
+data_byte o ulong get gif_loop i
+end
+data_byte o 3
+data_byte o 1
+gif_16 o 0
+data_byte o 0
+ret o
+end
+
+fn gif_16 o ulong v ulong to void
+data_byte o and v 255
+data_byte o and shr v 8 255
+end
+
+fn gif_channel c ulong which ulong to ulong
+if eq which 0
+ret shr c 10
+end
+if eq which 1
+ret and shr c 5 31
+end
+ret and c 31
+end
+
+note Split the colours of picture p into at most 256 groups, each group in two at the middle of its widest channel.
+fn gif_colors o ulong p ulong to void
+for i ulong 32768
+put gf_hist i 0
+end
+n = mul kf p 3 kf p 4
+bpp = kf p 5
+a = kf p 0
+for i ulong n bound 100000000
+c = gif_15 a
+put gf_hist c add get gf_hist c 1
+a = add a bpp
+end
+m = ulong 0
+for i ulong 32768
+if ne get gf_hist i 0
+put gf_order m ushort i
+m = add m 1
+end
+end
+put gf_from 0 0
+put gf_count 0 m
+boxes = ulong 1
+for turn ulong 255
+note The group with the most pixels times its width goes next.
+pick_box = ulong 999
+most = ulong 0
+way = ulong 0
+for b ulong boxes bound 256
+if gt get gf_count b 1
+for w ulong 3
+lo = ulong 31
+hi = ulong 0
+total = ulong 0
+for i ulong get gf_count b bound 32768
+c = ulong get gf_order add get gf_from b i
+v = gif_channel c w
+total = add total ulong get gf_hist c
+if lt v lo
+lo = v
+end
+if gt v hi
+hi = v
+end
+end
+score = mul mul sub hi lo sub hi lo add 1 ulong fsqrt f64 total
+if gt score most
+most = score
+pick_box = b
+way = w
+end
+end
+end
+end
+if eq pick_box 999
+break
+end
+b = pick_box
+f = get gf_from b
+k = get gf_count b
+gif_sort f k way
+total = ulong 0
+for i ulong k bound 32768
+total = add total ulong get gf_hist ulong get gf_order add f i
+end
+half = ulong 0
+split_at = ulong 1
+for i ulong sub k 1 bound 32768
+half = add half ulong get gf_hist ulong get gf_order add f i
+split_at = add i 1
+if ge mul half 2 total
+break
+end
+end
+note Keep one channel value in one group where that is possible.
+v0 = gif_channel ulong get gf_order sub add f split_at 1 way
+while lt split_at sub k 1 bound 32768
+if ne gif_channel ulong get gf_order add f split_at way v0
+break
+end
+split_at = add split_at 1
+end
+if eq gif_channel ulong get gf_order add f split_at way v0
+while gt split_at 1 bound 32768
+if ne gif_channel ulong get gf_order sub add f split_at 1 way v0
+break
+end
+split_at = sub split_at 1
+end
+end
+put gf_count b split_at
+put gf_from boxes add f split_at
+put gf_count boxes sub k split_at
+boxes = add boxes 1
+end
+for b ulong 256
+s0 = ulong 0
+s1 = ulong 0
+s2 = ulong 0
+total = ulong 0
+if lt b boxes
+for i ulong get gf_count b bound 32768
+c = ulong get gf_order add get gf_from b i
+h = ulong get gf_hist c
+put gf_map c uchar b
+total = add total h
+s0 = add s0 mul h gif_channel c 0
+s1 = add s1 mul h gif_channel c 1
+s2 = add s2 mul h gif_channel c 2
+end
+end
+if eq total 0
+total = ulong 1
+end
+data_byte o div add mul s0 255 div mul total 31 2 mul total 31
+data_byte o div add mul s1 255 div mul total 31 2 mul total 31
+data_byte o div add mul s2 255 div mul total 31 2 mul total 31
+end
+end
+
+fn gif_15 a ulong to ulong
+ret or shl shr ulong get store a 3 10 or shl shr ulong get store add a 1 3 5 shr ulong get store add a 2 3
+end
+
+global gf_sorted ushort 32768
+fn gif_sort f ulong k ulong way ulong to void
+note Counting kind on one channel of 32 values.
+start_at = new ulong 33 0
+for i ulong k bound 32768
+v = gif_channel ulong get gf_order add f i way
+put start_at add v 1 add get start_at add v 1 1
+end
+for i ulong 32
+put start_at add i 1 add get start_at add i 1 get start_at i
+end
+for i ulong k bound 32768
+c = get gf_order add f i
+v = gif_channel ulong c way
+put gf_sorted get start_at v c
+put start_at v add get start_at v 1
+end
+for i ulong k bound 32768
+put gf_order add f i get gf_sorted i
+end
+end
+
+fn gif_code o ulong v ulong n ulong to void
+b = or get gf 0 shl v get gf 1
+c = add get gf 1 n
+while ge c 8 bound 4
+k = get gf 2
+put gf_block k uchar and b 255
+put gf 2 add k 1
+if eq k 254
+gif_flush o
+end
+b = shr b 8
+c = sub c 8
+end
+put gf 0 b
+put gf 1 c
+end
+
+fn gif_flush o ulong to void
+n = get gf 2
+if eq n 0
+ret
+end
+data_byte o n
+for i ulong n bound 256
+data_byte o ulong get gf_block i
+end
+put gf 2 0
+end
+
+note Add picture p to GIF o, shown for hundredths of a second.
+fn gif_add o ulong p ulong hundredths ulong to void
+w = kf p 3
+h = kf p 4
+data_byte o 33
+data_byte o 249
+data_byte o 4
+data_byte o 4
+gif_16 o hundredths
+data_byte o 0
+data_byte o 0
+data_byte o 44
+gif_16 o 0
+gif_16 o 0
+gif_16 o w
+gif_16 o h
+data_byte o 135
+gif_colors o p
+data_byte o 8
+put gf 0 0
+put gf 1 0
+put gf 2 0
+for i ulong 1048576
+put gf_next i 0
+end
+gif_code o 256 9
+bits = ulong 9
+free_code = ulong 258
+a = kf p 0
+bpp = kf p 5
+held = ulong get gf_map gif_15 a
+for i ulong sub mul w h 1 bound 100000000
+a = add a bpp
+c = ulong get gf_map gif_15 a
+slot = add mul held 256 c
+t = ulong get gf_next slot
+if ne t 0
+held = t
+continue
+end
+gif_code o held bits
+if lt free_code 4096
+put gf_next slot ushort free_code
+free_code = add free_code 1
+if and gt free_code shl ulong 1 bits lt bits 12
+bits = add bits 1
+end
+else
+gif_code o 256 bits
+for j ulong 1048576
+put gf_next j 0
+end
+bits = 9
+free_code = 258
+end
+held = c
+end
+gif_code o held bits
+gif_code o 257 bits
+if ne get gf 1 0
+gif_code o 0 sub 8 get gf 1
+end
+gif_flush o
+data_byte o 0
+end

@@ -1,0 +1,2217 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 6: the event loop, typing, menus, tips, timers and panels.
+note Timers: 0 when it is due (wait_ns), 1 every (wait_ns), 2 who, 3 name of the call, 4 done
+global k_timers ulong 32
+global menu_at f64 64
+text k_menu_ctrl "Ctrl+"
+text k_menu_shift "Shift+"
+text k_open_word "Open"
+text k_save_word "Save"
+text k_cancel_word "Cancel"
+text k_up_word "Up one folder"
+text k_home_word "Home"
+text k_replace_word "Replace"
+text k_slash "/"
+text k_open_title "Open a file"
+text k_save_title "Save as"
+text k_choose_note "Click a file, or type a name or a full path."
+text k_none_note "That file or folder is not there."
+text k_kind_note "Choose one of these kinds: "
+text k_exists_note "That name is taken. Choose Replace to write over it, or type another name."
+text k_folder_note "That folder is not there."
+text k_place_pictures "/Pictures"
+text k_place_made "/Pictures/Bowerbird"
+text k_place_films "/Videos"
+text k_place_pictures_word "Pictures"
+text k_place_films_word "Videos"
+text k_place_made_word "Bowerbird"
+text k_choose_color "Colour"
+text k_done_word "Done"
+text k_gap "  "
+
+note ---- telling the app ----
+fn tell_action o ulong to void
+note A control was used.
+who = kf o V_WHO
+if eq who 0
+ret
+end
+if eq kf who V_FLAGS 0
+unused = app_callback 0 who kf o V_DO o 0
+end
+end
+
+note Controls that this side made for itself have no target. Their tag says what they do.
+fn own_action o ulong to void
+panel_action kf o V_TAG o
+end
+
+fn use_control o ulong to void
+if eq kf o V_WHO 0
+own_action o
+else
+tell_action o
+end
+end
+
+fn canvas_above o ulong to ulong
+note Clicks that nothing takes go to the drawing area around the view.
+v = o
+while ne v 0 bound 64
+if eq kind_of v N_OmegaViewport
+ret v
+end
+v = kf v V_UP
+end
+ret 0
+end
+
+note An event for the app: 0 kind, 1 x, 2 y, 3 key, 4 modifier keys, 5 turn_by, 6 window. Kinds as on a Mac: 1 down, 2 up, 6 dragged, 10 key, 22 turn_by
+fn new_event sort ulong x f64 y f64 key ulong keys ulong spin f64 to ulong
+e = k_new N_NSEvent
+kset e 0 sort
+kffset e 1 x
+kffset e 2 y
+kset e 3 key
+kset e 4 keys
+kffset e 5 spin
+kset e 6 get kit 0
+ret e
+end
+
+fn tell_canvas v ulong name ulong e ulong to void
+which = ulong 4
+if eq name N_mouseDown_
+which = 3
+end
+k_hold e
+unused = app_callback which v name e 0
+k_drop e
+end
+
+text k_nothing ""
+note ---- typing ----
+fn type_start o ulong to void
+if eq get kit 3 o
+ret
+end
+type_stop true
+put kit 3 o
+put kit 5 0
+t = kf o V_TEXT
+if eq t 0
+t = k_text k_nothing
+kset o V_TEXT t
+end
+put kit 4 kf t 1
+put kit 6 t
+k_hold t
+put kit 19 1
+wet_view o
+end
+
+note Leave the field. When keep is true a changed text is sent to the app.
+fn type_stop keep bool to void
+o = get kit 3
+if eq o 0
+ret
+end
+wet_view o
+old = get kit 6
+put kit 3 0
+put kit 6 0
+changed_now = not k_same old kf o V_TEXT
+if not keep
+kset o V_TEXT old
+end
+k_drop old
+if and keep changed_now
+use_control o
+end
+end
+
+fn type_put a ulong b ulong what ulong to void
+note Put text what in place of bytes a to b of the field.
+o = get kit 3
+t = kf o V_TEXT
+kb0
+for i ulong a bound 65536
+kbc k_byte t i
+end
+n = ulong 0
+if ne what 0
+for i ulong kf what 1 bound 65536
+c = k_byte what i
+if lt c 32
+c = 32
+end
+kbc c
+end
+n = kf what 1
+end
+for i ulong sub kf t 1 b bound 65536
+kbc k_byte t add b i
+end
+kset o V_TEXT kb_text
+put kit 4 add a n
+put kit 5 add a n
+wet_view o
+if ne kf o V_TELL 0
+unused = app_callback 2 kf o V_TELL N_controlTextDidChange_ 0 0
+end
+end
+
+fn type_low to ulong
+a = get kit 4
+if lt get kit 5 a
+ret get kit 5
+end
+ret a
+end
+
+fn type_high to ulong
+a = get kit 4
+if gt get kit 5 a
+ret get kit 5
+end
+ret a
+end
+
+fn type_left i ulong to ulong
+t = kf get kit 3 V_TEXT
+if eq i 0
+ret 0
+end
+p = sub i 1
+while and gt p 0 eq and k_byte t p 192 128 bound 4
+p = sub p 1
+end
+ret p
+end
+
+fn type_right i ulong to ulong
+t = kf get kit 3 V_TEXT
+if ge i kf t 1
+ret i
+end
+next_letter t i
+ret get letter_now 1
+end
+
+fn type_move i ulong mark bool to void
+put kit 4 i
+if not mark
+put kit 5 i
+end
+put kit 19 1
+wet_view get kit 3
+end
+
+fn type_marked to ulong
+o = get kit 3
+if or eq o 0 eq type_low type_high
+ret 0
+end
+ret k_cut kf o V_TEXT type_low sub type_high type_low
+end
+
+note Copy, cut, paste and select all, from the keyboard or the Edit menu.
+fn type_edit what ulong to void
+o = get kit 3
+if eq o 0
+ret
+end
+if eq what N_selectAll_
+put kit 5 0
+type_move kf kf o V_TEXT 1 true
+ret
+end
+if or eq what N_copy_ eq what N_cut_
+m = type_marked
+if ne m 0
+if ne get kit 18 0
+clip_offer m
+end
+if eq what N_cut_
+type_put type_low type_high 0
+end
+end
+ret
+end
+if and eq what N_paste_ ne get kit 18 0
+m = clip_take
+if and ne m 0 eq get kit 3 o
+type_put type_low type_high m
+end
+end
+end
+
+note Key sym with the modifier keys held, while a field is being typed in. True when it was used.
+fn type_key sym uint keys uint to bool
+o = get kit 3
+shift = ne and keys 1 0
+if eq sym 65361
+if and not shift ne type_low type_high
+type_move type_low false
+else
+type_move type_left get kit 4 shift
+end
+ret true
+end
+if eq sym 65363
+if and not shift ne type_low type_high
+type_move type_high false
+else
+type_move type_right get kit 4 shift
+end
+ret true
+end
+if or eq sym 65360 eq sym 65362
+type_move 0 shift
+ret true
+end
+if or eq sym 65367 eq sym 65364
+type_move kf kf o V_TEXT 1 shift
+ret true
+end
+if eq sym 65288
+if ne type_low type_high
+type_put type_low type_high 0
+else
+type_put type_left get kit 4 get kit 4 0
+end
+ret true
+end
+if eq sym 65535
+if ne type_low type_high
+type_put type_low type_high 0
+else
+type_put get kit 4 type_right get kit 4 0
+end
+ret true
+end
+if or eq sym 65293 eq sym 65421
+note Return sends the text even when it is the same.
+same = k_same get kit 6 kf o V_TEXT
+type_stop true
+if same
+use_control o
+end
+ret true
+end
+if eq sym 65307
+if ne get kit 13 0
+ret false
+end
+type_stop false
+ret true
+end
+if or eq sym 65289 eq sym 65056
+next = field_after o eq sym 65056
+type_stop true
+if ne next 0
+type_start next
+end
+ret true
+end
+c = sym_letter sym
+if eq c 0
+ret false
+end
+if ne and keys 12 0
+ret false
+end
+kb0
+letter_out c
+type_put type_low type_high kb_text
+ret true
+end
+
+fn letter_out c uint to void
+if lt c 128
+kbc uchar c
+ret
+end
+if lt c 2048
+kbc uchar or 192 shr c 6
+kbc uchar or 128 and c 63
+ret
+end
+kbc uchar or 224 shr c 12
+kbc uchar or 128 and shr c 6 63
+kbc uchar or 128 and c 63
+end
+
+fn sym_letter sym uint to uint
+note Latin letters are their own numbers, others carry 0x01000000.
+if and ge sym 32 le sym 126
+ret sym
+end
+if and ge sym 160 le sym 255
+ret sym
+end
+if and ge sym 16777216 le sym 16842751
+ret sub sym 16777216
+end
+note The number pad.
+if and ge sym 65456 le sym 65465
+ret sub sym 65408
+end
+if eq sym 65454
+ret 46
+end
+if eq sym 65453
+ret 45
+end
+if eq sym 65451
+ret 43
+end
+ret 0
+end
+
+global walk ulong 5
+note The next field that can be typed in, in the order on the screen.
+fn field_after o ulong back bool to ulong
+top = o
+while ne kf top V_UP 0 bound 64
+top = kf top V_UP
+end
+put walk 0 0
+put walk 1 0
+put walk 2 0
+put walk 3 0
+walk_fields top o
+if back
+if ne get walk 1 0
+ret get walk 1
+end
+ret get walk 3
+end
+if ne get walk 2 0
+ret get walk 2
+end
+ret get walk 0
+end
+note First field, the one before, the one after, the last. 4 is 1 once the field itself was met.
+
+fn walk_fields v ulong o ulong to void
+if ne kf v V_HIDE 0
+ret
+end
+if and eq kind_of v N_NSTextField flag_on v FLAG_TYPE
+if eq kf v V_OFF 0
+if eq get walk 0 0
+put walk 0 v
+end
+if eq v o
+put walk 1 get walk 3
+put walk 4 1
+else
+if and ne get walk 1 0 eq get walk 2 0
+end
+if and eq get walk 4 1 eq get walk 2 0
+put walk 2 v
+end
+end
+put walk 3 v
+end
+end
+c = kf v V_FIRST
+while ne c 0 bound 100000
+walk_fields c o
+c = kf c V_NEXT
+end
+end
+
+text KEY_LIST "a s d f h g z x c v b q w e r y t 1 2 3 4 6 5 = 9 7 - 8 0 ] o u [ i p l j ' k ; \\ , / n m . "
+note ---- keys: what the app knows them by ----
+fn mac_key sym uint to ulong
+s = sym
+if and ge s 65 le s 90
+s = add s 32
+end
+for i ulong len KEY_LIST
+if and eq rem i 2 0 eq uint get KEY_LIST i s
+ret key_number div i 2
+end
+end
+if eq s 32
+ret 49
+end
+if eq s 65307
+ret 53
+end
+if eq s 65289
+ret 48
+end
+if or eq s 65293 eq s 65421
+ret 36
+end
+if eq s 65288
+ret 51
+end
+if eq s 65535
+ret 117
+end
+if eq s 65361
+ret 123
+end
+if eq s 65363
+ret 124
+end
+if eq s 65364
+ret 125
+end
+if eq s 65362
+ret 126
+end
+ret 999
+end
+
+fn key_number i ulong to ulong
+note The Mac numbers its keys by place. 10, 36, 48, 49 and 51 on are not letters.
+if le i 9
+ret i
+end
+if le i 34
+ret add i 1
+end
+if le i 40
+ret add i 2
+end
+ret add i 2
+end
+
+note Shift 131072, Ctrl is the Mac's command 1048576, Alt its option 524288
+fn mac_flags keys uint to ulong
+f = ulong 0
+if ne and keys 1 0
+f = add f 131072
+end
+if ne and keys 4 0
+f = add f 1048576
+end
+if ne and keys 8 0
+f = add f 524288
+end
+ret f
+end
+
+note ---- menus ----
+note A menu: 0 title, 1 lines (a list). A line: 0 title, 1 what, 2 key, 3 who, 4 tag, 5 menu under it
+fn menu_bar_high to f64
+ret BAR_HIGH
+end
+
+fn bar_menu i ulong to ulong
+bar = get kit 12
+if eq bar 0
+ret 0
+end
+l = kf bar 1
+if ge i list_n l
+ret 0
+end
+ret kf list_at l i 5
+end
+
+fn bar_count to ulong
+if eq get kit 12 0
+ret 0
+end
+ret list_n kf get kit 12 1
+end
+
+fn bar_font to ulong
+ret k_font 13.0f64 0.0f64 0
+end
+
+fn bar_place to void
+note Left edges of the titles, one more for the end.
+x = 8.0f64
+f = bar_font
+for i ulong bar_count bound 60
+put menu_at i x
+t = kf bar_menu i 0
+x = add x add text_wide t f kf t 1 20.0f64
+end
+put menu_at bar_count x
+end
+
+fn menu_lines m ulong to ulong
+ret list_n kf m 1
+end
+
+fn menu_wide m ulong to f64
+f = bar_font
+w = 140.0f64
+for i ulong menu_lines m bound 200
+it = list_at kf m 1 i
+t = kf it 0
+a = add text_wide t f kf t 1 40.0f64
+k = key_words it
+if ne k 0
+a = add a add 30.0f64 text_wide k f kf k 1
+end
+w = fmax w a
+end
+ret w
+end
+
+fn key_words it ulong to ulong
+k = kf it 2
+if eq k 0
+ret 0
+end
+if eq kf k 1 0
+ret 0
+end
+c = k_byte k 0
+kb0
+kbt k_menu_ctrl
+if and ge c 65 le c 90
+kbt k_menu_shift
+kbc c
+else
+if and ge c 97 le c 122
+kbc sub c 32
+else
+kbc c
+end
+end
+ret kb_text
+end
+
+fn paint_menus to void
+s = get kit_scale 0
+w = div f64 get fb_size 0 s
+top = add content_high BAR_HIGH
+paint_box 0.0f64 content_high w BAR_HIGH 0.0f64 C_BAR
+f = bar_font
+bar_place
+for i ulong bar_count bound 60
+x = get menu_at i
+wide = sub get menu_at add i 1 x
+if eq get kit 10 add i 1
+paint_box x add content_high 2.0f64 wide sub BAR_HIGH 4.0f64 4.0f64 C_PICK
+end
+text_box x content_high wide BAR_HIGH
+paint_text kf bar_menu i 0 f 1 C_WORD
+end
+open_one = get kit 10
+if eq open_one 0
+ret
+end
+m = bar_menu sub open_one 1
+x = get menu_at sub open_one 1
+w = menu_wide m
+n = menu_lines m
+high = add 10.0f64 mul 24.0f64 f64 n
+y = sub content_high high
+paint_box sub x 1.0f64 sub y 1.0f64 add w 2.0f64 add high 2.0f64 7.0f64 0x0b0d11
+paint_box x y w high 6.0f64 0x262b35
+paint_line x y w high 6.0f64 C_EDGE
+for i ulong n bound 200
+it = list_at kf m 1 i
+ly = sub sub content_high 5.0f64 mul 24.0f64 f64 add i 1
+if eq get kit 11 add i 1
+paint_box add x 4.0f64 ly sub w 8.0f64 24.0f64 4.0f64 C_PICK
+end
+text_box add x 14.0f64 ly sub w 24.0f64 24.0f64
+paint_text kf it 0 f 0 C_WORD
+k = key_words it
+if ne k 0
+text_box add x 14.0f64 ly sub w 28.0f64 24.0f64
+paint_text k f 2 C_DIM
+end
+end
+unused = top
+end
+
+fn menu_spot x f64 y f64 to ulong
+note Line number + 1 of the open menu under the point (from the bottom left), or 0.
+if eq get kit 10 0
+ret 0
+end
+m = bar_menu sub get kit 10 1
+left = get menu_at sub get kit 10 1
+if or lt x left gt x add left menu_wide m
+ret 0
+end
+d = sub sub content_high 5.0f64 y
+if lt d 0.0f64
+ret 0
+end
+i = ulong div d 24.0f64
+if ge i menu_lines m
+ret 0
+end
+ret add i 1
+end
+
+fn bar_spot x f64 y f64 to ulong
+if lt y content_high
+ret 0
+end
+bar_place
+for i ulong bar_count bound 60
+if and ge x get menu_at i lt x get menu_at add i 1
+ret add i 1
+end
+end
+ret 0
+end
+
+fn menu_use it ulong to void
+note Do what a menu line says.
+who = kf it 3
+what = kf it 1
+if ne who 0
+unused = app_callback 0 who what it 0
+ret
+end
+if eq what N_terminate_
+ask_to_close
+ret
+end
+type_edit what
+end
+
+fn ask_to_close to void
+put kit 15 1
+end
+
+note A key with Ctrl held: the menu line that has it.
+fn menu_key sym uint keys uint to bool
+if eq and keys 4 0
+ret false
+end
+c = sym
+if and ge c 97 le c 122
+if ne and keys 1 0
+c = sub c 32
+end
+end
+for i ulong bar_count bound 60
+m = bar_menu i
+for j ulong menu_lines m bound 200
+it = list_at kf m 1 j
+k = kf it 2
+if ne k 0
+if eq kf k 1 1
+if eq uint k_byte k 0 c
+menu_use it
+ret true
+end
+end
+end
+end
+end
+ret false
+end
+
+note ---- one event from the window ----
+fn point_x px uint to f64
+ret div f64 px get kit_scale 0
+end
+
+fn point_y py uint to f64
+note From the bottom of the content.
+ret sub add BAR_HIGH content_high div f64 py get kit_scale 0
+end
+
+fn top_view to ulong
+if ne get kit 13 0
+ret get kit 13
+end
+ret content_view_now
+end
+
+fn hide_tip to void
+if ne get kit 9 0
+put kit 9 0
+wet_all
+end
+put kit 8 ulong monons
+end
+
+fn hover_to o ulong to void
+old = get kit 7
+if eq old o
+ret
+end
+put kit 7 o
+if ne old 0
+if eq kind_of old N_NSButton
+wet_view old
+end
+end
+if ne o 0
+if eq kind_of o N_NSButton
+wet_view o
+end
+end
+end
+
+fn mouse_down x f64 y f64 keys uint clicks_now ulong to void
+hide_tip
+if ne get kit 10 0
+line = menu_spot x y
+title = bar_spot x y
+was = get kit 10
+if ne line 0
+it = list_at kf bar_menu sub was 1 1 sub line 1
+put kit 10 0
+put kit 11 0
+wet_all
+menu_use it
+ret
+end
+put kit 10 0
+put kit 11 0
+wet_all
+if and ne title 0 ne title was
+put kit 10 title
+end
+ret
+end
+if and eq get kit 13 0 ge y content_high
+t = bar_spot x y
+if ne t 0
+type_stop true
+put kit 10 t
+put kit 11 0
+wet_all
+end
+ret
+end
+top = top_view
+if eq top 0
+ret
+end
+o = view_at top x y
+if and ne get kit 3 0 ne get kit 3 o
+type_stop true
+end
+if eq o 0
+ret
+end
+put kit 2 0
+sort = kind_of o
+if eq sort N_NSButton
+if eq kf o V_OFF 0
+put kit 2 o
+flag_set o FLAG_DOWN true
+wet_view o
+end
+ret
+end
+if and eq sort N_NSTextField flag_on o FLAG_TYPE
+if eq kf o V_OFF 0
+type_start o
+put kit 2 o
+if ge clicks_now 2
+type_edit N_selectAll_
+else
+type_move field_place o x ne and keys 1 0
+end
+end
+ret
+end
+if eq sort N_NSSlider
+if eq kf o V_OFF 0
+put kit 2 o
+slide_to o x
+end
+ret
+end
+if eq sort N_NSColorWell
+if eq kf o V_OFF 0
+color_panel o
+end
+ret
+end
+if eq sort N_shade
+put kit 2 o
+shade_to o x y
+ret
+end
+v = canvas_above o
+if ne v 0
+put kit 2 v
+tell_canvas v N_mouseDown_ new_event 1 x y 0 mac_flags keys 0.0f64
+end
+end
+
+fn field_place o ulong x f64 to ulong
+note The letter boundary closest to the point.
+view_spot o
+d = sub sub sub x get spot_at 0 3.0f64 field_shift o
+t = kf o V_TEXT
+face = kf o V_FONT
+i = ulong 0
+n = kf t 1
+w = 0.0f64
+f = font_face face
+while lt i n bound 65536
+next_letter t i
+step_w = mul glyph_wide f glyph_of f get letter_now 0 kff face 0
+if lt d add w mul step_w 0.5f64
+ret i
+end
+w = add w step_w
+i = get letter_now 1
+end
+ret n
+end
+
+fn slide_to o ulong x f64 to void
+view_spot o
+w = sub kff o VW 20.0f64
+k = fmin 1.0f64 fmax 0.0f64 div sub sub x get spot_at 0 10.0f64 w
+v = add kff o V_MIN mul k sub kff o V_MAX kff o V_MIN
+kffset o V_NOW v
+wet_view o
+use_control o
+end
+
+fn shade_to o ulong x f64 y f64 to void
+view_spot o
+kffset o V_NOW fmin 1.0f64 fmax 0.0f64 div sub x get spot_at 0 kff o VW
+kffset o V_MIN fmin 1.0f64 fmax 0.0f64 div sub y get spot_at 1 kff o VH
+wet_view o
+own_action o
+end
+
+fn mouse_move x f64 y f64 keys uint to void
+put kit 16 bitcast ulong x
+put kit 17 bitcast ulong y
+o = get kit 2
+if ne o 0
+sort = kind_of o
+if eq sort N_NSButton
+over = eq view_at top_view x y o
+if ne over flag_on o FLAG_DOWN
+flag_set o FLAG_DOWN over
+wet_view o
+end
+ret
+end
+if eq sort N_NSTextField
+if eq get kit 3 o
+type_move field_place o x true
+end
+ret
+end
+if eq sort N_NSSlider
+slide_to o x
+ret
+end
+if eq sort N_shade
+shade_to o x y
+ret
+end
+tell_canvas o N_mouseDragged_ new_event 6 x y 0 mac_flags keys 0.0f64
+ret
+end
+hide_tip
+if ne get kit 10 0
+t = bar_spot x y
+if and ne t 0 ne t get kit 10
+put kit 10 t
+put kit 11 0
+wet_all
+end
+line = menu_spot x y
+if ne line get kit 11
+put kit 11 line
+wet_all
+end
+ret
+end
+hover_to view_at top_view x y
+end
+
+fn mouse_up x f64 y f64 keys uint to void
+o = get kit 2
+put kit 2 0
+if eq o 0
+ret
+end
+sort = kind_of o
+if eq sort N_NSButton
+over = flag_on o FLAG_DOWN
+flag_set o FLAG_DOWN false
+wet_view o
+if over
+use_control o
+end
+ret
+end
+if eq sort N_OmegaViewport
+tell_canvas o N_mouseUp_ new_event 2 x y 0 mac_flags keys 0.0f64
+end
+end
+
+fn turn_by x f64 y f64 up bool keys uint to void
+hide_tip
+top = top_view
+o = view_at top x y
+v = o
+d = 1.0f64
+if not up
+d = -1.0f64
+end
+if ne get kit 13 0
+panel_wheel up
+ret
+end
+while ne v 0 bound 64
+if eq kind_of v N_NSScrollView
+scroll_to v add kff v V_NOW mul d 24.0f64
+ret
+end
+v = kf v V_UP
+end
+v = canvas_above o
+if ne v 0
+tell_canvas v N_scrollWheel_ new_event 22 x y 0 mac_flags keys mul d 3.0f64
+end
+end
+
+fn key_press code uint keys uint to void
+hide_tip
+shift = and keys 1
+sym = get x_key and add mul ulong code 2 ulong shift 511
+if and eq sym 0 eq shift 1
+sym = get x_key and mul ulong code 2 511
+end
+note Caps Lock
+if ne and keys 2 0
+if and ge sym 97 le sym 122
+sym = sub sym 32
+end
+end
+press_sym sym keys
+end
+
+fn press_sym sym uint keys uint to void
+if ne get kit 10 0
+menu_walk sym
+ret
+end
+if ne get kit 3 0
+if ne and keys 4 0
+c = sym
+if and ge c 65 le c 90
+c = add c 32
+end
+what = ulong 0
+if eq c 97
+what = N_selectAll_
+end
+if eq c 99
+what = N_copy_
+end
+if eq c 120
+what = N_cut_
+end
+if eq c 118
+what = N_paste_
+end
+if ne what 0
+type_edit what
+ret
+end
+else
+if type_key sym keys
+ret
+end
+end
+end
+if ne get kit 13 0
+panel_key sym
+ret
+end
+if menu_key sym keys
+ret
+end
+note F10 opens the menus for the keyboard.
+if eq sym 65479
+put kit 10 1
+put kit 11 1
+wet_all
+ret
+end
+v = kf get kit 0 5
+if eq v 0
+ret
+end
+if ne kind_of v N_OmegaViewport
+ret
+end
+k = mac_key sym
+if ne k 999
+tell_canvas v N_keyDown_ new_event 10 0.0f64 0.0f64 k mac_flags keys 0.0f64
+end
+end
+
+fn menu_walk sym uint to void
+m = bar_menu sub get kit 10 1
+n = menu_lines m
+at_line = get kit 11
+if eq sym 65307
+put kit 10 0
+end
+if eq sym 65364
+put kit 11 add 1 rem at_line n
+end
+if eq sym 65362
+if le at_line 1
+put kit 11 n
+else
+put kit 11 sub at_line 1
+end
+end
+if eq sym 65363
+put kit 10 add 1 rem get kit 10 bar_count
+put kit 11 1
+end
+if eq sym 65361
+if eq get kit 10 1
+put kit 10 bar_count
+else
+put kit 10 sub get kit 10 1
+end
+put kit 11 1
+end
+wet_all
+if and eq sym 65293 ne at_line 0
+put kit 10 0
+put kit 11 0
+menu_use list_at kf m 1 sub at_line 1
+end
+end
+
+note ---- painting the window ----
+fn paint_all to void
+fill_box get clip 0 get clip 1 get clip 2 get clip 3 C_BACK 255
+v = content_view_now
+if ne v 0
+paint_view v 0.0f64 0.0f64
+end
+if ne get kit 13 0
+paint_view get kit 13 0.0f64 0.0f64
+end
+end
+
+fn paint_window to void
+if or ge get wet 0 get wet 2 eq get kit 18 0
+ret
+end
+put clip 0 k_high 0 get wet 0
+put clip 1 k_high 0 get wet 1
+put clip 2 k_low long get fb_size 0 get wet 2
+put clip 3 k_low long get fb_size 1 get wet 3
+for i ulong 4
+put wet i 0
+end
+if or ge get clip 0 get clip 2 ge get clip 1 get clip 3
+ret
+end
+paint_all
+if or ne get kit 10 0 lt get clip 1 long mul BAR_HIGH get kit_scale 0
+paint_menus
+end
+paint_tip
+x_picture get fb_size 0 ulong get clip 0 ulong get clip 1 ulong get clip 2 ulong get clip 3
+end
+
+fn paint_tip to void
+o = get kit 9
+if eq o 0
+ret
+end
+t = kf o V_TIP
+if eq t 0
+ret
+end
+f = k_font 12.0f64 0.0f64 0
+w = add 16.0f64 text_wide t f kf t 1
+x = add bitcast f64 get kit 16 8.0f64
+y = sub bitcast f64 get kit 17 38.0f64
+right = div f64 get fb_size 0 get kit_scale 0
+if gt add x w sub right 4.0f64
+x = fmax 4.0f64 sub sub right w 4.0f64
+end
+if lt y 4.0f64
+y = add bitcast f64 get kit 17 14.0f64
+end
+paint_box x y w 23.0f64 4.0f64 0xf1f3f7
+text_box add x 8.0f64 y sub w 14.0f64 23.0f64
+paint_text t f 0 0x181b21
+end
+
+note Paint view v into pixels of its own, for pictures of the window.
+fn view_pixels v ulong to ulong
+s = get kit_scale 0
+if eq get fb_size 0 0
+fb_make ulong mul kff get kit 0 VW s ulong mul add BAR_HIGH kff get kit 0 VH s
+end
+clip_all
+fill_box 0 0 get clip 2 get clip 3 C_BACK 255
+paint_view v 0.0f64 0.0f64
+w = ulong k_low long get fb_size 0 k_long mul kff v VW s
+y0 = ulong k_long px_y kff v VH
+h = ulong k_low sub long get fb_size 1 long y0 k_long mul kff v VH s
+p = new_picture w h 4
+for j ulong h bound 65536
+a = mul mul add y0 j get fb_size 0 4
+b = add kf p 0 mul mul j w 4
+for i ulong w bound 65536
+put store b get screen_px add a 2
+put store add b 1 get screen_px add a 1
+put store add b 2 get screen_px a
+put store add b 3 255
+a = add a 4
+b = add b 4
+end
+end
+wet_all
+ret p
+end
+
+note ---- timers ----
+fn timer_start every f64 who ulong what ulong again bool to ulong
+o = k_new N_NSTimer
+wait_ns = long mul every 1000000000.0f64
+if lt wait_ns 1000000
+wait_ns = 1000000
+end
+kset o 0 ulong add monons wait_ns
+kset o 1 ulong wait_ns
+kset o 2 who
+kset o 3 what
+kset o 5 1
+if again
+kset o 6 1
+end
+for i ulong 32
+if eq get k_timers i 0
+put k_timers i o
+k_hold o
+ret o
+end
+end
+ret o
+end
+
+fn timer_stop o ulong to void
+for i ulong 32
+if eq get k_timers i o
+put k_timers i 0
+kset o 5 0
+k_drop o
+end
+end
+end
+
+note Run what is due. Only timers marked for it run while a panel is in front. Nanoseconds until the next one.
+fn timers_run in_panel bool to long
+soon = long 1000000000
+for i ulong 32
+o = get k_timers i
+if eq o 0
+continue
+end
+if and in_panel eq kf o 4 0
+continue
+end
+left = sub long kf o 0 monons
+if le left 0
+kset o 0 add ulong monons kf o 1
+if eq kf o 6 0
+timer_stop o
+end
+if eq kf o 7 0
+unused = app_callback 1 kf o 2 kf o 3 o 0
+else
+note A call that the app asked to be made later.
+unused = app_callback 1 kf o 2 kf o 3 kf o 7 0
+end
+left = long kf o 1
+end
+if lt left soon
+soon = left
+end
+end
+ret soon
+end
+
+note ---- the loop ----
+fn take_events to void
+while ne get ev_out 0 get ev_in 0 bound 1000
+i = get ev_out 0
+put ev_out 0 and add i 1 255
+sort = get ev_kind i
+x = point_x get ev_x i
+y = point_y get ev_y i
+keys = get ev_keys i
+what = get ev_what i
+if eq sort 1
+if eq what 1
+put kit 16 bitcast ulong x
+put kit 17 bitcast ulong y
+mouse_down x y keys get x_s 7
+end
+end
+if and eq sort 2 eq what 1
+mouse_up x y keys
+end
+if eq sort 3
+mouse_move x y keys
+end
+if eq sort 4
+key_press what keys
+end
+if and eq sort 5 le what 5
+turn_by x y eq what 4 keys
+end
+if eq sort 6
+window_sized get ev_x i get ev_y i
+end
+if eq sort 7
+if eq get kit 2 0
+hover_to 0
+hide_tip
+end
+end
+end
+end
+
+fn window_sized w uint h uint to void
+if or lt w 100 lt h 100
+ret
+end
+fb_make ulong w ulong h
+s = get kit_scale 0
+win = get kit 0
+nw = div f64 w s
+nh = sub div f64 h s BAR_HIGH
+kffset win VW nw
+kffset win VH nh
+v = content_view_now
+if ne v 0
+view_frame v 0.0f64 0.0f64 nw nh
+end
+if ne get kit 13 0
+view_frame get kit 13 0.0f64 0.0f64 nw nh
+end
+wet_all
+if ne kf win 7 0
+unused = app_callback 2 kf win 7 N_windowDidResize_ 0 0
+end
+end
+
+fn tip_check to void
+note A tip after the pointer has rested on something for most of a second.
+if or ne get kit 9 0 or ne get kit 10 0 ne get kit 2 0
+ret
+end
+if lt sub ulong monons get kit 8 700000000
+ret
+end
+v = get kit 7
+while ne v 0 bound 64
+if ne kf v V_TIP 0
+if not k_same kf v V_TIP kf v V_TEXT
+put kit 9 v
+wet_all
+end
+ret
+end
+v = kf v V_UP
+end
+end
+
+note Run until the time comes (wait_ns on the clock, 0 for ever), the panel is answered, or the window goes.
+fn loop_run until long in_panel bool to void
+blink = long 0
+while true bound 9223372036854775807
+if ne get kit 18 0
+x_pump 0
+end
+take_events
+soon = timers_run in_panel
+if ne get kit 18 0
+if or ne get x_s 3 0 or ne get x_s 4 0 ne get kit 15 0
+put x_s 3 0
+put kit 15 0
+if in_panel
+put kit 14 2
+else
+window_closing
+end
+end
+if ne get x_s 2 0
+put x_s 2 0
+wet_all
+end
+if and ne get kit 3 0 gt sub monons blink 530000000
+blink = monons
+put kit 19 sub 1 get kit 19
+wet_view get kit 3
+end
+tip_check
+paint_window
+if ne get x_s 4 0
+exit 0
+end
+end
+if and in_panel ne get kit 14 0
+ret
+end
+if ne until 0
+left = sub until monons
+if le left 0
+ret
+end
+if lt left soon
+soon = left
+end
+end
+if not in_panel
+if eq until 0
+k_sweep
+end
+end
+if ne get ev_out 0 get ev_in 0
+continue
+end
+if gt soon 250000000
+soon = 250000000
+end
+if gt soon 0
+if ne get kit 18 0
+x_pump soon
+else
+r = sleepns soon
+end
+end
+end
+end
+
+fn window_closing to void
+type_stop false
+win = get kit 0
+if ne kf win 7 0
+unused = app_callback 2 kf win 7 N_windowWillClose_ 0 0
+end
+if ne get kit 18 0
+exit 0
+end
+end
+
+note ---- panels in front of the window ----
+fn mark_first tag ulong i ulong to ulong
+if eq i 0
+ret add tag 65536
+end
+ret tag
+end
+
+fn own_button up ulong words ulong tag ulong x f64 y f64 w f64 to ulong
+note A tag with 65536 added makes the button that stands out.
+strong = ne and tag 65536 0
+tag_n = and tag 65535
+if ne tag 0
+b = k_new N_NSBox
+kffset b VX x
+kffset b VY y
+kffset b VW w
+kffset b VH 28.0f64
+kffset b V_ROUND 5.0f64
+c = ulong 0x363d4b
+if strong
+c = C_PICK
+end
+kset b V_INK k_color c 255
+view_add up b
+end
+o = k_new N_NSButton
+kffset o VX x
+kffset o VY y
+kffset o VW w
+kffset o VH 28.0f64
+kset o V_TEXT words
+kset o V_FONT k_font 13.0f64 0.0f64 0
+kset o V_ALIGN 1
+kset o V_TAG tag_n
+view_add up o
+ret o
+end
+
+fn own_label up ulong words ulong x f64 y f64 w f64 strong bool to ulong
+o = k_new N_NSTextField
+kffset o VX x
+kffset o VY y
+kffset o VW w
+kffset o VH 20.0f64
+kset o V_TEXT words
+if strong
+kset o V_FONT k_font 14.0f64 0.3f64 0
+kset o V_INK k_color C_WORD 255
+else
+kset o V_FONT k_font 12.0f64 0.0f64 0
+kset o V_INK k_color C_DIM 255
+end
+view_add up o
+ret o
+end
+
+fn own_field up ulong words ulong tag ulong x f64 y f64 w f64 to ulong
+o = k_new N_NSTextField
+kffset o VX x
+kffset o VY y
+kffset o VW w
+kffset o VH 24.0f64
+kset o V_TEXT words
+kset o V_FONT k_font 13.0f64 0.0f64 0
+kset o V_FLAGS or FLAG_TYPE FLAG_BACK
+kset o V_TAG tag
+view_add up o
+ret o
+end
+
+note A panel of w by h in the middle of the window, over a cover that keeps clicks from what is behind.
+fn panel_open w f64 h f64 to ulong
+type_stop true
+put kit 2 0
+hide_tip
+cover = k_new N_NSBox
+win = get kit 0
+kffset cover VW kff win VW
+kffset cover VH kff win VH
+k_hold cover
+o = k_new N_NSBox
+kset o V_INK k_color 0x232833 255
+kset o V_EDGE k_color C_EDGE 255
+kffset o V_ROUND 10.0f64
+kffset o V_LINE 1.0f64
+kset o V_MASK 45
+kffset o VW w
+kffset o VH h
+kffset o VX mul sub kff win VW w 0.5f64
+kffset o VY mul sub kff win VH h 0.55f64
+view_add cover o
+put kit 13 cover
+put kit 14 0
+wet_all
+ret o
+end
+
+fn panel_wait to ulong
+note 1 yes, 2 no
+loop_run 0 true
+type_stop false
+cover = get kit 13
+put kit 13 0
+put kit 7 0
+put kit 2 0
+if ne cover 0
+k_drop cover
+end
+wet_all
+ret get kit 14
+end
+
+note ---- a question with buttons: 0 title, 1 detail, 2 list of buttons, 3 the view inside, 4 its window ----
+fn alert_run a ulong to ulong
+inside = kf a 3
+ih = 0.0f64
+if ne inside 0
+ih = add kff inside VH 12.0f64
+end
+w = 460.0f64
+h = add 112.0f64 ih
+o = panel_open w h
+unused = own_label o kf a 0 20.0f64 sub h 38.0f64 420.0f64 true
+if ne kf a 1 0
+unused = own_label o kf a 1 20.0f64 sub h 62.0f64 420.0f64 false
+end
+if ne inside 0
+kffset inside VX 20.0f64
+kffset inside VY 58.0f64
+view_add o inside
+if eq kind_of inside N_NSTextField
+kset inside V_FLAGS or FLAG_TYPE FLAG_BACK
+if eq kf inside V_FONT 0
+kset inside V_FONT k_font 13.0f64 0.0f64 0
+end
+kset inside V_TAG 901
+type_start inside
+end
+end
+l = kf a 2
+n = ulong 0
+if ne l 0
+n = list_n l
+end
+x = sub w 20.0f64
+for i ulong n bound 8
+t = list_at l i
+bw = fmax 84.0f64 add 28.0f64 text_wide t k_font 13.0f64 0.0f64 0 kf t 1
+x = sub x bw
+unused = own_button o t mark_first add 910 i i x 16.0f64 bw
+x = sub x 10.0f64
+end
+put kit 22 0
+r = panel_wait
+if ne inside 0
+view_loose inside
+end
+if eq r 1
+ret 1000
+end
+if ge r 910
+ret add 1000 sub r 910
+end
+ret 1001
+end
+
+note ---- the file panel ----
+note Fields: 0 save, 1 name, 2 kinds (list), 3 the chosen path, 4 folder, 5 rows shown (list), 6 names in the folder (list), 7 name field, 8 note, 9 first row,
+note 10 path label, 11 ask before replacing: the name asked about, 12 confirm button, 13 row chosen + 1
+global last_folder ulong 2
+global dir_buf uchar 65536
+const FILE_ROWS ulong 13
+
+fn kind_fits p ulong name ulong to bool
+l = kf p 2
+if eq l 0
+ret true
+end
+d = dot_place name
+n = kf name 1
+if ge d n
+ret false
+end
+for i ulong list_n l bound 16
+e = list_at l i
+if eq kf e 1 sub sub n d 1
+same = true
+for j ulong kf e 1 bound 64
+if ne low_byte k_byte name add add d 1 j low_byte k_byte e j
+same = false
+end
+end
+if same
+ret true
+end
+end
+end
+ret false
+end
+
+fn name_less a ulong b ulong to bool
+note Folders (first byte /) come first, then by letter without regard to case.
+na = kf a 1
+nb = kf b 1
+fa = eq k_byte a 0 47
+if ne fa eq k_byte b 0 47
+ret fa
+end
+for i ulong na bound 4096
+if ge i nb
+ret false
+end
+x = low_byte k_byte a i
+y = low_byte k_byte b i
+if ne x y
+ret lt x y
+end
+end
+ret lt na nb
+end
+
+note Read folder path_o: folders with a slash in front, then the files that fit. False when it cannot be read.
+fn folder_read p ulong path_o ulong to bool
+n = path_of path_o
+if eq n 0
+ret false
+end
+fd = fopen path_buf 0 n 542720 0
+if lt fd 0
+ret false
+end
+l = k_new N_NSArray
+while true bound 10000
+got = getdnts int fd dir_buf 0 65536
+if le got 0
+break
+end
+a = ulong 0
+while lt a ulong got bound 65536
+size = or ulong get dir_buf add a 16 shl ulong get dir_buf add a 17 8
+sort = get dir_buf add a 18
+b = add a 19
+if ne get dir_buf b 46
+kb0
+if eq sort 4
+kbc 47
+end
+while ne get dir_buf b 0 bound 512
+kbc get dir_buf b
+b = add b 1
+end
+t = kb_text
+if and ne sort 4 ne sort 8
+note A link or an unknown kind: look at what it leads to.
+kb0
+kbs path_o
+kbc 47
+kbs t
+if path_there kb_text
+if stat_folder
+kb0
+kbc 47
+kbs t
+t = kb_text
+sort = 4
+end
+end
+end
+if or eq sort 4 kind_fits p t
+list_add l t
+end
+end
+a = add a size
+end
+end
+z = fclose int fd
+note A simple kind: folders hold hundreds of names, not millions.
+m = list_n l
+base = kf l 0
+gap = div m 2
+while gt gap 0 bound 64
+for i ulong sub m gap bound 1000000
+at_i = add i gap
+v = st_word add base mul at_i 8
+j = at_i
+while ge j gap bound 1000000
+u = st_word add base mul sub j gap 8
+if not name_less v u
+break
+end
+st_put add base mul j 8 u
+j = sub j gap
+end
+st_put add base mul j 8 v
+end
+gap = div gap 2
+end
+kset p 6 l
+kset p 4 path_o
+kset p 9 0
+kset p 13 0
+put last_folder 0 path_o
+k_hold path_o
+ret true
+end
+
+text k_pic_folder "folder"
+text k_pic_file "square.3.layers.3d"
+fn rows_show p ulong to void
+l = kf p 6
+rows = kf p 5
+first = kf p 9
+n = list_n l
+for i ulong FILE_ROWS
+b = list_at rows i
+k = add first i
+if lt k n
+t = list_at l k
+if eq k_byte t 0 47
+kset b V_TEXT k_cut t 1 sub kf t 1 1
+kset b V_PIC pic_named k_pic_folder
+else
+kset b V_TEXT t
+kset b V_PIC pic_named k_pic_file
+end
+kset b V_SIDE 2
+kset b V_HIDE 0
+flag_set b FLAG_LIT eq kf p 13 add k 1
+else
+kset b V_HIDE 1
+end
+end
+kset kf p 10 V_TEXT kf p 4
+wet_all
+end
+
+fn pic_named s view uchar * to ulong
+im = k_new N_NSImage
+kset im 1 k_text s
+ret im
+end
+
+fn file_note p ulong s view uchar * to void
+kset kf p 8 V_TEXT k_text s
+wet_all
+end
+
+fn file_panel p ulong to ulong
+note 1 when a path was chosen. It is then in field 3.
+save = ne kf p 0 0
+o = panel_open 680.0f64 460.0f64
+if save
+unused = own_label o k_text k_save_title 20.0f64 424.0f64 300.0f64 true
+else
+unused = own_label o k_text k_open_title 20.0f64 424.0f64 300.0f64 true
+end
+where = own_label o 0 160.0f64 400.0f64 500.0f64 false
+kset p 10 where
+rows = k_new N_NSArray
+back = k_new N_NSBox
+kffset back VX 150.0f64
+kffset back VY 100.0f64
+kffset back VW 512.0f64
+kffset back VH 296.0f64
+kffset back V_ROUND 6.0f64
+kset back V_INK k_color 0x181b21 255
+view_add o back
+for i ulong FILE_ROWS
+b = own_button o 0 0 154.0f64 sub 372.0f64 mul f64 i 22.0f64 504.0f64
+kffset b VH 22.0f64
+kset b V_ALIGN 0
+kset b V_TAG add 1000 i
+list_add rows b
+end
+kset p 5 rows
+unused = own_button o k_text k_up_word 920 18.0f64 368.0f64 120.0f64
+unused = own_button o k_text k_home_word 921 18.0f64 334.0f64 120.0f64
+unused = own_button o k_text k_place_pictures_word 922 18.0f64 300.0f64 120.0f64
+unused = own_button o k_text k_place_made_word 923 18.0f64 266.0f64 120.0f64
+unused = own_button o k_text k_place_films_word 924 18.0f64 232.0f64 120.0f64
+kset p 8 own_label o k_text k_choose_note 20.0f64 48.0f64 420.0f64 false
+start_name = kf p 1
+if eq start_name 0
+start_name = k_text k_nothing
+end
+f = own_field o start_name 902 20.0f64 70.0f64 640.0f64
+kset p 7 f
+unused = own_button o k_text k_cancel_word 911 480.0f64 16.0f64 84.0f64
+word = k_text k_open_word
+if save
+word = k_text k_save_word
+end
+kset p 12 own_button o word 66461 576.0f64 16.0f64 84.0f64
+put kit 22 p
+folder_now = get last_folder 0
+good = false
+if ne folder_now 0
+good = folder_read p folder_now
+end
+if not good
+kb_home
+kbt k_place_films
+good = folder_read p kb_text
+end
+if not good
+good = folder_read p home_text
+end
+if not good
+good = folder_read p k_text k_slash
+end
+rows_show p
+type_start f
+if save
+note Mark the name without its ending.
+put kit 5 0
+type_move dot_place start_name true
+end
+r = panel_wait
+put kit 22 0
+if eq r 1
+ret 1
+end
+ret 0
+end
+
+note Start a text with the home folder. home_text builds in the same place, so it cannot be added to a text that is under way.
+fn kb_home to void
+h = home_text
+kb0
+kbs h
+end
+
+fn home_text to ulong
+kb0
+for i ulong 512
+if eq get home i 0
+break
+end
+kbc get home i
+end
+ret kb_text
+end
+
+fn join_path folder_o ulong name ulong to ulong
+kb0
+kbs folder_o
+if gt kf folder_o 1 1
+kbc 47
+end
+if eq k_byte name 0 47
+for i ulong sub kf name 1 1 bound 4096
+kbc k_byte name add i 1
+end
+else
+kbs name
+end
+ret kb_text
+end
+
+fn go_folder p ulong path_o ulong to void
+if folder_read p path_o
+file_note p k_choose_note
+else
+file_note p k_folder_note
+end
+rows_show p
+end
+
+note The name field was sent, or the button pressed.
+fn file_confirm p ulong to void
+if ne get kit 3 0
+type_quiet
+end
+t = kf kf p 7 V_TEXT
+row = kf p 13
+if and eq kf t 1 0 ne row 0
+t = list_at kf p 6 sub row 1
+end
+if eq kf t 1 0
+file_note p k_choose_note
+type_start kf p 7
+ret
+end
+path = ulong 0
+c = k_byte t 0
+if and eq c 47 not k_same t row_name p row
+path = t
+else
+if eq c 126
+kb_home
+for i ulong sub kf t 1 1 bound 4096
+kbc k_byte t add i 1
+end
+path = kb_text
+else
+path = join_path kf p 4 t
+end
+end
+if path_there path
+if stat_folder
+kset kf p 7 V_TEXT k_text k_nothing
+if ne kf p 0 0
+kset kf p 7 V_TEXT kf p 1
+end
+go_folder p path
+type_start kf p 7
+ret
+end
+if eq kf p 0 0
+if not kind_fits p path
+kb0
+kbt k_kind_note
+for i ulong list_n kf p 2 bound 16
+kbs list_at kf p 2 i
+kbt k_gap
+end
+kset kf p 8 V_TEXT kb_text
+wet_all
+type_start kf p 7
+ret
+end
+kset p 3 path
+put kit 14 1
+ret
+end
+note Saving over a file is asked about once.
+if not k_same path kf p 11
+kset p 11 path
+kset kf p 12 V_TEXT k_text k_replace_word
+file_note p k_exists_note
+type_start kf p 7
+ret
+end
+kset p 3 path
+put kit 14 1
+ret
+end
+if eq kf p 0 0
+file_note p k_none_note
+type_start kf p 7
+ret
+end
+note A new file: give it its ending when it has none of the right ones.
+if and ne kf p 2 0 not kind_fits p path
+kb0
+kbs path
+kbc 46
+kbs list_at kf p 2 0
+path = kb_text
+if path_there path
+kset kf p 7 V_TEXT k_cut path name_start path sub kf path 1 name_start path
+if not k_same path kf p 11
+kset p 11 path
+kset kf p 12 V_TEXT k_text k_replace_word
+file_note p k_exists_note
+type_start kf p 7
+ret
+end
+end
+end
+folder_o = k_cut path 0 name_start path
+if gt kf folder_o 1 1
+folder_o = k_cut folder_o 0 sub kf folder_o 1 1
+end
+if not path_there folder_o
+file_note p k_folder_note
+type_start kf p 7
+ret
+end
+put last_folder 0 folder_o
+k_hold folder_o
+kset p 3 path
+put kit 14 1
+end
+
+fn row_name p ulong row ulong to ulong
+if eq row 0
+ret 0
+end
+ret list_at kf p 6 sub row 1
+end
+
+fn type_quiet to void
+note Stop typing without telling anyone.
+o = get kit 3
+wet_view o
+k_drop get kit 6
+put kit 3 0
+put kit 6 0
+end
+
+fn row_pick p ulong i ulong to void
+k = add kf p 9 i
+if ge k list_n kf p 6
+ret
+end
+t = list_at kf p 6 k
+if ne get kit 3 0
+type_quiet
+end
+if eq k_byte t 0 47
+go_folder p join_path kf p 4 t
+type_start kf p 7
+ret
+end
+again = and eq kf p 13 add k 1 ge get x_s 7 2
+kset p 13 add k 1
+kset kf p 7 V_TEXT t
+rows_show p
+type_start kf p 7
+if again
+file_confirm p
+end
+end
+
+fn panel_wheel up bool to void
+p = get kit 22
+if eq p 0
+ret
+end
+if ne kind_of p N_NSSavePanel
+ret
+end
+first = kf p 9
+n = list_n kf p 6
+if up
+if lt first 3
+first = 0
+else
+first = sub first 3
+end
+else
+if gt n FILE_ROWS
+first = add first 3
+if gt first sub n FILE_ROWS
+first = sub n FILE_ROWS
+end
+end
+end
+kset p 9 first
+rows_show p
+end
+
+fn panel_key sym uint to void
+if eq sym 65307
+put kit 14 2
+ret
+end
+if or eq sym 65293 eq sym 65421
+if ne get kit 22 0
+if eq kind_of get kit 22 N_NSSavePanel
+file_confirm get kit 22
+end
+else
+put kit 14 1
+end
+end
+end
+
+note What the buttons of the panels do.
+fn panel_action tag ulong o ulong to void
+p = get kit 22
+if eq tag 901
+put kit 14 1
+ret
+end
+if and ge tag 910 lt tag 920
+if and ne p 0 eq tag 911
+put kit 14 2
+ret
+end
+if eq tag 910
+put kit 14 1
+else
+put kit 14 tag
+end
+ret
+end
+if eq tag 930
+color_use o
+ret
+end
+if or eq tag 931 eq tag 932
+color_moved
+ret
+end
+if eq p 0
+ret
+end
+if and ge tag 1000 lt tag 1100
+row_pick p sub tag 1000
+ret
+end
+if eq tag 920
+f = kf p 4
+f = k_cut f 0 name_start f
+if gt kf f 1 1
+f = k_cut f 0 sub kf f 1 1
+end
+go_folder p f
+ret
+end
+if and ge tag 921 le tag 924
+kb_home
+if eq tag 922
+kbt k_place_pictures
+end
+if eq tag 923
+kbt k_place_made
+end
+if eq tag 924
+kbt k_place_films
+end
+go_folder p kb_text
+ret
+end
+if or eq tag 925 eq tag 902
+file_confirm p
+end
+end
+
+note ---- the colour panel: a square for strength and brightness and a slider for the hue ----
+global color_part ulong 4
+fn color_panel well ulong to void
+o = panel_open 300.0f64 268.0f64
+unused = own_label o k_text k_choose_color 20.0f64 234.0f64 200.0f64 true
+q = k_new N_shade
+kffset q VX 20.0f64
+kffset q VY 90.0f64
+kffset q VW 260.0f64
+kffset q VH 138.0f64
+kset q V_TAG 931
+view_add o q
+s = k_new N_NSSlider
+kffset s VX 12.0f64
+kffset s VY 58.0f64
+kffset s VW 276.0f64
+kffset s VH 24.0f64
+kffset s V_MIN 0.0f64
+kffset s V_MAX 1.0f64
+kset s V_TAG 932
+view_add o s
+unused = own_button o k_text k_done_word 66446 196.0f64 16.0f64 84.0f64
+put color_part 0 well
+put color_part 1 q
+put color_part 2 s
+rgb_hue ink_of well V_MORE 16777215 q s
+put kit 22 0
+unused = panel_wait
+put color_part 0 0
+end
+
+fn rgb_hue rgb ulong q ulong s ulong to void
+r = div f64 shr rgb 16 255.0f64
+g = div f64 and shr rgb 8 255 255.0f64
+b = div f64 and rgb 255 255.0f64
+hi = fmax r fmax g b
+lo = fmin r fmin g b
+d = sub hi lo
+h = 0.0f64
+if gt d 0.0f64
+if eq hi r
+h = div sub g b d
+if lt h 0.0f64
+h = add h 6.0f64
+end
+else
+if eq hi g
+h = add 2.0f64 div sub b r d
+else
+h = add 4.0f64 div sub r g d
+end
+end
+end
+h = div h 6.0f64
+kffset q V_MAX h
+kffset s V_NOW h
+kffset q V_MIN hi
+if gt hi 0.0f64
+kffset q V_NOW div d hi
+end
+end
+
+fn color_moved to void
+q = get color_part 1
+kffset q V_MAX kff get color_part 2 V_NOW
+wet_view q
+color_use 0
+end
+
+fn color_use o ulong to void
+well = get color_part 0
+if eq well 0
+ret
+end
+q = get color_part 1
+kset well V_MORE k_color hue_rgb kff q V_MAX kff q V_NOW kff q V_MIN 255
+wet_view well
+use_control well
+unused = o
+end

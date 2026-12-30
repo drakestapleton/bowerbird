@@ -138,7 +138,7 @@ text clip_word "Clip "
 text clip_from "  source "
 text clip_to " to "
 text video_ready "Space play   /   Arrows step   /   S split   Q trim start   W trim end   /   Drag a selected clip's edges to trim it"
-text video_missing "Could not open this video. Use an unprotected MP4 with a video track that this Mac can play."
+text video_missing "Could not open this video. Use an unprotected MP4 with a video track that this computer can play."
 text video_first "Open an MP4 video first: Video > Open MP4 video."
 text video_scene_only "That command edits the 3D scene. Choose 3D scene to go back to it."
 text video_no_project "Video edits are not saved in a project. Use Export MP4 to keep them."
@@ -197,7 +197,7 @@ fn time_arg off ulong t long to ulong
 media_word off bitcast ulong t
 media_word add off 8 or ulong TICK_RATE shl ulong 1 32
 media_word add off 16 0
-ret ulong libptr media_bytes off 24
+ret at_media_bytes off 24
 end
 
 fn time_from off ulong to long
@@ -217,7 +217,7 @@ v = send1 o value_for ns key
 if eq v 0
 ret false
 end
-unused = send2 v value_bytes ulong libptr media_bytes off size size
+unused = send2 v value_bytes at_media_bytes off size size
 ret true
 end
 
@@ -272,7 +272,7 @@ track = send1 list item_at j
 kind_text = send0 track media_type
 if ne and send1 kind_text same_text ns kind_video 255 0
 if turned
-set1 track set_turn ulong libptr media_bytes 224 48
+set1 track set_turn at_media_bytes 224 48
 end
 else
 if eq and send1 kind_text same_text ns kind_audio 255 0
@@ -536,7 +536,7 @@ end
 
 fn go_to_code to void
 s = send0 send0 get controls 270 field_text to_utf
-reg 0 ulong libptr message 0 512
+reg 0 at_message 0 512
 reg 8 s
 reg 16 512
 n = invoke get runtime 7
@@ -564,8 +564,8 @@ end
 media_word 288 0
 media_word 296 0
 key = ns file_identity
-unused = send3 one resource_value ulong libptr media_bytes 288 8 key 0
-unused = send3 two resource_value ulong libptr media_bytes 296 8 key 0
+unused = send3 one resource_value at_media_bytes 288 8 key 0
+unused = send3 two resource_value at_media_bytes 296 8 key 0
 p = media_read 288
 q = media_read 296
 if or eq p 0 eq q 0
@@ -643,11 +643,11 @@ note A constant block whose body is getpid. The timer reads the status, so no Om
 media_word 320 symbol block_kind
 media_word 328 268435456
 media_word 336 symbol idle_call
-media_word 344 ulong libptr media_bytes 360 32
+media_word 344 at_media_bytes 360 32
 media_word 352 0
 media_word 360 0
 media_word 368 32
-set1 session begin_export ulong libptr media_bytes 320 40
+set1 session begin_export at_media_bytes 320 40
 put video V_RESULT ulong 0
 note Edits made while the export runs mark the video as unsaved again.
 put video V_UNSAVED ulong 0

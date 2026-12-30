@@ -1,0 +1,765 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 5: buttons, labels, fields, sliders, pictures and how they are laid out and painted.
+note Fields of a view: 0 x, 1 y, 2 width, 3 height, then the numbers below.
+const VX ulong 0
+const VY ulong 1
+const VW ulong 2
+const VH ulong 3
+const V_UP ulong 4
+const V_FIRST ulong 5
+const V_LAST ulong 6
+const V_NEXT ulong 7
+const V_PREV ulong 8
+const V_HIDE ulong 9
+const V_MASK ulong 10
+const V_OFF ulong 11
+const V_TEXT ulong 12
+const V_FONT ulong 13
+const V_INK ulong 14
+const V_TAG ulong 15
+const V_WHO ulong 16
+const V_DO ulong 17
+const V_TIP ulong 18
+const V_PIC ulong 19
+const V_SIDE ulong 20
+const V_ROUND ulong 21
+const V_LINE ulong 22
+const V_ALIGN ulong 23
+const V_NOW ulong 24
+const V_MIN ulong 25
+const V_MAX ulong 26
+const V_FIT ulong 27
+const V_EDGE ulong 28
+const V_FLAGS ulong 29
+const V_TELL ulong 30
+const V_MORE ulong 31
+note Flags: 1 can be typed in, 2 sends while moving, 4 shown as pressed, 8 stays dark when chosen, 16 paints its own background
+const FLAG_TYPE ulong 1
+const FLAG_MOVES ulong 2
+const FLAG_DOWN ulong 4
+const FLAG_LIT ulong 8
+const FLAG_BACK ulong 16
+note Fields of a window: 4 its view, 5 what has the keys, 6 title, 7 who is told, 8 first to have the keys, 9 least width, 10 least height, 11 shown
+note The window's state: 0 window, 1 app, 2 view under a held button, 3 field being typed in, 4 caret, 5 other end of the marked text,
+note 6 text before typing, 7 view under the pointer, 8 when the pointer came to rest, 9 tip shown, 10 open menu + 1, 11 menu line under the pointer + 1,
+note 12 menu bar, 13 panel in front, 14 panel's answer, 15 quit asked, 16 pointer x, 17 pointer y (points from the top left, as bits), 18 there is a real window,
+note 19 caret blinks on, 20 view that opened the colour panel, 21 first line shown in the file panel, 22 file panel, 23 chosen line + 1
+global kit ulong 32
+note What must be painted again, in pixels: left, top, right, bottom.
+global wet long 4
+const BAR_HIGH f64 26.0
+const C_BACK ulong 0x181b21
+const C_BAR ulong 0x20242c
+const C_WORD ulong 0xe4e8ef
+const C_DIM ulong 0x8a93a3
+const C_PICK ulong 0x2f6fde
+const C_EDGE ulong 0x3a4150
+
+fn is_view sort ulong to bool
+if or or eq sort N_NSView eq sort N_OmegaViewport or eq sort N_NSImageView eq sort N_NSBox
+ret true
+end
+if or or eq sort N_NSButton eq sort N_NSTextField or eq sort N_NSSlider eq sort N_NSScrollView
+ret true
+end
+ret or eq sort N_NSColorWell eq sort N_shade
+end
+
+fn flag_on o ulong bit ulong to bool
+ret ne and kf o V_FLAGS bit 0
+end
+
+fn flag_set o ulong bit ulong on bool to void
+v = kf o V_FLAGS
+if on
+kset o V_FLAGS or v bit
+else
+kset o V_FLAGS sub v and v bit
+end
+end
+
+note ---- where a view is: its bottom left corner in the window ----
+global spot_at f64 2
+
+fn view_spot o ulong to void
+x = 0.0f64
+y = 0.0f64
+v = o
+while ne v 0 bound 64
+x = add x kff v VX
+y = add y kff v VY
+v = kf v V_UP
+if ne v 0
+if eq kind_of v N_NSScrollView
+y = sub y kff v V_NOW
+end
+end
+end
+put spot_at 0 x
+put spot_at 1 y
+end
+
+fn view_shown o ulong to bool
+note True when the view and all above it are shown and the topmost is the window's view or a panel in front.
+v = o
+while true bound 64
+if ne kf v V_HIDE 0
+ret false
+end
+up = kf v V_UP
+if eq up 0
+ret or eq v content_view_now eq v get kit 13
+end
+v = up
+end
+ret false
+end
+
+fn content_view_now to ulong
+if eq get kit 0 0
+ret 0
+end
+ret kf get kit 0 4
+end
+
+fn content_high to f64
+if eq get kit 0 0
+ret 0.0f64
+end
+ret kff get kit 0 VH
+end
+
+fn px_y y f64 to f64
+note From points above the bottom to pixels below the top.
+ret mul sub add BAR_HIGH content_high y get kit_scale 0
+end
+
+fn wet_box x f64 y f64 w f64 h f64 to void
+note A box in points from the bottom left.
+s = get kit_scale 0
+wet_px sub k_floor mul x s 2 sub k_floor px_y add y h 2 add k_floor mul add x w s 3 add k_floor px_y y 3
+end
+
+fn wet_px l long t long r long b long to void
+if ge get wet 0 get wet 2
+put wet 0 l
+put wet 1 t
+put wet 2 r
+put wet 3 b
+ret
+end
+put wet 0 k_low l get wet 0
+put wet 1 k_low t get wet 1
+put wet 2 k_high r get wet 2
+put wet 3 k_high b get wet 3
+end
+
+fn wet_all to void
+wet_px 0 0 long get fb_size 0 long get fb_size 1
+end
+
+fn wet_view o ulong to void
+if eq get kit 18 0
+ret
+end
+if not view_shown o
+ret
+end
+view_spot o
+wet_box get spot_at 0 get spot_at 1 kff o VW kff o VH
+end
+
+note ---- the tree ----
+fn view_loose o ulong to void
+up = kf o V_UP
+if eq up 0
+ret
+end
+wet_view o
+a = kf o V_PREV
+b = kf o V_NEXT
+if eq a 0
+kset up V_FIRST b
+else
+kset a V_NEXT b
+end
+if eq b 0
+kset up V_LAST a
+else
+kset b V_PREV a
+end
+kset o V_UP 0
+kset o V_PREV 0
+kset o V_NEXT 0
+end
+
+fn view_add up ulong o ulong to void
+view_loose o
+last = kf up V_LAST
+kset o V_UP up
+kset o V_PREV last
+if eq last 0
+kset up V_FIRST o
+else
+kset last V_NEXT o
+end
+kset up V_LAST o
+wet_view o
+end
+
+fn view_frame o ulong x f64 y f64 w f64 h f64 to void
+ow = kff o VW
+oh = kff o VH
+if and and eq kff o VX x eq kff o VY y and eq ow w eq oh h
+ret
+end
+wet_view o
+kffset o VX x
+kffset o VY y
+kffset o VW w
+kffset o VH h
+if ne kind_of o N_NSScrollView
+if or ne ow w ne oh h
+c = kf o V_FIRST
+while ne c 0 bound 100000
+view_follow c sub w ow sub h oh
+c = kf c V_NEXT
+end
+end
+end
+wet_view o
+end
+
+note The view around o grew by dw and dh. The parts that may stretch share it by their sizes.
+fn view_follow o ulong dw f64 dh f64 to void
+m = kf o V_MASK
+x = kff o VX
+y = kff o VY
+w = kff o VW
+h = kff o VH
+up = kf o V_UP
+if and ne dw 0.0f64 ne and m 7 0
+old = sub kff up VW dw
+right = sub sub old x w
+total = 0.0f64
+n = 0.0f64
+if ne and m 1 0
+total = add total x
+n = add n 1.0f64
+end
+if ne and m 2 0
+total = add total w
+n = add n 1.0f64
+end
+if ne and m 4 0
+total = add total right
+n = add n 1.0f64
+end
+nx = x
+if ne and m 1 0
+nx = add x stretch_share x total n dw
+end
+if ne and m 2 0
+w = fmax 0.0f64 add w stretch_share w total n dw
+end
+x = nx
+end
+if and ne dh 0.0f64 ne and m 56 0
+old = sub kff up VH dh
+above = sub sub old y h
+total = 0.0f64
+n = 0.0f64
+if ne and m 8 0
+total = add total y
+n = add n 1.0f64
+end
+if ne and m 16 0
+total = add total h
+n = add n 1.0f64
+end
+if ne and m 32 0
+total = add total above
+n = add n 1.0f64
+end
+ny = y
+if ne and m 8 0
+ny = add y stretch_share y total n dh
+end
+if ne and m 16 0
+h = fmax 0.0f64 add h stretch_share h total n dh
+end
+y = ny
+end
+view_frame o x y w h
+end
+
+fn stretch_share v f64 total f64 n f64 d f64 to f64
+if le total 0.0f64
+ret div d n
+end
+ret div mul d v total
+end
+
+note ---- painting ----
+fn ink_of o ulong field_no ulong fallback ulong to ulong
+c = kf o field_no
+if eq c 0
+ret fallback
+end
+ret kf c 0
+end
+
+fn half_ink rgb ulong to ulong
+note Six parts of background to four of ink, for what cannot be used now.
+r = div add mul and shr rgb 16 255 4 228 10
+g = div add mul and shr rgb 8 255 4 252 10
+b = div add mul and rgb 255 4 300 10
+ret or shl r 16 or shl g 8 b
+end
+
+fn paint_box x f64 y f64 w f64 h f64 r f64 rgb ulong to void
+s = get kit_scale 0
+round_box mul x s px_y add y h mul w s mul h s mul r s rgb
+end
+
+fn paint_line x f64 y f64 w f64 h f64 r f64 rgb ulong to void
+s = get kit_scale 0
+round_edge mul x s px_y add y h mul w s mul h s mul r s s
+round_paint rgb 255
+end
+
+note One line of text in the box x y w h: side 0 left, 1 middle, 2 right. Text that is a little too wide is made to fit, longer text ends in dots.
+
+global pb f64 4
+text k_dots "…"
+fn paint_text o ulong font_o ulong side ulong rgb ulong to void
+note The box is in pb.
+if or eq o 0 eq font_o 0
+ret
+end
+n = kf o 1
+if eq n 0
+ret
+end
+s = get kit_scale 0
+x = get pb 0
+w = get pb 2
+wide = text_wide o font_o n
+shown = o
+face = font_o
+if gt wide w
+k = div w wide
+if ge k 0.86f64
+face = k_font mul mul kff font_o 0 k 0.995f64 kff font_o 1 kf font_o 2
+wide = text_wide o face n
+else
+dots = k_text k_dots
+room = sub w text_wide dots font_o 3
+last = ulong 0
+while lt last n bound 65536
+next_letter o last
+next = get letter_now 1
+if gt text_wide o font_o next room
+break
+end
+last = next
+end
+kb0
+for i ulong last bound 65536
+kbc k_byte o i
+end
+kbs dots
+shown = kb_text
+wide = text_wide shown font_o kf shown 1
+end
+end
+if eq side 1
+x = add x mul sub w wide 0.5f64
+end
+if eq side 2
+x = add x sub w wide
+end
+size = kff font_o 0
+base = add px_y add get pb 1 mul get pb 3 0.5f64 mul mul size 0.36f64 s
+draw_text shown face mul x s base rgb
+end
+
+fn text_box x f64 y f64 w f64 h f64 to void
+put pb 0 x
+put pb 1 y
+put pb 2 w
+put pb 3 h
+end
+
+fn paint_view o ulong px f64 py f64 to void
+if ne kf o V_HIDE 0
+ret
+end
+sort = kind_of o
+x = add px kff o VX
+y = add py kff o VY
+w = kff o VW
+h = kff o VH
+s = get kit_scale 0
+note Leave out what lies outside the part that is painted now.
+near_it = and and lt long mul x s add get clip 2 4 gt long mul add x w s sub get clip 0 4 and lt long px_y add y h add get clip 3 4 gt long px_y y sub get clip 1 4
+if and not near_it eq sort N_NSScrollView
+ret
+end
+if near_it
+if eq sort N_NSBox
+paint_panel o x y w h
+end
+if eq sort N_NSButton
+paint_button o x y w h
+end
+if eq sort N_NSTextField
+paint_field o x y w h
+end
+if eq sort N_NSSlider
+paint_slider o x y w h
+end
+if eq sort N_NSColorWell
+paint_box x y w h 5.0f64 C_EDGE
+paint_box add x 2.0f64 add y 2.0f64 sub w 4.0f64 sub h 4.0f64 4.0f64 ink_of o V_MORE 16777215
+end
+if eq sort N_shade
+paint_shade o x y w h
+end
+if or eq sort N_OmegaViewport eq sort N_NSImageView
+paint_image o x y w h
+end
+if and eq sort N_NSView ne kf o V_MORE 0
+paint_film kf o V_MORE x y w h
+end
+end
+if eq sort N_NSScrollView
+paint_scroll o x y w h
+ret
+end
+c = kf o V_FIRST
+while ne c 0 bound 100000
+paint_view c x y
+c = kf c V_NEXT
+end
+end
+
+fn paint_panel o ulong x f64 y f64 w f64 h f64 to void
+c = kf o V_INK
+r = kff o V_ROUND
+if ne c 0
+if ne kf c 1 0
+paint_box x y w h r kf c 0
+end
+end
+if gt kff o V_LINE 0.0f64
+paint_line x y w h r ink_of o V_EDGE C_EDGE
+end
+end
+
+fn paint_button o ulong x f64 y f64 w f64 h f64 to void
+if flag_on o FLAG_LIT
+paint_box x y w h 4.0f64 C_PICK
+end
+if flag_on o FLAG_DOWN
+paint_box x y w h 5.0f64 0x4a5568
+else
+if and eq get kit 7 o eq kf o V_OFF 0
+paint_line x y w h 5.0f64 0x55607a
+end
+end
+rgb = ink_of o V_INK C_WORD
+if ne kf o V_OFF 0
+rgb = half_ink rgb
+end
+name = ulong 0
+pic = kf o V_PIC
+if ne pic 0
+name = kf pic 1
+end
+side = kf o V_SIDE
+t = kf o V_TEXT
+only = or eq side 1 eq t 0
+if ne name 0
+if eq icon_find name 0
+name = 0
+only = false
+end
+end
+s = get kit_scale 0
+size = fmin 16.0f64 sub h 4.0f64
+if ne name 0
+if only
+draw_icon name mul add x mul sub w size 0.5f64 s px_y add y mul add h size 0.5f64 mul size s rgb
+ret
+end
+size = fmin 14.0f64 sub h 4.0f64
+face = kf o V_FONT
+wide = 0.0f64
+if and ne t 0 ne face 0
+wide = text_wide t face kf t 1
+end
+room = sub sub w size 12.0f64
+if gt wide room
+wide = room
+end
+gx = add x mul sub w add add size 5.0f64 wide 0.5f64
+if eq kf o V_ALIGN 0
+gx = add x 4.0f64
+end
+draw_icon name mul gx s px_y add y mul add h size 0.5f64 mul size s rgb
+text_box add gx add size 5.0f64 y add wide 1.0f64 h
+paint_text t face 0 rgb
+ret
+end
+if eq kf o V_ALIGN 0
+text_box add x 6.0f64 y sub w 8.0f64 h
+paint_text t kf o V_FONT 0 rgb
+ret
+end
+text_box add x 3.0f64 y sub w 6.0f64 h
+paint_text t kf o V_FONT 1 rgb
+end
+
+fn paint_field o ulong x f64 y f64 w f64 h f64 to void
+rgb = ink_of o V_INK C_WORD
+if ne kf o V_OFF 0
+rgb = half_ink rgb
+end
+if flag_on o FLAG_BACK
+paint_box x y w h 5.0f64 0x11141a
+paint_line x y w h 5.0f64 C_EDGE
+end
+if ne get kit 3 o
+text_box add x 2.0f64 y sub w 4.0f64 h
+paint_text kf o V_TEXT kf o V_FONT kf o V_ALIGN rgb
+ret
+end
+note Typing: the marked part, the text and the caret, moved so that the caret can be seen.
+paint_line sub x 2.0f64 y add w 4.0f64 h 3.0f64 C_PICK
+s = get kit_scale 0
+t = kf o V_TEXT
+face = kf o V_FONT
+room = sub w 6.0f64
+wide = text_wide t face kf t 1
+caret = text_wide t face get kit 4
+shift = field_shift o
+start_x = add add x 3.0f64 shift
+a = text_wide t face get kit 5
+keep_l = get clip 0
+keep_r = get clip 2
+put clip 0 k_high keep_l k_floor mul add x 1.0f64 s
+put clip 2 k_low keep_r k_floor mul sub add x w 1.0f64 s
+if ne a caret
+paint_box add start_x fmin a caret add y 1.0f64 fabs sub a caret sub h 2.0f64 0.0f64 0x35558c
+end
+base = add px_y add y mul h 0.5f64 mul mul kff face 0 0.36f64 s
+draw_text t face mul start_x s base rgb
+if ne get kit 19 0
+paint_box add start_x caret add y 2.0f64 1.2f64 sub h 4.0f64 0.0f64 0xffffff
+end
+put clip 0 keep_l
+put clip 2 keep_r
+unused = add room wide
+end
+
+fn field_shift o ulong to f64
+note How far the typed text is moved to the right.
+t = kf o V_TEXT
+face = kf o V_FONT
+room = sub kff o VW 6.0f64
+wide = text_wide t face kf t 1
+caret = text_wide t face get kit 4
+if gt wide room
+if gt caret sub room 2.0f64
+ret sub sub room 2.0f64 caret
+end
+ret 0.0f64
+end
+if eq kf o V_ALIGN 1
+ret mul sub room wide 0.5f64
+end
+if eq kf o V_ALIGN 2
+ret sub room wide
+end
+ret 0.0f64
+end
+
+fn slider_part o ulong to f64
+lo = kff o V_MIN
+hi = kff o V_MAX
+if le hi lo
+ret 0.0f64
+end
+ret fmin 1.0f64 fmax 0.0f64 div sub kff o V_NOW lo sub hi lo
+end
+
+fn paint_slider o ulong x f64 y f64 w f64 h f64 to void
+cy = add y mul h 0.5f64
+k = add add x 10.0f64 mul slider_part o sub w 20.0f64
+line = ulong 0x3a4150
+fill = C_PICK
+ball = ulong 0xe9edf4
+if ne kf o V_OFF 0
+fill = 0x33415c
+ball = 0x7a8292
+end
+paint_box add x 8.0f64 sub cy 2.0f64 sub w 16.0f64 4.0f64 2.0f64 line
+paint_box add x 8.0f64 sub cy 2.0f64 sub k add x 8.0f64 4.0f64 2.0f64 fill
+paint_box sub k 7.0f64 sub cy 7.0f64 14.0f64 14.0f64 7.0f64 0x0e1116
+paint_box sub k 6.0f64 sub cy 6.0f64 12.0f64 12.0f64 6.0f64 ball
+end
+
+fn paint_image o ulong x f64 y f64 w f64 h f64 to void
+im = kf o V_PIC
+if eq im 0
+ret
+end
+p = kf im 0
+if eq p 0
+ret
+end
+paint_pixels p x y w h eq kf o V_FIT 1
+end
+
+fn paint_pixels p ulong x f64 y f64 w f64 h f64 fill bool to void
+s = get kit_scale 0
+if fill
+draw_picture p mul x s px_y add y h mul w s mul h s
+ret
+end
+k = fmin div w f64 kf p 3 div h f64 kf p 4
+pw_now = mul f64 kf p 3 k
+ph_now = mul f64 kf p 4 k
+draw_picture p mul add x mul sub w pw_now 0.5f64 s px_y add y mul add h ph_now 0.5f64 mul pw_now s mul ph_now s
+end
+
+fn paint_scroll o ulong x f64 y f64 w f64 h f64 to void
+s = get kit_scale 0
+l = get clip 0
+t = get clip 1
+r = get clip 2
+b = get clip 3
+put clip 0 k_high l k_long mul x s
+put clip 1 k_high t k_long px_y add y h
+put clip 2 k_low r k_long mul add x w s
+put clip 3 k_low b k_long px_y y
+if and lt get clip 0 get clip 2 lt get clip 1 get clip 3
+c = kf o V_FIRST
+if ne c 0
+paint_view c x sub y kff o V_NOW
+tall = kff c VH
+if gt tall add h 1.0f64
+bar = fmax 18.0f64 div mul h h tall
+free_run = sub tall h
+at_y = add y mul sub h bar div kff o V_NOW free_run
+paint_box add x sub w 5.0f64 at_y 4.0f64 bar 2.0f64 0x5a6478
+end
+end
+end
+put clip 0 l
+put clip 1 t
+put clip 2 r
+put clip 3 b
+end
+
+fn scroll_most o ulong to f64
+c = kf o V_FIRST
+if eq c 0
+ret 0.0f64
+end
+ret fmax 0.0f64 sub kff c VH kff o VH
+end
+
+fn scroll_to o ulong y f64 to void
+v = fmin scroll_most o fmax 0.0f64 y
+if ne v kff o V_NOW
+kffset o V_NOW v
+wet_view o
+end
+end
+
+note ---- the colour panel's square: across is how strong the colour is, up is how bright ----
+fn hue_rgb hue f64 strong f64 bright f64 to ulong
+h = mul hue 6.0f64
+i = ulong h
+f = sub h f64 i
+v = bright
+p = mul v sub 1.0f64 strong
+q = mul v sub 1.0f64 mul strong f
+t = mul v sub 1.0f64 mul strong sub 1.0f64 f
+r = v
+g = t
+b = p
+if eq i 1
+r = q
+g = v
+b = p
+end
+if eq i 2
+r = p
+g = v
+b = t
+end
+if eq i 3
+r = p
+g = q
+b = v
+end
+if eq i 4
+r = t
+g = p
+b = v
+end
+if eq i 5
+r = v
+g = p
+b = q
+end
+ret or shl ulong add mul r 255.0f64 0.5f64 16 or shl ulong add mul g 255.0f64 0.5f64 8 ulong add mul b 255.0f64 0.5f64
+end
+
+fn paint_shade o ulong x f64 y f64 w f64 h f64 to void
+note Field 24 strength, 25 brightness, 26 hue.
+s = get kit_scale 0
+x0 = k_long mul x s
+y0 = k_long px_y add y h
+nx = ulong mul w s
+ny = ulong mul h s
+for j ulong ny bound 4096
+for i ulong nx bound 4096
+c = hue_rgb kff o V_MAX div f64 i f64 nx sub 1.0f64 div f64 j f64 ny
+fill_box add x0 long i add y0 long j add add x0 long i 1 add add y0 long j 1 c 255
+end
+end
+cx = add x mul kff o V_NOW w
+cy = add y mul kff o V_MIN h
+paint_line sub cx 6.0f64 sub cy 6.0f64 12.0f64 12.0f64 6.0f64 0x000000
+paint_line sub cx 5.0f64 sub cy 5.0f64 10.0f64 10.0f64 5.0f64 0xffffff
+end
+
+note ---- finding the view under a point ----
+fn view_at o ulong x f64 y f64 to ulong
+note x and y are in the space around o.
+if ne kf o V_HIDE 0
+ret 0
+end
+lx = sub x kff o VX
+ly = sub y kff o VY
+if or or lt lx 0.0f64 lt ly 0.0f64 or ge lx kff o VW ge ly kff o VH
+ret 0
+end
+if eq kind_of o N_NSScrollView
+ly = add ly kff o V_NOW
+end
+c = kf o V_LAST
+while ne c 0 bound 100000
+hit = view_at c lx ly
+if ne hit 0
+ret hit
+end
+c = kf c V_PREV
+end
+ret o
+end

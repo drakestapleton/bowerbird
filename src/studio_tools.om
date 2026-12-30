@@ -253,7 +253,7 @@ ptr = send0 name to_utf
 if eq ptr 0
 ret NO_SLOT
 end
-reg 0 ulong libptr label_buf 0 NAME_BYTES
+reg 0 at_label_buf 0 NAME_BYTES
 reg 8 ptr
 reg 16 NAME_BYTES
 n = invoke get runtime 7

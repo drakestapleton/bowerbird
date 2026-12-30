@@ -1,0 +1,2205 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 8: what each kind of object answers to each message.
+note Whole numbers come in and go out through regs 0 to 56, fractions through regs 64 and on, as on a Mac.
+note These messages are too long for a name in Omega, so each has a short one.
+note NAME N_long_mouseEventWithType mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:
+note NAME N_long_scheduledTimerWithTimeInterval scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:
+note NAME N_long_createDirectoryAtPath createDirectoryAtPath:withIntermediateDirectories:attributes:error:
+global ctx_now ulong 1
+global app_dir ulong 1
+
+fn rg off ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get regs add off i mul i 8
+end
+ret v
+end
+
+fn give x f64 to ulong
+reg 64 bitcast ulong x
+ret 0
+end
+
+fn give_box x f64 y f64 w f64 h f64 to ulong
+rect x y w h
+ret 0
+end
+
+fn yes_no b bool to ulong
+if b
+ret 1
+end
+ret 0
+end
+
+note ---- the program's own folder ----
+text k_self "/proc/self/exe"
+fn app_folder to ulong
+if eq get app_dir 0 0
+r = readlnk k_self 0 len k_self path_buf 0 4096
+kb0
+if gt r 0
+for i ulong ulong r bound 4096
+kbc get path_buf i
+end
+end
+t = kb_text
+n = name_start t
+if gt n 1
+n = sub n 1
+end
+t = k_cut t 0 n
+k_hold t
+put app_dir 0 t
+end
+ret get app_dir 0
+end
+
+note ---- entry points for the shared bridge ----
+fn cls s view uchar * to ulong
+k = nm_find s
+if eq k 0
+w = write 2 k_unknown 0 len k_unknown
+w = write 2 s 0 len s
+w = write 2 k_nl 0 1
+exit 53
+end
+ret k
+end
+
+fn sel s view uchar * to ulong
+ret cls s
+end
+
+fn ns s view uchar * to ulong
+ret k_text s
+end
+
+fn named idx ulong s view uchar * to ulong
+if ne idx 6
+trap 3
+end
+ret env_answer k_text s
+end
+
+fn symbol s view uchar * to ulong
+ret cls s
+end
+
+fn framework path view uchar * to ulong
+ret len path
+end
+
+fn invoke p ulong to ulong
+r = ulong 0
+if eq p F_objc_msgSend
+r = kit_send rg 0 rg 8 rg 16 rg 24 rg 32
+else
+r = host_call p
+end
+reg 0 r
+ret r
+end
+
+fn kit_send o ulong m ulong x ulong y ulong z ulong to ulong
+if eq o 0
+rect 0.0f64 0.0f64 0.0f64 0.0f64
+ret 0
+end
+if lt o OBJ_FIRST
+ret class_send o m x y z
+end
+if eq m N_retain
+k_hold o
+ret o
+end
+if eq m N_release
+k_drop o
+ret 0
+end
+if eq m N_autorelease
+k_drop o
+ret o
+end
+sort = kind_of o
+if is_view sort
+ret view_send o sort m x y
+end
+if or eq sort N_NSString eq sort N_NSData
+ret text_send o sort m x y z
+end
+if or eq sort N_NSWindow or eq sort N_NSApplication or eq sort N_NSMenu or eq sort N_NSMenuItem or eq sort N_NSAlert eq sort N_NSSavePanel
+ret window_send o sort m x y z
+end
+if or eq sort N_AVURLAsset or eq sort N_AVAssetTrack or eq sort N_AVMutableComposition or eq sort N_AVPlayer or eq sort N_AVPlayerItem or eq sort N_AVPlayerLayer or eq sort N_AVAssetExportSession or eq sort N_NSValue eq sort N_AVAssetImageGenerator
+ret film_send o sort m x y z
+end
+ret other_send o sort m x y z
+end
+
+note ---- messages to classes ----
+fn new_held sort ulong to ulong
+o = k_new sort
+k_hold o
+ret o
+end
+
+fn class_send c ulong m ulong x ulong y ulong z ulong to ulong
+if eq m N_alloc
+if or eq c N_NSMutableData eq c N_NSData
+ret new_held N_NSData
+end
+if eq c N_NSBitmapImageRep
+ret new_held N_pixels
+end
+o = new_held c
+if eq c N_NSTextField
+kset o V_FLAGS or FLAG_TYPE FLAG_BACK
+kset o V_FONT k_font 13.0f64 0.0f64 0
+kset o V_TEXT k_text k_nothing
+end
+if eq c N_NSSlider
+kffset o V_MAX 1.0f64
+end
+if eq c N_AVPlayer
+put kit 24 o
+end
+if eq c N_NSMenu
+kset o 1 k_new N_NSArray
+end
+ret o
+end
+if eq c N_NSString
+if eq m N_stringWithUTF8String_
+ret text_from x
+end
+end
+if eq c N_NSColor
+if eq m N_colorWithSRGBRed_green_blue_alpha_
+rgb = ulong 0
+for i ulong 3
+rgb = or shl rgb 8 ulong add mul fclamp reg_float add 64 mul i 8 0.0f64 1.0f64 255.0f64 0.5f64
+end
+ret k_color rgb ulong add mul fclamp reg_float 88 0.0f64 1.0f64 255.0f64 0.5f64
+end
+if eq m N_clearColor
+ret k_color 0 0
+end
+end
+if eq c N_NSFont
+if or eq m N_systemFontOfSize_weight_ eq m N_monospacedDigitSystemFontOfSize_weight_
+ret k_font reg_float 64 reg_float 72 0
+end
+end
+if and eq c N_NSTextField eq m N_labelWithString_
+o = k_new N_NSTextField
+kset o V_TEXT x
+kset o V_FONT k_font 13.0f64 0.0f64 0
+ret o
+end
+if and eq c N_NSButton eq m N_buttonWithTitle_target_action_
+o = k_new N_NSButton
+kset o V_TEXT x
+kset o V_WHO y
+kset o V_DO z
+kset o V_ALIGN 1
+kset o V_FONT k_font 13.0f64 0.0f64 0
+ret o
+end
+if and eq c N_NSImage eq m N_imageWithSystemSymbolName_accessibilityDescription_
+o = k_new N_NSImage
+kset o 1 x
+ret o
+end
+if eq c N_NSData
+if eq m N_dataWithBytes_length_
+o = k_blob N_NSData y
+mem_in x y kf o 0
+ret o
+end
+if eq m N_dataWithContentsOfFile_
+ret file_read x
+end
+end
+if eq c N_NSArray
+if eq m N_arrayWithObject_
+o = k_new N_NSArray
+list_add o x
+ret o
+end
+end
+if eq c N_NSNumber
+if eq m N_numberWithDouble_
+ret new_number reg_float 64
+end
+end
+if or eq c N_NSDictionary eq c N_NSMutableDictionary
+note An empty one, or one with a first pair.
+o = k_new N_NSDictionary
+if and eq m N_dictionaryWithObject_forKey_ ne m N_dictionary
+list_add o y
+list_add o x
+end
+ret o
+end
+if and eq c N_NSBitmapImageRep eq m N_imageRepWithData_
+ret picture_open x
+end
+if and eq c N_NSURL eq m N_fileURLWithPath_
+o = k_new N_NSURL
+kset o 0 x
+ret o
+end
+if and eq c N_AVURLAsset eq m N_URLAssetWithURL_options_
+o = k_new N_AVURLAsset
+kset o 0 x
+ret o
+end
+if and eq c N_AVMutableComposition eq m N_composition
+o = k_new N_AVMutableComposition
+kset o 0 k_new N_NSArray
+ret o
+end
+if and eq c N_AVPlayerItem eq m N_playerItemWithAsset_
+o = k_new N_AVPlayerItem
+kset o 0 x
+ret o
+end
+if and eq c N_AVPlayerLayer eq m N_playerLayerWithPlayer_
+o = k_new N_AVPlayerLayer
+kset o 0 x
+ret o
+end
+if and eq c N_NSUUID eq m N_UUID
+ret k_new N_NSUUID
+end
+if and eq c N_NSDate eq m N_date
+o = k_new N_NSDate
+kset o 0 ulong realns
+ret o
+end
+if and eq c N_NSDate eq m N_dateWithTimeIntervalSinceNow_
+o = k_new N_NSDate
+kset o 1 ulong add monons long mul reg_float 64 1000000000.0f64
+ret o
+end
+if and eq c N_NSTimer eq m N_long_scheduledTimerWithTimeInterval
+ret timer_start reg_float 64 x y ne rg 40 0
+end
+if eq c N_NSEvent
+if eq m N_pressedMouseButtons
+ret get x_s 9
+end
+if eq m N_long_mouseEventWithType
+ret new_event x reg_float 64 reg_float 72 0 0 0.0f64
+end
+if eq m N_eventWithCGEvent_
+ret new_event kf x 0 0.0f64 0.0f64 kf x 9 0 f64 kf x 11
+end
+end
+if or eq m N_openPanel eq m N_savePanel
+o = k_new N_NSSavePanel
+kset o 0 yes_no eq m N_savePanel
+if eq c N_NSOpenPanel
+kset o 0 0
+end
+ret o
+end
+if eq c N_NSGraphicsContext
+if eq m N_graphicsContextWithCGContext_flipped_
+ret x
+end
+note Saving and restoring the state means nothing here: only words are drawn, and each carries its colour.
+if or eq m N_saveGraphicsState eq m N_restoreGraphicsState
+ret 0
+end
+if eq m N_setCurrentContext_
+put ctx_now 0 x
+end
+ret 0
+end
+note One of each of these is enough, and its name can stand for it.
+if and or eq c N_NSAppearance eq c N_NSColorSpace ne m 0
+ret single c
+end
+if or eq m N_sharedApplication or eq m N_defaultManager or eq m N_mainBundle or eq m N_currentRunLoop or eq m N_sRGBColorSpace eq m N_appearanceNamed_
+ret single c
+end
+k_missing c m
+ret 0
+end
+global singles ulong 32
+
+fn single c ulong to ulong
+for i ulong 32
+o = get singles i
+if eq o 0
+o = new_held c
+put singles i o
+ret o
+end
+if eq kind_of o c
+ret o
+end
+end
+ret 0
+end
+
+fn text_from a ulong to ulong
+note Text from memory at address a up to its zero byte.
+n = ulong 0
+while lt n 1048576 bound 1048577
+if eq k_peek add a n 0
+break
+end
+n = add n 1
+end
+o = k_blob N_NSString n
+mem_in a n kf o 0
+ret o
+end
+
+note ---- views ----
+fn view_send o ulong sort ulong m ulong x ulong y ulong to ulong
+if eq m N_init
+if and eq sort N_NSTextField eq kf o V_WHO 0
+end
+ret o
+end
+if eq m N_setFrame_
+view_frame o reg_float 64 reg_float 72 reg_float 80 reg_float 88
+ret 0
+end
+if eq m N_bounds
+ret give_box 0.0f64 0.0f64 kff o VW kff o VH
+end
+if or eq m N_setStringValue_ eq m N_setTitle_
+if not k_same x kf o V_TEXT
+kset o V_TEXT x
+if eq get kit 3 o
+put kit 4 kf x 1
+put kit 5 kf x 1
+end
+wet_view o
+end
+ret 0
+end
+if or eq m N_stringValue eq m N_title
+t = kf o V_TEXT
+if eq t 0
+t = k_text k_nothing
+kset o V_TEXT t
+end
+ret t
+end
+if eq m N_setEnabled_
+off = ulong 1
+if ne and x 255 0
+off = 0
+end
+if ne off kf o V_OFF
+kset o V_OFF off
+wet_view o
+end
+ret 0
+end
+if eq m N_isEnabled
+ret sub 1 kf o V_OFF
+end
+if eq m N_setHidden_
+h = ulong 0
+if ne and x 255 0
+h = 1
+end
+if ne h kf o V_HIDE
+if eq h 1
+wet_view o
+kset o V_HIDE 1
+if ne get kit 3 0
+if not view_shown get kit 3
+type_stop true
+end
+end
+else
+kset o V_HIDE 0
+wet_view o
+end
+end
+ret 0
+end
+if eq m N_addSubview_
+view_add o x
+ret 0
+end
+if eq m N_setAutoresizingMask_
+kset o V_MASK x
+ret 0
+end
+if eq m N_setToolTip_
+kset o V_TIP x
+ret 0
+end
+if or eq m N_setAccessibilityLabel_ or eq m N_layoutSubtreeIfNeeded or eq m N_setBordered_ or eq m N_setBoxType_ or eq m N_setTitlePosition_ or eq m N_setHasVerticalScroller_ or eq m N_setAutohidesScrollers_ or eq m N_setWantsLayer_ or eq m N_setImageHugsTitle_ eq m N_setSendsActionOnEndEditing_
+ret 0
+end
+if eq m N_setTag_
+kset o V_TAG x
+ret 0
+end
+if eq m N_tag
+ret kf o V_TAG
+end
+if eq m N_setTarget_
+kset o V_WHO x
+ret 0
+end
+if eq m N_setAction_
+kset o V_DO x
+ret 0
+end
+if eq m N_setFont_
+kset o V_FONT x
+wet_view o
+ret 0
+end
+if eq m N_setAlignment_
+kset o V_ALIGN x
+wet_view o
+ret 0
+end
+if or eq m N_setTextColor_ or eq m N_setContentTintColor_ eq m N_setFillColor_
+if ne kf o V_INK x
+kset o V_INK x
+wet_view o
+end
+ret 0
+end
+if eq m N_fillColor
+ret kf o V_INK
+end
+if eq m N_setBorderColor_
+kset o V_EDGE x
+wet_view o
+ret 0
+end
+if eq m N_setBorderWidth_
+kffset o V_LINE reg_float 64
+wet_view o
+ret 0
+end
+if eq m N_setCornerRadius_
+kffset o V_ROUND reg_float 64
+wet_view o
+ret 0
+end
+if eq m N_setImage_
+if or eq x 0 eq kf o V_PIC 0
+kset o V_PIC x
+wet_view o
+ret 0
+end
+old = kf o V_PIC
+kset o V_PIC x
+if and ne kf x 1 0 ne kf old 1 0
+if k_same kf x 1 kf old 1
+ret 0
+end
+end
+wet_view o
+ret 0
+end
+if eq m N_image
+ret kf o V_PIC
+end
+if eq m N_setImagePosition_
+kset o V_SIDE x
+ret 0
+end
+if eq m N_setImageScaling_
+kset o V_FIT x
+ret 0
+end
+if eq m N_setDrawsBackground_
+flag_set o FLAG_BACK ne and x 255 0
+ret 0
+end
+if eq m N_setContinuous_
+flag_set o FLAG_MOVES ne and x 255 0
+ret 0
+end
+if eq m N_setMinValue_
+kffset o V_MIN reg_float 64
+wet_view o
+ret 0
+end
+if eq m N_setMaxValue_
+if ne kff o V_MAX reg_float 64
+kffset o V_MAX reg_float 64
+wet_view o
+end
+ret 0
+end
+if eq m N_setDoubleValue_
+v = reg_float 64
+if eq sort N_NSSlider
+v = fmax kff o V_MIN fmin kff o V_MAX v
+if ne v kff o V_NOW
+kffset o V_NOW v
+wet_view o
+end
+else
+kset o V_TEXT number_text v
+wet_view o
+end
+ret 0
+end
+if eq m N_doubleValue
+if eq sort N_NSSlider
+ret give kff o V_NOW
+end
+ret give k_number kf o V_TEXT
+end
+if eq m N_performClick_
+if eq kf o V_OFF 0
+use_control o
+end
+ret 0
+end
+if eq m N_cell
+ret o
+end
+if eq m N_currentEditor
+if eq get kit 3 o
+ret o
+end
+ret 0
+end
+if eq m N_selectText_
+if eq kf o V_OFF 0
+type_start o
+type_edit N_selectAll_
+end
+ret 0
+end
+if eq m N_setDelegate_
+kset o V_TELL x
+ret 0
+end
+if eq m N_color
+ret kf o V_MORE
+end
+if eq m N_setColor_
+if ne kf o V_MORE x
+kset o V_MORE x
+wet_view o
+end
+ret 0
+end
+if eq m N_setDocumentView_
+view_add o x
+ret 0
+end
+if eq m N_scrollRectToVisible_
+up = kf o V_UP
+if ne up 0
+if eq kind_of up N_NSScrollView
+low = reg_float 72
+high = add low reg_float 88
+now_y = kff up V_NOW
+if lt low now_y
+scroll_to up low
+end
+if gt high add now_y kff up VH
+scroll_to up sub high kff up VH
+end
+end
+end
+ret 1
+end
+if eq m N_setLayer_
+kset o V_MORE x
+kset x 2 o
+ret 0
+end
+if eq m N_hitTest_
+ret view_at o reg_float 64 reg_float 72
+end
+if eq m N_convertPoint_fromView_
+px = reg_float 64
+py = reg_float 72
+view_spot o
+ret give_box sub px get spot_at 0 sub py get spot_at 1 0.0f64 0.0f64
+end
+if eq m N_bitmapImageRepForCachingDisplayInRect_
+p = k_new N_pixels
+ret p
+end
+if eq m N_cacheDisplayInRect_toBitmapImageRep_
+p = view_pixels o
+for i ulong 8
+kset x i kf p i
+end
+note The pixels change hands.
+kset p 2 0
+ret 0
+end
+if or eq m N_keyDown_ or eq m N_scrollWheel_ or eq m N_mouseDragged_ eq m N_mouseUp_
+unused = app_callback 4 o m x 0
+ret 0
+end
+if or eq m N_acceptsFirstMouse_ eq m N_acceptsFirstResponder
+ret app_callback 2 o m x 0
+end
+if eq m N_mouseDown_
+unused = app_callback 3 o m x 0
+ret 0
+end
+k_missing sort m
+ret 0
+end
+
+fn number_text v f64 to ulong
+note At most six places after the point, no zeros at the end.
+kb0
+a = v
+if lt v 0.0f64
+kbc 45
+a = neg v
+end
+n = ulong add mul a 1000000.0f64 0.5f64
+kbu div n 1000000
+part_n = rem n 1000000
+if ne part_n 0
+kbc 46
+d = ulong 100000
+while ne part_n 0 bound 6
+kbc uchar add 48 div part_n d
+part_n = rem part_n d
+d = div d 10
+if eq d 0
+break
+end
+end
+end
+ret kb_text
+end
+
+note ---- texts and data ----
+fn text_send o ulong sort ulong m ulong x ulong y ulong z ulong to ulong
+n = kf o 1
+if or eq m N_UTF8String eq m N_fileSystemRepresentation
+k_room o add n 1
+put store add kf o 0 n 0
+ret at_store kf o 0
+end
+if eq m N_length
+ret n
+end
+if or eq m N_init eq m N_copy
+if eq m N_copy
+k_hold o
+end
+ret o
+end
+if eq m N_getBytes_length_
+if gt y n
+y2 = n
+mem_out kf o 0 x y2
+else
+mem_out kf o 0 x y
+end
+ret 0
+end
+if eq m N_getBytes_range_
+if le add y z n
+mem_out add kf o 0 y x z
+end
+ret 0
+end
+if eq m N_appendBytes_length_
+k_room o add n y
+mem_in x y add kf o 0 n
+kset o 1 add n y
+ret 0
+end
+if eq m N_writeToFile_atomically_
+ret yes_no file_write o x
+end
+if eq m N_stringByAppendingString_
+kb0
+kbs o
+kbs x
+ret kb_text
+end
+if eq m N_isEqualToString_
+ret yes_no k_same o x
+end
+if eq m N_isEqual_
+ret yes_no k_same o x
+end
+if eq m N_lastPathComponent
+a = name_start o
+last = n
+if and gt last add a 1 eq k_byte o sub last 1 47
+last = sub last 1
+end
+ret k_cut o a sub last a
+end
+if eq m N_stringByDeletingLastPathComponent
+a = name_start o
+if gt a 1
+a = sub a 1
+end
+ret k_cut o 0 a
+end
+if eq m N_stringByDeletingPathExtension
+ret k_cut o 0 dot_place o
+end
+if eq m N_pathExtension
+d = dot_place o
+if ge d n
+ret k_text k_nothing
+end
+ret k_cut o add d 1 sub sub n d 1
+end
+if eq m N_lowercaseString
+r = k_cut o 0 n
+for i ulong n bound 65536
+put store add kf r 0 i low_byte k_byte r i
+end
+ret r
+end
+k_missing sort m
+ret 0
+end
+
+note ---- the window, the app, menus and panels ----
+fn window_send o ulong sort ulong m ulong x ulong y ulong z ulong to ulong
+if eq m N_init
+ret o
+end
+if eq sort N_NSWindow
+if eq m N_initWithContentRect_styleMask_backing_defer_
+kffset o VW reg_float 80
+kffset o VH reg_float 88
+v = k_new N_NSView
+kffset v VW reg_float 80
+kffset v VH reg_float 88
+k_hold v
+kset o 4 v
+put kit 0 o
+put kit 18 0
+scale_start
+ret o
+end
+if or eq m N_setAppearance_ or eq m N_setBackgroundColor_ or eq m N_center or eq m N_setAlphaValue_ eq m N_orderBack_
+ret 0
+end
+if eq m N_setTitle_
+kset o 6 x
+if ne get kit 18 0
+x_title x
+end
+ret 0
+end
+if eq m N_setContentMinSize_
+kset o 9 ulong reg_float 64
+kset o 10 ulong reg_float 72
+ret 0
+end
+if eq m N_contentView
+ret kf o 4
+end
+if eq m N_setContentView_
+type_stop true
+put kit 2 0
+put kit 7 0
+kset o 4 x
+view_frame x 0.0f64 0.0f64 kff o VW kff o VH
+wet_all
+ret 0
+end
+if eq m N_setDelegate_
+kset o 7 x
+ret 0
+end
+if eq m N_setInitialFirstResponder_
+kset o 8 x
+ret 0
+end
+if eq m N_makeFirstResponder_
+if ne x 0
+if and eq kind_of x N_NSTextField flag_on x FLAG_TYPE
+type_start x
+ret 1
+end
+end
+type_stop true
+kset o 5 x
+ret 1
+end
+if eq m N_firstResponder
+if ne get kit 3 0
+ret get kit 3
+end
+if eq kf o 5 0
+ret kf o 8
+end
+ret kf o 5
+end
+if eq m N_makeKeyAndOrderFront_
+window_show o
+ret 0
+end
+if eq m N_isVisible
+ret kf o 11
+end
+if eq m N_windowNumber
+ret 1
+end
+if eq m N_setContentSize_
+view_frame kf o 4 0.0f64 0.0f64 reg_float 64 reg_float 72
+kffset o VW reg_float 64
+kffset o VH reg_float 72
+s = get kit_scale 0
+fb_make ulong mul kff o VW s ulong mul add kff o VH BAR_HIGH s
+if ne kf o 7 0
+unused = app_callback 2 kf o 7 N_windowDidResize_ 0 0
+end
+ret 0
+end
+if eq m N_close
+kset o 11 0
+window_closing
+ret 0
+end
+end
+if eq sort N_NSApplication
+if or eq m N_setActivationPolicy_ or eq m N_activateIgnoringOtherApps_ eq m N_finishLaunching
+ret 0
+end
+if eq m N_run
+loop_run 0 false
+ret 0
+end
+if eq m N_terminate_
+exit 0
+end
+if eq m N_setMainMenu_
+put kit 12 x
+k_hold x
+ret 0
+end
+if eq m N_sendEvent_
+k = kf x 0
+if eq k 1
+mouse_down kff x 1 kff x 2 0 1
+end
+if eq k 6
+mouse_move kff x 1 kff x 2 0
+end
+if eq k 2
+mouse_up kff x 1 kff x 2 0
+end
+ret 0
+end
+end
+if eq sort N_NSMenu
+if eq m N_setTitle_
+kset o 0 x
+ret 0
+end
+if eq m N_addItem_
+list_add kf o 1 x
+ret 0
+end
+if eq m N_addItemWithTitle_action_keyEquivalent_
+it = k_new N_NSMenuItem
+kset it 0 x
+kset it 1 y
+kset it 2 z
+list_add kf o 1 it
+ret it
+end
+if eq m N_performActionForItemAtIndex_
+menu_use list_at kf o 1 x
+ret 0
+end
+end
+if eq sort N_NSMenuItem
+if eq m N_setTitle_
+kset o 0 x
+ret 0
+end
+if eq m N_setSubmenu_
+kset o 5 x
+ret 0
+end
+if eq m N_setTarget_
+kset o 3 x
+ret 0
+end
+if eq m N_setTag_
+kset o 4 x
+ret 0
+end
+if eq m N_tag
+ret kf o 4
+end
+if eq m N_title
+ret kf o 0
+end
+end
+if eq sort N_NSAlert
+if eq m N_setMessageText_
+kset o 0 x
+ret 0
+end
+if eq m N_setInformativeText_
+kset o 1 x
+ret 0
+end
+if eq m N_addButtonWithTitle_
+if eq kf o 2 0
+kset o 2 k_new N_NSArray
+end
+list_add kf o 2 x
+ret 0
+end
+if eq m N_setAccessoryView_
+kset o 3 x
+ret 0
+end
+if eq m N_window
+if eq kf o 4 0
+kset o 4 k_new N_NSWindow
+end
+ret kf o 4
+end
+if eq m N_runModal
+ret alert_run o
+end
+end
+if eq sort N_NSSavePanel
+if eq m N_setNameFieldStringValue_
+kset o 1 x
+ret 0
+end
+if eq m N_setAllowedFileTypes_
+kset o 2 x
+ret 0
+end
+if eq m N_allowedFileTypes
+ret kf o 2
+end
+if eq m N_runModal
+ret file_panel o
+end
+if eq m N_isVisible
+ret yes_no eq get kit 22 o
+end
+if eq m N_cancel_
+put kit 14 2
+ret 0
+end
+if eq m N_URL
+u = k_new N_NSURL
+kset u 0 kf o 3
+ret u
+end
+end
+k_missing sort m
+ret 0
+end
+
+text k_scale_name "BOWERBIRD_SCALE="
+fn scale_start to void
+note BOWERBIRD_SCALE=2 paints every point as four pixels, for sharp pictures of the window.
+put kit_scale 0 1.0f64
+n = env_find k_scale_name
+if gt n 0
+v = ulong 0
+c = get env_word 0
+if and ge c 49 le c 51
+v = ulong sub c 48
+end
+if ne v 0
+put kit_scale 0 f64 v
+if and eq n 3 eq get env_word 1 46
+d = get env_word 2
+if and ge d 48 le d 57
+put kit_scale 0 add f64 v div f64 sub d 48 10.0f64
+end
+end
+end
+end
+end
+text k_no_window "Bowerbird needs a desktop to open its window.\n"
+text k_no_display "No display is named (DISPLAY is empty). Start Bowerbird from the desktop, or name one: DISPLAY=:0\n"
+text k_no_reach "The display does not answer, or it refused the connection.\n"
+text k_no_colors "This display does not have 24-bit colour.\n"
+
+fn window_show o ulong to void
+s = get kit_scale 0
+w = ulong mul kff o VW s
+h = ulong mul add kff o VH BAR_HIGH s
+bad = x_open uint w uint h
+if ne bad 0
+r = write 2 k_no_window 0 len k_no_window
+if eq bad 1
+r = write 2 k_no_display 0 len k_no_display
+else
+if eq bad 4
+r = write 2 k_no_colors 0 len k_no_colors
+else
+r = write 2 k_no_reach 0 len k_no_reach
+end
+end
+exit 4
+end
+fb_make w h
+put kit 18 1
+kset o 11 1
+x_show kf o 6 uint mul f64 kf o 9 s uint mul add f64 kf o 10 BAR_HIGH s
+wet_all
+end
+
+text k_mp4_type "public.mpeg-4"
+note ---- films ----
+fn film_send o ulong sort ulong m ulong x ulong y ulong z ulong to ulong
+if eq m N_init
+ret o
+end
+if eq m N_valueForKey_
+ret film_value o nm_text x
+end
+if eq sort N_NSValue
+if eq m N_getValue_size_
+value_put o x
+ret 0
+end
+end
+if or eq sort N_AVURLAsset eq sort N_AVMutableComposition
+if eq m N_tracksWithMediaType_
+ret film_tracks o x
+end
+if eq m N_tracks
+ret film_tracks o 0
+end
+if eq m N_isPlayable
+ret yes_no film_look o
+end
+if eq m N_hasProtectedContent
+ret 0
+end
+if eq m N_insertTimeRange_ofAsset_atTime_error_
+ret yes_no cut_add o y time_ticks x time_ticks add x 24 time_ticks z
+end
+if eq m N_removeTrack_
+ret 0
+end
+end
+if eq sort N_AVAssetTrack
+if eq m N_mediaType
+ret kf o 0
+end
+if eq m N_setPreferredTransform_
+ret 0
+end
+end
+if eq sort N_AVPlayerLayer
+if eq m N_setBackgroundColor_
+kset o 1 x
+ret 0
+end
+end
+if eq sort N_AVPlayer
+if eq m N_replaceCurrentItemWithPlayerItem_
+player_stop o
+if eq x 0
+kset o 0 0
+kset o 4 0
+else
+kset o 0 kf x 0
+end
+kset o 12 1
+wet_all
+ret 0
+end
+if eq m N_seekToTime_toleranceBefore_toleranceAfter_
+player_seek o time_ticks x
+ret 0
+end
+if eq m N_play
+player_play o
+ret 0
+end
+if eq m N_pause
+player_stop o
+ret 0
+end
+if eq m N_setMuted_
+kset o 11 and x 255
+ret 0
+end
+end
+if eq sort N_AVAssetExportSession
+if eq m N_initWithAsset_presetName_
+kset o 0 x
+ret o
+end
+if eq m N_supportedFileTypes
+l = k_new N_NSArray
+list_add l k_text k_mp4_type
+ret l
+end
+if eq m N_setOutputURL_
+kset o 1 x
+ret 0
+end
+if or eq m N_setOutputFileType_ eq m N_setShouldOptimizeForNetworkUse_
+ret 0
+end
+if eq m N_exportAsynchronouslyWithCompletionHandler_
+session_start o
+ret 0
+end
+if eq m N_cancelExport
+session_cancel o
+ret 0
+end
+if eq m N_status
+ret session_state o
+end
+if eq m N_error
+e = k_new N_NSError
+kset e 0 kf o 7
+ret e
+end
+end
+if eq sort N_AVAssetImageGenerator
+if eq m N_initWithAsset_
+kset o 0 x
+ret o
+end
+if or eq m N_setAppliesPreferredTrackTransform_ or eq m N_setRequestedTimeToleranceBefore_ eq m N_setRequestedTimeToleranceAfter_
+ret 0
+end
+if eq m N_copyCGImageAtTime_actualTime_error_
+p = film_still kf o 0 time_ticks x
+if eq p 0
+ret 0
+end
+k_hold p
+ret p
+end
+ret 0
+end
+k_missing sort m
+ret 0
+end
+
+fn nm_text o ulong to ulong
+note The number of a name given as a text.
+for k ulong 1200
+if and ne get nm_len k 0 eq get nm_len k kf o 1
+same = true
+for i ulong kf o 1 bound 256
+if ne get KIT_NAMES add get nm_at k i k_byte o i
+same = false
+break
+end
+end
+if same
+ret k
+end
+end
+end
+ret 0
+end
+
+note ---- everything else ----
+fn list_has l ulong x ulong to bool
+for i ulong list_n l bound 1000000
+v = list_at l i
+if eq v x
+ret true
+end
+if and eq kind_of v N_NSString eq kind_of x N_NSString
+if k_same v x
+ret true
+end
+end
+end
+ret false
+end
+
+text k_fd_place "/proc/self/fd/"
+fn real_path o ulong to ulong
+note Follow every link in path o, or o itself when nothing is there.
+n = path_of o
+if eq n 0
+ret o
+end
+fd = fopen path_buf 0 n 2097152 0
+if lt fd 0
+ret o
+end
+kb0
+kbt k_fd_place
+kbu ulong fd
+m = path_of kb_text
+r = readlnk path_buf 0 m env_word 0 4096
+z = fclose int fd
+if le r 0
+ret o
+end
+kb0
+for i ulong ulong r bound 4096
+kbc get env_word i
+end
+ret kb_text
+end
+
+text helper_part "/programs/bowerbird"
+text films_folder "/Videos/Bowerbird"
+text films_words "Videos > Bowerbird"
+text k_assets "/assets"
+fn other_send o ulong sort ulong m ulong x ulong y ulong z ulong to ulong
+if eq m N_init
+ret o
+end
+if eq sort N_NSObject
+ret 0
+end
+if eq sort N_OmegaStudioDelegate
+if eq m N_performSelector_withObject_afterDelay_inModes_
+t = timer_start reg_float 64 o x false
+kset t 7 y
+kset t 4 1
+ret 0
+end
+if or eq m N_controlTextDidChange_ or eq m N_windowWillClose_ eq m N_windowDidResize_
+unused = app_callback 2 o m x 0
+ret 0
+end
+if eq m N_onTick_
+unused = app_callback 1 o m x 0
+ret 0
+end
+if eq m N_onAction_
+unused = app_callback 0 o m x 0
+ret 0
+end
+end
+if eq sort N_NSArray
+if eq m N_count
+ret list_n o
+end
+if eq m N_objectAtIndex_
+if ge x list_n o
+ret 0
+end
+ret list_at o x
+end
+if eq m N_arrayByAddingObject_
+l = k_new N_NSArray
+for i ulong list_n o bound 1000000
+list_add l list_at o i
+end
+list_add l x
+ret l
+end
+if eq m N_containsObject_
+ret yes_no list_has o x
+end
+end
+if eq sort N_NSDictionary
+if eq m N_setObject_forKey_
+list_add o y
+list_add o x
+ret 0
+end
+end
+if eq sort N_NSNumber
+if eq m N_doubleValue
+ret give kff o 5
+end
+if eq m N_isEqual_
+ret yes_no and eq kf o 1 kf x 1 eq kf o 2 kf x 2
+end
+end
+if eq sort N_NSColor
+if or eq m N_CGColor eq m N_colorUsingColorSpace_
+ret o
+end
+if eq m N_redComponent
+ret give div f64 shr kf o 0 16 255.0f64
+end
+if eq m N_greenComponent
+ret give div f64 and shr kf o 0 8 255 255.0f64
+end
+if eq m N_blueComponent
+ret give div f64 and kf o 0 255 255.0f64
+end
+if eq m N_alphaComponent
+ret give div f64 kf o 1 255.0f64
+end
+end
+if eq sort N_NSEvent
+if eq m N_locationInWindow
+ret give_box kff o 1 kff o 2 0.0f64 0.0f64
+end
+if eq m N_keyCode
+ret kf o 3
+end
+if eq m N_modifierFlags
+ret kf o 4
+end
+if eq m N_scrollingDeltaY
+ret give kff o 5
+end
+if eq m N_type
+ret kf o 0
+end
+if eq m N_window
+ret kf o 6
+end
+end
+if eq sort N_NSImage
+if eq m N_initWithData_
+p = picture_open x
+kset o 0 p
+if eq p 0
+ret 0
+end
+kset o 2 kf p 3
+kset o 3 kf p 4
+ret o
+end
+if eq m N_initWithCGImage_size_
+kset o 0 x
+kset o 2 kf x 3
+kset o 3 kf x 4
+ret o
+end
+end
+if eq sort N_pixels
+ret pixel_send o m x y
+end
+if eq sort N_NSAttributedString
+if eq m N_initWithString_attributes_
+kset o 0 x
+kset o 1 y
+ret o
+end
+face = pair_find kf o 1 N_NSFont
+if eq m N_size
+t = kf o 0
+ret give_box text_wide t face kf t 1 line_high face 0.0f64 0.0f64
+end
+if eq m N_drawAtPoint_
+stamp_words o face reg_float 64 reg_float 72
+ret 0
+end
+end
+if eq sort N_NSBundle
+if eq m N_bundlePath
+ret app_folder
+end
+if eq m N_resourcePath
+kb0
+kbs app_folder
+kbt k_assets
+ret kb_text
+end
+end
+if eq sort N_NSFileManager
+if eq m N_long_createDirectoryAtPath
+ret yes_no make_folders x
+end
+if eq m N_fileExistsAtPath_
+ret yes_no path_there x
+end
+if eq m N_removeItemAtPath_error_
+ret yes_no file_drop x
+end
+if or eq m N_createSymbolicLinkAtPath_withDestinationPath_error_ eq m N_linkItemAtPath_toPath_error_
+put pair_buf 0 2
+put pair_buf 1 0
+if eq m N_linkItemAtPath_toPath_error_
+p = pair_add 2 path_of x
+p = pair_add p path_of y
+ret yes_no eq link pair_buf 0 p 0
+end
+p = pair_add 2 path_of y
+p = pair_add p path_of x
+ret yes_no eq symlnk pair_buf 0 p 0
+end
+if eq m N_contentsOfDirectoryAtPath_error_
+p = k_new N_NSSavePanel
+before = get last_folder 0
+good = folder_read p x
+put last_folder 0 before
+if not good
+ret 0
+end
+ret kf p 6
+end
+end
+if eq sort N_NSURL
+if eq m N_path
+ret kf o 0
+end
+if eq m N_URLByResolvingSymlinksInPath
+u = k_new N_NSURL
+kset u 0 real_path kf o 0
+ret u
+end
+if eq m N_isEqual_
+ret yes_no k_same kf o 0 kf x 0
+end
+if eq m N_getResourceValue_forKey_error_
+if not path_there kf o 0
+ret 0
+end
+v = k_new N_NSNumber
+kset v 0 4
+kset v 1 stat_word 0
+kset v 2 stat_word 8
+mem_put x v
+ret 1
+end
+end
+if and eq sort N_NSUUID eq m N_UUIDString
+r = random env_word 0 16 0
+kb0
+for i ulong 16
+b = get env_word i
+for k ulong 2
+d = shr b 4
+if eq k 1
+d = and b 15
+end
+if lt d 10
+kbc add 48 d
+else
+kbc add 87 d
+end
+end
+end
+ret kb_text
+end
+if and eq sort N_NSDate eq m N_timeIntervalSince1970
+ret give div f64 kf o 0 1000000000.0f64
+end
+if eq sort N_NSRunLoop
+if eq m N_addTimer_forMode_
+kset x 4 1
+ret 0
+end
+if eq m N_runUntilDate_
+loop_run long kf x 1 false
+ret 0
+end
+end
+if and eq sort N_NSTimer eq m N_invalidate
+timer_stop o
+ret 0
+end
+if eq sort N_NSTask
+if eq m N_setLaunchPath_
+kset o 0 x
+ret 0
+end
+if eq m N_setArguments_
+kset o 1 x
+ret 0
+end
+if eq m N_launchAndReturnError_
+if not path_there kf o 0
+ret 0
+end
+l = k_new N_NSArray
+list_add l kf o 0
+for i ulong list_n kf o 1 bound 1000
+list_add l list_at kf o 1 i
+end
+pid = run_start l false
+kset o 2 pid
+ret yes_no ne pid 0
+end
+if eq m N_isRunning
+if eq kf o 2 0
+ret 0
+end
+if run_done kf o 2 false
+kset o 2 0
+kset o 3 get run_code 0
+ret 0
+end
+ret 1
+end
+if eq m N_terminationStatus
+ret kf o 3
+end
+if eq m N_terminate
+if ne kf o 2 0
+run_stop kf o 2
+end
+ret 0
+end
+end
+if and eq sort N_NSError eq m N_localizedDescription
+if eq kf o 0 0
+ret k_text e_cut
+end
+ret kf o 0
+end
+k_missing sort m
+ret 0
+end
+
+fn pair_find l ulong key ulong to ulong
+for i ulong div list_n l 2 bound 1000
+if eq nm_text list_at l mul i 2 key
+ret list_at l add mul i 2 1
+end
+end
+ret 0
+end
+
+fn line_high face ulong to f64
+f = font_face face
+ret mul kff face 0 div f64 add sub ft f 9 ft f 10 ft f 11 f64 ft f 2
+end
+
+note ---- pictures: field 9 is where the app's own copy of the pixels lies, 10 how it keeps clear parts ----
+fn pixel_send o ulong m ulong x ulong y ulong to ulong
+if or eq m N_initWithCGImage_ eq m N_CGImage
+if eq m N_CGImage
+ret o
+end
+kset o 0 kf x 0
+kset o 1 kf x 1
+for i ulong 5
+kset o add 3 i kf x add 3 i
+end
+note The bytes stay with x.
+kset o 2 0
+kset o 8 x
+ret o
+end
+if eq m N_pixelsWide
+ret kf o 3
+end
+if eq m N_pixelsHigh
+ret kf o 4
+end
+if eq m N_size
+ret give_box f64 kf o 3 f64 kf o 4 0.0f64 0.0f64
+end
+if eq m N_setSize_
+ret 0
+end
+if eq m N_representationUsingType_properties_
+ret png_save o
+end
+if eq m N_colorAtX_y_
+if or ge x kf o 3 ge y kf o 4
+ret 0
+end
+bpp = kf o 5
+a = add kf o 0 mul add mul y kf o 3 x bpp
+alpha = ulong 255
+if eq bpp 4
+alpha = ulong get store add a 3
+end
+ret k_color or shl ulong get store a 16 or shl ulong get store add a 1 8 ulong get store add a 2 alpha
+end
+k_missing N_NSBitmapImageRep m
+ret 0
+end
+
+fn stamp_words o ulong face ulong x f64 y f64 to void
+note Write the text into the current picture with its bottom left corner at x y (from the bottom).
+p = get ctx_now 0
+t = kf o 0
+ink_o = pair_find kf o 1 N_NSColor
+rgb = ulong 0
+if ne ink_o 0
+rgb = kf ink_o 0
+end
+f = font_face face
+size = kff face 0
+base = sub f64 kf p 4 add y font_down face
+k = div size f64 ft f 2
+i = ulong 0
+at_x = x
+while lt i kf t 1 bound 65536
+next_letter t i
+i = get letter_now 1
+g = glyph_of f get letter_now 0
+a = glyph_data f g
+if ne a 0
+x0 = k_floor add at_x mul f64 ft16s add a 2 k
+y0 = k_floor sub base mul f64 ft16s add a 8 k
+w = add 2 sub k_floor add at_x mul f64 ft16s add a 6 k x0
+h = add 2 sub k_floor sub base mul f64 ft16s add a 4 k y0
+if ras_start ulong w ulong h
+glyph_edges f g k sub at_x f64 x0 sub base f64 y0 0
+ras_done
+stamp_ras p x0 y0 rgb
+end
+end
+at_x = add at_x mul glyph_wide f g size
+end
+end
+
+fn stamp_ras p ulong x long y long rgb ulong to void
+row = add get ras_w 0 2
+wide = long kf p 3
+high = long kf p 4
+for j ulong get ras_h 0 bound 65536
+yy = add y long j
+if or lt yy 0 ge yy high
+continue
+end
+for i ulong get ras_w 0 bound 65536
+xx = add x long i
+if or lt xx 0 ge xx wide
+continue
+end
+v = ulong get ras add mul j row i
+if eq v 0
+continue
+end
+a = add kf p 0 mul add mul ulong yy ulong wide ulong xx 4
+back = ulong get store add a 3
+if eq kf p 6 0
+back = 255
+end
+note Strength of what is under the letter, and of both together.
+under = div add mul back sub 255 v 127 255
+total = add v under
+for c ulong 3
+ink_c = and shr rgb mul 8 sub 2 c 255
+put store add a c uchar div add add mul ink_c v mul ulong get store add a c under div total 2 total
+end
+put store add a 3 uchar total
+end
+end
+end
+
+fn under_none v long to ulong
+if lt v 0
+ret ulong sub 0 v
+end
+ret 0
+end
+
+fn less_of a long b long to long
+if lt a b
+ret a
+end
+ret b
+end
+
+note Draw picture s into the box left top w h of picture d (counted from the top): the same pixels when the sizes agree, averages when they do not.
+note 0 d, 1 s, 2 first column of the box that shows, 3 first row, 4 how many columns, 5 rows, 6 place of the first pixel in d, 7 bytes in a row of d, 8 to 11 sums
+global onto ulong 12
+fn picture_onto d ulong s ulong left long top long wide long high long to void
+if or le wide 0 le high 0
+ret
+end
+dw = kf d 3
+i0 = under_none left
+j0 = under_none top
+i1 = less_of wide sub long dw left
+j1 = less_of high sub long kf d 4 top
+if or le i1 long i0 le j1 long j0
+ret
+end
+put onto 0 d
+put onto 1 s
+put onto 2 i0
+put onto 3 j0
+put onto 4 sub ulong i1 i0
+put onto 5 sub ulong j1 j0
+put onto 6 add kf d 0 mul add mul ulong add long j0 top dw ulong add long i0 left 4
+put onto 7 mul dw 4
+if and eq kf s 3 ulong wide eq kf s 4 ulong high
+for j ulong get onto 5 bound 65536
+onto_same j
+end
+kset d 7 kf s 7
+ret
+end
+if or gt wide 8192 gt high 65535
+ret
+end
+step = div f64 kf s 3 f64 wide
+for n ulong get onto 4 bound 8192
+i = add get onto 2 n
+pic_span i mul add f64 i 0.5f64 step step kf s 3
+end
+step = div f64 kf s 4 f64 high
+for j ulong get onto 5 bound 65536
+pic_span 8192 mul add f64 add get onto 3 j 0.5f64 step step kf s 4
+onto_row j
+end
+end
+
+fn onto_same j ulong to void
+s = get onto 1
+bpp = kf s 5
+solid = eq kf get onto 0 6 0
+a = add kf s 0 mul add mul add j get onto 3 kf s 3 get onto 2 bpp
+b = add get onto 6 mul j get onto 7
+for i ulong get onto 4 bound 65536
+alpha = uchar 255
+if eq bpp 4
+alpha = get store add a 3
+end
+if and solid ne alpha 255
+note No clear parts here: over black.
+for c ulong 3
+put store add b c uchar div add mul ulong get store add a c ulong alpha 127 255
+end
+put store add b 3 255
+else
+for c ulong 3
+put store add b c get store add a c
+end
+put store add b 3 alpha
+end
+a = add a bpp
+b = add b 4
+end
+end
+
+fn onto_row j ulong to void
+b = add get onto 6 mul j get onto 7
+solid = eq kf get onto 0 6 0
+for n ulong get onto 4 bound 8192
+total = onto_sum add get onto 2 n
+over = get onto 11
+if solid
+over = mul total 255
+end
+if eq over 0
+over = 1
+end
+half = div over 2
+for c ulong 3
+put store add b c uchar div add get onto add 8 c half over
+end
+if solid
+put store add b 3 255
+else
+put store add b 3 uchar div add get onto 11 div total 2 total
+end
+b = add b 4
+end
+end
+
+fn onto_sum i ulong to ulong
+note Add up the pixels of the source under column i of the row that pic_span 8192 holds: colours into 8 to 10, their strength into 11.
+for k ulong 4
+put onto add 8 k 0
+end
+total = ulong 0
+yy = ulong get sp_from 8192
+y1 = ulong get sp_to 8192
+wy = ulong get sp_a 8192
+while le yy y1 bound 65536
+total = add total onto_line i yy wy
+yy = add yy 1
+wy = 256
+if eq yy y1
+wy = ulong get sp_b 8192
+end
+end
+ret total
+end
+
+fn onto_line i ulong yy ulong wy ulong to ulong
+s = get onto 1
+bpp = kf s 5
+xx = ulong get sp_from i
+x1 = ulong get sp_to i
+a = add kf s 0 mul add mul yy kf s 3 xx bpp
+wx = ulong get sp_a i
+total = ulong 0
+while le xx x1 bound 65536
+q = mul wx wy
+total = add total q
+if eq bpp 4
+q = mul q ulong get store add a 3
+else
+q = mul q 255
+end
+for c ulong 3
+put onto add 8 c add get onto add 8 c mul q ulong get store add a c
+end
+put onto 11 add get onto 11 q
+a = add a bpp
+xx = add xx 1
+wx = 256
+if eq xx x1
+wx = ulong get sp_b i
+end
+end
+ret total
+end
+
+note ---- plain calls ----
+fn env_answer t ulong to ulong
+note The value of the setting that text t names, or 0.
+kb0
+kbs t
+kbc 61
+name = kb_text
+n = kf name 1
+word = new uchar 64 0
+if gt n 64
+ret 0
+end
+for i ulong n bound 64
+put word i k_byte name i
+end
+got = env_find part word 0 n
+if eq got 0
+ret 0
+end
+kb0
+for i ulong got bound 8192
+kbc get env_word i
+end
+v = kb_text
+k_hold v
+ret kit_send v N_UTF8String 0 0 0
+end
+
+fn host_call p ulong to ulong
+a = rg 0
+b = rg 8
+c = rg 16
+if eq p F_CFRelease
+k_drop a
+ret 0
+end
+if eq p F_getenv
+ret env_answer text_from a
+end
+if eq p F_strlcpy
+n = ulong 0
+while lt n 1048576 bound 1048577
+v = k_peek add b n
+if eq v 0
+break
+end
+if lt add n 1 c
+k_poke add a n v
+end
+n = add n 1
+end
+if gt c 0
+if lt n c
+k_poke add a n 0
+else
+k_poke add a sub c 1 0
+end
+end
+ret n
+end
+if or eq p F_mkstemp or eq p F_unlink eq p F_rename
+one_o = text_from a
+if eq p F_unlink
+if file_drop one_o
+ret 0
+end
+ret 4294967295
+end
+if eq p F_rename
+if file_move one_o text_from b
+ret 0
+end
+ret 4294967295
+end
+n = kf one_o 1
+for turn ulong 100
+r = random env_word 0 6 0
+for i ulong 6
+k_poke add a add sub n 6 i add 97 rem get env_word i 26
+end
+m = path_of text_from a
+fd = fopen path_buf 0 m 524482 384
+if ge fd 0
+ret ulong fd
+end
+end
+ret 18446744073709551615
+end
+if eq p F_close
+r = fclose int a
+if lt r 0
+ret 4294967295
+end
+ret 0
+end
+if eq p F_getpid
+ret ulong getpid
+end
+if or eq p F_CGColorSpaceCreateDeviceRGB or eq p F_CGColorSpaceCreateWithName eq p F_CGImageGetColorSpace
+if eq p F_CGImageGetColorSpace
+ret k_new N_CGColorSpace
+end
+ret new_held N_CGColorSpace
+end
+if eq p F_CGColorSpaceGetModel
+ret 1
+end
+if eq p F_CGImageGetAlphaInfo
+if ne kf a 6 0
+ret 3
+end
+ret 5
+end
+if eq p F_CGBitmapContextCreate
+o = new_picture b c 4
+k_hold o
+alpha = and rg 48 31
+kset o 9 a
+kset o 10 alpha
+if and ge alpha 1 le alpha 4
+kset o 6 1
+end
+n = mul mul b c 4
+if ne a 0
+mem_in a n kf o 0
+if eq alpha 1
+q = kf o 0
+for i ulong mul b c bound 100000000
+v = ulong get store add q 3
+if and gt v 0 lt v 255
+for k ulong 3
+u = div add mul ulong get store add q k 255 div v 2 v
+if gt u 255
+u = 255
+end
+put store add q k uchar u
+end
+end
+q = add q 4
+end
+end
+else
+for i ulong n bound 1000000000
+put store add kf o 0 i 0
+end
+end
+ret o
+end
+if eq p F_CGBitmapContextCreateImage
+o = k_new N_pixels
+k_hold o
+unused = pixel_send o N_initWithCGImage_ a 0
+ret o
+end
+if eq p F_CGContextDrawImage
+w = long add reg_float 80 0.5f64
+h = long add reg_float 88 0.5f64
+left = k_floor add reg_float 64 0.5f64
+low = k_floor add reg_float 72 0.5f64
+picture_onto a b left sub sub long kf a 4 low h w h
+if ne kf a 9 0
+mem_out kf a 0 kf a 9 mul mul kf a 3 kf a 4 4
+end
+ret 0
+end
+if or eq p F_CGContextSetBlendMode eq p F_CGContextSetShouldSmoothFonts
+ret 0
+end
+if eq p F_CGImageDestinationCreateWithData
+o = new_held N_CGImageDestination
+kset o 0 a
+ret o
+end
+if eq p F_CGImageDestinationSetProperties
+ret 0
+end
+if eq p F_CGImageDestinationAddImage
+if eq kf a 1 0
+kset a 1 gif_start kf b 3 kf b 4
+end
+gif_add kf a 1 b 10
+ret 0
+end
+if eq p F_CGImageDestinationFinalize
+g = kf a 1
+if eq g 0
+ret 0
+end
+data_byte g 59
+d = kf a 0
+k_room d kf g 1
+for i ulong kf g 1 bound 1073741824
+put store add kf d 0 i k_byte g i
+end
+kset d 1 kf g 1
+ret 1
+end
+if eq p F_CGImageSourceCreateWithData
+o = new_held N_CGImageSource
+kset o 0 a
+ret o
+end
+if eq p F_CGImageSourceGetCount
+ret gif_count_of kf a 0
+end
+if eq p F_CGEventCreate
+ret new_held N_CGEvent
+end
+if eq p F_CGEventSetType
+kset a 0 b
+ret 0
+end
+if eq p F_CGEventSetIntegerValueField
+if lt b 32
+kset a b c
+end
+ret 0
+end
+if eq p F__NSConcreteGlobalBlock
+ret 0
+end
+k_missing 0 p
+ret 0
+end
+
+fn gif_count_of d ulong to ulong
+note The number of pictures in a GIF, by its own block lengths.
+if eq d 0
+ret 0
+end
+n = kf d 1
+if lt n 14
+ret 0
+end
+p = ulong 13
+flags = k_byte d 10
+if ne and flags 128 0
+p = add p mul 3 shl ulong 2 ulong and flags 7
+end
+count = ulong 0
+while lt p n bound 10000000
+c = k_byte d p
+if eq c 59
+ret count
+end
+if eq c 33
+p = add p 2
+else
+if ne c 44
+ret 0
+end
+count = add count 1
+flags = k_byte d add p 9
+p = add p 10
+if ne and flags 128 0
+p = add p mul 3 shl ulong 2 ulong and flags 7
+end
+p = add p 1
+end
+while lt p n bound 10000000
+size = ulong k_byte d p
+p = add add p 1 size
+if eq size 0
+break
+end
+end
+end
+ret 0
+end
+
+note ---- starting ----
+text k_font_plain "/assets/LiberationSans-Regular.ttf"
+text k_font_strong "/assets/LiberationSans-Bold.ttf"
+text k_no_font "bowerbird: assets/LiberationSans-Regular.ttf is missing beside the program.\n"
+
+fn font_load f ulong name view uchar * at_place ulong to ulong
+note The bytes read, or 0.
+kb0
+kbs app_folder
+kbt name
+d = file_read kb_text
+if eq d 0
+ret 0
+end
+n = kf d 1
+if gt add at_place n len font_file
+ret 0
+end
+for i ulong n bound 1048576
+put font_file add at_place i k_byte d i
+end
+if not font_open f long at_place
+ret 0
+end
+ret n
+end
+
+text k_check_name "BOWERBIRD_CHECK="
+fn app_init_runtime to int
+nm_start
+put kit_scale 0 1.0f64
+note Asked first here, because it uses the text builder that the others are in the middle of using.
+unused = app_folder
+n = font_load 0 k_font_plain 0
+if eq n 0
+r = write 2 k_no_font 0 len k_no_font
+exit 5
+end
+m = font_load 1 k_font_strong n
+put runtime 2 F_objc_msgSend
+put runtime 6 F_getenv
+put runtime 7 F_strlcpy
+if ne env_find k_check_name 0
+put checks 0 ulong 1
+end
+h = env_find X_HOME
+if or eq h 0 or ge h 500 ne get env_word 0 47
+ret 0
+end
+for i ulong h bound 512
+put home i get env_word i
+end
+put home h 0
+put ui 15 cls ns_string
+ret int sub add 1 m m
+end
+
+fn register_classes to void
+put ui 6 new_held N_OmegaStudioDelegate
+put ui 3 new_held N_OmegaViewport
+end
+
+fn load_env_file path ulong to bool
+ret eq load_bytes path at_env_bytes 0 98319 98319 98319
+end
+
+fn append_view data ulong a edit uchar * n ulong to void
+m = kf data 1
+k_room data add m n
+for i ulong n bound 16777216
+put store add add kf data 0 m i get a i
+end
+kset data 1 add m n
+end
+
+fn on_action_code to ulong
+ret 0
+end

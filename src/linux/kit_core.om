@@ -1,0 +1,595 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 1: objects, text and memory.
+note The app talks to its window by sending named messages to objects. On a Mac the system answers them.
+note Here Omega answers them, so the app's own menus, buttons and panels run unchanged.
+note Names (N_...) are numbers made by build.sh from every name these files use.
+const OBJ_FIRST ulong 4096
+const OBJ_MAX ulong 524288
+note Each object has 32 fields. Fractions are kept as their bits.
+global k_kind ushort 524288
+global k_uses long 524288
+global k_seen uchar 524288
+global k_field ulong 16777216
+global k_spare uint 524288
+note 0 next new object, 1 spare objects, 2 objects made since the last sweep, 3 bytes made since the last sweep, 4 sweeps are held back
+global k_n ulong 8
+note One pool holds every text and file. Blocks are powers of two and spare ones form a list per size.
+global store uchar *
+global st_top ulong 1
+global st_spare ulong 48
+global color_list ulong 128
+global font_list ulong 16
+note A text being put together.
+global kb uchar 65536
+global kb_n ulong 1
+note Name table: open addressing over the names in KIT_NAMES.
+global nm_slot ulong 4096
+global nm_at ulong 1200
+global nm_len ulong 1200
+text k_unknown "bowerbird: the window has no answer for "
+text k_full "bowerbird: out of memory\n"
+text k_nl "\n"
+
+note ---- fields ----
+fn kf o ulong i ulong to ulong
+ret get k_field add mul o 32 i
+end
+
+fn kset o ulong i ulong v ulong to void
+put k_field add mul o 32 i v
+end
+
+fn kff o ulong i ulong to f64
+ret bitcast f64 get k_field add mul o 32 i
+end
+
+fn kffset o ulong i ulong v f64 to void
+put k_field add mul o 32 i bitcast ulong v
+end
+
+note ---- memory ----
+fn st_size n ulong to ulong
+c = ulong 5
+while lt shl ulong 1 c n bound 48
+c = add c 1
+end
+ret c
+end
+
+fn st_word a ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong get store add a i mul i 8
+end
+ret v
+end
+
+fn st_put a ulong v ulong to void
+for i ulong 8
+put store add a i uchar and shr v mul i 8 255
+end
+end
+
+fn st_take n ulong to ulong
+c = st_size n
+put k_n 3 add get k_n 3 n
+spare = get st_spare c
+if ne spare 0
+a = sub spare 1
+put st_spare c st_word a
+ret a
+end
+a = get st_top 0
+if eq a 0
+a = 64
+end
+end_at = add a shl ulong 1 c
+if gt end_at len store
+want = mul 2 len store
+if lt want end_at
+want = end_at
+end
+if lt want 1048576
+want = 1048576
+end
+r = enlarge store want
+if ne r 0
+r = enlarge store end_at
+end
+if ne r 0
+w = write 2 k_full 0 len k_full
+exit 12
+end
+end
+put st_top 0 end_at
+ret a
+end
+
+fn st_give a ulong n ulong to void
+c = st_size n
+st_put a get st_spare c
+put st_spare c add a 1
+end
+
+note ---- objects ----
+fn k_new sort ulong to ulong
+o = ulong 0
+if gt get k_n 1 0
+put k_n 1 sub get k_n 1 1
+o = ulong get k_spare get k_n 1
+else
+o = get k_n 0
+if lt o OBJ_FIRST
+o = OBJ_FIRST
+end
+if ge o OBJ_MAX
+w = write 2 k_full 0 len k_full
+exit 12
+end
+put k_n 0 add o 1
+end
+put k_kind o ushort sort
+put k_uses o 0
+put k_seen o 0
+put k_n 2 add get k_n 2 1
+for i ulong 32
+kset o i 0
+end
+ret o
+end
+
+fn kind_of o ulong to ulong
+if lt o OBJ_FIRST
+ret 0
+end
+ret ulong get k_kind o
+end
+
+fn k_hold o ulong to void
+if ge o OBJ_FIRST
+put k_uses o add get k_uses o 1
+end
+end
+
+fn k_drop o ulong to void
+if ge o OBJ_FIRST
+if gt get k_uses o 0
+put k_uses o sub get k_uses o 1
+end
+end
+end
+
+note Hold o in field i and let go of what was there.
+fn k_keep o ulong i ulong v ulong to void
+kset o i v
+end
+
+note ---- texts and data: field 0 place, 1 length, 2 room ----
+fn k_blob sort ulong n ulong to ulong
+o = k_new sort
+kset o 0 st_take n
+kset o 1 n
+kset o 2 n
+ret o
+end
+
+fn k_room o ulong n ulong to void
+note Make room for n bytes in all, keeping what is there.
+if le n kf o 2
+ret
+end
+want = mul n 2
+a = st_take want
+old = kf o 0
+m = kf o 1
+for i ulong m bound 1073741824
+put store add a i get store add old i
+end
+if ne kf o 2 0
+st_give old kf o 2
+end
+kset o 0 a
+kset o 2 want
+end
+
+fn k_byte o ulong i ulong to uchar
+ret get store add kf o 0 i
+end
+
+fn k_text s view uchar * to ulong
+o = k_blob N_NSString len s
+for i ulong len s
+put store add kf o 0 i get s i
+end
+ret o
+end
+
+fn k_cut o ulong a ulong n ulong to ulong
+note A new text from n bytes of text o.
+r = k_blob N_NSString n
+for i ulong n bound 16777216
+put store add kf r 0 i get store add add kf o 0 a i
+end
+ret r
+end
+
+fn kb0 to void
+put kb_n 0 0
+end
+
+fn kbc c uchar to void
+n = get kb_n 0
+if lt n len kb
+put kb n c
+put kb_n 0 add n 1
+end
+end
+
+fn kbt s view uchar * to void
+for i ulong len s
+kbc get s i
+end
+end
+
+fn kbs o ulong to void
+if eq o 0
+ret
+end
+for i ulong kf o 1 bound 16777216
+kbc get store add kf o 0 i
+end
+end
+
+fn kbu v ulong to void
+if ge v 10
+kbu div v 10
+end
+kbc uchar add 48 rem v 10
+end
+
+fn kb_text to ulong
+o = k_blob N_NSString get kb_n 0
+for i ulong get kb_n 0 bound 65536
+put store add kf o 0 i get kb i
+end
+ret o
+end
+
+fn k_same a ulong b ulong to bool
+if or eq a 0 eq b 0
+ret eq a b
+end
+n = kf a 1
+if ne n kf b 1
+ret false
+end
+for i ulong n bound 16777216
+if ne k_byte a i k_byte b i
+ret false
+end
+end
+ret true
+end
+
+fn k_is o ulong s view uchar * to bool
+if eq o 0
+ret false
+end
+if ne kf o 1 len s
+ret false
+end
+for i ulong len s
+if ne k_byte o i get s i
+ret false
+end
+end
+ret true
+end
+
+fn low_byte c uchar to uchar
+if and ge c 65 le c 90
+ret add c 32
+end
+ret c
+end
+
+note The place after the last slash, and the last dot after it (or the length).
+fn name_start o ulong to ulong
+a = ulong 0
+n = kf o 1
+for i ulong n bound 65536
+if and eq k_byte o i 47 lt add i 1 n
+a = add i 1
+end
+end
+ret a
+end
+
+fn dot_place o ulong to ulong
+n = kf o 1
+d = n
+a = name_start o
+for i ulong n bound 65536
+if and gt i a eq k_byte o i 46
+d = i
+end
+end
+ret d
+end
+
+note ---- number in a text ----
+fn k_number o ulong to f64
+if eq o 0
+ret 0.0f64
+end
+n = kf o 1
+i = ulong 0
+while lt i n bound 65536
+if ne k_byte o i 32
+break
+end
+i = add i 1
+end
+minus = false
+if lt i n
+c = k_byte o i
+if eq c 45
+minus = true
+i = add i 1
+else
+if eq c 43
+i = add i 1
+end
+end
+end
+v = 0.0f64
+scale = 1.0f64
+dot_seen = false
+while lt i n bound 65536
+c = k_byte o i
+if and eq c 46 not dot_seen
+dot_seen = true
+else
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10.0f64 f64 sub c 48
+if dot_seen
+scale = mul scale 10.0f64
+end
+end
+i = add i 1
+end
+v = div v scale
+if minus
+ret neg v
+end
+ret v
+end
+
+note ---- lists: a blob of 8-byte words ----
+fn k_list sort ulong to ulong
+o = k_new sort
+ret o
+end
+
+fn list_n o ulong to ulong
+ret div kf o 1 8
+end
+
+fn list_at o ulong i ulong to ulong
+ret st_word add kf o 0 mul i 8
+end
+
+fn list_add o ulong v ulong to void
+n = kf o 1
+k_room o add n 8
+st_put add kf o 0 n v
+kset o 1 add n 8
+end
+
+note ---- names ----
+fn nm_hash s view uchar * to ulong
+h = ulong 14695981039346656037
+for i ulong len s
+h = mul xor h ulong get s i 1099511628211
+end
+ret and xor h shr h 29 4095
+end
+
+fn nm_start to void
+a = ulong 0
+k = ulong 1
+for i ulong len KIT_NAMES bound 65536
+if eq get KIT_NAMES i 124
+put nm_at k a
+put nm_len k sub i a
+h = nm_hash part KIT_NAMES a sub i a
+while ne get nm_slot h 0 bound 4096
+h = and add h 1 4095
+end
+put nm_slot h k
+a = add i 1
+k = add k 1
+end
+end
+end
+
+fn nm_find s view uchar * to ulong
+h = nm_hash s
+while ne get nm_slot h 0 bound 4096
+k = get nm_slot h
+if eq get nm_len k len s
+same = true
+a = get nm_at k
+for i ulong len s
+if ne get KIT_NAMES add a i get s i
+same = false
+break
+end
+end
+if same
+ret k
+end
+end
+h = and add h 1 4095
+end
+ret 0
+end
+
+fn nm_show k ulong to void
+if ne k 0
+w = write 2 KIT_NAMES get nm_at k get nm_len k
+end
+end
+
+fn k_missing sort ulong name ulong to void
+w = write 2 k_unknown 0 len k_unknown
+nm_show sort
+w = write 2 k_nl 0 1
+nm_show name
+w = write 2 k_nl 0 1
+exit 52
+end
+
+note ---- sweeping: objects that nothing holds and nothing in use points to are used again ----
+global gc_stack uint 524288
+global gc_n ulong 1
+
+fn gc_mark o ulong to void
+if or lt o OBJ_FIRST ge o get k_n 0
+ret
+end
+if ne get k_seen o 0
+ret
+end
+if eq get k_kind o 0
+ret
+end
+put k_seen o 1
+n = get gc_n 0
+put gc_stack n uint o
+put gc_n 0 add n 1
+end
+
+fn has_blob sort ulong to bool
+if or eq sort N_NSString or eq sort N_NSData eq sort N_pixels
+ret true
+end
+ret has_list sort
+end
+
+fn has_list sort ulong to bool
+ret or eq sort N_NSArray eq sort N_NSDictionary
+end
+
+note Kinds whose fields hold only numbers.
+fn has_numbers sort ulong to bool
+if or eq sort N_NSString eq sort N_NSData
+ret true
+end
+ret or eq sort N_NSNumber or eq sort N_NSColor or eq sort N_NSFont eq sort N_NSValue
+end
+
+fn k_sweep to void
+if ne get k_n 4 0
+ret
+end
+if and lt get k_n 2 20000 lt get k_n 3 33554432
+ret
+end
+put k_n 2 0
+put k_n 3 0
+top = get k_n 0
+put gc_n 0 0
+if le top OBJ_FIRST
+ret
+end
+for j ulong sub top OBJ_FIRST bound 524288
+o = add OBJ_FIRST j
+if gt get k_uses o 0
+gc_mark o
+end
+end
+while gt get gc_n 0 0 bound 100000000
+put gc_n 0 sub get gc_n 0 1
+o = ulong get gc_stack get gc_n 0
+sort = ulong get k_kind o
+if has_list sort
+for i ulong list_n o bound 4194304
+gc_mark list_at o i
+end
+else
+if not has_numbers sort
+note Object numbers are far below any fraction's bits, so every field can be followed.
+for i ulong 32
+v = kf o i
+if lt v OBJ_MAX
+gc_mark v
+end
+end
+end
+end
+end
+for j ulong sub top OBJ_FIRST bound 524288
+o = add OBJ_FIRST j
+if and ne get k_kind o 0 eq get k_seen o 0
+if has_blob ulong get k_kind o
+if ne kf o 2 0
+st_give kf o 0 kf o 2
+end
+end
+put k_kind o 0
+n = get k_n 1
+put k_spare n uint o
+put k_n 1 add n 1
+end
+put k_seen o 0
+end
+end
+
+note ---- colours and fonts are kept once and never swept ----
+fn k_color rgb ulong alpha ulong to ulong
+for j ulong 128
+o = get color_list j
+if eq o 0
+o = k_new N_NSColor
+kset o 0 rgb
+kset o 1 alpha
+k_hold o
+put color_list j o
+ret o
+end
+if and eq kf o 0 rgb eq kf o 1 alpha
+ret o
+end
+end
+o = k_new N_NSColor
+kset o 0 rgb
+kset o 1 alpha
+ret o
+end
+
+fn k_font size f64 weight f64 mono ulong to ulong
+for j ulong 16
+o = get font_list j
+if eq o 0
+o = k_new N_NSFont
+kffset o 0 size
+kffset o 1 weight
+kset o 2 mono
+k_hold o
+put font_list j o
+ret o
+end
+if and eq kff o 0 size and eq kff o 1 weight eq kf o 2 mono
+ret o
+end
+end
+o = k_new N_NSFont
+kffset o 0 size
+kffset o 1 weight
+kset o 2 mono
+ret o
+end

@@ -7,11 +7,16 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 - Insert geometry with `free_slot`, `create_object`, `store_mesh`, `remember_scene` and `rebuild`.
 - `EMPTY` is a vacant object **kind**. `NO_SLOT` is a missing **index**. Slot 9 is valid. Enumerate `slot_count` and skip vacant kinds.
 - Pools move when they grow. Do not hold pointers into them, and do not pass a growing pool through `libptr`. Native I/O copies bounded chunks.
+- The shared files talk to the window only through `src/bridge.om`: named messages to numbered objects. `src/mac` passes them to AppKit. `src/linux` answers them itself in `kit_calls.om`. A message it does not know stops the app with its name, so run the window check after using a new one.
+- An array is handed to the window with `at_NAME offset length`. `build.sh` writes these functions, an address on a Mac and an array number with an offset on Linux. The array must be a `global` of `uchar`.
+- In `src/linux`, `N_setTitle_` is the number of the message `setTitle:`. `build.sh` collects the names, so using one is enough to declare it.
+- Objects on Linux are freed by a sweep that runs only when the main loop is idle. Inside one action every object stays valid.
+- Omega on ARM64 gives a function 16 registers and does not spill. Split a function that fails with error 12. Compile for both processors with `sh build.sh --codegen`.
 - Bones use `RIG_STRIDE` words in memory. Saved versions before 15 use the first `BONE_WORDS`. Go through `rig_pos` and `bone_track`.
-- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures and 300 to 304 to the Create menu.
-- The app never draws a picture inside its own process. `studio_create.om` starts `Contents/Helpers/bowerbird`, reads its exit code and opens the result.
+- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures and 300 to 310 to the Create menu and the film commands.
+- The app never draws a described picture or a film inside its own process. `studio_create.om` starts the `bowerbird` program in `helper_part`, reads its exit code and opens the result.
 - A sky is a picture in `sky_pixels`. `take_sky` turns it into the panorama and the 256 by 128 light map. `own_sky_on` is true only while the lighting is Dusk's slot, so every other lighting ignores it. Projects do not store the sky.
-- `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep AppKit calls in `studio_screen` and the files after it.
+- `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep window calls in `studio_screen` and the files after it.
 - `video_core.om` makes no host calls and compiles alone with `tests/test_video.om`. Keep the OpenCut notice with it.
 - `and` and `or` evaluate both operands. Guard an index with an outer `if` before reading.
 - A negative signed value converted to `ulong` traps. Use `bitcast ulong` to preserve bits.
@@ -27,6 +32,10 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 22 | The other computer did not send a picture |
 | 24 | The picture engine stopped |
 | 30, 31, 32 | No readable sound, no speech found, no speech model |
+| 40 | The 3D scene could not be drawn |
+| 41 | `ffmpeg` is missing or stopped |
+| 42 | A clip or picture could not be read |
+| 43 | No captions in that file |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

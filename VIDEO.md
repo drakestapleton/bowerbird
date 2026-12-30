@@ -7,8 +7,8 @@ Bowerbird opens an MP4 or a PNG in place of the 3D view. The scene stays in memo
 | Part | Origin |
 | --- | --- |
 | `src/video_core.om` | **Omega port** of part of the [OpenCut classic](https://github.com/OpenCut-app/opencut-classic) editing core, commit `cf5e79e919144200294fb9fed22a222592a0aeea`. MIT, copyright 2025-2026 OpenCut. [License text](licenses/OpenCut-MIT.txt) |
-| `src/studio_video.om` | **Native wrapper**, not OpenCut code. Apple's AVFoundation decodes, plays and writes the video. |
-| `src/studio_image.om` | **Native wrapper**, not OpenCut code. AppKit and CoreGraphics draw the text and write the PNG. |
+| `src/studio_video.om` | **Native wrapper**, not OpenCut code. On a Mac, Apple's AVFoundation decodes, plays and writes the video. On Linux, `ffmpeg` decodes and plays it, and `bowerbird-film` writes the cut. |
+| `src/studio_image.om` | **Native wrapper**, not OpenCut code. On a Mac, AppKit and CoreGraphics draw the text and write the PNG. On Linux, Omega code does both. |
 
 The newer [OpenCut editor](https://github.com/OpenCut-app/editor) repository was checked at commit `e668010778568641babef2cc40be4703ae6916d6`. Its rewrite had no editing core to port yet.
 
@@ -38,6 +38,8 @@ OpenCut has much more than this slice: several tracks and media files, moving an
 
 ## Edit a video
 
+On Linux, use Ctrl where this says Command. To join clips, film a 3D scene or add captions to the picture, see [Make a film](FILMS.md).
+
 1. Choose **File > Open project, MP4 or PNG** or **Video > Open MP4 video** (Command+Shift+O).
 2. **Space** plays with sound. Drag the slider or the timeline to scrub with sound. The arrow keys step by one frame. Type a time and press Return to go there.
 3. **S** splits at the playhead. **Q** removes the clip's frames before the playhead and **W** the frames after it. Drag a selected clip's edges to trim. **Delete** removes the clip and closes the gap.
@@ -50,7 +52,8 @@ The export copies the compressed video and sound without encoding them again, so
 - Video edits are not saved in a project. Leaving with edits that are not exported asks once. Closing the window does not ask.
 - Subtitles, chapters and time code tracks are left out.
 - A trimmed MP4 can still hold hidden frames before a cut, back to the previous key frame. Players skip them. Do not rely on a trim to remove private footage.
-- Only formats that the Mac can play and copy into an MP4 work. Protected video is refused.
+- Only formats that the system can play and copy into an MP4 work. Protected video is refused.
+- On Linux, playing needs `ffmpeg`, and sound goes to PulseAudio, PipeWire or ALSA.
 
 ### Captions from the sound
 
@@ -68,7 +71,8 @@ Preview and export use the same drawing function. The app refuses the original f
 ### Limits
 
 - PNG only, at most 40 megapixels. At most 32 texts of 255 bytes each and 48 undo states.
-- One typeface, the macOS system font, regular or bold. No rotation, outline, shadow or alignment inside a text.
+- One typeface, regular or bold: the system font on a Mac, Liberation Sans on Linux. No rotation, outline, shadow or alignment inside a text.
 - The text cannot be edited again after export and is not saved in a project. Keep the original PNG. Leaving with text that is not exported asks once. Closing the window does not ask.
 - The export has 8 bits per channel. Gray and indexed PNG files become RGB. Half-transparent pixels can change by a rounding step.
+- On Linux a letter that Liberation Sans does not have, such as an emoji, is left blank.
 - PNG text notes and other metadata are not copied, except the resolution.

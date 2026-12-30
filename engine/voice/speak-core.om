@@ -2,18 +2,6 @@ note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 note Copyright 2024-2026 M. Drake Stapleton and Contributors
 note Adapted for native Omega Linux from omega-droids 752d817e426491cde83cecb860c6435aa6775c26, cockpit/voice.
 om2
-fn saveSpeech n ulong to bool
-  fh = fopen g_outp 0 get g_oplen 0 193 384
-  if lt fh 0
-    ret false
-  end
-  fd = int fh
-  count = write fd g_io 0 n
-  s = fsync fd
-  r = fclose fd
-  ret and eq count long n and eq s 0 eq r 0
-end
-
 note ---- Fast Pure-OM f32 Math ----
 
 fn fast_exp x f32 to f32
@@ -793,6 +781,49 @@ fn g2p_single_char c0 uchar c1 uchar pos ulong silent_e bool stressed bool to vo
   end
 end
 
+note A word from the lexicon or the dictionary.
+fn known_word off ulong wl ulong to bool
+  if emit_lexicon off wl
+    ret true
+  end
+  ret vLookup off wl
+end
+
+fn plain_word off ulong wl ulong to void
+  if known_word off wl
+    ret
+  end
+  note Two words written as one, like bowerbird.
+  orig = get g_ntoks 0
+  if ge wl 6
+    for k ulong sub wl 5 bound 4096
+      cut = sub sub wl 3 k
+      if known_word off cut
+        if known_word add off cut sub wl cut
+          ret
+        end
+      end
+      put g_ntoks 0 orig
+    end
+  end
+  g2p_word_rules off wl
+end
+
+fn speak_word off ulong wl ulong to void
+  if gt wl 2
+    if and eq get g_txt add off sub wl 2 39 eq to_lower get g_txt add off sub wl 1 115
+      if known_word off wl
+        ret
+      end
+      note A name's: the name, then z.
+      plain_word off sub wl 2
+      push_tok 68
+      ret
+    end
+  end
+  plain_word off wl
+end
+
 fn text_to_kokoro_tokens to void
   put g_ntoks 0 ulong 0
   push_tok ulong 0
@@ -807,22 +838,25 @@ fn text_to_kokoro_tokens to void
       end
       ws = i
       while lt i tl bound 4096
-        if not is_alpha get g_txt i
+        if and not is_alpha get g_txt i ne get g_txt i 39
           break
         end
         i = add i ulong 1
       end
-      wl = sub i ws
-      if not emit_lexicon ws wl
-        if not vLookup ws wl
-          g2p_word_rules ws wl
-        end
-      end
+      speak_word ws sub i ws
       need_sp = true
       continue
     end
     if eq c uchar 46
       push_tok ulong 4
+      need_sp = true
+    end
+    if eq c 58
+      push_tok 2
+      need_sp = true
+    end
+    if eq c 59
+      push_tok 1
       need_sp = true
     end
     if eq c uchar 44
@@ -2756,7 +2790,9 @@ fn run_predictor to void
       dr = ulong 1
     end
     if gt add tot_f dr ulong 320
-      exit 7
+      note Longer than eight seconds. The caller speaks a shorter piece.
+      put g_nframes 0 0
+      ret
     end
     put g_dur t dr
     tot_f = add tot_f dr
@@ -3279,47 +3315,4 @@ end
 fn put_le16 off ulong v uint to void
   put g_io off uchar and v uint 255
   put g_io add off ulong 1 uchar and shr v uint 8 uint 255
-end
-
-fn write_wav_24k to bool
-  ns = get g_nsamp 0
-  dbytes = mul ns ulong 2
-  put g_io 0 uchar 82
-  put g_io 1 uchar 73
-  put g_io 2 uchar 70
-  put g_io 3 uchar 70
-  put_le32 ulong 4 uint add ulong 36 dbytes
-  put g_io 8 uchar 87
-  put g_io 9 uchar 65
-  put g_io 10 uchar 86
-  put g_io 11 uchar 69
-  put g_io 12 uchar 102
-  put g_io 13 uchar 109
-  put g_io 14 uchar 116
-  put g_io 15 uchar 32
-  put_le32 ulong 16 uint 16
-  put_le16 ulong 20 uint 1
-  put_le16 ulong 22 uint 1
-  put_le32 ulong 24 uint 24000
-  put_le32 ulong 28 uint 48000
-  put_le16 ulong 32 uint 2
-  put_le16 ulong 34 uint 16
-  put g_io 36 uchar 100
-  put g_io 37 uchar 97
-  put g_io 38 uchar 116
-  put g_io 39 uchar 97
-  put_le32 ulong 40 uint dbytes
-  t = ulong 0
-  while lt t ns bound 200000
-    sv = int mul get g_wav t 32767.0f32
-    if gt sv int 32767
-      sv = int 32767
-    end
-    if lt sv int -32768
-      sv = int -32768
-    end
-    put_le16 add ulong 44 mul t ulong 2 bitcast uint sv
-    t = add t ulong 1
-  end
-  ret saveSpeech add ulong 44 dbytes
 end

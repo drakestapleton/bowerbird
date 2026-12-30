@@ -361,8 +361,146 @@ end
 ret color_mix base uint 0x0b1320 mul amount 0.026f64
 end
 
+note Screen tiles of 8 by 8 pixels that a triangle may touch. A ray through any other tile meets nothing.
+global tile_row ulong 1
+global tile_mark uchar 66049
+note The three sides of the triangle at hand as a x + b y + c, not negative inside. Its corners are in 9 to 14.
+global tile_line f64 15
+fn tile_lines to void
+area = mul sub get tile_line 11 get tile_line 9 sub get tile_line 14 get tile_line 10
+area = sub area mul sub get tile_line 12 get tile_line 10 sub get tile_line 13 get tile_line 9
+way = 1.0f64
+if lt area 0.0f64
+way = -1.0f64
+end
+if lt fabs area 0.001f64
+note Seen from its edge: the box alone decides.
+way = 0.0f64
+end
+for k ulong 3
+p = add 9 mul k 2
+q = add 9 mul rem add k 1 3 2
+a = mul way sub get tile_line add p 1 get tile_line add q 1
+b = mul way sub get tile_line q get tile_line p
+put tile_line mul k 3 a
+put tile_line add mul k 3 1 b
+put tile_line add mul k 3 2 neg add mul a get tile_line p mul b get tile_line add p 1
+end
+end
+
+fn tile_met i ulong j ulong to bool
+note Does the triangle reach tile i j, made one pixel larger on every side?
+x = sub mul f64 i 8.0f64 1.0f64
+y = sub mul f64 j 8.0f64 1.0f64
+for k ulong 3
+a = get tile_line mul k 3
+b = get tile_line add mul k 3 1
+most = add get tile_line add mul k 3 2 add mul a x mul b y
+if gt a 0.0f64
+most = add most mul a 10.0f64
+end
+if gt b 0.0f64
+most = add most mul b 10.0f64
+end
+if lt most 0.0f64
+ret false
+end
+end
+ret true
+end
+
+fn mark_tiles cam view Camera to void
+put tile_row 0 0
+wide = add div get render_state 0 8 1
+high = add div get render_state 1 8 1
+if gt mul wide high len tile_mark
+ret
+end
+for j ulong mul wide high bound 66049
+put tile_mark j 0
+end
+edge = new f64 6 0.0f64
+for t ulong get counts 1 bound 2147483647
+put edge 0 1000000000.0f64
+put edge 1 1000000000.0f64
+put edge 2 -1000000000.0f64
+put edge 3 -1000000000.0f64
+for k ulong 3
+if not screen_spot edge cam mul 3 ulong get world_t add mul t 3 k
+note A corner beside or behind the camera has no place on the screen, so test every ray.
+ret
+end
+put edge 0 fmin get edge 0 get edge 4
+put edge 1 fmin get edge 1 get edge 5
+put edge 2 fmax get edge 2 get edge 4
+put edge 3 fmax get edge 3 get edge 5
+put tile_line add 9 mul k 2 get edge 4
+put tile_line add 10 mul k 2 get edge 5
+end
+tile_lines
+mark_box edge wide high
+end
+put tile_row 0 wide
+end
+
+fn screen_spot edge edit f64 * cam view Camera b ulong to bool
+x = sub get world_v b get cam pos_x
+y = sub get world_v add b 1 get cam pos_y
+z = sub get world_v add b 2 get cam pos_z
+d = fma x get cam fwd_x fma y get cam fwd_y mul z get cam fwd_z
+if le d 0.001f64
+ret false
+end
+h = mul f64 get render_state 1 0.5f64
+f = div div h get cam fov_scale d
+put edge 4 fma f fma x get cam right_x fma y get cam right_y mul z get cam right_z mul f64 get render_state 0 0.5f64
+put edge 5 sub h mul f fma x get cam up_x fma y get cam up_y mul z get cam up_z
+ret true
+end
+
+fn tile_at p f64 most ulong to ulong
+note The tile of a place on the screen, held inside the screen.
+ret ulong fclamp mul p 0.125f64 0.0f64 f64 sub most 1
+end
+
+fn mark_box edge view f64 * wide ulong high ulong to void
+note One pixel more on every side than the triangle takes.
+if or gt get edge 0 add 8.0f64 mul 8.0f64 f64 wide lt get edge 2 -1.0f64
+ret
+end
+if or gt get edge 1 add 8.0f64 mul 8.0f64 f64 high lt get edge 3 -1.0f64
+ret
+end
+x0 = tile_at sub get edge 0 1.0f64 wide
+x1 = tile_at add get edge 2 1.0f64 wide
+y0 = tile_at sub get edge 1 1.0f64 high
+y1 = tile_at add get edge 3 1.0f64 high
+for j ulong add sub y1 y0 1 bound 66049
+q = add mul add y0 j wide x0
+for i ulong add sub x1 x0 1 bound 66049
+if eq get tile_mark add q i 0
+if tile_met add x0 i add y0 j
+put tile_mark add q i 1
+end
+end
+end
+end
+end
+
+fn empty_tile to bool
+if eq get tile_row 0 0
+ret false
+end
+q = get ray_index 0
+w = get render_state 0
+ret eq get tile_mark add mul div div q w 8 get tile_row 0 div rem q w 8 0
+end
+
 fn primary_hit hit edit MeshHit ray view Ray3 to int
 if eq get raster_ok 0 0
+if empty_tile
+ret 0
+end
 ret cast_world hit ray
 end
 q = get ray_index 0
@@ -689,6 +827,7 @@ end
 if or eq get render_state 4 0 and eq get render_state 5 0 eq get shading 0 2
 project_scene cam
 end
+mark_tiles cam
 end
 for j ulong rows
 y = get render_state 3

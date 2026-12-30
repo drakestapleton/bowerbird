@@ -405,7 +405,7 @@ src = send0 path usd_rep
 if eq src 0
 ret 0
 end
-ptr = ulong libptr usd_tmp 0 len usd_tmp
+ptr = at_usd_tmp 0 len usd_tmp
 reg 0 ptr
 reg 8 src
 reg 16 len usd_tmp
@@ -436,7 +436,7 @@ reg 0 sub get usd_job 0 1
 rc = invoke get usd_job 10
 put usd_job 0 ulong 0
 usd_restore
-ptr = ulong libptr usd_tmp 0 len usd_tmp
+ptr = at_usd_tmp 0 len usd_tmp
 if and eq complete 2 and eq rc 0 eq get usd_job 1 0
 dest = send0 path usd_rep
 if ne dest 0

@@ -1,5 +1,6 @@
 note SPDX-License-Identifier: MIT
-note Native Apple Silicon bridge. Resolve selectors before loading any floating arguments.
+note Messages to the window's objects, shared by every system. src/mac answers them with AppKit, src/linux with Omega's own window.
+note Resolve selectors before loading any floating arguments.
 global regs uchar 128
 global cstr uchar 512
 global runtime ulong 8
@@ -9,18 +10,8 @@ global clicks ulong 5
 global home uchar 512
 global file_path uchar 1024
 global checks ulong 1
-text appkit_path "/System/Library/Frameworks/AppKit.framework/AppKit"
-text foundation_path "/System/Library/Frameworks/Foundation.framework/Foundation"
-text get_class "objc_getClass"
-text reg_name "sel_registerName"
-text send_msg "objc_msgSend"
-text make_pair "objc_allocateClassPair"
-text add_method "class_addMethod"
-text reg_pair "objc_registerClassPair"
-text get_env "getenv"
-text str_copy "strlcpy"
+global env_bytes uchar 98319
 text home_var "HOME"
-text test_var "BOWERBIRD_CHECK"
 text ns_string "NSString"
 text from_utf "stringWithUTF8String:"
 text to_utf "UTF8String"
@@ -48,7 +39,6 @@ text folder "/bowerbird-out"
 text env_file "/env_sky.ppm"
 text ns_delegate "OmegaStudioDelegate"
 text ns_canvas "OmegaViewport"
-text sig_event "v@:@"
 text on_action "onAction:"
 text on_tick "onTick:"
 text on_close "windowWillClose:"
@@ -60,13 +50,11 @@ text on_up "mouseUp:"
 text on_scroll "scrollWheel:"
 text first_mouse "acceptsFirstMouse:"
 text accepts_focus "acceptsFirstResponder"
-text bool_focus "B@:"
 text key_event "keyDown:"
 text initial_focus "setInitialFirstResponder:"
 text set_focus "makeFirstResponder:"
 text key_code "keyCode"
 text key_flags "modifierFlags"
-text bool_event "B@:@"
 text append_string "stringByAppendingString:"
 text env_header "P6\n256 128\n255\n"
 text bounds "bounds"
@@ -89,38 +77,6 @@ for i ulong 8
 v = or v shl ulong get regs add off i mul i 8
 end
 ret bitcast f64 v
-end
-
-fn pack_c s view uchar * to ulong
-for i ulong len s
-put cstr i get s i
-end
-put cstr len s uchar 0
-ret ulong libptr cstr 0 512
-end
-
-fn invoke p ulong to ulong
-unused = libcall p regs 0 128
-ret bitcast ulong reg_float 0
-end
-
-fn symbol s view uchar * to ulong
-reg 0 18446744073709551614
-reg 8 pack_c s
-ret invoke ulong libfn 1
-end
-
-fn named idx ulong s view uchar * to ulong
-reg 0 pack_c s
-ret invoke get runtime idx
-end
-
-fn cls s view uchar * to ulong
-ret named 0 s
-end
-
-fn sel s view uchar * to ulong
-ret named 1 s
 end
 
 fn call0 o ulong selector ulong to ulong
@@ -186,16 +142,9 @@ fn make_obj c ulong to ulong
 ret send0 send0 c alloc init
 end
 
-fn ns s view uchar * to ulong
-note sel and pack_c both use cstr, so pack the value only after resolving the selector.
-m = sel from_utf
-reg 16 pack_c s
-ret call0 get ui 15 m
-end
-
 fn msg_ns to ulong
 put message get mpos 0 uchar 0
-ret send1 get ui 15 from_utf ulong libptr message 0 512
+ret send1 get ui 15 from_utf at_message 0 512
 end
 
 fn status s view uchar * to void
@@ -215,7 +164,7 @@ for i ulong len suffix
 put file_path add p i get suffix i
 end
 put file_path add p len suffix uchar 0
-ret send1 get ui 15 from_utf ulong libptr file_path 0 1024
+ret send1 get ui 15 from_utf at_file_path 0 1024
 end
 
 fn prepare_check_folder to int
@@ -258,109 +207,18 @@ fn load_environment to int
 bundle = send0 cls ns_bundle main_bundle
 dir = send0 bundle resources
 path = send1 dir append_string ns env_file
-data = new uchar 98319 uchar 0
-if ne load_bytes path ulong libptr data 0 98319 98319 98319
+if ne load_bytes path at_env_bytes 0 98319 98319 98319
 ret 0
 end
 for i ulong len env_header
-if ne get data i get env_header i
+if ne get env_bytes i get env_header i
 ret 0
 end
 end
 for i ulong 98304
-put g_env_rgb i get data add i len env_header
+put g_env_rgb i get env_bytes add i len env_header
 end
 put g_env_ok 0 ulong 1
 ret 1
 end
 
-fn subclass parent ulong name view uchar * to ulong
-reg 0 parent
-reg 8 pack_c name
-reg 16 0
-ret invoke get runtime 3
-end
-
-fn method c ulong name view uchar * callback ulong to void
-m = sel name
-if eq m sel first_mouse
-reg 24 pack_c bool_event
-else
-if eq m sel accepts_focus
-reg 24 pack_c bool_focus
-else
-reg 24 pack_c sig_event
-end
-end
-reg 0 c
-reg 8 m
-reg 16 callback
-ok = invoke get runtime 4
-if eq and ok 1 0
-exit 51
-end
-end
-
-fn register_classes to void
-dc = subclass cls ns_obj ns_delegate
-method dc on_action ulong libfn 2
-method dc on_tick ulong libfn 3
-method dc on_close ulong libfn 4
-method dc on_resize ulong libfn 4
-method dc text_changed ulong libfn 4
-reg 0 dc
-unused = invoke get runtime 5
-put ui 6 make_obj dc
-vc = subclass cls ns_iv ns_canvas
-method vc first_mouse ulong libfn 4
-method vc accepts_focus ulong libfn 4
-method vc key_event ulong libfn 6
-method vc on_down ulong libfn 5
-method vc on_drag ulong libfn 6
-method vc on_up ulong libfn 6
-method vc on_scroll ulong libfn 6
-reg 0 vc
-unused = invoke get runtime 5
-put ui 3 make_obj vc
-end
-
-fn framework path view uchar * to ulong
-reg 0 pack_c path
-reg 8 2
-ret invoke ulong libfn 0
-end
-
-fn app_init_runtime to int
-if or eq framework foundation_path 0 eq framework appkit_path 0
-ret 0
-end
-put runtime 0 symbol get_class
-put runtime 1 symbol reg_name
-put runtime 2 symbol send_msg
-put runtime 3 symbol make_pair
-put runtime 4 symbol add_method
-put runtime 5 symbol reg_pair
-put runtime 6 symbol get_env
-put runtime 7 symbol str_copy
-for i ulong 8
-if eq get runtime i 0
-ret 0
-end
-end
-if ne named 6 test_var 0
-put checks 0 ulong 1
-end
-hp = named 6 home_var
-if eq hp 0
-ret 0
-end
-reg 0 ulong libptr home 0 512
-reg 8 hp
-reg 16 512
-n = invoke get runtime 7
-if or ge n 512 ne get home 0 uchar 47
-ret 0
-end
-put ui 15 cls ns_string
-ret 1
-end

@@ -1,0 +1,811 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 2: the window system, spoken over its own socket. No library.
+note It grew out of the window in Omega Trail.
+global x_fd int 1
+global x_ad uchar 110
+note Requests on their way out, and what came in: from x_n 1 to x_n 2.
+global x_o uchar 262144
+global x_i uchar 131072
+note 0 bytes waiting to go, 1 read place, 2 write place
+global x_n ulong 3
+note 0 id base, 1 root, 2 visual, 3 window, 4 drawing settings, 5 first key code, 6 key codes, 7 reply length, 8 keys per code
+global x_v uint 16
+note 0 WM_PROTOCOLS, 1 WM_DELETE_WINDOW, 2 _NET_WM_NAME, 3 UTF8_STRING, 4 _NET_WM_PID, 5 CLIPBOARD, 6 TARGETS, 7 BOWERBIRD_PASTE
+global x_at uint 8
+note What each key code types: plain and with Shift.
+global x_key uint 512
+note 0 width, 1 height, 2 draw all of it again, 3 asked to close, 4 lost the window system, 5 shown, 6 last button time, 7 clicks in a row,
+note 8 a paste has arrived, 9 buttons held
+global x_s ulong 16
+note Events waiting: kind, x, y, detail, modifier keys.
+note Kinds: 1 press, 2 release, 3 move, 4 key, 5 wheel, 6 size, 7 left the window
+const EV_MAX ulong 256
+global ev_in ulong 1
+global ev_out ulong 1
+global ev_kind uint 256
+global ev_x uint 256
+global ev_y uint 256
+global ev_what uint 256
+global ev_keys uint 256
+note Text to give to other programs that paste.
+global clip_text uchar 65536
+global clip_n ulong 1
+global env_word uchar 8192
+text X_DISPLAY "DISPLAY="
+text X_AUTHORITY "XAUTHORITY="
+text X_HOME "HOME="
+text X_AUTH_FILE "/.Xauthority"
+text X_DIR "/tmp/.X11-unix/X"
+text X_COOKIE "MIT-MAGIC-COOKIE-1"
+text X_ATOMS "WM_PROTOCOLS|WM_DELETE_WINDOW|_NET_WM_NAME|UTF8_STRING|_NET_WM_PID|CLIPBOARD|TARGETS|BOWERBIRD_PASTE|"
+text X_CLASS "bowerbird_Bowerbird_"
+
+note ---- the environment: the value of NAME= in env_word, its length, or 0 ----
+fn env_find name view uchar * to ulong
+for j ulong ulong envcnt bound 2097152
+r = envread j env_word 0 len env_word
+if le r long len name
+continue
+end
+same = true
+for i ulong len name
+if ne get env_word i get name i
+same = false
+break
+end
+end
+if same
+n = sub ulong r len name
+for i ulong n bound 8192
+put env_word i get env_word add i len name
+end
+ret n
+end
+end
+ret 0
+end
+
+fn x_flush to void
+p = ulong 0
+n = get x_n 0
+while lt p n bound 1000000
+k = send get x_fd 0 x_o p sub n p 0
+if eq k -4
+continue
+end
+if eq k -11
+r = waitio get x_fd 0 4 1000000000
+continue
+end
+if le k 0
+put x_s 4 1
+break
+end
+p = add p ulong k
+end
+put x_n 0 0
+end
+
+fn x8 v uchar to void
+n = get x_n 0
+put x_o n v
+put x_n 0 add n 1
+end
+
+fn x16 v uint to void
+x8 uchar and v 255
+x8 uchar and shr v 8 255
+end
+
+fn x32 v uint to void
+x16 and v 65535
+x16 shr v 16
+end
+
+note Start request op of n words with its small operand.
+fn x_req op uchar arg0 uchar n ulong to void
+if gt add get x_n 0 mul n 4 len x_o
+x_flush
+end
+x8 op
+x8 arg0
+x16 uint n
+end
+
+fn x_text t view uchar * to void
+for i ulong len t bound 4096
+x8 get t i
+end
+end
+
+fn x_pad to void
+while ne and get x_n 0 3 0 bound 4
+x8 0
+end
+end
+
+fn in16 a ulong to uint
+ret or uint get x_i a shl uint get x_i add a 1 8
+end
+
+fn in32 a ulong to uint
+ret or in16 a shl in16 add a 2 16
+end
+
+note Wait at most wait_ns for more to read. False when nothing came.
+fn x_more wait_ns long to bool
+r = get x_n 1
+w = get x_n 2
+if gt r 65536
+for i ulong sub w r bound 131072
+put x_i i get x_i add r i
+end
+put x_n 1 0
+put x_n 2 sub w r
+end
+if le waitio get x_fd 0 1 wait_ns 0
+ret false
+end
+w = get x_n 2
+if eq w len x_i
+put x_s 4 1
+ret false
+end
+k = recv get x_fd 0 x_i w sub len x_i w 0
+if or eq k -4 eq k -11
+ret true
+end
+if le k 0
+put x_s 4 1
+ret false
+end
+put x_n 2 add w ulong k
+ret true
+end
+
+fn ev_add sort uint x uint y uint what uint keys uint to void
+n = get ev_in 0
+note Moves in a row become one move.
+if and eq sort 3 ne n get ev_out 0
+last = and sub n 1 255
+if eq get ev_kind last 3
+put ev_x last x
+put ev_y last y
+put ev_keys last keys
+ret
+end
+end
+next = and add n 1 255
+if eq next get ev_out 0
+ret
+end
+put ev_kind n sort
+put ev_x n x
+put ev_y n y
+put ev_what n what
+put ev_keys n keys
+put ev_in 0 next
+end
+
+note One event at a in x_i.
+fn x_event a ulong to void
+t = and get x_i a 127
+what = uint get x_i add a 1
+px = in16 add a 24
+py = in16 add a 26
+keys = in16 add a 28
+if eq t 2
+ev_add 4 px py what keys
+end
+if eq t 4
+if and ge what 4 le what 7
+ev_add 5 px py what keys
+else
+when = ulong in32 add a 4
+if and lt sub when get x_s 6 400 eq what 1
+put x_s 7 add get x_s 7 1
+else
+put x_s 7 1
+end
+put x_s 6 when
+if eq what 1
+put x_s 9 1
+end
+ev_add 1 px py what keys
+end
+end
+if and eq t 5 lt what 4
+if eq what 1
+put x_s 9 0
+end
+ev_add 2 px py what keys
+end
+if eq t 6
+ev_add 3 px py 0 keys
+end
+if eq t 8
+ev_add 7 0 0 0 0
+end
+if eq t 12
+put x_s 2 1
+end
+if eq t 17
+put x_s 3 1
+end
+if eq t 18
+put x_s 5 0
+end
+if eq t 19
+put x_s 5 1
+put x_s 2 1
+end
+if eq t 22
+w = ulong in16 add a 20
+h = ulong in16 add a 22
+if or ne w get x_s 0 ne h get x_s 1
+put x_s 0 w
+put x_s 1 h
+ev_add 6 uint w uint h 0 0
+end
+end
+if eq t 30
+clip_answer a
+end
+if eq t 31
+put x_s 8 1
+if eq in32 add a 20 0
+put x_s 8 2
+end
+end
+if eq t 33
+if and eq in32 add a 8 get x_at 0 eq in32 add a 12 get x_at 1
+put x_s 3 1
+end
+end
+end
+
+note Deal with all that has arrived, until a reply comes when want is true. Then the place of the reply, else NONE.
+const X_NONE uint 4294967295
+fn x_read want bool to uint
+while true bound 10000000
+r = get x_n 1
+have = sub get x_n 2 r
+if ge have 32
+t = get x_i r
+n = ulong 32
+if eq t 1
+n = add 32 mul 4 ulong in32 add r 4
+end
+if gt n 65536
+put x_s 4 1
+ret X_NONE
+end
+if ge have n
+put x_n 1 add r n
+if eq t 1
+put x_v 7 uint n
+if want
+ret uint r
+end
+else
+if eq t 0
+if want
+ret X_NONE
+end
+else
+x_event r
+end
+end
+continue
+end
+end
+if not want
+ret X_NONE
+end
+if or ne get x_s 4 0 not x_more 3000000000
+ret X_NONE
+end
+end
+ret X_NONE
+end
+
+note Read everything that is waiting, for at most wait_ns.
+fn x_pump wait_ns long to void
+wait_for = wait_ns
+while true bound 10000
+if ne get x_s 4 0
+ret
+end
+r = x_read false
+if ne get ev_in 0 get ev_out 0
+wait_for = 0
+end
+if not x_more wait_for
+break
+end
+wait_for = 0
+end
+r = x_read false
+end
+
+note ---- opening ----
+note Read the key that lets us in. Its place in x_i's upper half, or 0.
+fn x_find_key show ulong n ulong to ulong
+k = env_find X_AUTHORITY
+if eq k 0
+k = env_find X_HOME
+for i ulong len X_AUTH_FILE
+put env_word add k i get X_AUTH_FILE i
+end
+k = add k len X_AUTH_FILE
+end
+fd = fopen env_word 0 k 0 0
+if lt fd 0
+ret 0
+end
+got = read int fd x_i 65536 65536
+r = fclose int fd
+if le got 0
+ret 0
+end
+a = ulong 65536
+last = add a ulong got
+while lt add a 10 last bound 10000
+b = add a 2
+good = true
+for f ulong 4
+if gt add b 2 last
+ret 0
+end
+m = add mul 256 ulong get x_i b ulong get x_i add b 1
+b = add b 2
+if gt add b m last
+ret 0
+end
+if and eq f 1 ne m 0
+v = ulong 0
+for i ulong m bound 32
+v = add mul v 10 sub ulong get x_i add b i 48
+end
+good = and eq v show ne n 0
+end
+if eq f 2
+if ne m len X_COOKIE
+good = false
+else
+for i ulong m bound 64
+if ne get x_i add b i get X_COOKIE i
+good = false
+end
+end
+end
+end
+if and eq f 3 and good eq m 16
+ret b
+end
+b = add b m
+end
+a = b
+end
+ret 0
+end
+
+note The older way with a file first, then the one without.
+fn x_dial show ulong to bool
+for way ulong 2
+put x_ad 0 1
+put x_ad 1 0
+k = add 2 way
+put x_ad 2 0
+for i ulong len X_DIR
+put x_ad add k i get X_DIR i
+end
+k = add k len X_DIR
+kb0
+kbu show
+for i ulong get kb_n 0 bound 20
+put x_ad add k i get kb i
+end
+k = add k get kb_n 0
+if eq way 0
+put x_ad k 0
+k = add k 1
+end
+s = socknew 1 524289 0
+if lt s 0
+ret false
+end
+if ge connect int s x_ad 0 k 0
+put x_fd 0 int s
+ret true
+end
+r = fclose int s
+end
+ret false
+end
+
+note 0 when all went well, else what is missing: 1 no display named, 2 cannot reach it, 3 it says no, 4 its colours are not ours.
+fn x_open w uint h uint to ulong
+n = env_find X_DISPLAY
+c = ulong 0
+while and lt c n ne get env_word c 58 bound 8192
+c = add c 1
+end
+if ge add c 1 n
+ret 1
+end
+show = ulong 0
+c = add c 1
+digits = ulong 0
+while lt c n bound 10
+d = get env_word c
+if or lt d 48 gt d 57
+break
+end
+show = add mul show 10 ulong sub d 48
+digits = add digits 1
+c = add c 1
+end
+if eq digits 0
+ret 1
+end
+if not x_dial show
+ret 2
+end
+k = x_find_key show digits
+x8 108
+x8 0
+x16 11
+x16 0
+if ne k 0
+x16 18
+x16 16
+x16 0
+x_text X_COOKIE
+x16 0
+for i ulong 16
+x8 get x_i add k i
+end
+else
+x32 0
+x16 0
+end
+x_flush
+while true bound 1000
+if ge get x_n 2 8
+if ge get x_n 2 add 8 mul 4 ulong in16 6
+break
+end
+end
+if not x_more 5000000000
+ret 2
+end
+end
+if ne get x_i 0 1
+ret 3
+end
+put x_n 1 add 8 mul 4 ulong in16 6
+put x_v 0 in32 12
+put x_v 5 uint get x_i 34
+put x_v 6 add 1 sub uint get x_i 35 uint get x_i 34
+s = add add 40 and add ulong in16 24 3 65532 mul 8 ulong get x_i 29
+put x_v 1 in32 s
+put x_v 2 in32 add s 32
+if or and ne get x_i add s 38 24 ne get x_i add s 38 32 ne get x_i 30 0
+ret 4
+end
+put x_v 3 add get x_v 0 1
+put x_v 4 add get x_v 0 2
+put x_s 0 ulong w
+put x_s 1 ulong h
+x_req 1 0 10
+x32 get x_v 3
+x32 get x_v 1
+x32 0
+x16 w
+x16 h
+x16 0
+x16 1
+x32 0
+note Background colour, then the events: keys, buttons, moves, leaving, exposure, structure.
+x32 2050
+x32 1184790
+x32 163951
+ret 0
+end
+
+fn x_prop p uint t uint f uchar n uint bytes ulong to void
+x_req 18 0 add 6 div add bytes 3 4
+x32 get x_v 3
+x32 p
+x32 t
+x8 f
+x8 0
+x16 0
+x32 n
+end
+
+fn x_atoms to void
+a = ulong 0
+for i ulong len X_ATOMS
+if eq get X_ATOMS i 124
+n = sub i a
+x_req 16 0 add 2 div add n 3 4
+x16 uint n
+x16 0
+for j ulong n bound 256
+x8 get X_ATOMS add a j
+end
+x_pad
+a = add i 1
+end
+end
+x_flush
+for i ulong 8
+r = x_read true
+if ne r X_NONE
+put x_at i in32 add ulong r 8
+end
+end
+end
+
+fn x_keys to void
+x_req 101 0 2
+x8 uchar get x_v 5
+x8 uchar get x_v 6
+x16 0
+x_flush
+r = x_read true
+if ne r X_NONE
+per = ulong get x_i add ulong r 1
+for i ulong ulong get x_v 6 bound 256
+code = add i ulong get x_v 5
+a = add add ulong r 32 mul mul i per 4
+put x_key mul code 2 in32 a
+if gt per 1
+put x_key add mul code 2 1 in32 add a 4
+end
+end
+end
+end
+
+note Names, limits and the wish to be asked before closing, then show the window.
+fn x_show title_o ulong small_w uint small_h uint to void
+x_req 55 0 4
+x32 get x_v 4
+x32 get x_v 3
+x32 0
+x_atoms
+x_keys
+x_title title_o
+n = len X_CLASS
+x_prop 67 31 8 uint n n
+for i ulong n
+c = get X_CLASS i
+if eq c 95
+c = 0
+end
+x8 c
+end
+x_pad
+x_prop get x_at 0 4 32 1 4
+x32 get x_at 1
+x_prop get x_at 4 6 32 1 4
+x32 uint getpid
+x_prop 40 41 32 18 72
+x32 16
+for i ulong 4
+x32 0
+end
+x32 small_w
+x32 small_h
+for i ulong 11
+x32 0
+end
+x_req 8 0 2
+x32 get x_v 3
+x_flush
+end
+
+fn x_title o ulong to void
+n = kf o 1
+if gt n 200
+n = 200
+end
+for way ulong 2
+if eq way 0
+x_prop 39 31 8 uint n n
+else
+x_prop get x_at 2 get x_at 3 8 uint n n
+end
+for i ulong n bound 200
+x8 k_byte o i
+end
+x_pad
+end
+end
+
+note Send the picture in screen_px (rows of w pixels, 4 bytes each), only the box from x0 y0 to x1 y1.
+fn x_picture w ulong x0 ulong y0 ulong x1 ulong y1 ulong to void
+if or ge x0 x1 ge y0 y1
+ret
+end
+wide = sub x1 x0
+rows = div 262100 mul wide 4
+y = y0
+while lt y y1 bound 65536
+n = sub y1 y
+if gt n rows
+n = rows
+end
+x_flush
+bytes = mul mul wide n 4
+x_req 72 2 add 6 div bytes 4
+x32 get x_v 3
+x32 get x_v 4
+x16 uint wide
+x16 uint n
+x16 uint x0
+x16 uint y
+x8 0
+x8 24
+x16 0
+x_flush
+if eq wide w
+x_send mul mul y w 4 bytes
+else
+for j ulong n bound 65536
+x_send mul add mul add y j w x0 4 mul wide 4
+end
+end
+y = add y n
+end
+end
+
+fn x_send a ulong n ulong to void
+p = ulong 0
+while lt p n bound 1000000
+if ne get x_s 4 0
+ret
+end
+k = write get x_fd 0 screen_px add a p sub n p
+if eq k -4
+continue
+end
+if eq k -11
+r = waitio get x_fd 0 4 1000000000
+continue
+end
+if le k 0
+put x_s 4 1
+ret
+end
+p = add p ulong k
+end
+end
+
+note ---- copy and paste ----
+fn clip_offer o ulong to void
+n = kf o 1
+if gt n len clip_text
+n = len clip_text
+end
+for i ulong n bound 65536
+put clip_text i k_byte o i
+end
+put clip_n 0 n
+x_req 22 0 4
+x32 get x_v 3
+x32 get x_at 5
+x32 0
+x_flush
+end
+
+note Another program asks for the text: put it in the property that it named, then tell it.
+fn clip_answer a ulong to void
+who = in32 add a 12
+chosen = in32 add a 16
+sort = in32 add a 20
+place_at = in32 add a 24
+if eq place_at 0
+place_at = sort
+end
+n = get clip_n 0
+if eq sort get x_at 6
+x_req 18 0 8
+x32 who
+x32 place_at
+x32 4
+x32 32
+x32 2
+x32 get x_at 3
+x32 31
+else
+if or eq sort get x_at 3 eq sort 31
+x_req 18 0 add 6 div add n 3 4
+x32 who
+x32 place_at
+x32 sort
+x32 8
+x32 uint n
+for i ulong n bound 65536
+x8 get clip_text i
+end
+x_pad
+else
+place_at = 0
+end
+end
+when = in32 add a 4
+x_req 25 0 11
+x32 who
+x32 0
+x8 31
+x8 0
+x16 0
+x32 when
+x32 who
+x32 chosen
+x32 sort
+x32 place_at
+x32 0
+x32 0
+x_flush
+end
+
+note The text that was last copied anywhere, or 0.
+fn clip_take to ulong
+x_req 23 0 3
+x32 get x_at 5
+x_flush
+r = x_read true
+if eq r X_NONE
+ret 0
+end
+if eq in32 add ulong r 8 get x_v 3
+o = k_blob N_NSString get clip_n 0
+for i ulong get clip_n 0 bound 65536
+put store add kf o 0 i get clip_text i
+end
+ret o
+end
+put x_s 8 0
+x_req 24 0 6
+x32 get x_v 3
+x32 get x_at 5
+x32 get x_at 3
+x32 get x_at 7
+x32 0
+x_flush
+for t ulong 40
+if ne get x_s 8 0
+break
+end
+x_pump 50000000
+end
+if ne get x_s 8 1
+ret 0
+end
+x_req 20 1 6
+x32 get x_v 3
+x32 get x_at 7
+x32 0
+x32 0
+x32 16000
+x_flush
+r = x_read true
+if eq r X_NONE
+ret 0
+end
+a = ulong r
+if ne get x_i add a 1 8
+ret 0
+end
+n = ulong in32 add a 16
+o = k_blob N_NSString n
+for i ulong n bound 65536
+put store add kf o 0 i get x_i add add a 32 i
+end
+ret o
+end

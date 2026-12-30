@@ -14,6 +14,43 @@ text create_sky_menu "New sky for the 3D scene..."
 text open_sky_menu "Use a PNG as the sky..."
 text create_words_menu "Captions for the open video"
 text create_stop_menu "Stop creating"
+text create_upright_menu "Upright film of the 3D scene, 1080 x 1920"
+text create_wide_menu "Wide film of the 3D scene, 1920 x 1080"
+text create_voice_menu "Read words aloud..."
+text add_part_menu "Add a clip or a picture at the end..."
+text add_sound_menu "Add a voice or music at the playhead..."
+text add_titles_menu "Put captions on the picture..."
+text word_shot "shot"
+text word_film "film"
+text word_titles "titles"
+text word_say "say"
+text word_same "same"
+text upright_size "1080x1920"
+text wide_size "1920x1080"
+text shot_long "seconds=8"
+text shot_turn "turn=24"
+text part_seconds "@3"
+text starts_at "@"
+text starts_dot "."
+text sound_first "sound="
+text make_film "/film-"
+text make_voice "/voice-"
+text make_scene "/scene-"
+text end_mp4 ".mp4"
+text end_wav ".wav"
+text end_scene ".omscene"
+text ask_voice "What should the voice say?"
+text ask_voice_note "One or more English sentences. The recording is saved next to your films."
+text make_filming "Making the film, "
+text make_reading "Reading the words aloud, "
+text made_film "The film is in "
+text made_film_end ". Export or keep cutting."
+text made_voice "Saved the recording next to your films. Open a film, move the playhead, then Video > Add a voice or music."
+text make_no_ffmpeg "Could not make the film. It needs ffmpeg on this computer."
+text make_no_scene "Could not draw the scene for the film."
+text make_no_clip "Could not read one of the clips."
+text make_no_titles "There are no captions in that file. Choose an .srt."
+text make_export_first "Export your cuts or text first, then open the new file and go on from there."
 text ask_class "NSAlert"
 text ask_title "setMessageText:"
 text ask_detail "setInformativeText:"
@@ -28,7 +65,6 @@ text ask_go "Create"
 text ask_no "Cancel"
 text sky_first "wide landscape panorama, "
 text sky_last ", open sky, distant horizon"
-text helper_part "/Contents/Helpers/bowerbird"
 text bundle_path "bundlePath"
 text word_picture "picture"
 text word_captions "captions"
@@ -57,7 +93,7 @@ text make_hearing "Listening to the video, "
 text make_seconds " seconds. You can keep working."
 text make_stopped "Stopped."
 text make_missing "This build has no creation programs. Build the app again with sh build.sh --app."
-text make_model "No picture model on this Mac and no other computer is set. See Models in README.md."
+text make_model "No picture model on this computer and no other computer is set. See Models in README.md."
 text make_remote "The other computer did not send a picture. Check that ssh reaches it and Bowerbird is installed there."
 text make_words "Use one line of up to 1500 letters, without <."
 text make_failed "Could not finish that. Nothing was changed."
@@ -128,7 +164,7 @@ if eq space 0
 ret false
 end
 f = symbol make_bitmap
-reg 0 ulong libptr sky_pixels 0 9437184
+reg 0 at_sky_pixels 0 9437184
 reg 8 w
 reg 16 h
 reg 24 8
@@ -172,13 +208,13 @@ end
 ret true
 end
 
-fn ask_words title view uchar * to ulong
+fn ask_words title view uchar * detail view uchar * to ulong
 if eq get checks 0 1
 ret ns first_words
 end
 box = make_obj cls ask_class
 set1 box ask_title ns title
-set1 box ask_detail ns ask_note
+set1 box ask_detail ns detail
 unused = send1 box ask_button ns ask_go
 unused = send1 box ask_button ns ask_no
 field_view = make_obj cls field_class
@@ -225,9 +261,9 @@ title_kind = ulong 1
 words_ns = ulong 0
 if sky
 title_kind = 2
-words_ns = ask_words ask_sky
+words_ns = ask_words ask_sky ask_note
 else
-words_ns = ask_words ask_picture
+words_ns = ask_words ask_picture ask_note
 end
 if eq words_ns 0
 create_note file_cancel
@@ -268,6 +304,117 @@ create_tick
 end
 end
 
+fn film_name middle view uchar * ending view uchar * to ulong
+note A new name in the films folder, which is made when it is missing.
+dir = home_path films_folder
+if eq get checks 0 1
+dir = home_path folder
+end
+m = sel mk_dir
+manager = send0 cls ns_fm default_fm
+reg 16 dir
+reg 24 1
+reg 32 0
+reg 40 0
+unused = call0 manager m
+unused = send0 send0 cls date_class date_now date_number
+stamp = ulong reg_float 64
+msg_start
+msg_num stamp
+last = send1 msg_ns append_string ns ending
+ret send1 send1 dir append_string ns middle append_string last
+end
+
+fn begin_film kind_now ulong list ulong path ulong to void
+put making MAKE_KIND kind_now
+hold_make MAKE_PATH path
+if start_helper list
+create_tick
+end
+end
+
+fn first_word s view uchar * to ulong
+ret send1 cls ns_array array_one ns s
+end
+
+fn film_scene upright bool to void
+scene = film_name make_scene end_scene
+if eq save_scene scene 0
+create_note make_no_scene
+ret
+end
+path = film_name make_film end_mp4
+list = send1 send1 first_word word_shot array_more scene array_more path
+if upright
+list = send1 list array_more ns upright_size
+else
+list = send1 list array_more ns wide_size
+end
+list = send1 send1 list array_more ns shot_long array_more ns shot_turn
+begin_film 4 list path
+end
+
+fn sound_start to ulong
+note Where a recording starts, as @2.5, from the playhead. At the very end it means from the beginning.
+t = ulong 0
+if lt get video_time 0 last_head
+t = ulong div add get video_time 0 div TICK_RATE 20 div TICK_RATE 10
+end
+msg_start
+msg_str starts_at
+msg_num div t 10
+msg_str starts_dot
+msg_num rem t 10
+ret msg_ns
+end
+
+fn film_change tag ulong to void
+note Add to the open film. The result is a new file, so the open one stays as it is.
+if or ne get photo I_UNSAVED 0 and ne get video V_OPEN 0 ne get video V_UNSAVED 0
+create_note make_export_first
+ret
+end
+if and eq get video V_OPEN 0 ne tag 307
+create_note make_no_video
+ret
+end
+picked = choose_file tag
+if eq picked 0
+create_note file_cancel
+ret
+end
+path = film_name make_film end_mp4
+if eq tag 309
+list = send1 send1 send1 first_word word_titles array_more source_path array_more picked array_more path
+begin_film 5 list path
+ret
+end
+list = send1 send1 first_word word_film array_more path array_more ns word_same
+if ne get video V_OPEN 0
+list = send1 list array_more source_path
+end
+if eq tag 308
+list = send1 list array_more send1 send1 ns sound_first append_string picked append_string sound_start
+else
+if eq and is_video_path picked 1 0
+picked = send1 picked append_string ns part_seconds
+end
+list = send1 list array_more picked
+end
+begin_film 5 list path
+end
+
+fn film_voice to void
+words_ns = ask_words ask_voice ask_voice_note
+if eq words_ns 0
+create_note file_cancel
+ret
+end
+path = film_name make_voice end_wav
+list = send1 send1 first_word word_say array_more path array_more words_ns
+begin_film 6 list path
+end
+
 fn start_captions to void
 if eq get video V_OPEN 0
 create_note make_no_video
@@ -287,6 +434,10 @@ end
 
 fn create_failed code ulong to void
 put making MAKE_RESULT code
+if and ge get making MAKE_KIND 4 le get making MAKE_KIND 6
+note What a stopped job leaves behind is a file this app named itself a moment ago.
+unused = send2 send0 cls ns_fm default_fm remove_file get making MAKE_PATH 0
+end
 if ne get making MAKE_STOPPED 0
 create_note make_stopped
 ret
@@ -319,12 +470,51 @@ if eq code 32
 create_note make_no_listener
 ret
 end
+if eq code 40
+create_note make_no_scene
+ret
+end
+if eq code 41
+create_note make_no_ffmpeg
+ret
+end
+if eq code 42
+create_note make_no_clip
+ret
+end
+if eq code 43
+create_note make_no_titles
+ret
+end
 create_note make_failed
 end
 
 fn create_done to void
 kind_now = get making MAKE_KIND
 path = get making MAKE_PATH
+if eq kind_now 6
+create_note made_voice
+ret
+end
+if or eq kind_now 4 eq kind_now 5
+note Show the new film, unless that would drop text or cuts that are not exported.
+if and eq get photo I_UNSAVED 0 or eq get video V_OPEN 0 eq get video V_UNSAVED 0
+film_ok = open_video path
+end
+msg_start
+msg_str made_film
+where_ns = send1 send1 msg_ns append_string ns films_words append_string ns made_film_end
+if ne get video V_OPEN 0
+set1 get video V_NOTE value_sel where_ns
+else
+if ne get photo I_OPEN 0
+set1 get photo I_NOTE value_sel where_ns
+else
+set1 get ui 4 value_sel where_ns
+end
+end
+ret
+end
 if eq kind_now 3
 create_note made_captions
 ret
@@ -353,8 +543,15 @@ put making MAKE_TICKS add n 1
 msg_start
 if eq get making MAKE_KIND 3
 msg_str make_hearing
-else
+end
+if lt get making MAKE_KIND 3
 msg_str make_drawing
+end
+if or eq get making MAKE_KIND 4 eq get making MAKE_KIND 5
+msg_str make_filming
+end
+if eq get making MAKE_KIND 6
+msg_str make_reading
 end
 msg_num div n 2
 msg_str make_seconds
@@ -410,6 +607,18 @@ ret
 end
 if eq tag 302
 start_captions
+ret
+end
+if or eq tag 305 eq tag 306
+film_scene eq tag 306
+ret
+end
+if and ge tag 307 le tag 309
+film_change tag
+ret
+end
+if eq tag 310
+film_voice
 ret
 end
 start_drawing eq tag 301

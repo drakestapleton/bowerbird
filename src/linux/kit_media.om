@@ -1,0 +1,1069 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 7: other programs, and films.
+note Cutting and reading MP4 is Omega's own (bowerbird-film). Turning H.264 into pictures and sound is done by the computer's ffmpeg,
+note as AVFoundation does it on a Mac. Without ffmpeg a film can still be cut and saved, but the stage stays dark.
+global run_cmd uchar 65536
+global run_env uchar 4096
+global run_env_n ulong 1
+global run_fds uchar 8
+global run_state uchar 4
+global tool_state ulong 4
+text k_ffmpeg "/usr/bin/ffmpeg"
+text k_ffmpeg_two "/usr/local/bin/ffmpeg"
+text k_film "/programs/bowerbird-film"
+text k_nowhere "/dev/null"
+text k_env_names "HOME=|PATH=|LANG=|XDG_RUNTIME_DIR=|PULSE_SERVER=|SSH_AUTH_SOCK=|BOWERBIRD_HOST=|BOWERBIRD_MODELS=|BOWERBIRD_ENGINE=|"
+text a_quiet "-v"
+text a_error "error"
+text a_stdin "-nostdin"
+text a_stored "-ignore_editlist"
+text a_absolute "-seek_timestamp"
+text a_seek "-ss"
+text a_long "-t"
+text a_in "-i"
+text a_no_sound "-an"
+text a_no_film "-vn"
+text a_filter "-vf"
+text a_frames "-frames:v"
+text a_one "1"
+text a_format "-f"
+text a_raw "rawvideo"
+text a_pixels "-pix_fmt"
+text a_rgb "rgb24"
+text a_out "-"
+text a_pulse "pulse"
+text a_alsa "alsa"
+text a_default "default"
+text a_name "Bowerbird"
+text w_facts "facts"
+text w_cut "cut"
+text f_scale "scale="
+text f_scale_end ":flags=bilinear"
+text f_fps "fps="
+text pulse_place "/pulse/native"
+text e_cut "the film could not be cut."
+text e_exit "the cutting program stopped with code "
+text e_gone "the cutting program is missing."
+
+fn cmd_add p ulong o ulong to ulong
+n = kf o 1
+if gt add add p 2 n len run_cmd
+ret p
+end
+put run_cmd p uchar and n 255
+put run_cmd add p 1 uchar shr n 8
+for i ulong n bound 65536
+put run_cmd add add p 2 i k_byte o i
+end
+ret add add p 2 n
+end
+
+fn env_start to void
+if ne get run_env_n 0 0
+ret
+end
+p = ulong 2
+count = uchar 0
+a = ulong 0
+for i ulong len k_env_names
+if eq get k_env_names i 124
+n = env_find part k_env_names a sub i a
+k = sub i a
+if and gt n 0 lt add add add p 2 k n len run_env
+put run_env p uchar and add k n 255
+put run_env add p 1 uchar shr add k n 8
+for j ulong k
+put run_env add add p 2 j get k_env_names add a j
+end
+for j ulong n bound 4096
+put run_env add add add p 2 k j get env_word j
+end
+p = add add add p 2 k n
+count = add count 1
+end
+a = add i 1
+end
+end
+put run_env 0 count
+put run_env 1 0
+put run_env_n 0 p
+end
+
+fn fd_pair which ulong to int
+v = uint 0
+for i ulong 4
+v = or v shl uint get run_fds add mul which 4 i mul uint i 8
+end
+ret bitcast int v
+end
+
+note Start the program and arguments in list l. When listen is true its output can be read from the descriptor in run_out. Its number, or 0.
+global run_out int 1
+fn run_start l ulong hear bool to ulong
+env_start
+n = list_n l
+if or eq n 0 gt n 1000
+ret 0
+end
+put run_cmd 0 uchar and n 255
+put run_cmd 1 uchar shr n 8
+p = ulong 2
+for i ulong n bound 1000
+p = cmd_add p list_at l i
+end
+if hear
+if lt pipefds run_fds 0 8 524288 0
+ret 0
+end
+end
+pid = fork
+if lt pid 0
+ret 0
+end
+if eq pid 0
+note Its own group, so that a stop reaches what it started too.
+r = setpgid 0 0
+quiet = fopen k_nowhere 0 len k_nowhere 2 0
+if ge quiet 0
+r = dupfd int quiet 0 0
+if not hear
+r = dupfd int quiet 1 0
+end
+r = dupfd int quiet 2 0
+end
+if hear
+r = dupfd fd_pair 1 1 0
+end
+r = execenv run_cmd 0 p run_env 0 get run_env_n 0
+exit 127
+end
+if hear
+r = fclose fd_pair 1
+put run_out 0 fd_pair 0
+end
+ret ulong pid
+end
+
+note Has it ended? Then its answer is in run_code: 0 to 255, or 256 and more when it was stopped.
+global run_code ulong 1
+fn run_done pid ulong wait_for_it bool to bool
+options = int 1
+if wait_for_it
+options = 0
+end
+r = waitpid int pid run_state 0 4 options
+if eq r 0
+ret false
+end
+if lt r 0
+put run_code 0 999
+ret true
+end
+low = and get run_state 0 127
+if eq low 0
+put run_code 0 ulong get run_state 1
+else
+put run_code 0 add 256 ulong low
+end
+ret true
+end
+
+fn run_stop pid ulong to void
+r = killpid sub 0 int pid 15
+end
+
+fn run_text l ulong to ulong
+note Run it to its end and give back what it wrote, or 0 when it failed.
+pid = run_start l true
+if eq pid 0
+ret 0
+end
+d = k_new N_NSString
+fd = get run_out 0
+while true bound 100000
+m = kf d 1
+if gt m 1048576
+break
+end
+k_room d add m 4096
+r = read fd store add kf d 0 m 4096
+if eq r -4
+continue
+end
+if le r 0
+break
+end
+kset d 1 add m ulong r
+end
+r = fclose fd
+gone = run_done pid true
+if or not gone ne get run_code 0 0
+ret 0
+end
+ret d
+end
+
+fn tool_ffmpeg to ulong
+note The path of ffmpeg, or 0.
+if eq get tool_state 0 0
+put tool_state 0 2
+if path_there k_text k_ffmpeg
+put tool_state 0 3
+end
+if and eq get tool_state 0 2 path_there k_text k_ffmpeg_two
+put tool_state 0 4
+end
+end
+if eq get tool_state 0 3
+ret k_text k_ffmpeg
+end
+if eq get tool_state 0 4
+ret k_text k_ffmpeg_two
+end
+ret 0
+end
+
+fn film_tool to ulong
+kb0
+kbs app_folder
+kbt k_film
+ret kb_text
+end
+
+fn say_seconds t f64 to ulong
+note Seconds with microseconds, as ffmpeg reads them.
+v = fmax 0.0f64 t
+whole = ulong v
+part_us = ulong mul sub v f64 whole 1000000.0f64
+kb0
+kbu whole
+kbc 46
+d = ulong 100000
+for i ulong 6
+kbc uchar add 48 rem div part_us d 10
+d = fmax_long 1 div d 10
+end
+ret kb_text
+end
+
+fn fmax_long a ulong b ulong to ulong
+if gt a b
+ret a
+end
+ret b
+end
+
+note ---- a film: 0 path (address object), 1 looked at (1 good, 2 bad), 2 start, 3 length (ticks), 4 least frame step, 5 its clock, 6 width, 7 height,
+note 8 sound, 9 to 17 the picture's turn, 18 picture track, 19 sound track ----
+fn next_word o ulong to ulong
+note The next whole number of a line of facts. The place is in letter_now 1.
+i = get letter_now 1
+n = kf o 1
+while lt i n bound 65536
+c = k_byte o i
+if and ge c 48 le c 57
+break
+end
+i = add i 1
+end
+v = ulong 0
+while lt i n bound 65536
+c = k_byte o i
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+i = add i 1
+end
+put letter_now 1 i
+ret v
+end
+
+fn film_look a ulong to bool
+if ne kind_of a N_AVURLAsset
+ret false
+end
+if ne kf a 1 0
+ret eq kf a 1 1
+end
+kset a 1 2
+l = k_new N_NSArray
+list_add l film_tool
+list_add l k_text w_facts
+list_add l kf kf a 0 0
+t = run_text l
+if eq t 0
+ret false
+end
+if or lt kf t 1 10 ne k_byte t 0 118
+ret false
+end
+put letter_now 1 0
+kset a 2 next_word t
+kset a 3 next_word t
+kset a 4 next_word t
+kset a 5 next_word t
+kset a 6 next_word t
+kset a 7 next_word t
+for i ulong 9
+kset a add 9 i next_word t
+end
+if or eq kf a 5 0 eq kf a 3 0
+ret false
+end
+for i ulong sub kf t 1 5 bound 1048576
+if and eq k_byte t i 115 and eq k_byte t add i 1 111 eq k_byte t add i 2 117
+kset a 8 1
+end
+end
+note Lines that start with edit: a film that is itself made of pieces.
+for i ulong sub kf t 1 5 bound 1048576
+if and eq k_byte t i 101 and eq k_byte t add i 1 100 and eq k_byte t add i 2 105 eq k_byte t add i 3 116
+if eq kf a 20 0
+kset a 20 k_new N_NSArray
+end
+put letter_now 1 i
+p = k_new N_piece
+for k ulong 4
+kset p k next_word t
+end
+list_add kf a 20 p
+end
+end
+kset a 1 1
+ret true
+end
+
+text k_kind_film "vide"
+text k_kind_sound "soun"
+note A track: 0 kind (text), 1 its film or cut
+fn film_tracks a ulong sort ulong to ulong
+note kind 0 is every track.
+l = k_new N_NSArray
+base = a
+if eq kind_of a N_AVMutableComposition
+if eq list_n kf a 0 0
+ret l
+end
+base = kf list_at kf a 0 0 0
+end
+if not film_look base
+ret l
+end
+for turn ulong 2
+if and eq turn 1 eq kf base 8 0
+continue
+end
+t = kf a add 18 turn
+if eq t 0
+t = k_new N_AVAssetTrack
+if eq turn 0
+kset t 0 k_text k_kind_film
+else
+kset t 0 k_text k_kind_sound
+end
+kset t 1 a
+kset a add 18 turn t
+end
+if or eq sort 0 k_same sort kf t 0
+list_add l t
+end
+end
+ret l
+end
+
+note ---- times. A time is a count and how many of them make a second ----
+note A value: 0 what (1 a time, 2 a start and a length, 3 a turn, 4 a number), 1 count, 2 per second, 3 count, 4 per second, 5 number (bits), 6 the film
+const TICK_NOW ulong 120000
+
+fn new_time what ulong a ulong b ulong c ulong d ulong to ulong
+v = k_new N_NSValue
+kset v 0 what
+kset v 1 a
+kset v 2 b
+kset v 3 c
+kset v 4 d
+ret v
+end
+
+fn new_number x f64 to ulong
+v = k_new N_NSNumber
+kset v 0 4
+kffset v 5 x
+ret v
+end
+
+fn mem_word a ulong to ulong
+v = ulong 0
+for i ulong 8
+v = or v shl ulong k_peek add a i mul i 8
+end
+ret v
+end
+
+fn mem_put a ulong v ulong to void
+for i ulong 8
+k_poke add a i uchar and shr v mul i 8 255
+end
+end
+
+fn time_put a ulong count ulong per ulong to void
+mem_put a count
+mem_put add a 8 or per shl ulong 1 32
+mem_put add a 16 0
+end
+
+fn time_ticks a ulong to ulong
+note The time at address a in ticks of 1/120000 second.
+count = mem_word a
+per = and mem_word add a 8 4294967295
+if or eq per 0 gt count 9223372036854775807
+ret 0
+end
+if eq per TICK_NOW
+ret count
+end
+ret div add mul count TICK_NOW div per 2 per
+end
+
+fn value_put v ulong a ulong to void
+what = kf v 0
+if eq what 1
+time_put a kf v 1 kf v 2
+end
+if eq what 2
+time_put a kf v 1 kf v 2
+time_put add a 24 kf v 3 kf v 4
+end
+if eq what 3
+note a b c d as fixed 16.16, tx ty too, out of the nine in the file
+film_o = kf v 6
+for i ulong 6
+j = add i div i 2
+x = kf film_o add 9 j
+f = f64 x
+if ge x 2147483648
+f = sub f 4294967296.0f64
+end
+mem_put add a mul i 8 bitcast ulong div f 65536.0f64
+end
+end
+end
+
+fn film_value o ulong key ulong to ulong
+note What valueForKey: answers for films, tracks, players and savings.
+sort = kind_of o
+if eq sort N_AVAssetTrack
+owner_o = kf o 1
+if eq key N_minFrameDuration
+if eq kind_of owner_o N_AVMutableComposition
+owner_o = kf list_at kf owner_o 0 0 0
+end
+ret new_time 1 kf owner_o 4 kf owner_o 5 0 0
+end
+if eq key N_timeRange
+if eq kind_of owner_o N_AVMutableComposition
+ret new_time 2 0 TICK_NOW cut_long owner_o TICK_NOW
+end
+ret new_time 2 kf owner_o 2 TICK_NOW kf owner_o 3 TICK_NOW
+end
+if eq key N_preferredTransform
+v = new_time 3 0 0 0 0
+if eq kind_of owner_o N_AVMutableComposition
+owner_o = kf list_at kf owner_o 0 0 0
+end
+kset v 6 owner_o
+ret v
+end
+end
+if eq sort N_AVPlayer
+if eq key N_currentTime
+ret new_time 1 player_time o TICK_NOW 0 0
+end
+if eq key N_rate
+if eq kf o 2 1
+if ge player_time o cut_long kf o 0 
+kset o 2 0
+player_quiet o
+end
+end
+ret new_number f64 kf o 2
+end
+end
+if and eq sort N_AVAssetExportSession eq key N_progress
+ret new_number session_part o
+end
+ret 0
+end
+
+note ---- a cut: field 0 is a list of pieces. A piece: 0 film, 1 start in the film, 2 length, 3 start in the cut (ticks) ----
+fn cut_long c ulong to ulong
+if eq c 0
+ret 0
+end
+l = kf c 0
+n = list_n l
+if eq n 0
+ret 0
+end
+p = list_at l sub n 1
+ret add kf p 3 kf p 2
+end
+
+fn cut_add c ulong film_o ulong start ulong span ulong at_time ulong to bool
+if eq span 0
+ret false
+end
+piece_add c 0 film_o start span at_time
+note For playing, a film that is itself made of pieces is taken apart where its own pieces meet.
+if eq kf c 1 0
+kset c 1 k_new N_NSArray
+end
+if not film_look film_o
+ret true
+end
+done_to = start
+last = add start span
+while lt done_to last bound 1024
+stop = last
+l = kf film_o 20
+if ne l 0
+for i ulong list_n l bound 1024
+p = list_at l i
+if and eq kf p 0 0 and gt kf p 1 done_to lt kf p 1 stop
+stop = kf p 1
+end
+end
+end
+piece_add c 1 film_o done_to sub stop done_to add at_time sub done_to start
+done_to = stop
+end
+ret true
+end
+
+fn piece_add c ulong which ulong film_o ulong start ulong span ulong at_time ulong to void
+p = k_new N_piece
+kset p 0 film_o
+kset p 1 start
+kset p 2 span
+kset p 3 at_time
+list_add kf c which p
+end
+
+note Piece of cut c shown at time t, or 0.
+fn cut_at c ulong t ulong to ulong
+if eq c 0
+ret 0
+end
+l = kf c 1
+for i ulong list_n l bound 1024
+p = list_at l i
+if and ge t kf p 3 lt t add kf p 3 kf p 2
+ret p
+end
+end
+ret 0
+end
+
+note ---- pictures of a film ----
+fn stored_piece a ulong which ulong t ulong to ulong
+note The piece of film a that is shown (0) or heard (1) at time t, or 0 when the film is all one piece.
+l = kf a 20
+if eq l 0
+ret 0
+end
+last = ulong 0
+for i ulong list_n l bound 1024
+p = list_at l i
+if and eq kf p 0 which le kf p 1 t
+last = p
+end
+end
+ret last
+end
+
+fn film_args a ulong which ulong t ulong back ulong to ulong
+note Start reading film a at time t, less the short time back.
+l = k_new N_NSArray
+list_add l tool_ffmpeg
+list_add l k_text a_quiet
+list_add l k_text a_error
+list_add l k_text a_stdin
+note Seeking in a film made of pieces misses the picture asked for, so read the stored track and find the place here.
+p = stored_piece a which t
+if ne p 0
+t = add kf p 2 sub t kf p 1
+list_add l k_text a_stored
+list_add l k_text a_one
+list_add l k_text a_absolute
+list_add l k_text a_one
+end
+note Begin there up to a second early and drop the rest after reading, or a key picture just behind the place is taken for it.
+early = ulong 0
+if gt t back
+t = sub t back
+if ne p 0
+early = 120000
+if lt t early
+early = t
+end
+end
+list_add l k_text a_seek
+list_add l say_seconds div f64 sub t early 120000.0f64
+end
+list_add l k_text a_in
+list_add l kf kf a 0 0
+if ne early 0
+list_add l k_text a_seek
+list_add l say_seconds div f64 early 120000.0f64
+end
+ret l
+end
+
+fn raw_args l ulong w ulong h ulong rate ulong to void
+note rate is ticks per picture, 0 to leave the film's own.
+list_add l k_text a_no_sound
+list_add l k_text a_filter
+kb0
+if ne rate 0
+kbt f_fps
+kbu TICK_NOW
+kbc 47
+kbu rate
+kbc 44
+end
+kbt f_scale
+kbu w
+kbc 58
+kbu h
+kbt f_scale_end
+list_add l kb_text
+list_add l k_text a_format
+list_add l k_text a_raw
+list_add l k_text a_pixels
+list_add l k_text a_rgb
+end
+
+fn read_frame fd int p ulong n ulong wait_ns long to bool
+note Fill picture bytes p with n bytes from fd. False at the end, or when nothing comes for ns.
+at_n = ulong 0
+while lt at_n n bound 10000000
+if le waitio fd 1 wait_ns 0
+ret false
+end
+r = read fd store add p at_n sub n at_n
+if eq r -4
+continue
+end
+if le r 0
+ret false
+end
+at_n = add at_n ulong r
+end
+ret true
+end
+
+fn film_frame a ulong t ulong w ulong h ulong to ulong
+note The picture of film a shown at time t, w by h, or 0.
+if or eq tool_ffmpeg 0 not film_look a
+ret 0
+end
+note Ask for a time a little before the picture's own, so that rounding never skips it.
+step = div mul kf a 4 TICK_NOW kf a 5
+l = film_args a 0 t div step 2
+raw_args l w h 0
+list_add l k_text a_frames
+list_add l k_text a_one
+list_add l k_text a_out
+pid = run_start l true
+if eq pid 0
+ret 0
+end
+fd = get run_out 0
+p = new_picture w h 3
+ok = read_frame fd kf p 0 mul mul w h 3 20000000000
+r = fclose fd
+if not ok
+run_stop pid
+end
+gone = run_done pid true
+if or not gone not ok
+ret 0
+end
+ret p
+end
+
+global film_spot ulong 2
+note The stage's size for a film: it fits in about 1300 by 740 pixels and is even.
+fn stage_size a ulong to void
+w = f64 kf a 6
+h = f64 kf a 7
+if or lt w 2.0f64 lt h 2.0f64
+w = 640.0f64
+h = 360.0f64
+end
+note A film may be stored on its side: b is 1 or -1 then.
+if ne kf a 10 0
+s = w
+w = h
+h = s
+end
+k = get kit_scale 0
+most_w = fmax 640.0f64 mul kff get kit 0 VW k
+most_h = fmax 360.0f64 mul sub kff get kit 0 VH 238.0f64 k
+f = fmin 1.0f64 fmin div most_w w div most_h h
+put film_spot 0 fmax_long 2 mul 2 ulong mul mul w f 0.5f64
+put film_spot 1 fmax_long 2 mul 2 ulong mul mul h f 0.5f64
+end
+
+fn film_still a ulong t ulong to ulong
+note The picture at time t of a film or of a cut, in the film's own size, or 0.
+if eq kind_of a N_AVMutableComposition
+p = cut_at a t
+if eq p 0
+ret 0
+end
+ret film_still kf p 0 add kf p 1 sub t kf p 3
+end
+if not film_look a
+ret 0
+end
+ret film_frame a t kf a 6 kf a 7
+end
+
+note ---- the player: 0 cut, 1 time (ticks) when it was set, 2 playing, 3 clock when it was set, 4 picture, 5 time of that picture, 6 decoder, 7 its pipe,
+note 8 time of the next picture in the pipe, 9 piece being read, 10 sound program, 11 silent, 12 picture wanted, 13 step ----
+fn player_time o ulong to ulong
+if eq kf o 2 0
+ret kf o 1
+end
+t = add kf o 1 div mul ulong sub monons long kf o 3 12 100000
+most = cut_long kf o 0
+if gt t most
+ret most
+end
+ret t
+end
+
+fn player_drop o ulong to void
+note Stop the picture reader.
+pid = kf o 6
+if ne pid 0
+r = fclose int kf o 7
+run_stop pid
+gone = run_done pid true
+kset o 6 0
+end
+end
+
+fn player_quiet o ulong to void
+pid = kf o 10
+if ne pid 0
+run_stop pid
+gone = run_done pid true
+kset o 10 0
+end
+end
+
+fn player_clean o ulong to void
+player_drop o
+player_quiet o
+end
+
+fn player_seek o ulong t ulong to void
+player_clean o
+kset o 1 t
+kset o 3 ulong monons
+if eq kf o 2 0
+kset o 12 1
+player_wet
+else
+player_begin o
+end
+end
+
+fn player_wet to void
+wet_all
+end
+
+fn player_begin o ulong to void
+note Start reading pictures and sound from the time that is set.
+c = kf o 0
+t = kf o 1
+p = cut_at c t
+if eq p 0
+ret
+end
+a = kf p 0
+if or eq tool_ffmpeg 0 not film_look a
+ret
+end
+stage_size a
+step = div mul kf a 4 TICK_NOW kf a 5
+if lt step 500
+step = 4000
+end
+kset o 13 step
+inside = sub t kf p 3
+from = add kf p 1 inside
+span = sub kf p 2 inside
+l = film_args a 0 from div step 2
+raw_args l get film_spot 0 get film_spot 1 step
+list_add l k_text a_out
+pid = run_start l true
+if ne pid 0
+kset o 6 pid
+kset o 7 ulong get run_out 0
+kset o 8 t
+kset o 9 p
+end
+if and eq kf o 11 0 ne kf a 8 0
+player_sound o a from span
+end
+end
+
+text k_runtime "XDG_RUNTIME_DIR="
+fn player_sound o ulong a ulong from ulong span ulong to void
+player_quiet o
+l = film_args a 1 from 0
+list_add l k_text a_no_film
+list_add l k_text a_long
+list_add l say_seconds div f64 span 120000.0f64
+list_add l k_text a_format
+n = env_find k_runtime
+there_is = false
+if gt n 0
+kb0
+for i ulong n bound 4096
+kbc get env_word i
+end
+kbt pulse_place
+there_is = path_there kb_text
+end
+if there_is
+list_add l k_text a_pulse
+list_add l k_text a_name
+else
+list_add l k_text a_alsa
+list_add l k_text a_default
+end
+kset o 10 run_start l false
+end
+
+fn player_play o ulong to void
+if eq kf o 2 1
+ret
+end
+kset o 2 1
+kset o 3 ulong monons
+player_begin o
+note The clock starts when the first picture is there.
+unused = player_picture o
+kset o 3 ulong monons
+end
+
+fn player_stop o ulong to void
+if eq kf o 2 0
+ret
+end
+t = player_time o
+kset o 1 t
+kset o 2 0
+player_clean o
+end
+
+note Bring the picture up to the clock. Called whenever the stage is painted.
+fn player_picture o ulong to ulong
+c = kf o 0
+if eq c 0
+kset o 4 0
+ret 0
+end
+if eq kf o 2 0
+if ne kf o 12 0
+kset o 12 0
+t = kf o 1
+p = cut_at c t
+if ne p 0
+a = kf p 0
+if film_look a
+stage_size a
+got = film_frame a add kf p 1 sub t kf p 3 get film_spot 0 get film_spot 1
+if ne got 0
+kset o 4 got
+kset o 5 t
+end
+end
+else
+kset o 4 0
+end
+end
+ret kf o 4
+end
+t = player_time o
+p = kf o 9
+if and ne p 0 ge t add kf p 3 kf p 2
+note On to the next piece.
+q = cut_at c t
+if ne q 0
+player_clean o
+kset o 1 t
+kset o 3 ulong monons
+player_begin o
+end
+end
+if eq kf o 6 0
+ret kf o 4
+end
+n = mul mul get film_spot 0 get film_spot 1 3
+step = kf o 13
+for turn ulong 240
+if and gt kf o 8 t ne kf o 4 0
+break
+end
+if gt kf o 8 t
+break
+end
+im = new_picture get film_spot 0 get film_spot 1 3
+if not read_frame int kf o 7 kf im 0 n 3000000000
+player_drop o
+break
+end
+kset o 4 im
+kset o 5 kf o 8
+kset o 8 add kf o 8 step
+end
+ret kf o 4
+end
+
+note Paint the stage. l is what carries the player: 0 player, 1 colour behind.
+fn paint_film l ulong x f64 y f64 w f64 h f64 to void
+paint_box x y w h 0.0f64 ink_of l 1 0
+o = kf l 0
+if eq o 0
+ret
+end
+p = player_picture o
+if ne p 0
+paint_pixels p x y w h false
+end
+end
+
+note ---- saving a cut: 0 cut, 1 target (address object), 2 state, 3 program, 4 problem, 5 bytes expected, 6 how far, 7 a text for the problem ----
+note States as AVFoundation numbers them: 2 working, 3 done, 4 failed, 5 cancelled
+fn session_start o ulong to void
+c = kf o 0
+l = k_new N_NSArray
+films = k_new N_NSArray
+pieces = kf c 0
+size = ulong 0
+for i ulong list_n pieces bound 1024
+a = kf list_at pieces i 0
+known = false
+for j ulong list_n films bound 16
+if eq list_at films j a
+known = true
+end
+end
+if not known
+list_add films a
+end
+end
+list_add l film_tool
+list_add l k_text w_cut
+list_add l kf kf o 1 0
+kb0
+kbu list_n films
+list_add l kb_text
+for j ulong list_n films bound 16
+list_add l kf kf list_at films j 0 0
+end
+for i ulong list_n pieces bound 1024
+p = list_at pieces i
+which = ulong 0
+for j ulong list_n films bound 16
+if eq list_at films j kf p 0
+which = j
+end
+end
+kb0
+kbu which
+list_add l kb_text
+kb0
+kbu kf p 1
+list_add l kb_text
+kb0
+kbu kf p 2
+list_add l kb_text
+f = kf p 0
+if path_there kf kf f 0 0
+if ne kf f 3 0
+size = add size ulong mul f64 stat_word 48 div f64 kf p 2 f64 kf f 3
+end
+end
+end
+kset o 5 size
+kset o 2 2
+pid = run_start l false
+if eq pid 0
+kset o 2 4
+kset o 7 k_text e_gone
+ret
+end
+kset o 3 pid
+k_hold o
+end
+
+text e_mixed "these films were encoded differently, so they cannot share one track."
+fn session_state o ulong to ulong
+if and eq kf o 2 2 ne kf o 3 0
+if run_done kf o 3 false
+kset o 3 0
+k_drop o
+if eq get run_code 0 0
+kset o 2 3
+kffset o 6 1.0f64
+else
+if eq get run_code 0 127
+kset o 7 k_text e_gone
+else
+if eq get run_code 0 42
+kset o 7 k_text e_mixed
+else
+kb0
+kbt e_exit
+kbu get run_code 0
+kbc 46
+kset o 7 kb_text
+end
+end
+kset o 2 4
+end
+end
+end
+ret kf o 2
+end
+
+fn session_part o ulong to f64
+if eq kf o 2 3
+ret 1.0f64
+end
+if path_there kf kf o 1 0
+if gt kf o 5 0
+kffset o 6 fmin 0.99f64 div f64 stat_word 48 f64 kf o 5
+end
+end
+ret kff o 6
+end
+
+fn session_cancel o ulong to void
+pid = kf o 3
+if ne pid 0
+run_stop pid
+gone = run_done pid true
+kset o 3 0
+k_drop o
+kset o 2 5
+end
+end

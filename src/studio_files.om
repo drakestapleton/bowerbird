@@ -16,6 +16,10 @@ text ext_obj "obj"
 text ext_stl "stl"
 text ext_blend "blend"
 text ext_png "png"
+text ext_wav "wav"
+text ext_mp3 "mp3"
+text ext_m4a "m4a"
+text ext_words "srt"
 text ext_project "omscene"
 text changed_undo "Undid the last edit."
 text changed_redo "Restored the edit."
@@ -62,16 +66,6 @@ text rotations_rejected "No supported pose tracks found. The current document is
 text binding_loaded "Imported a weighted mesh with editable rest joints. Other Blender data was skipped."
 text blend_rejected "Unsupported or invalid Blender meshes. The current document is unchanged."
 text zstd_unavailable "The compression library is unavailable. Open an uncompressed copy of the file."
-text gzip_library "/usr/lib/libz.1.dylib"
-text gzip_init "inflateInit2_"
-text gzip_inflate "inflate"
-text gzip_end "inflateEnd"
-text gzip_version "zlibVersion"
-global gzip_handle ulong 1
-global zstream uchar 112
-text zstd_library "/opt/homebrew/opt/zstd/lib/libzstd.1.dylib"
-text zstd_decode "ZSTD_decompress"
-global zstd_handle ulong 1
 global compressed_bytes uchar 16777216
 text file_error "Could not save the file."
 text file_good "Exported the selected mesh at the current frame in local coordinates."
@@ -137,6 +131,9 @@ end
 end
 if eq tag 267
 ret home_path check_edited
+end
+if eq tag 307
+ret home_path check_clip
 end
 if eq tag 280
 ret home_path check_photo
@@ -226,8 +223,14 @@ end
 if eq tag 257
 ext = ns ext_video
 end
-if eq tag 280
+if or eq tag 280 eq tag 307
 ext = ns ext_png
+end
+if eq tag 308
+ext = ns ext_wav
+end
+if eq tag 309
+ext = ns ext_words
 end
 if eq tag 281
 ext = ns ext_png
@@ -238,7 +241,7 @@ ext = ns ext_video
 name = send1 send0 send0 source_path last_part path_stem append_string ns edit_suffix
 end
 p = ulong 0
-if or armature_file tag or or eq tag 122 or eq tag 257 eq tag 280 or eq tag 76 and ge tag 28 le tag 30
+if or or armature_file tag and ge tag 307 le tag 309 or or eq tag 122 or eq tag 257 eq tag 280 or eq tag 76 and ge tag 28 le tag 30
 p = send0 cls ns_open open_panel
 else
 p = send0 cls ns_save save_panel
@@ -247,6 +250,12 @@ end
 allowed = send1 cls ns_array array_one ext
 if eq tag 76
 allowed = send1 send1 allowed array_more ns ext_video array_more ns ext_png
+end
+if eq tag 307
+allowed = send1 allowed array_more ns ext_video
+end
+if eq tag 308
+allowed = send1 send1 send1 allowed array_more ns ext_mp3 array_more ns ext_m4a array_more ns ext_video
 end
 set1 p file_types allowed
 if eq get checks 0 2
@@ -261,6 +270,18 @@ end
 
 fn armature_file tag ulong to bool
 ret or eq tag 216 eq tag 234
+end
+
+fn save_scene path ulong to int
+n = pack_scene
+if ne read_scene n 0 1
+ret 0
+end
+data = make_obj cls mutable_data
+transfer_project data n 0
+good = save_bytes data path
+unused = send0 data release_obj
+ret good
 end
 
 fn save_bytes data ulong path ulong to int
@@ -306,7 +327,7 @@ space = invoke space_fn
 if eq space 0
 ret 0
 end
-reg 0 ulong libptr pixels 64 mul n 4
+reg 0 at_pixels 64 mul n 4
 reg 8 w
 reg 16 h
 reg 24 8
@@ -345,7 +366,7 @@ if ne get cutout 0 0
 ret save_bytes cutout_png path
 end
 n = get render_state 7
-data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+data = send2 cls ns_data data_bytes at_pixels 0 n n
 bitmap = send1 cls ns_bitmap rep_from_data data
 if eq bitmap 0
 ret 0
@@ -445,7 +466,7 @@ if eq finish_frame 0
 ret 0
 end
 n = get render_state 7
-data = send2 cls ns_data data_bytes ulong libptr pixels 0 n n
+data = send2 cls ns_data data_bytes at_pixels 0 n n
 bitmap = send1 cls ns_bitmap rep_from_data data
 img = send0 bitmap image_ref
 if eq img 0
@@ -503,12 +524,6 @@ end
 rebuild
 end
 
-fn flush_mesh data ulong address ulong n ulong to void
-if ne n 0
-unused = send2 data append_chunk address n
-end
-end
-
 fn write_obj_part data ulong first ulong object_id ulong to void
 chunk = new uchar 65536 uchar 0
 p = ulong 0
@@ -521,7 +536,7 @@ end
 for j ulong 2
 for k ulong get work_size j bound 4294967295
 if gt add p 128 len chunk
-flush_mesh data ulong libptr chunk 0 p p
+append_view data edit chunk p
 p = 0
 end
 if eq j 0
@@ -541,7 +556,7 @@ end
 p = obj_put_byte edit chunk p uchar 10
 end
 end
-flush_mesh data ulong libptr chunk 0 p p
+append_view data edit chunk p
 end
 
 fn write_stl_part data ulong to void
@@ -566,11 +581,11 @@ put chunk add p k get record add 84 k
 end
 p = add p 50
 if gt add p 50 len chunk
-flush_mesh data ulong libptr chunk 0 p p
+append_view data edit chunk p
 p = 0
 end
 end
-flush_mesh data ulong libptr chunk 0 p p
+append_view data edit chunk p
 end
 
 fn scene_obj path ulong to int
@@ -629,7 +644,7 @@ i = free_slot
 if eq i NO_SLOT
 ret 0
 end
-n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+n = load_bytes path at_blend_bytes 0 len blend_bytes len blend_bytes
 if eq n 0
 ret 0
 end
@@ -709,7 +724,7 @@ if gt count len file_chunk
 count = len file_chunk
 end
 if ne loading 0
-unused = send3 data copy_range ulong libptr file_chunk 0 count p count
+unused = send3 data copy_range at_file_chunk 0 count p count
 for j ulong count
 put project_bytes add p j get file_chunk j
 end
@@ -717,7 +732,7 @@ else
 for j ulong count
 put file_chunk j get project_bytes add p j
 end
-unused = send2 data append_chunk ulong libptr file_chunk 0 count count
+unused = send2 data append_chunk at_file_chunk 0 count count
 end
 p = add p count
 end
@@ -737,72 +752,9 @@ transfer_project data n 1
 ret n
 end
 
-fn compression_symbol handle ulong name view uchar * to ulong
-reg 0 handle
-reg 8 pack_c name
-ret invoke ulong libfn 1
-end
-
-note LP64 z_stream on macOS. Inflate a single gzip member, including its CRC and size trailer.
-fn stream_set offset ulong word ulong to void
-for j ulong 8
-put zstream add offset j uchar and shr word mul 8 j 255
-end
-end
-
-fn stream_get offset ulong to ulong
-word = ulong 0
-for j ulong 8
-word = or word shl ulong get zstream add offset j mul 8 j
-end
-ret word
-end
-
-fn decode_gzip n ulong to ulong
-if eq get gzip_handle 0 0
-put gzip_handle 0 framework gzip_library
-end
-h = get gzip_handle 0
-if eq h 0
-ret NO_SLOT
-end
-zinit = compression_symbol h gzip_init
-zrun = compression_symbol h gzip_inflate
-zfinish = compression_symbol h gzip_end
-zversion = compression_symbol h gzip_version
-if or or eq zinit 0 eq zrun 0 or eq zfinish 0 eq zversion 0
-ret NO_SLOT
-end
-for j ulong len zstream
-put zstream j uchar 0
-end
-stream_set 0 ulong libptr compressed_bytes 0 n
-stream_set 8 n
-stream_set 24 ulong libptr blend_bytes 0 len blend_bytes
-stream_set 32 len blend_bytes
-ptr = ulong libptr zstream 0 len zstream
-v = invoke zversion
-reg 0 ptr
-reg 8 31
-reg 16 v
-reg 24 len zstream
-if ne invoke zinit 0
-ret 0
-end
-reg 0 ptr
-reg 8 4
-result = invoke zrun
-reg 0 ptr
-ended = invoke zfinish
-if or ne ended 0 or ne result 1 ne stream_get 16 n
-ret 0
-end
-ret stream_get 40
-end
-
-note Optional host decompression only. Use the installed library by absolute path, never execute a file command.
+note Packed files are unpacked by decode_gzip and decode_zstd, which each system has its own version of.
 fn read_blender_file path ulong to ulong
-n = load_bytes path ulong libptr blend_bytes 0 len blend_bytes len blend_bytes
+n = load_bytes path at_blend_bytes 0 len blend_bytes len blend_bytes
 if lt n 4
 ret 0
 end
@@ -816,25 +768,7 @@ end
 if gzip
 ret decode_gzip n
 end
-if eq get zstd_handle 0 0
-put zstd_handle 0 framework zstd_library
-end
-if eq get zstd_handle 0 0
-ret NO_SLOT
-end
-decode_fn = compression_symbol get zstd_handle 0 zstd_decode
-if eq decode_fn 0
-ret NO_SLOT
-end
-reg 0 ulong libptr blend_bytes 0 len blend_bytes
-reg 8 len blend_bytes
-reg 16 ulong libptr compressed_bytes 0 n
-reg 24 n
-out_size = invoke decode_fn
-if gt out_size len blend_bytes
-ret 0
-end
-ret out_size
+ret decode_zstd n
 end
 
 fn file_action tag ulong to void
@@ -906,13 +840,7 @@ put io_result 1 n
 ret
 end
 if eq tag 77
-n = pack_scene
-if eq read_scene n 0 1
-data = make_obj cls mutable_data
-transfer_project data n 0
-ok = save_bytes data path
-unused = send0 data release_obj
-end
+ok = save_scene path
 status file_error
 if eq ok 1
 status saved_project

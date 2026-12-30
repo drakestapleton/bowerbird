@@ -1,0 +1,1191 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The Linux side of the window, part 3: paint. Boxes, lines, letters and pictures into the window's own pixels.
+note Everything outside this file measures in points from the bottom left, as the app does. Here it is pixels from the top left.
+global screen_px uchar *
+note 0 width, 1 height in pixels
+global fb_size ulong 2
+note Nothing is painted outside this box: left, top, right, bottom.
+global clip long 4
+note Pixels per point.
+global kit_scale f64 1
+note ---- shapes: the area each pixel is covered, from signed edges ----
+const RAS_MAX ulong 16777216
+global ras f32 16777216
+global ras_w ulong 1
+global ras_h ulong 1
+note Letters: two font files as they come, and where their tables are.
+global font_file uchar 1048576
+note Per font: 0 there, 1 start, 2 units per em, 3 long offsets, 4 loca, 5 glyf, 6 hmtx, 7 wide metrics, 8 cmap format 4, 9 ascent, 10 descent, 11 gap, 12 glyphs
+global font_at long 32
+note Glyphs already drawn: key, place, width, height, left, top.
+const GLYPHS ulong 8192
+global gl_key ulong 8192
+global gl_at ulong 8192
+global gl_box int 32768
+global gl_bytes uchar 8388608
+global gl_top ulong 1
+global gl_n ulong 1
+
+fn k_long x f64 to long
+note The nearest whole number.
+if lt x 0.0f64
+ret long sub x 0.5f64
+end
+ret long add x 0.5f64
+end
+
+fn k_floor x f64 to long
+n = long x
+if lt x f64 n
+n = sub n 1
+end
+ret n
+end
+
+fn k_low a long b long to long
+if lt a b
+ret a
+end
+ret b
+end
+
+fn k_high a long b long to long
+if gt a b
+ret a
+end
+ret b
+end
+
+fn fb_make w ulong h ulong to void
+r = enlarge screen_px mul mul w h 4
+if ne r 0
+n = write 2 k_full 0 len k_full
+exit 12
+end
+put fb_size 0 w
+put fb_size 1 h
+end
+
+fn clip_all to void
+put clip 0 0
+put clip 1 0
+put clip 2 long get fb_size 0
+put clip 3 long get fb_size 1
+end
+
+note Mix colour rgb into the pixel at p with strength a of 0 to 255.
+fn mix p ulong rgb ulong a ulong to void
+if ge a 255
+put screen_px p uchar and rgb 255
+put screen_px add p 1 uchar and shr rgb 8 255
+put screen_px add p 2 uchar shr rgb 16
+ret
+end
+b = sub 255 a
+put screen_px p uchar div add add mul and rgb 255 a mul ulong get screen_px p b 127 255
+put screen_px add p 1 uchar div add add mul and shr rgb 8 255 a mul ulong get screen_px add p 1 b 127 255
+put screen_px add p 2 uchar div add add mul shr rgb 16 a mul ulong get screen_px add p 2 b 127 255
+end
+
+fn fill_box x0 long y0 long x1 long y1 long rgb ulong a ulong to void
+l = k_high x0 get clip 0
+t = k_high y0 get clip 1
+r = k_low x1 get clip 2
+b = k_low y1 get clip 3
+if or ge l r ge t b
+ret
+end
+w = get fb_size 0
+n = ulong sub r l
+if ge a 255
+c0 = uchar and rgb 255
+c1 = uchar and shr rgb 8 255
+c2 = uchar shr rgb 16
+for j ulong ulong sub b t bound 65536
+p = mul add mul add ulong t j w ulong l 4
+for i ulong n bound 65536
+put screen_px p c0
+put screen_px add p 1 c1
+put screen_px add p 2 c2
+p = add p 4
+end
+end
+ret
+end
+for j ulong ulong sub b t bound 65536
+p = mul add mul add ulong t j w ulong l 4
+for i ulong n bound 65536
+mix p rgb a
+p = add p 4
+end
+end
+end
+
+note A box with round corners. line above 0 paints only an edge that wide.
+fn round_box x f64 y f64 w f64 h f64 r f64 rgb ulong to void
+round_edge x y w h r 0.0f64
+round_paint rgb 255
+end
+global rb f64 6
+
+fn round_edge x f64 y f64 w f64 h f64 r f64 line f64 to void
+put rb 0 x
+put rb 1 y
+put rb 2 w
+put rb 3 h
+put rb 4 fmin r fmul_half fmin w h
+put rb 5 line
+end
+
+fn fmul_half x f64 to f64
+ret mul x 0.5f64
+end
+
+fn round_paint rgb ulong a ulong to void
+x = get rb 0
+y = get rb 1
+w = get rb 2
+h = get rb 3
+r = get rb 4
+line = get rb 5
+if and eq r 0.0f64 eq line 0.0f64
+fill_box k_long x k_long y k_long add x w k_long add y h rgb a
+ret
+end
+l = k_high k_floor x get clip 0
+t = k_high k_floor y get clip 1
+rr = k_low add k_floor add x w 1 get clip 2
+bb = k_low add k_floor add y h 1 get clip 3
+if or ge l rr ge t bb
+ret
+end
+cx = add x mul w 0.5f64
+cy = add y mul h 0.5f64
+hw = sub mul w 0.5f64 r
+hh = sub mul h 0.5f64 r
+fw = get fb_size 0
+for j ulong ulong sub bb t bound 65536
+qy = sub fabs sub add f64 add t long j 0.5f64 cy hh
+p = mul add mul add ulong t j fw ulong l 4
+for i ulong ulong sub rr l bound 65536
+qx = sub fabs sub add f64 add l long i 0.5f64 cx hw
+d = fmax qx qy
+if and gt qx 0.0f64 gt qy 0.0f64
+d = fsqrt add mul qx qx mul qy qy
+end
+d = sub d r
+v = fmin 1.0f64 fmax 0.0f64 sub 0.5f64 d
+if gt line 0.0f64
+v = sub v fmin 1.0f64 fmax 0.0f64 sub 0.5f64 add d line
+end
+if gt v 0.003f64
+mix p rgb ulong mul f64 a v
+end
+p = add p 4
+end
+end
+end
+
+note ---- covered area. Edges may go up or down; what they enclose is filled ----
+fn ras_start w ulong h ulong to bool
+if or gt w 16384 gt mul add w 2 add h 1 RAS_MAX
+ret false
+end
+put ras_w 0 w
+put ras_h 0 h
+for i ulong mul add w 2 add h 1 bound 16777216
+put ras i 0.0f32
+end
+ret true
+end
+
+fn ras_add i ulong v f64 to void
+put ras i add get ras i f32 v
+end
+
+fn ras_line ax f64 ay f64 bx f64 by f64 to void
+if eq ay by
+ret
+end
+dir = 1.0f64
+x0 = ax
+y0 = ay
+x1 = bx
+y1 = by
+if gt ay by
+dir = -1.0f64
+x0 = bx
+y0 = by
+x1 = ax
+y1 = ay
+end
+wide = f64 get ras_w 0
+high = f64 get ras_h 0
+slope = div sub x1 x0 sub y1 y0
+if lt y0 0.0f64
+x0 = sub x0 mul y0 slope
+y0 = 0.0f64
+end
+y1 = fmin y1 high
+if ge y0 y1
+ret
+end
+row = add get ras_w 0 2
+x = x0
+first = ulong y0
+last = ulong y1
+if eq f64 last y1
+last = sub last 1
+end
+for k ulong add 1 sub last first bound 65536
+j = add first k
+top = fmax y0 f64 j
+low = fmin y1 f64 add j 1
+dy = sub low top
+xn = add x mul slope dy
+d = mul dy dir
+xa = fmin x xn
+xb = fmax x xn
+x = xn
+xa = fmin wide fmax 0.0f64 xa
+xb = fmin wide fmax 0.0f64 xb
+line = mul j row
+i0 = ulong xa
+i1 = ulong xb
+if eq i0 i1
+mid = sub mul add xa xb 0.5f64 f64 i0
+ras_add add line i0 mul d sub 1.0f64 mid
+ras_add add add line i0 1 mul d mid
+else
+s = div 1.0f64 sub xb xa
+fa = sub xa f64 i0
+a0 = mul mul 0.5f64 s mul sub 1.0f64 fa sub 1.0f64 fa
+ras_add add line i0 mul d a0
+fb1 = sub xb f64 i1
+am = mul mul 0.5f64 s mul fb1 fb1
+if eq i1 add i0 1
+ras_add add line i1 mul d sub sub 1.0f64 a0 am
+ras_add add add line i1 1 mul d am
+else
+a1 = mul s sub 1.5f64 fa
+ras_add add add line i0 1 mul d sub a1 a0
+for m ulong sub sub i1 i0 2 bound 65536
+ras_add add add add line i0 2 m mul d s
+end
+a2 = add a1 mul f64 sub sub i1 i0 2 s
+ras_add add line i1 mul d sub sub 1.0f64 a2 am
+ras_add add add line i1 1 mul d am
+end
+end
+end
+end
+
+fn ras_curve ax f64 ay f64 cx f64 cy f64 bx f64 by f64 to void
+bend = add fabs add sub ax mul 2.0f64 cx bx fabs add sub ay mul 2.0f64 cy by
+n = add 1 ulong fsqrt mul bend 2.0f64
+if gt n 32
+n = 32
+end
+px = ax
+py = ay
+for i ulong n
+t = div f64 add i 1 f64 n
+u = sub 1.0f64 t
+qx = add add mul mul u u ax mul mul mul 2.0f64 u t cx mul mul t t bx
+qy = add add mul mul u u ay mul mul mul 2.0f64 u t cy mul mul t t by
+ras_line px py qx qy
+px = qx
+py = qy
+end
+end
+
+note Turn the edges into strengths. After this ras holds 0 to 255 in its first w places of each row.
+fn ras_done to void
+row = add get ras_w 0 2
+for j ulong get ras_h 0 bound 65536
+sum = 0.0f32
+p = mul j row
+for i ulong get ras_w 0 bound 65536
+sum = add sum get ras add p i
+put ras add p i fmin 255.0f32 mul fabs sum 255.0f32
+end
+end
+end
+
+note ---- lines for the small pictures on buttons. Each piece turns the same way round, so pieces may overlap ----
+global pen f64 4
+note 0 left, 1 top, 2 pixels per unit, 3 half the line's width in pixels
+
+fn pen_quad ax f64 ay f64 bx f64 by f64 to void
+dx = sub bx ax
+dy = sub by ay
+n = fsqrt add mul dx dx mul dy dy
+if lt n 0.0001f64
+ret
+end
+hx = mul div dx n get pen 3
+hy = mul div dy n get pen 3
+ras_line add ax hy sub ay hx add bx hy sub by hx
+ras_line add bx hy sub by hx sub bx hy add by hx
+ras_line sub bx hy add by hx sub ax hy add ay hx
+ras_line sub ax hy add ay hx add ax hy sub ay hx
+end
+
+note Sine and cosine for whole degrees come from the app's own fsin and fcos.
+fn pen_disc x f64 y f64 r f64 to void
+n = ulong 20
+px = add x r
+py = y
+for i ulong n
+a = mul f64 add i 1 0.314159265358979f64
+qx = add x mul r fcos a
+qy = add y mul r fsin a
+ras_line px py qx qy
+px = qx
+py = qy
+end
+end
+
+note Small drawings on a grid of 24, first row at the top:
+note L x y x y ... a line, P x y ... a filled shape, O x y r a ring, D x y r a disc, A x y r from to part of a ring in degrees, W n the line's width in tenths.
+text KIT_ICONS "sun.max L 12 2 12 4 L 12 20 12 22 L 2 12 4 12 L 20 12 22 12 L 5 5 6 6 L 18 18 19 19 L 5 19 6 18 L 18 6 19 5 O 12 12 4|moon.stars.fill P 15 3 11 4 8 7 7 11 8 16 11 19 16 20 20 18 15 17 12 14 11 10 12 6 D 18 6 1 D 20 11 1|sun.horizon.fill L 2 19 22 19 P 6 16 7 13 9 11 12 10 15 11 17 13 18 16 L 12 4 12 7 L 4 8 6 10 L 20 8 18 10|cube L 12 3 20 7 20 16 12 21 4 16 4 7 12 3 L 4 7 12 11 20 7 L 12 11 12 21|cube.transparent L 12 3 20 7 20 16 12 21 4 16 4 7 12 3 W 10 L 4 7 12 11 20 7 L 12 11 12 21 L 4 16 12 12 20 16 L 12 3 12 12|globe O 12 12 9 L 3 12 21 12 L 12 3 9 7 8 12 9 17 12 21 15 17 16 12 15 7 12 3|cylinder L 5 6 5 18 L 19 6 19 18 L 5 6 8 4 12 3 16 4 19 6 16 8 12 9 8 8 5 6 L 5 18 8 20 12 21 16 20 19 18|trash L 4 6 20 6 L 9 6 9 3 15 3 15 6 L 6 6 7 21 17 21 18 6 L 10 10 10 17 L 14 10 14 17|arrow.uturn.backward L 9 4 4 9 9 14 L 4 9 15 9 19 11 20 15 18 19 14 20 9 20|arrow.uturn.forward L 15 4 20 9 15 14 L 20 9 9 9 5 11 4 15 6 19 10 20 15 20|eye L 2 12 6 7 12 5 18 7 22 12 18 17 12 19 6 17 2 12 O 12 12 3|eye.slash L 2 12 6 7 12 5 18 7 22 12 18 17 12 19 6 17 2 12 O 12 12 3 L 4 3 20 21|rotate.3d L 12 3 8 7 7 12 8 17 12 21 16 17 17 12 16 7 12 3 L 3 12 7 9 12 8 17 9 21 12 17 15 14 16 L 16 13 13 16 16 19|arrow.up.and.down.and.arrow.left.and.right L 12 2 12 22 L 2 12 22 12 L 9 5 12 2 15 5 L 9 19 12 22 15 19 L 5 9 2 12 5 15 L 19 9 22 12 19 15|arrow.triangle.2.circlepath A 12 12 8 200 340 A 12 12 8 20 160 P 22 6 21 12 16 9 P 2 18 3 12 8 15|arrow.up.left.and.arrow.down.right L 4 4 20 20 L 4 11 4 4 11 4 L 20 13 20 20 13 20|point.3.connected.trianglepath.dotted L 12 5 5 18 19 18 12 5 D 12 5 3 D 5 18 3 D 19 18 3|plus.magnifyingglass O 10 10 7 L 15 15 21 21 L 7 10 13 10 L 10 7 10 13|minus.magnifyingglass O 10 10 7 L 15 15 21 21 L 7 10 13 10|viewfinder L 3 8 3 3 8 3 L 16 3 21 3 21 8 L 21 16 21 21 16 21 L 8 21 3 21 3 16 L 12 8 12 16 L 8 12 16 12|chevron.left L 15 4 7 12 15 20|chevron.right L 9 4 17 12 9 20|chevron.up L 4 15 12 7 20 15|chevron.down L 4 9 12 17 20 9|grid L 3 3 21 3 21 21 3 21 3 3 L 9 3 9 21 L 15 3 15 21 L 3 9 21 9 L 3 15 21 15|camera.fill P 2 7 7 7 9 4 15 4 17 7 22 7 22 20 2 20 W 14 C 12 13 4|play.fill P 6 3 21 12 6 21|pause.fill P 5 4 10 4 10 20 5 20 P 14 4 19 4 19 20 14 20|backward.end.fill P 20 4 20 20 8 12 P 4 4 7 4 7 20 4 20|forward.end.fill P 4 4 16 12 4 20 P 17 4 20 4 20 20 17 20|checkmark W 26 L 4 13 10 19 20 5|circle.lefthalf.filled O 12 12 9 P 12 3 8 4 5 7 3 12 5 17 8 20 12 21|circle.fill D 12 12 9|square.3.layers.3d L 12 3 21 8 12 13 3 8 12 3 L 3 12 12 17 21 12 L 3 16 12 21 21 16|arrow.counterclockwise A 12 13 8 -60 210 P 3 3 11 5 5 10|move.3d L 12 13 12 3 L 9 6 12 3 15 6 L 12 13 21 18 L 17 19 21 18 20 14 L 12 13 3 18 L 4 14 3 18 7 19|sparkles P 10 4 12 11 19 13 12 15 10 22 8 15 1 13 8 11 P 19 1 20 4 23 5 20 6 19 9 18 6 15 5 18 4|diamond.fill P 12 3 21 12 12 21 3 12|minus.diamond L 12 3 21 12 12 21 3 12 12 3 L 8 12 16 12|folder L 3 6 3 19 21 19 21 7 12 7 10 5 3 5 3 6|square.and.arrow.down L 8 9 4 9 4 21 20 21 20 9 16 9 L 12 2 12 15 L 8 11 12 15 16 11|lightbulb L 9 18 15 18 L 10 21 14 21 L 9 15 6 12 6 7 9 4 12 3 15 4 18 7 18 12 15 15 9 15|light.beacon.max P 7 20 9 9 15 9 17 20 L 5 21 19 21 L 12 2 12 5 L 4 5 7 8 L 20 5 17 8|pencil.tip L 12 3 7 14 9 21 15 21 17 14 12 3 L 12 3 12 12 D 12 14 2|bolt P 14 2 5 13 11 13 9 22 19 10 13 10|ruler L 3 15 15 3 21 9 9 21 3 15 L 7 11 9 13 L 11 7 13 9|film L 3 4 21 4 21 20 3 20 3 4 L 7 4 7 20 L 17 4 17 20 L 3 9 7 9 L 3 15 7 15 L 17 9 21 9 L 17 15 21 15|water.waves L 2 8 6 5 10 8 14 5 18 8 22 5 L 2 14 6 11 10 14 14 11 18 14 22 11 L 2 20 6 17 10 20 14 17 18 20 22 17|photo L 3 4 21 4 21 20 3 20 3 4 L 3 17 9 11 14 16 17 13 21 17 D 16 9 2|paintbrush.pointed.fill P 21 2 22 3 14 13 11 10 P 10 11 13 14 11 19 3 21 5 18 6 13|triangle L 12 4 21 20 3 20 12 4|scissors L 7 8 20 18 L 7 16 20 6 O 5 6 3 O 5 18 3|textformat L 2 19 8 5 14 19 L 4 14 12 14 O 18 16 3 L 21 12 21 19|slider.horizontal.3 L 3 6 21 6 L 3 12 21 12 L 3 18 21 18 D 8 6 3 D 16 12 3 D 10 18 3|paperplane L 21 3 3 10 10 14 14 21 21 3 L 21 3 10 14|bird P 2 9 7 6 11 8 15 13 22 14 16 17 10 17 6 13 6 10 L 11 17 10 21 L 14 17 14 21 D 7 9 1|tree P 12 2 19 12 5 12 P 12 7 21 18 3 18 L 12 18 12 22|mountain.2 P 1 20 9 6 17 20 P 13 11 16 7 23 20 18 20|"
+
+fn icon_find o ulong to ulong
+note The place after the name in KIT_ICONS, or 0.
+a = ulong 0
+n = kf o 1
+for i ulong len KIT_ICONS bound 65536
+if eq get KIT_ICONS i 124
+if gt add a n i
+a = add i 1
+continue
+end
+same = eq get KIT_ICONS add a n 32
+for j ulong n
+if ne get KIT_ICONS add a j k_byte o j
+same = false
+break
+end
+end
+if same
+ret add add a n 1
+end
+a = add i 1
+end
+end
+ret 0
+end
+global icon_p ulong 1
+
+fn icon_more to bool
+c = get KIT_ICONS get icon_p 0
+ret or eq c 45 and ge c 48 le c 57
+end
+
+fn icon_number to f64
+p = get icon_p 0
+minus = eq get KIT_ICONS p 45
+if minus
+p = add p 1
+end
+v = ulong 0
+while true bound 8
+c = get KIT_ICONS p
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+p = add p 1
+end
+if eq get KIT_ICONS p 32
+p = add p 1
+end
+put icon_p 0 p
+if minus
+ret neg f64 v
+end
+ret f64 v
+end
+
+fn pen_x to f64
+ret mul icon_number get pen 2
+end
+
+note Paint drawing o (a name) in a square of s pixels at x y.
+fn draw_icon o ulong x f64 y f64 s f64 rgb ulong to void
+p = icon_find o
+if eq p 0
+ret
+end
+size = add ulong s 2
+if not ras_start size size
+ret
+end
+fr_x = sub x f64 k_floor x
+fy = sub y f64 k_floor y
+put pen 2 div s 24.0f64
+put pen 3 mul get pen 2 0.95f64
+put icon_p 0 p
+for turn ulong 64
+c = get KIT_ICONS get icon_p 0
+if eq c 124
+break
+end
+put icon_p 0 add get icon_p 0 2
+if eq c 87
+put pen 3 mul mul icon_number 0.05f64 get pen 2
+continue
+end
+if or eq c 76 eq c 80
+sx = add pen_x fr_x
+sy = add pen_x fy
+px = sx
+py = sy
+if eq c 76
+pen_disc px py get pen 3
+end
+while icon_more bound 64
+qx = add pen_x fr_x
+qy = add pen_x fy
+if eq c 76
+pen_quad px py qx qy
+pen_disc qx qy get pen 3
+else
+ras_line px py qx qy
+end
+px = qx
+py = qy
+end
+if eq c 80
+ras_line px py sx sy
+end
+continue
+end
+cx = add pen_x fr_x
+cy = add pen_x fy
+r = pen_x
+if eq c 68
+pen_disc cx cy r
+end
+if eq c 67
+note A hole: a disc the other way round.
+pa = add cx r
+p_b = cy
+for i ulong 20
+a = mul f64 add i 1 -0.314159265358979f64
+qa = add cx mul r fcos a
+qb = add cy mul r fsin a
+ras_line pa p_b qa qb
+pa = qa
+p_b = qb
+end
+end
+if or eq c 79 eq c 65
+from = 0.0f64
+until = 360.0f64
+if eq c 65
+from = icon_number
+until = icon_number
+end
+steps = ulong 28
+a = mul from 0.0174532925199433f64
+pa = add cx mul r fcos a
+p_b = add cy mul r fsin a
+for i ulong steps
+a = mul add from mul div f64 add i 1 f64 steps sub until from 0.0174532925199433f64
+qa = add cx mul r fcos a
+qb = add cy mul r fsin a
+pen_quad pa p_b qa qb
+pen_disc qa qb get pen 3
+pa = qa
+p_b = qb
+end
+end
+end
+ras_done
+ras_paint k_floor x k_floor y rgb
+end
+
+fn ras_paint x long y long rgb ulong to void
+row = add get ras_w 0 2
+for j ulong get ras_h 0 bound 65536
+yy = add y long j
+if or lt yy get clip 1 ge yy get clip 3
+continue
+end
+for i ulong get ras_w 0 bound 65536
+xx = add x long i
+if or lt xx get clip 0 ge xx get clip 2
+continue
+end
+v = ulong get ras add mul j row i
+if gt v 0
+mix mul add mul ulong yy get fb_size 0 ulong xx 4 rgb v
+end
+end
+end
+end
+
+note ---- letters ----
+fn ft8 a long to long
+ret long get font_file a
+end
+
+fn ft16 a long to long
+ret add mul ft8 a 256 ft8 add a 1
+end
+
+fn ft16s a long to long
+v = ft16 a
+if ge v 32768
+ret sub v 65536
+end
+ret v
+end
+
+fn ft32 a long to long
+ret add mul ft16 a 65536 ft16 add a 2
+end
+
+fn ft f ulong i ulong to long
+ret get font_at add mul f 16 i
+end
+
+fn ft_table f ulong tag long to long
+s = ft f 1
+n = ft16 add s 4
+for i long n bound 64
+a = add add s 12 mul i 16
+if eq ft32 a tag
+ret add s ft32 add a 8
+end
+end
+ret 0
+end
+
+note Font f is n bytes at a of font_file.
+fn font_open f ulong a long to bool
+b = mul f 16
+put font_at add b 1 a
+if ne ft32 a 65536
+ret false
+end
+head = ft_table f 1751474532
+hhea = ft_table f 1751672161
+maxp = ft_table f 1835104368
+cmap = ft_table f 1668112752
+put font_at add b 4 ft_table f 1819239265
+put font_at add b 5 ft_table f 1735162214
+put font_at add b 6 ft_table f 1752003704
+if or eq head 0 or eq hhea 0 or eq maxp 0 or eq cmap 0 or eq ft f 4 0 or eq ft f 5 0 eq ft f 6 0
+ret false
+end
+put font_at add b 2 ft16 add head 18
+put font_at add b 3 ft16 add head 50
+put font_at add b 9 ft16s add hhea 4
+put font_at add b 10 ft16s add hhea 6
+put font_at add b 11 ft16s add hhea 8
+put font_at add b 7 ft16 add hhea 34
+put font_at add b 12 ft16 add maxp 4
+n = ft16 add cmap 2
+for i long n bound 64
+s = add cmap ft32 add add cmap 8 mul i 8
+if eq ft16 s 4
+put font_at add b 8 s
+end
+end
+if eq ft f 8 0
+ret false
+end
+put font_at b 1
+ret true
+end
+
+fn glyph_of f ulong c ulong to ulong
+if gt c 65535
+ret 0
+end
+s = ft f 8
+code = long c
+seg = ft16 add s 6
+note Half the segments at a time.
+lo = long 0
+hi = div seg 2
+while lt lo hi bound 32
+m = div add lo hi 2
+if lt ft16 add add s 14 mul m 2 code
+lo = add m 1
+else
+hi = m
+end
+end
+if ge lo div seg 2
+ret 0
+end
+a = add add s 16 add seg mul lo 2
+first = ft16 a
+if lt code first
+ret 0
+end
+delta = ft16 add a seg
+place_at = add a mul seg 2
+span = ft16 place_at
+if eq span 0
+ret ulong and add code delta 65535
+end
+g = ft16 add add place_at span mul sub code first 2
+if eq g 0
+ret 0
+end
+ret ulong and add g delta 65535
+end
+
+fn glyph_wide f ulong g ulong to f64
+i = long g
+n = ft f 7
+if ge i n
+i = sub n 1
+end
+ret div f64 ft16 add ft f 6 mul i 4 f64 ft f 2
+end
+
+fn glyph_data f ulong g ulong to long
+note Where the outline starts, or 0 for an empty letter.
+i = long g
+if ge i ft f 12
+ret 0
+end
+a = long 0
+b = long 0
+if eq ft f 3 0
+a = mul ft16 add ft f 4 mul i 2 2
+b = mul ft16 add ft f 4 mul add i 1 2 2
+else
+a = ft32 add ft f 4 mul i 4
+b = ft32 add ft f 4 mul add i 1 4
+end
+if eq a b
+ret 0
+end
+ret add ft f 5 a
+end
+note Points of one letter: x, y, and whether the point is on the line.
+global gp_x f64 1024
+global gp_y f64 1024
+global gp_on uchar 1024
+note How the letter is placed: x scale, xy, yx, y scale, x, y
+global gp_m f64 6
+
+note Add the edges of letter g, scaled by k, with its left edge and base line at ox oy.
+fn glyph_edges f ulong g ulong k f64 ox f64 oy f64 depth ulong to void
+a = glyph_data f g
+if eq a 0
+ret
+end
+parts = ft16s a
+if ge parts 0
+glyph_simple a parts k ox oy
+ret
+end
+if ge depth 4
+ret
+end
+a = add a 10
+for turn ulong 16
+flags = ft16 a
+g2 = ulong ft16 add a 2
+a = add a 4
+dx = 0.0f64
+dy = 0.0f64
+if ne and flags 1 0
+dx = f64 ft16s a
+dy = f64 ft16s add a 2
+a = add a 4
+else
+vx = ft8 a
+vy = ft8 add a 1
+if ge vx 128
+vx = sub vx 256
+end
+if ge vy 128
+vy = sub vy 256
+end
+dx = f64 vx
+dy = f64 vy
+a = add a 2
+end
+k2 = k
+if ne and flags 8 0
+k2 = mul k div f64 ft16s a 16384.0f64
+a = add a 2
+end
+if ne and flags 64 0
+a = add a 4
+end
+if ne and flags 128 0
+a = add a 8
+end
+glyph_edges f g2 k2 add ox mul dx k sub oy mul dy k add depth 1
+if eq and flags 32 0
+break
+end
+end
+end
+
+fn glyph_simple a long parts long k f64 ox f64 oy f64 to void
+if eq parts 0
+ret
+end
+ends_at = add a 10
+n = ulong add 1 ft16 add ends_at mul sub parts 1 2
+if gt n 1024
+ret
+end
+p = add ends_at mul parts 2
+p = add add p 2 ft16 p
+i = ulong 0
+while lt i n bound 1024
+flag = uchar ft8 p
+p = add p 1
+again = ulong 0
+if ne and flag 8 0
+again = ulong ft8 p
+p = add p 1
+end
+for j ulong add again 1 bound 256
+if lt i n
+put gp_on i flag
+i = add i 1
+end
+end
+end
+v = long 0
+for j ulong n bound 1024
+flag = get gp_on j
+if ne and flag 2 0
+d = ft8 p
+p = add p 1
+if eq and flag 16 0
+d = neg d
+end
+v = add v d
+else
+if eq and flag 16 0
+v = add v ft16s p
+p = add p 2
+end
+end
+put gp_x j add ox mul f64 v k
+end
+v = 0
+for j ulong n bound 1024
+flag = get gp_on j
+if ne and flag 4 0
+d = ft8 p
+p = add p 1
+if eq and flag 32 0
+d = neg d
+end
+v = add v d
+else
+if eq and flag 32 0
+v = add v ft16s p
+p = add p 2
+end
+end
+put gp_y j sub oy mul f64 v k
+end
+first = ulong 0
+for c long parts bound 1024
+last = ulong ft16 add ends_at mul c 2
+if and ge last add first 1 lt last n
+glyph_loop first last
+end
+first = add last 1
+end
+end
+
+fn glyph_loop first ulong last ulong to void
+count = add 1 sub last first
+note Start on a point that lies on the line, or halfway between two that do not.
+sx = get gp_x first
+sy = get gp_y first
+from = ulong 1
+if eq and get gp_on first 1 0
+if ne and get gp_on last 1 0
+sx = get gp_x last
+sy = get gp_y last
+else
+sx = mul 0.5f64 add sx get gp_x last
+sy = mul 0.5f64 add sy get gp_y last
+end
+from = 0
+end
+px = sx
+py = sy
+cx = 0.0f64
+cy = 0.0f64
+held = false
+for j ulong sub count from bound 1024
+i = add add first from j
+x = get gp_x i
+y = get gp_y i
+if ne and get gp_on i 1 0
+if held
+ras_curve px py cx cy x y
+else
+ras_line px py x y
+end
+px = x
+py = y
+held = false
+else
+if held
+mx = mul 0.5f64 add cx x
+my = mul 0.5f64 add cy y
+ras_curve px py cx cy mx my
+px = mx
+py = my
+end
+cx = x
+cy = y
+held = true
+end
+end
+if held
+ras_curve px py cx cy sx sy
+else
+ras_line px py sx sy
+end
+end
+
+note The next letter of text o at byte i: its number in letter_now 0 and the next byte in letter_now 1.
+global letter_now ulong 2
+fn next_letter o ulong i ulong to void
+n = kf o 1
+c = ulong k_byte o i
+more = ulong 0
+if ge c 240
+more = 3
+c = and c 7
+else
+if ge c 224
+more = 2
+c = and c 15
+else
+if ge c 192
+more = 1
+c = and c 31
+end
+end
+end
+p = add i 1
+for j ulong more
+if lt p n
+c = or shl c 6 and ulong k_byte o p 63
+p = add p 1
+end
+end
+put letter_now 0 c
+put letter_now 1 p
+end
+
+fn font_face font_o ulong to ulong
+if and ge kff font_o 1 0.25f64 ne ft 1 0 0
+ret 1
+end
+ret 0
+end
+
+note Width in points of text o in font font_o, up to byte last.
+fn text_wide o ulong font_o ulong last ulong to f64
+f = font_face font_o
+w = 0.0f64
+i = ulong 0
+while lt i last bound 65536
+next_letter o i
+w = add w glyph_wide f glyph_of f get letter_now 0
+i = get letter_now 1
+end
+ret mul w kff font_o 0
+end
+
+fn font_up font_o ulong to f64
+f = font_face font_o
+ret mul kff font_o 0 div f64 ft f 9 f64 ft f 2
+end
+
+fn font_down font_o ulong to f64
+f = font_face font_o
+ret mul kff font_o 0 div f64 neg ft f 10 f64 ft f 2
+end
+
+note The drawn letter at a quarter-pixel place, kept for the next time.
+fn glyph_get f ulong g ulong px f64 quarter ulong to ulong
+key = add 1 add mul add mul add mul g 4 quarter 2 f 65536 ulong mul px 16.0f64
+h = and xor key shr mul key 11400714819323198485 40 sub GLYPHS 1
+while ne get gl_key h 0 bound 8192
+if eq get gl_key h key
+ret h
+end
+h = and add h 1 sub GLYPHS 1
+end
+k = div px f64 ft f 2
+a = glyph_data f g
+x0 = long 0
+y0 = long 0
+w = long 0
+high = long 0
+if ne a 0
+shift = mul f64 quarter 0.25f64
+x0 = k_floor add mul f64 ft16s add a 2 k shift
+y0 = k_floor neg mul f64 ft16s add a 8 k
+w = add 2 sub k_floor add mul f64 ft16s add a 6 k shift x0
+high = add 2 sub k_floor neg mul f64 ft16s add a 4 k y0
+end
+n = ulong mul w high
+if or gt add get gl_top 0 n len gl_bytes gt get gl_n 0 6000
+for i ulong GLYPHS
+put gl_key i 0
+end
+put gl_top 0 0
+put gl_n 0 0
+ret glyph_get f g px quarter
+end
+put gl_key h key
+put gl_at h get gl_top 0
+put gl_box mul h 4 int x0
+put gl_box add mul h 4 1 int y0
+put gl_box add mul h 4 2 int w
+put gl_box add mul h 4 3 int high
+put gl_n 0 add get gl_n 0 1
+if gt n 0
+ok = ras_start ulong w ulong high
+if ok
+glyph_edges f g k sub mul f64 quarter 0.25f64 f64 x0 f64 neg y0 0
+ras_done
+row = add ulong w 2
+t = get gl_top 0
+for j ulong ulong high bound 4096
+for i ulong ulong w bound 4096
+put gl_bytes add t add mul j ulong w i uchar get ras add mul j row i
+end
+end
+end
+put gl_top 0 add get gl_top 0 n
+end
+ret h
+end
+
+note Write text o (bytes from to last) with its left edge at x and its base line at y, in pixels.
+fn draw_text o ulong font_o ulong x f64 y f64 rgb ulong to void
+f = font_face font_o
+px = mul kff font_o 0 get kit_scale 0
+at_x = x
+base = k_long y
+i = ulong 0
+n = kf o 1
+fw = get fb_size 0
+right = f64 get clip 2
+while lt i n bound 65536
+next_letter o i
+i = get letter_now 1
+g = glyph_of f get letter_now 0
+if gt at_x right
+break
+end
+left = k_floor at_x
+q = ulong mul sub at_x f64 left 4.0f64
+h = glyph_get f g px q
+bx = add left long get gl_box mul h 4
+by = add base long get gl_box add mul h 4 1
+bw = long get gl_box add mul h 4 2
+bh = long get gl_box add mul h 4 3
+t = get gl_at h
+for j long bh bound 4096
+yy = add by j
+if or lt yy get clip 1 ge yy get clip 3
+continue
+end
+for m long bw bound 4096
+xx = add bx m
+if and ge xx get clip 0 lt xx get clip 2
+v = ulong get gl_bytes add t ulong add mul j bw m
+if gt v 0
+mix mul add mul ulong yy fw ulong xx 4 rgb v
+end
+end
+end
+end
+at_x = add at_x mul glyph_wide f g px
+end
+end
+
+global sp_from uint 8200
+global sp_to uint 8200
+global sp_a uint 8200
+global sp_b uint 8200
+note ---- pictures ----
+note Paint picture p (kind N_pixels: field 0 place, 3 width, 4 height, 5 bytes per pixel, 6 has clear parts) in the box x y w h.
+note Smaller pictures are averaged, larger ones are blended between pixels.
+fn draw_picture p ulong x f64 y f64 w f64 h f64 to void
+sw = kf p 3
+sh = kf p 4
+bpp = kf p 5
+base = kf p 0
+if or eq sw 0 or eq sh 0 or le w 0.0f64 le h 0.0f64
+ret
+end
+l = k_high k_long x get clip 0
+t = k_high k_long y get clip 1
+r = k_low k_long add x w get clip 2
+b = k_low k_long add y h get clip 3
+if or ge l r ge t b
+ret
+end
+kx_step = div f64 sw w
+ky_step = div f64 sh h
+n = ulong sub r l
+if gt n 8192
+ret
+end
+note For each column: the first source pixel and the share of each of up to 2 or more pixels, in 1/256.
+for i ulong n bound 8192
+c = mul sub add f64 add l long i 0.5f64 x kx_step
+pic_span i c kx_step sw
+end
+clear = ne kf p 6 0
+fw = get fb_size 0
+for j ulong ulong sub b t bound 65536
+c = mul sub add f64 add t long j 0.5f64 y ky_step
+pic_span 8192 c ky_step sh
+y0 = ulong get sp_from 8192
+y1 = ulong get sp_to 8192
+d = mul add mul add ulong t j fw ulong l 4
+if and eq y0 y1 and eq kx_step 1.0f64 not clear
+row = add base mul mul y0 sw bpp
+for i ulong n bound 8192
+a = add row mul ulong get sp_from i bpp
+put screen_px d get store add a 2
+put screen_px add d 1 get store add a 1
+put screen_px add d 2 get store a
+d = add d 4
+end
+continue
+end
+wy0 = ulong get sp_a 8192
+wy1 = ulong get sp_b 8192
+for i ulong n bound 8192
+x0 = ulong get sp_from i
+x1 = ulong get sp_to i
+wx0 = ulong get sp_a i
+wx1 = ulong get sp_b i
+s0 = ulong 0
+s1 = ulong 0
+s2 = ulong 0
+s3 = ulong 0
+total = ulong 0
+yy = y0
+while le yy y1 bound 65536
+wy = ulong 256
+if eq yy y0
+wy = wy0
+else
+if eq yy y1
+wy = wy1
+end
+end
+a = add base mul add mul yy sw x0 bpp
+xx = x0
+while le xx x1 bound 65536
+wx = ulong 256
+if eq xx x0
+wx = wx0
+else
+if eq xx x1
+wx = wx1
+end
+end
+q = mul wx wy
+if clear
+note Clear pixels weigh nothing in the colour.
+q2 = mul q ulong get store add a 3
+s3 = add s3 q2
+s0 = add s0 mul q2 ulong get store a
+s1 = add s1 mul q2 ulong get store add a 1
+s2 = add s2 mul q2 ulong get store add a 2
+else
+s0 = add s0 mul q ulong get store a
+s1 = add s1 mul q ulong get store add a 1
+s2 = add s2 mul q ulong get store add a 2
+end
+total = add total q
+a = add a bpp
+xx = add xx 1
+end
+yy = add yy 1
+end
+if clear
+if gt s3 0
+strength = div add s3 div total 2 total
+half = div s3 2
+mix d or shl div add s0 half s3 16 or shl div add s1 half s3 8 div add s2 half s3 strength
+end
+else
+half = div total 2
+put screen_px add d 2 uchar div add s0 half total
+put screen_px add d 1 uchar div add s1 half total
+put screen_px d uchar div add s2 half total
+end
+d = add d 4
+end
+end
+end
+
+fn pic_span i ulong c f64 step f64 size ulong to void
+last = f64 sub size 1
+if gt step 1.0f64
+lo = fmax 0.0f64 sub c mul step 0.5f64
+hi = fmin f64 size add c mul step 0.5f64
+a = ulong lo
+b = ulong fmin last hi
+put sp_from i uint a
+put sp_to i uint b
+if eq a b
+put sp_a i 256
+put sp_b i 256
+ret
+end
+put sp_a i uint mul sub f64 add a 1 lo 256.0f64
+put sp_b i uint mul sub hi f64 b 256.0f64
+if eq add get sp_a i get sp_b i 0
+put sp_a i 1
+end
+ret
+end
+if eq step 1.0f64
+a = uint fmin last fmax 0.0f64 c
+put sp_from i a
+put sp_to i a
+put sp_a i 256
+put sp_b i 256
+ret
+end
+m = fmin last fmax 0.0f64 sub c 0.5f64
+a = ulong m
+b = ulong fmin last f64 add a 1
+part_b = uint mul sub m f64 a 256.0f64
+put sp_from i uint a
+put sp_to i uint b
+if eq a b
+put sp_a i 256
+put sp_b i 256
+ret
+end
+put sp_a i sub 256 part_b
+put sp_b i part_b
+if eq part_b 0
+put sp_to i uint a
+end
+end

@@ -1,6 +1,375 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note English speech from a stock voice. No playback and no replacement of existing files.
+const MOST_TEXT ulong 65536
+const MOST_PLAIN ulong 524288
+const MOST_SPOKEN ulong 14400000
+note 14,400,000 bytes are five minutes.
+global script uchar 65536
+global plain uchar 524288
+global plain_n ulong 1
+global spoken uchar 14400000
+global spoken_n ulong 1
+text ones "zero     one      two      three    four     five     six      seven    eight    nine     ten      eleven   twelve   thirteen fourteen fifteen  sixteen  seventeeneighteen nineteen "
+text tens "twenty   thirty   forty    fifty    sixty    seventy  eighty   ninety   "
+text scales "billion  million  thousand hundred  point    percent  dollars  and      plus     equals   at       number   "
+text e_letters "Speech knows English letters, numbers and ordinary punctuation. Something else is in the text.\n"
+text e_model "The voice could not be read.\n"
+text e_save "The recording could not be saved. Nothing is written over an existing file.\n"
+text e_long "The recording can be five minutes long.\n"
+
+fn add_plain c uchar to void
+  n = get plain_n 0
+  if eq c 32
+    note One space between two words, none at the start.
+    if eq n 0
+      ret
+    end
+    if eq get plain sub n 1 32
+      ret
+    end
+  end
+  if lt n MOST_PLAIN
+    put plain n c
+    put plain_n 0 add n 1
+  end
+end
+
+fn add_word table view uchar * k ulong to void
+  add_plain 32
+  for i ulong 9
+    c = get table add mul k 9 i
+    if ne c 32
+      add_plain c
+    end
+  end
+end
+
+fn below_thousand v ulong to void
+  if ge v 100
+    add_word ones div v 100
+    add_word scales 3
+  end
+  r = rem v 100
+  if and gt r 0 lt r 20
+    add_word ones r
+  end
+  if ge r 20
+    add_word tens sub div r 10 2
+    if ne rem r 10 0
+      add_word ones rem r 10
+    end
+  end
+end
+
+fn number_words v ulong to void
+  if eq v 0
+    add_word ones 0
+    ret
+  end
+  unit = ulong 1000000000
+  for k ulong 4
+    three = rem div v unit 1000
+    if ne three 0
+      below_thousand three
+      if lt k 3
+        add_word scales k
+      end
+    end
+    unit = div unit 1000
+  end
+end
+
+fn at_script i ulong n ulong to uchar
+  if ge i n
+    ret 0
+  end
+  ret get script i
+end
+
+fn digit c uchar to bool
+  ret and ge c 48 le c 57
+end
+
+fn add_mark c uchar to void
+note One mark at a time, and none before the first word.
+  n = get plain_n 0
+  while gt n 0 bound 524288
+    if ne get plain sub n 1 32
+      break
+    end
+    n = sub n 1
+  end
+  if eq n 0
+    ret
+  end
+  last = get plain sub n 1
+  if or is_alpha last eq last 39
+    put plain_n 0 n
+    add_plain c
+    ret
+  end
+  note A full stop is stronger than a pause.
+  if and eq last 44 or eq c 46 or eq c 33 eq c 63
+    put plain sub n 1 c
+  end
+end
+
+fn number_at from ulong n ulong to ulong
+note Writes the number that starts here as words and gives the place after it.
+  i = from
+  digits = ulong 0
+  v = ulong 0
+  while lt i n bound 65536
+    c = get script i
+    if digit c
+      if lt digits 12
+        v = add mul v 10 ulong sub c 48
+      end
+      digits = add digits 1
+      i = add i 1
+      continue
+    end
+    if and eq c 44 and digit at_script add i 1 n and digit at_script add i 2 n digit at_script add i 3 n
+      i = add i 1
+      continue
+    end
+    break
+  end
+  if le digits 12
+    number_words v
+  else
+    for k ulong sub i from bound 65536
+      if digit get script add from k
+        add_word ones ulong sub get script add from k 48
+      end
+    end
+  end
+  if and eq at_script i n 46 digit at_script add i 1 n
+    add_word scales 4
+    i = add i 1
+    while digit at_script i n bound 65536
+      add_word ones ulong sub get script i 48
+      i = add i 1
+    end
+  end
+  ret i
+end
+
+note The text as words and marks that the voice knows. False when something else is in it.
+fn tidy n ulong to bool
+  i = ulong 0
+  put plain_n 0 0
+  money = false
+  while lt i n bound 65536
+    c = get script i
+    next = at_script add i 1 n
+    if digit c
+      i = number_at i n
+      if money
+        add_word scales 6
+        money = false
+      end
+      if eq at_script i n 37
+        add_word scales 5
+        i = add i 1
+      end
+      if is_alpha at_script i n
+        add_plain 32
+      end
+      continue
+    end
+    i = add i 1
+    if is_alpha c
+      add_plain c
+      continue
+    end
+    if or or eq c 32 eq c 47 or eq c 9 or eq c 10 eq c 13
+      add_plain 32
+      continue
+    end
+    if or or eq c 46 eq c 33 or eq c 63 or eq c 44 or eq c 58 eq c 59
+      add_mark c
+      continue
+    end
+    before = uchar 32
+    if gt get plain_n 0 0
+      before = get plain sub get plain_n 0 1
+    end
+    if eq c 39
+      if and is_alpha before is_alpha next
+        add_plain 39
+      end
+      continue
+    end
+    if eq c 45
+      if and is_alpha before or is_alpha next digit next
+        add_plain 32
+      else
+        add_mark 44
+      end
+      continue
+    end
+    if or eq c 40 eq c 41
+      add_mark 44
+      continue
+    end
+    if eq c 34
+      continue
+    end
+    if and eq c 36 digit next
+      money = true
+      continue
+    end
+    k = ulong 0
+    if eq c 38
+      k = 7
+    end
+    if eq c 43
+      k = 8
+    end
+    if eq c 61
+      k = 9
+    end
+    if eq c 64
+      k = 10
+    end
+    if and eq c 35 digit next
+      k = 11
+    end
+    if ne k 0
+      add_word scales k
+      add_plain 32
+      continue
+    end
+    note Curly quotes, dashes and the three dots, each written as three bytes.
+    if and eq c 226 eq next 128
+      d = at_script add i 1 n
+      e = at_script add i 2 n
+      i = add i 2
+      if or eq d 152 eq d 153
+        if and is_alpha before is_alpha e
+          add_plain 39
+        end
+        continue
+      end
+      if or eq d 156 eq d 157
+        continue
+      end
+      if or eq d 147 eq d 148
+        add_mark 44
+        continue
+      end
+      if eq d 166
+        add_mark 46
+        continue
+      end
+    end
+    ret false
+  end
+  for j ulong get plain_n 0 bound 524288
+    if is_alpha get plain j
+      ret true
+    end
+  end
+  ret false
+end
+
+fn piece_end p ulong most ulong to ulong
+note Where the next piece stops: after a sentence if it can, or after a pause, or between two words.
+  n = get plain_n 0
+  if le sub n p most
+    ret n
+  end
+  sentence = p
+  pause = p
+  gap = p
+  for k ulong most bound 4096
+    c = get plain add p k
+    if or eq c 46 or eq c 33 eq c 63
+      sentence = add add p k 1
+    end
+    if or eq c 44 or eq c 58 eq c 59
+      pause = add add p k 1
+    end
+    if eq c 32
+      gap = add p k
+    end
+  end
+  if gt sentence p
+    ret sentence
+  end
+  if gt pause add p div most 3
+    ret pause
+  end
+  if gt gap p
+    ret gap
+  end
+  ret add p most
+end
+
+fn keep_sound to bool
+  ns = get g_nsamp 0
+  old = get spoken_n 0
+  if gt add old mul ns 2 MOST_SPOKEN
+    ret false
+  end
+  for t ulong ns bound 200000
+    sv = int mul get g_wav t 32767.0f32
+    if gt sv 32767
+      sv = int 32767
+    end
+    if lt sv -32768
+      sv = int -32768
+    end
+    u = bitcast uint sv
+    put spoken add old mul t 2 uchar and u 255
+    put spoken add add old mul t 2 1 uchar and shr u 8 255
+  end
+  put spoken_n 0 add old mul ns 2
+  ret true
+end
+
+text wav_head "RIFF....WAVEfmt "
+
+fn save_spoken to bool
+  size = get spoken_n 0
+  for i ulong 16
+    put g_io i get wav_head i
+  end
+  put_le32 4 uint add 36 size
+  put_le32 16 16
+  put_le16 20 1
+  put_le16 22 1
+  put_le32 24 24000
+  put_le32 28 48000
+  put_le16 32 2
+  put_le16 34 16
+  put g_io 36 100
+  put g_io 37 97
+  put g_io 38 116
+  put g_io 39 97
+  put_le32 40 uint size
+  fh = fopen g_outp 0 get g_oplen 0 193 384
+  if lt fh 0
+    ret false
+  end
+  fd = int fh
+  good = eq write fd g_io 0 44 44
+  done = ulong 0
+  while and good lt done size bound 14400000
+    r = write fd spoken done sub size done
+    if le r 0
+      good = false
+    else
+      done = add done ulong r
+    end
+  end
+  s = fsync fd
+  z = fclose fd
+  ret and good and eq s 0 eq z 0
+end
+
 fn speak to int
   if ne argcnt 5
     ret 2
@@ -17,47 +386,101 @@ fn speak to int
     ret 3
   end
   on = argread 3 g_outp 0 len g_outp
-  tn = argread 4 g_txt 0 len g_txt
+  tn = argread 4 script 0 MOST_TEXT
   if or le on 0 le tn 0
     ret 2
   end
   put g_oplen 0 ulong on
-  put g_tlen 0 ulong tn
-  letters = false
-  for i ulong ulong tn bound 4096
-    c = get g_txt i
-    if is_alpha c
-      letters = true
-    else
-      if not or or eq c 32 eq c 44 or or eq c 46 eq c 33 eq c 63
-        ret 7
+  if not tidy ulong tn
+    ret 7
+  end
+  loaded = false
+  most = ulong 80
+  p = ulong 0
+  while lt p get plain_n 0 bound 524288
+    if eq get plain p 32
+      p = add p 1
+      continue
+    end
+    stop = piece_end p most
+    n = sub stop p
+    letters = false
+    for i ulong n bound 4096
+      c = get plain add p i
+      put g_txt i c
+      if is_alpha c
+        letters = true
       end
     end
+    if not letters
+      p = stop
+      continue
+    end
+    put g_tlen 0 n
+    vLoadDict
+    text_to_kokoro_tokens
+    if gt get g_ntoks 0 div len g_den 640
+      ret 7
+    end
+    if not load_voice_pack sub get g_ntoks 0 2 false
+      ret 5
+    end
+    if not loaded
+      if not load_kokoro_weights false
+        ret 5
+      end
+      loaded = true
+    end
+    run_bert_and_enc
+    run_text_encoder
+    run_predictor
+    if eq get g_nframes 0 0
+      if lt most 20
+        ret 7
+      end
+      most = div most 2
+      continue
+    end
+    run_decoder_pre
+    run_istft_gen
+    if eq get g_nsamp 0 0
+      ret 4
+    end
+    if not keep_sound
+      ret 9
+    end
+    p = stop
+    most = 80
   end
-  if not letters
-    ret 7
-  end
-  vLoadDict
-  text_to_kokoro_tokens
-  if gt get g_ntoks 0 div len g_den 640
-    ret 7
-  end
-  if not load_voice_pack sub get g_ntoks 0 2 false
-    ret 5
-  end
-  if not load_kokoro_weights false
-    ret 5
-  end
-  run_bert_and_enc
-  run_text_encoder
-  run_predictor
-  run_decoder_pre
-  run_istft_gen
-  if eq get g_nsamp 0 0
+  if not save_spoken
     ret 4
   end
-  if not write_wav_24k
-    ret 4
+  ret 0
+end
+
+text w_read "--read"
+text new_line "\n"
+
+fn read_out to int
+note Prints the words as they will be spoken, one piece on a line. Needs no model.
+  n = argread 2 script 0 MOST_TEXT
+  if le n 0
+    ret 2
+  end
+  if not tidy ulong n
+    wr_lit 2 e_letters
+    ret 7
+  end
+  p = ulong 0
+  while lt p get plain_n 0 bound 524288
+    if eq get plain p 32
+      p = add p 1
+      continue
+    end
+    stop = piece_end p 80
+    r = write 1 plain p sub stop p
+    wr_lit 1 new_line
+    p = stop
   end
   ret 0
 end
@@ -72,9 +495,29 @@ fn main to int
       end
     end
   end
+  if eq argcnt 3
+    n = argread 1 g_nm 0 len g_nm
+    if eq n long len w_read
+      if nm_eq_lit ulong n w_read
+        ret read_out
+      end
+    end
+  end
   rc = speak
-  if ne rc 0
+  if or eq rc 2 eq rc 3
     wr_lit 2 usage
+  end
+  if eq rc 4
+    wr_lit 2 e_save
+  end
+  if eq rc 5
+    wr_lit 2 e_model
+  end
+  if eq rc 7
+    wr_lit 2 e_letters
+  end
+  if eq rc 9
+    wr_lit 2 e_long
   end
   ret rc
 end

@@ -2,6 +2,8 @@
 
 An interactive 3D editor for Apple Silicon Macs. The scene, renderer, controls, native bridge, file operations and tests are written in Pure Seeded Omega (OM-2). The application uses AppKit, Core Graphics and ImageIO through the Omega foreign function interface. Rendering runs locally on the CPU. All artwork travels with the app.
 
+It also trims MP4 video and puts text on PNG pictures. See [Video and picture workspaces](VIDEO.md).
+
 This is an independent editor that covers a subset of Blender workflows. It is not a port of Blender and does not match its full feature set. See [what is missing](#blender-compatibility).
 
 ![Bones, graph, cloth and key editing](evidence/expanded/editors.jpg)
@@ -9,8 +11,8 @@ This is an independent editor that covers a subset of Blender workflows. It is n
 ## Open it
 
 ```sh
-sh build.sh --app
-open candidate/expanded/OmegaBlender.app
+APP_OUT="$PWD/candidate/video" sh build.sh --app
+open candidate/video/OmegaBlender.app
 ```
 
 The app is locally ad hoc signed and not notarized. Packaged apps are not stored in Git. The first commit holds the original editor, which has an eight-object limit and none of the features below. Its package is kept in `out/` in the original working folder.
@@ -36,6 +38,7 @@ The app is locally ad hoc signed and not notarized. Packaged apps are not stored
 | Duplicate or delete | Command+D or Delete. |
 | Undo or redo | Command+Z or Command+Shift+Z. History holds 16 edits. |
 | Animate | Space plays or pauses. I or **Set key** records the selected object. **Keys** moves, copies or deletes keys and sets interpolation. |
+| Video and pictures | Command+Shift+O opens an MP4, Command+E exports it. Command+Shift+P opens a PNG, Command+Shift+E exports it. |
 | Files | Command+N new, Command+O open, Command+S save as, Command+R render. |
 
 Single-key shortcuts use the viewport's keyboard focus and US key positions. Click in the viewport after editing a field.
@@ -74,14 +77,14 @@ The app cannot write `.blend` files, run Blender add-ons, render with Cycles or 
 Use the [Omega compiler](https://omegese.com/CURRENT.tsv) installed at `~/.local/bin/omc` or set `OMC`.
 
 ```sh
-sh build.sh              # foundation and studio tests
+sh build.sh              # foundation, studio and video core tests
 sh build.sh --app        # tests, app bundle and signature check
 sh build.sh --codegen    # Linux ARM64 and x86-64 test executables, not run
 ```
 
 App builds go to `candidate/expanded/`. Set `APP_OUT` to build elsewhere. Set `BLEND_FIXTURES` to a directory of uncompressed `.raw` Blender files to run the import tests. They expect the specific files listed in the [verification record](evidence/expanded/README.md).
 
-The native check opens a real AppKit window. Use a fresh home for every run. `OMEGA_BLENDER_BACKGROUND=1` keeps the window transparent and behind others. `OMEGA_BLENDER_CHECK_PANELS=1` also opens and cancels the file panels. Tests that need a Blender file are skipped when it is absent from `$check_home/omega-blender-out`.
+The native check opens a real AppKit window. Use a fresh home for every run. `OMEGA_BLENDER_BACKGROUND=1` keeps the window transparent and behind others. `OMEGA_BLENDER_CHECK_PANELS=1` also opens and cancels the file panels. Tests that need a Blender file are skipped when it is absent from `$check_home/omega-blender-out`. The video and picture checks need an MP4 of at least 20 seconds with sound as `clip.mp4` and a PNG as `banner.png` in the same folder, and report `NOT_RUN` without them. `OMEGA_BLENDER_CHECK_VIDEO=1` stops after those two. They need the macOS video decoder, which some sandboxes block.
 
 ```sh
 check_home=$(mktemp -d)
@@ -98,6 +101,8 @@ HOME="$check_home" OMEGA_BLENDER_CHECK=1 OMEGA_BLENDER_BACKGROUND=1 \
 | `studio_effects`, `studio_branches`, `studio_fabric`, `studio_armature` | Node graph, rigid bodies, cloth and rigs |
 | `studio_blend`, `studio_curves`, `studio_hierarchy`, `studio_pose_import` | Blender geometry, animation, parenting and poses |
 | `studio_view`, `studio_print`, `studio_art` | Rasterization, ray tracing and styles |
+| `video_core` | Omega port of part of the OpenCut classic editing core |
+| `studio_video`, `studio_image` | Video and picture workspaces over AVFoundation, AppKit and CoreGraphics |
 | `studio_ui`, `studio_tools`, `studio_menu`, `studio_files`, `studio_usd`, `app_macos` | Native interface and file operations |
 
-The application and foundation sources are [MIT licensed](LICENSE). See [artwork credits](assets/CREDITS.md) for the bundled media. The [original verification record](evidence/README.md) applies to the preserved build in `out/`.
+The application and foundation sources are [MIT licensed](LICENSE). `video_core.om` is derived from OpenCut, also MIT, with its [own notice](licenses/OpenCut-MIT.txt). See [artwork credits](assets/CREDITS.md) for the bundled media. The [original verification record](evidence/README.md) applies to the preserved build in `out/`.

@@ -1,0 +1,33 @@
+$BUILD_DIR/test_foundation: replacing existing signature
+PASS omega-blender foundation tests (42/42)
+$BUILD_DIR/test_studio: replacing existing signature
+PASS studio geometry, keyframes, history, project validation and round trips
+PASS 300 objects, 13720 triangles, owner 299, large v3 restore, history, invalid graph and linked poses
+PASS bone interpolation, weighted vertices, graph branching, floor bounce, reverse seek and unchanged base mesh
+PASS concave OBJ, relative indices, exponents, rejected bad indices, 65536 triangles on one mesh, save, undo and reload
+PASS two-link IK reach and clamping, fixed collider, dynamic contacts, reverse seek, array and ring topology, socket reroute and history
+PASS 17-bone chain, endpoint, interpolated angles, mixed v4 scene, invalid UTF-8 and material rejection, face topology and undo
+PASS unequal mass impact, Z damping, all 121 baked poses on two objects, hidden body, v5 reload, malformed mass, undo and redo
+PASS nested Join, branch offsets, scale, animated orbit, repeated Mix, unused large array, independent instance indices and reload
+PASS cloth pins, wind, rest lengths, reverse scrubbing, floor and box collision, v7 reload, damaged weight and bone rejection
+PASS painted joint override, extrusion, storage relocation, undo, masked branches, indexed copies and animated fields
+PASS two morph targets with distinct keys, painted subdivision across shared edges, mirror, inset, reload and undo
+PASS XZY matrix, inverse, mixed v8 restore, exact animated scales, physics bake, undo and damaged scale rejection
+PASS sparse node keys, out-of-order insertion, replace, erase, copy, v9 reload, invalid time and amount, static copy counts
+PASS 121 frames of rig, transformed cloth and keyed graph baked to editable shapes, every vertex compared, cancel, undo and redo
+PASS sparse multi-joint skinning, growth, locked weights, shared midpoint, extrusion, undo, independent duplicate and corrupt v10 rejection
+PASS 3D bind parity, branching, sibling isolation, XYZ interpolation, spatial IK, mixed v11, invalid parent rejection and undo
+PASS cloth self-contact: coincidence, pinned point, negative grid boundary, unequal mobility, replay, reload and v11 rejection
+PASS group field, snapping, sphere projection, jitter, Grid, Helix, two keyed rotation axes, v12 round trip and old-version rejection
+PASS local split, midpoint morph, painted and group interpolation, diagonal rotation, signed volume, boundary, nonmanifold, undo and animated rig reflection
+PASS retime mixed keys, sorted sparse node tracks, IK chain and XYZ pose, object isolation, interpolation, v13 reload, occupied target, undo and redo
+PASS triangular and quad boundary fill, winding, volume, group and shape preservation, closed mesh and duplicate rejection, undo and redo
+PASS cloth bending: 107 interior springs, pinned seam, self-contact, repeatable reverse seeking, v14 reload and zero stiffness fallback
+PASS graph output, muted Join and Array demand, cloned animation, deleted links, slot growth, v14 reload, malformed output, stiffness and flag rejection
+PASS translated poses: rotated parent, independent child, mirror, mixed retime, v15 reload, invalid offset and v11 cleanup
+$BUILD_DIR/test_video: replacing existing signature
+PASS OpenCut frame rates, media time, timecodes, ripple trim, snapping limits and bounded history
+PASS OpenCut vectors: 1464 operations match
+candidate/video/OmegaBlender.app/Contents/MacOS/OmegaBlender.new: replacing existing signature
+candidate/video/OmegaBlender.app: replacing existing signature
+-rwxr-xr-x@ 1 user  staff   1.0M Dec 30 03:46 candidate/video/OmegaBlender.app/Contents/MacOS/OmegaBlender

@@ -170,10 +170,12 @@ text color_at "colorAtX:y:"
 text alpha_read "alphaComponent"
 text checked_cutout "PASS transparent PNG via File menu, 1440x900, clear corner and opaque center\n"
 text test_panel_var "OMEGA_BLENDER_CHECK_PANELS"
+text video_only "OMEGA_BLENDER_CHECK_VIDEO"
+text allowed_kinds "allowedFileTypes"
 text delay_action "performSelector:withObject:afterDelay:inModes:"
 text modal_mode "NSModalPanelRunLoopMode"
 text cancel_action "cancel:"
-text checked_panels "PASS native project Open and Save panels visible, cancelled and scene preserved\n"
+text checked_panels "PASS native project Open and Save panels visible, cancelled and scene preserved, MP4 and PNG selectable\n"
 text coast_neon "/omega-blender-out/coast-neon.png"
 text coast_studio "/omega-blender-out/coast-studio.png"
 text sunset_project "/omega-blender-out/Sunset.omscene"
@@ -181,6 +183,12 @@ text neon_project "/omega-blender-out/Neon.omscene"
 text checked_start "PASS visible launch, Coast in four styles at one camera pose, 1544 vertices, 2608 triangles\n"
 fn snapshot path view uchar * to int
 cv = get ui 2
+if ne get video V_OPEN 0
+cv = get video V_ROOT
+end
+if ne get photo I_OPEN 0
+cv = get photo I_ROOT
+end
 unused = send0 cv layout_now
 m = sel cache_rep
 unused = send0 cv bounds
@@ -222,6 +230,9 @@ fn test_modal p ulong to void
 expect ne p 0 190
 put ui 32 p
 put ui 33 ulong 0
+kinds = send0 p allowed_kinds
+put ui 61 send0 kinds item_count
+put ui 62 and and send1 kinds has_object ns ext_video send1 kinds has_object ns ext_png 1
 modes = send1 cls ns_array array_one ns modal_mode
 action = sel on_tick
 m = sel delay_action
@@ -239,6 +250,7 @@ fn check_panels to void
 put checks 0 ulong 2
 click 76
 expect and eq get io_result 0 0 eq object_count 7 193
+expect and eq get ui 61 3 eq get ui 62 1 790
 click 77
 expect and eq get io_result 0 0 eq get kind 2 13 194
 put checks 0 ulong 1
@@ -2247,6 +2259,11 @@ set1 get ui 1 order_front 0
 end
 expect eq and send0 get ui 1 is_visible 1 1 85
 check_launch
+check_image
+check_video
+if ne named 6 video_only 0
+ret 0
+end
 check_pose_import
 check_projected_edits
 check_branching

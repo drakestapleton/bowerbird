@@ -43,6 +43,17 @@ studio_units() {
     "$DIR/src/studio_topology.om" "$DIR/src/studio_branches.om"
 }
 
+compile_video_test() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    cat "$DIR/src/video_core.om" "$DIR/tests/test_video.om"
+  } | "$OMC" --out "$2"
+  if [ "$1" = "a64macos" ]; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
 compile_test() {
   {
     printf 'target %s\nom2\n' "$1"
@@ -65,6 +76,8 @@ if [ "${1:-}" = "--codegen" ]; then
       compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       file "$OUT_DIR/$arch-$suite"
     done
+    compile_video_test "$arch" "$OUT_DIR/$arch-video"
+    file "$OUT_DIR/$arch-video"
   done
   exit 0
 fi
@@ -73,6 +86,8 @@ for suite in foundation studio; do
   compile_test "$target" "$suite" "$OUT_DIR/test_$suite"
   "$OUT_DIR/test_$suite"
 done
+compile_video_test "$target" "$OUT_DIR/test_video"
+"$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"
@@ -110,7 +125,7 @@ if [ "${1:-}" = "--app" ]; then
   fi
   mkdir -p "$APP_OUT/OmegaBlender.app/Contents/MacOS" "$APP_OUT/OmegaBlender.app/Contents/Resources"
   cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/Rocket.icns" \
-    "$DIR/assets/CREDITS.md" "$APP_OUT/OmegaBlender.app/Contents/Resources/"
+    "$DIR/assets/CREDITS.md" "$DIR/licenses/OpenCut-MIT.txt" "$APP_OUT/OmegaBlender.app/Contents/Resources/"
   APP_BIN="$APP_OUT/OmegaBlender.app/Contents/MacOS/OmegaBlender"
   {
     printf 'target a64macos\nom2\n'
@@ -119,8 +134,9 @@ if [ "${1:-}" = "--app" ]; then
     studio_units
     cat "$DIR/src/appkit.om" "$DIR/src/studio_art.om" "$DIR/src/studio_print.om" \
       "$DIR/src/studio_view.om" "$DIR/src/studio_ui.om" "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" \
-      "$DIR/src/studio_menu.om" "$DIR/src/studio_files.om" "$DIR/src/app_macos.om" \
-      "$DIR/tests/check_app.om"
+      "$DIR/src/video_core.om" "$DIR/src/studio_files.om" "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_menu.om" \
+      "$DIR/src/app_macos.om" \
+      "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
   } | "$OMC" --out "$APP_BIN.new"
   codesign -s - -f "$APP_BIN.new"
   chmod +x "$APP_BIN.new"
@@ -141,7 +157,7 @@ if [ "${1:-}" = "--app" ]; then
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.1</string>
+  <string>1.2</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

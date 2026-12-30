@@ -4,7 +4,7 @@ global regs uchar 128
 global cstr uchar 512
 global runtime ulong 8
 global ui ulong 64
-global controls ulong 256
+global controls ulong 320
 global clicks ulong 5
 global message uchar 512
 global mpos ulong 1
@@ -55,6 +55,7 @@ text on_action "onAction:"
 text on_tick "onTick:"
 text on_close "windowWillClose:"
 text on_resize "windowDidResize:"
+text text_changed "controlTextDidChange:"
 text on_down "mouseDown:"
 text on_drag "mouseDragged:"
 text on_up "mouseUp:"
@@ -355,6 +356,7 @@ method dc on_action ulong libfn 2
 method dc on_tick ulong libfn 3
 method dc on_close ulong libfn 4
 method dc on_resize ulong libfn 4
+method dc text_changed ulong libfn 4
 reg 0 dc
 unused = invoke get runtime 5
 put ui 6 make_obj dc

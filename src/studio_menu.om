@@ -10,7 +10,7 @@ text menu_edit "Edit"
 text menu_view "View"
 text menu_quit "Quit Omega Blender"
 text menu_new "New empty scene"
-text menu_open "Open project..."
+text menu_open "Open project, MP4 or PNG..."
 text menu_save "Save project as..."
 text menu_render "Render image..."
 text menu_transparent "Export transparent PNG..."
@@ -54,6 +54,10 @@ text shortcut_v "v"
 text shortcut_x "x"
 text shortcut_a "a"
 text shortcut_zero "0"
+text shortcut_open_video "O"
+text shortcut_export "e"
+text shortcut_open_image "P"
+text shortcut_save_image "E"
 
 fn new_menu bar ulong name view uchar * to ulong
 item = make_obj cls menu_item_class
@@ -117,6 +121,22 @@ command_item meshes tool_title empty_label 103
 command_item meshes axes_title empty_label 184
 command_item meshes menu_clip empty_label 196
 put ui 52 meshes
+movies = new_menu bar video_menu
+command_item movies video_open_menu shortcut_open_video 257
+command_item movies video_export_menu shortcut_export 267
+command_item movies split_name empty_label 261
+command_item movies trim_start_name empty_label 262
+command_item movies trim_end_name empty_label 263
+command_item movies delete_clip_name empty_label 264
+command_item movies video_back_menu empty_label 256
+put ui 59 movies
+pictures = new_menu bar image_menu
+command_item pictures image_open_menu shortcut_open_image 280
+command_item pictures image_export_menu shortcut_save_image 281
+command_item pictures add_text_name empty_label 297
+command_item pictures delete_text_name empty_label 283
+command_item pictures video_back_menu empty_label 282
+put ui 60 pictures
 set1 get ui 0 set_menu bar
 put ui 29 files
 put ui 30 ed

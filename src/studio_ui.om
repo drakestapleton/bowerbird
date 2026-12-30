@@ -11,7 +11,7 @@ const SELECTED uint 0x294972
 const GOLD uint 0xffac59
 global parent_view ulong 1
 global anchor ulong 1
-global tiles ulong 256
+global tiles ulong 320
 global row_bg ulong 8
 global row_dot ulong 8
 global row_slot ulong 8
@@ -197,7 +197,7 @@ text ic_clear "minus.diamond"
 text key_tip "Record location, rotation and scale on the current frame"
 text open_title "Open"
 text save_title "Save"
-text open_tip "Open an Omega Blender project"
+text open_tip "Open an Omega Blender project, an MP4 video or a PNG picture"
 text save_tip "Save the scene as an Omega Blender project"
 text ic_open "folder"
 text ic_save "square.and.arrow.down"

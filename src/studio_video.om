@@ -1,0 +1,1181 @@
+note SPDX-License-Identifier: MIT
+note Video workspace. Apple's AVFoundation reads, plays and writes the media. The edits come from video_core.om.
+const V_ROOT ulong 0
+const V_SCENE ulong 1
+const V_ASSET ulong 2
+const V_PLAYER ulong 3
+const V_URL ulong 4
+const V_NAME ulong 5
+const V_NOTE ulong 6
+const V_TRACK ulong 7
+const V_HEAD ulong 8
+const V_TOTAL ulong 9
+const V_INFO ulong 10
+const V_BOXES ulong 11
+const V_SESSION ulong 12
+const V_TARGET ulong 13
+const V_PART ulong 14
+const V_OPEN ulong 15
+const V_PLAYING ulong 16
+const V_SCRUB ulong 17
+const V_COUNT ulong 18
+const V_RESUME ulong 19
+const V_RESULT ulong 20
+const V_CUT ulong 21
+const V_DRAG ulong 22
+const V_FRAMES ulong 23
+const V_READY ulong 24
+note Edits not exported yet, and the command that was warned about them.
+const V_UNSAVED ulong 25
+const V_ASKED ulong 26
+note Native check only: the file that the Open Project panel would return.
+const V_PICK ulong 27
+const V_COVER ulong 28
+global video ulong 32
+global clip_box ulong 256
+note Playhead, ticks per frame, time and timeline length at the start of an edge drag, source length, export length.
+global video_time long 6
+global media_bytes uchar 512
+text media_library "/System/Library/Frameworks/AVFoundation.framework/AVFoundation"
+text url_class "NSURL"
+text file_url "fileURLWithPath:"
+text asset_class "AVURLAsset"
+text open_asset "URLAssetWithURL:options:"
+text tracks_of "tracksWithMediaType:"
+text kind_video "vide"
+text kind_audio "soun"
+text item_count "count"
+text item_at "objectAtIndex:"
+text all_tracks "tracks"
+text media_type "mediaType"
+text drop_track "removeTrack:"
+text playable "isPlayable"
+text protected_media "hasProtectedContent"
+text value_for "valueForKey:"
+text value_bytes "getValue:size:"
+text key_frame_time "minFrameDuration"
+text key_range "timeRange"
+text key_turn "preferredTransform"
+text key_now "currentTime"
+text key_rate "rate"
+text key_progress "progress"
+text set_turn "setPreferredTransform:"
+text cut_class "AVMutableComposition"
+text new_cut "composition"
+text insert_range "insertTimeRange:ofAsset:atTime:error:"
+text item_class "AVPlayerItem"
+text item_from "playerItemWithAsset:"
+text player_class "AVPlayer"
+text swap_item "replaceCurrentItemWithPlayerItem:"
+text seek_exact "seekToTime:toleranceBefore:toleranceAfter:"
+text play_media "play"
+text pause_media "pause"
+text set_muted "setMuted:"
+text layer_fill "setBackgroundColor:"
+text color_ref "CGColor"
+text layer_class "AVPlayerLayer"
+text layer_from "playerLayerWithPlayer:"
+text set_layer "setLayer:"
+text wants_layer "setWantsLayer:"
+text event_class_name "NSEvent"
+text pressed_buttons "pressedMouseButtons"
+text set_content "setContentView:"
+text retain_obj "retain"
+text field_editor "currentEditor"
+text field_text "stringValue"
+text path_ext "pathExtension"
+text path_folder "stringByDeletingLastPathComponent"
+text lower_text "lowercaseString"
+text same_text "isEqualToString:"
+text same_object "isEqual:"
+text resolve_links "URLByResolvingSymlinksInPath"
+text resource_value "getResourceValue:forKey:error:"
+text file_identity "NSURLFileResourceIdentifierKey"
+text session_class "AVAssetExportSession"
+text session_from "initWithAsset:presetName:"
+text copy_preset "AVAssetExportPresetPassthrough"
+text session_types "supportedFileTypes"
+text has_object "containsObject:"
+text mp4_type "public.mpeg-4"
+text set_file_type "setOutputFileType:"
+text set_file_url "setOutputURL:"
+text fast_start "setShouldOptimizeForNetworkUse:"
+text begin_export "exportAsynchronouslyWithCompletionHandler:"
+text cancel_session "cancelExport"
+text session_status "status"
+text session_error "error"
+text error_text "localizedDescription"
+text block_kind "_NSConcreteGlobalBlock"
+text idle_call "getpid"
+text move_file "rename"
+text file_bytes "fileSystemRepresentation"
+text remove_file "removeItemAtPath:error:"
+text unique_class "NSUUID"
+text make_unique "UUID"
+text unique_text "UUIDString"
+text part_prefix "/.omega-export-"
+text video_menu "Video"
+text video_open_menu "Open MP4 video..."
+text video_export_menu "Export MP4..."
+text video_back_menu "Return to 3D scene"
+text scene_button "3D scene"
+text open_video_button "Open MP4"
+text export_button "Export MP4"
+text cancel_video_export "Cancel export"
+text split_name "Split"
+text split_tip "Split the clip at the playhead (S)"
+text trim_start_name "Trim start"
+text trim_start_tip "Remove this clip's frames before the playhead (Q)"
+text trim_end_name "Trim end"
+text trim_end_tip "Remove this clip's frames from the playhead on (W)"
+text delete_clip_name "Delete clip"
+text delete_clip_tip "Delete the selected clip and close the gap (Delete)"
+text ic_split "scissors"
+text scrub_name "Video position"
+text code_name "Go to time"
+text code_tip "Type MM:SS, HH:MM:SS or HH:MM:SS:FF and press Return"
+text clip_word "Clip "
+text clip_from "  source "
+text clip_to " to "
+text video_ready "Space play   /   Arrows step   /   S split   Q trim start   W trim end   /   Drag a selected clip's edges to trim it"
+text video_missing "Could not open this video. Use an unprotected MP4 with a video track that this Mac can play."
+text video_first "Open an MP4 video first: Video > Open MP4 video."
+text video_scene_only "That command edits the 3D scene. Choose 3D scene to go back to it."
+text video_no_project "Video edits are not saved in a project. Use Export MP4 to keep them."
+text split_error "Move the playhead inside a clip, away from its first frame."
+text split_good "Split the clip at the playhead."
+text trim_good "Trimmed the clip. Undo restores it."
+text delete_good "Deleted the clip and closed the gap. Undo restores it."
+text pick_first "Click a clip in the timeline first."
+text code_error "Use MM:SS, HH:MM:SS or HH:MM:SS:FF."
+text unsaved_edits "Your edits are not exported. Choose the same command again to drop them, or choose Export MP4."
+text cut_error "Could not build this edit. Undo the last change."
+text export_running "An export is running. Wait for it or choose Cancel export."
+text export_empty "There is nothing to export. Undo the deletion first."
+text export_source "That is the original video. Choose another name so it is not overwritten."
+text export_unsupported "This video's format cannot be copied into an MP4."
+text export_failed "Export failed: "
+text export_check "the finished file did not pass its check."
+text export_move "the finished file could not be moved into place."
+text export_cancelled "Export cancelled. No file was written."
+text export_progress "Exporting MP4: "
+text export_percent "%"
+text export_good "Saved "
+text export_note ". The original video is unchanged."
+
+fn video_note s view uchar * to void
+set1 get video V_NOTE value_sel ns s
+end
+
+fn hold_ref slot ulong o ulong to void
+note Own one reference per slot.
+if ne o 0
+unused = send0 o retain_obj
+end
+if ne get video slot 0
+unused = send0 get video slot release_obj
+end
+put video slot o
+end
+
+fn media_word off ulong v ulong to void
+for j ulong 8
+put media_bytes add off j uchar and shr v mul 8 j 255
+end
+end
+
+fn media_read off ulong to ulong
+v = ulong 0
+for j ulong 8
+v = or v shl ulong get media_bytes add off j mul 8 j
+end
+ret v
+end
+
+note CMTime is a value, a 32-bit time scale, flags and an epoch. Structures over 16 bytes pass by address on arm64.
+fn time_arg off ulong t long to ulong
+media_word off bitcast ulong t
+media_word add off 8 or ulong TICK_RATE shl ulong 1 32
+media_word add off 16 0
+ret ulong libptr media_bytes off 24
+end
+
+fn time_from off ulong to long
+scale = long and media_read add off 8 4294967295
+flags = shr media_read add off 8 32
+if or eq scale 0 ne and flags 29 1
+ret BAD_TIME
+end
+v = bitcast long media_read off
+whole = floor_div v scale
+part_ticks = mul sub v mul whole scale TICK_RATE
+ret add mul whole TICK_RATE floor_div add part_ticks div scale 2 scale
+end
+
+fn read_key o ulong key view uchar * off ulong size ulong to bool
+v = send1 o value_for ns key
+if eq v 0
+ret false
+end
+unused = send2 v value_bytes ulong libptr media_bytes off size size
+ret true
+end
+
+fn number_key o ulong key view uchar * to f64
+v = send1 o value_for ns key
+if eq v 0
+ret 0.0f64
+end
+ret get_float v double_value
+end
+
+fn is_video_path path ulong to bool
+ret ne and send1 send0 send0 path path_ext lower_text same_text ns ext_video 255 0
+end
+
+fn step_ticks to long
+ret get video_time 1
+end
+
+fn last_head to long
+ret last_frame_time timeline_span step_ticks
+end
+
+fn seek_player t long to void
+a = time_arg 64 t
+b = time_arg 96 0
+c = time_arg 128 0
+unused = send3 get video V_PLAYER seek_exact a b c
+end
+
+fn build_cut to ulong
+note One composition holds the kept source ranges. Subtitles, chapters and time code tracks are left out.
+cut = send0 cls cut_class new_cut
+turned = read_key send1 send1 get video V_ASSET tracks_of ns kind_video item_at 0 key_turn 224 48
+for i ulong get clip_count 0
+span = time_arg 0 clip_get i TRIM_START
+unused = time_arg 24 clip_get i CLIP_SPAN
+start = time_arg 64 clip_get i CLIP_START
+m = sel insert_range
+reg 16 span
+reg 24 get video V_ASSET
+reg 32 start
+reg 40 0
+if eq and call0 cut m 255 0
+ret 0
+end
+end
+list = send0 cut all_tracks
+n = send0 list item_count
+for j ulong n
+track = send1 list item_at j
+kind_text = send0 track media_type
+if ne and send1 kind_text same_text ns kind_video 255 0
+if turned
+set1 track set_turn ulong libptr media_bytes 224 48
+end
+else
+if eq and send1 kind_text same_text ns kind_audio 255 0
+set1 cut drop_track track
+end
+end
+end
+ret cut
+end
+
+fn load_cut to bool
+if gt get video_time 0 last_head
+put video_time 0 last_head
+end
+cut = ulong 0
+if gt get clip_count 0 0
+cut = build_cut
+if eq cut 0
+video_note cut_error
+end
+end
+hold_ref V_CUT cut
+item = ulong 0
+if ne cut 0
+item = send1 cls item_class item_from cut
+end
+set1 get video V_PLAYER swap_item item
+if ne item 0
+seek_player get video_time 0
+end
+ret ne cut 0
+end
+
+fn show_playing on ulong to void
+put video V_PLAYING on
+if eq on 1
+set1 get controls 258 title_sel ns pause_name
+icon 258 ic_pause 2
+else
+set1 get controls 258 title_sel ns play_name
+icon 258 ic_play 2
+end
+end
+
+fn track_width to f64
+unused = send0 get video V_TRACK bounds
+ret reg_float 80
+end
+
+fn say_code t long to void
+code = new uchar 32 0
+n = format_timecode edit code t step_ticks
+for j ulong n
+msg_byte get code j
+end
+end
+
+fn refresh_head to void
+h = get video_time 0
+span = timeline_span
+x = 0.0f64
+if gt span 0
+x = mul div f64 h f64 span track_width
+end
+frame get video V_HEAD add 15.0f64 x 42.0f64 2.0f64 70.0f64
+set_float get controls 268 set_double f64 div h step_ticks
+if eq send0 get controls 270 field_editor 0
+msg_start
+say_code h
+set1 get controls 270 value_sel msg_ns
+end
+end
+
+fn refresh_video to void
+note Redraw the clip boxes, the labels and the button states.
+n = get clip_count 0
+span = timeline_span
+width = track_width
+picked = get clip_picked 0
+while lt get video V_BOXES n
+put parent_view 0 get video V_ROOT
+put anchor 0 ulong 0
+put clip_box get video V_BOXES panel 0.0f64 48.0f64 10.0f64 58.0f64 FIELD 4.0f64
+put video V_BOXES add get video V_BOXES 1
+unused = send1 get video V_ROOT add_sub get video V_HEAD
+unused = send1 get video V_ROOT add_sub get video V_COVER
+put parent_view 0 get video V_SCENE
+end
+for i ulong get video V_BOXES
+o = get clip_box i
+if ge i n
+set1 o set_hidden 1
+continue
+end
+set1 o set_hidden 0
+a = mul div f64 clip_get i CLIP_START f64 span width
+b = mul div f64 clip_end i f64 span width
+frame o add 16.0f64 a 48.0f64 fmax 1.0f64 sub sub b a 1.0f64 58.0f64
+if eq i picked
+set1 o set_fill color BLUE
+else
+set1 o set_fill color SELECTED
+end
+end
+set_float get controls 268 max_value fmax 1.0f64 f64 div last_head step_ticks
+msg_start
+msg_str slash
+say_code span
+set1 get video V_TOTAL value_sel msg_ns
+msg_start
+if lt picked n
+msg_str clip_word
+msg_num add picked 1
+msg_str slash
+msg_num n
+msg_str clip_from
+say_code clip_get picked TRIM_START
+msg_str clip_to
+say_code add clip_get picked TRIM_START clip_get picked CLIP_SPAN
+end
+set1 get video V_INFO value_sel msg_ns
+some = enabled_count n
+for j ulong 6
+set1 get controls add 258 j set_enabled some
+end
+set1 get controls 264 set_enabled flag_value lt picked n
+set1 get controls 265 set_enabled flag_value gt get edit_at 0 0
+set1 get controls 266 set_enabled flag_value lt get edit_at 0 get edit_at 1
+set1 get controls 268 set_enabled some
+refresh_head
+end
+
+fn read_head to void
+note Follow the player's clock.
+if read_key get video V_PLAYER key_now 160 24
+t = time_from 160
+if ne t BAD_TIME
+put video_time 0 time_max 0 time_min last_head floor_to_frame t step_ticks
+end
+end
+end
+
+fn hold_video to void
+note Stop playback or scrubbing on an exact frame.
+if ne get video V_SCRUB 0
+unused = send0 get video V_PLAYER pause_media
+put video V_SCRUB ulong 0
+seek_player get video_time 0
+end
+if ne get video V_PLAYING 0
+unused = send0 get video V_PLAYER pause_media
+read_head
+seek_player get video_time 0
+show_playing 0
+end
+refresh_head
+end
+
+fn play_video to void
+if eq get clip_count 0 0
+ret
+end
+if ge get video_time 0 last_head
+put video_time 0 long 0
+seek_player 0
+end
+unused = send0 get video V_PLAYER play_media
+show_playing 1
+end
+
+fn move_head t long to void
+hold_video
+put video_time 0 time_max 0 time_min last_head round_to_frame t step_ticks
+seek_player get video_time 0
+refresh_head
+end
+
+note Scrubbing plays a short piece of sound at each new position, then holds the exact frame. Playback resumes on release.
+fn scrub_to t long to void
+if eq get clip_count 0 0
+ret
+end
+if eq get video V_SCRUB 0
+put video V_RESUME get video V_PLAYING
+end
+h = time_min last_head snapped_seek t timeline_span step_ticks
+if or ne h get video_time 0 eq get video V_SCRUB 0
+put video_time 0 h
+seek_player h
+unused = send0 get video V_PLAYER play_media
+put video V_SCRUB ulong 1
+put video V_COUNT ulong 4
+end
+refresh_head
+end
+
+fn video_tick to void
+if ne get video V_SESSION 0
+poll_export
+end
+if eq get video V_OPEN 0
+ret
+end
+if eq get video V_SCRUB 1
+put video V_COUNT sub get video V_COUNT 1
+if eq get video V_COUNT 0
+unused = send0 get video V_PLAYER pause_media
+seek_player get video_time 0
+put video V_SCRUB ulong 2
+end
+ret
+end
+if eq get video V_SCRUB 2
+if eq send0 cls event_class_name pressed_buttons 0
+put video V_SCRUB ulong 0
+if ne get video V_RESUME 0
+play_video
+end
+end
+ret
+end
+if ne get video V_PLAYING 0
+if eq number_key get video V_PLAYER key_rate 0.0f64
+note The player stops itself at the end.
+put video_time 0 last_head
+seek_player last_head
+show_playing 0
+else
+read_head
+end
+refresh_head
+end
+end
+
+fn finish_edit ok bool good view uchar * bad view uchar * to void
+if not ok
+video_note bad
+ret
+end
+if or load_cut eq get clip_count 0 0
+video_note good
+end
+put video V_UNSAVED ulong 1
+refresh_video
+end
+
+fn cut_here side ulong good view uchar * to void
+hold_video
+i = clip_at get video_time 0
+ok = split_clip i get video_time 0 side
+if and ok ne side KEEP_BOTH
+i = get clip_picked 0
+if eq side KEEP_RIGHT
+put video_time 0 clip_get i CLIP_START
+else
+put video_time 0 sub clip_end i step_ticks
+end
+end
+finish_edit ok good split_error
+end
+
+fn go_to_code to void
+s = send0 send0 get controls 270 field_text to_utf
+reg 0 ulong libptr message 0 512
+reg 8 s
+reg 16 512
+n = invoke get runtime 7
+t = BAD_TIME
+if lt n 64
+t = parse_timecode view message n step_ticks long get video V_FRAMES
+end
+set1 get ui 1 set_focus get video V_ROOT
+if eq t BAD_TIME
+video_note code_error
+refresh_head
+else
+move_head t
+video_note video_ready
+end
+end
+
+fn same_file a ulong b ulong to bool
+note Compare resolved locations and file identities, so links and different letter case are caught.
+one = send0 send1 cls url_class file_url a resolve_links
+two = send0 send1 cls url_class file_url b resolve_links
+if ne and send1 one same_object two 255 0
+ret true
+end
+media_word 288 0
+media_word 296 0
+key = ns file_identity
+unused = send3 one resource_value ulong libptr media_bytes 288 8 key 0
+unused = send3 two resource_value ulong libptr media_bytes 296 8 key 0
+p = media_read 288
+q = media_read 296
+if or eq p 0 eq q 0
+ret false
+end
+ret ne and send1 p same_object q 255 0
+end
+
+fn check_pick to ulong
+ret get video V_PICK
+end
+
+fn source_path to ulong
+ret send0 get video V_URL url_path
+end
+
+fn show_export_button to void
+title = ns export_button
+if ne get video V_SESSION 0
+title = ns cancel_video_export
+end
+set1 get controls 267 title_sel title
+set1 get controls 267 set_a11y title
+set1 get controls 267 set_tip title
+end
+
+fn end_export result ulong to void
+note Remove the partial file. A successful export has already been moved away from this path.
+if ne get video V_PART 0
+unused = send2 send0 cls ns_fm default_fm remove_file get video V_PART 0
+end
+hold_ref V_SESSION 0
+hold_ref V_PART 0
+hold_ref V_TARGET 0
+put video V_RESULT result
+if and ne result 1 gt get edit_at 0 0
+put video V_UNSAVED ulong 1
+end
+show_export_button
+end
+
+fn export_problem detail ulong to void
+msg_start
+msg_str export_failed
+first = msg_ns
+set1 get video V_NOTE value_sel send1 first append_string detail
+end
+
+fn start_export path ulong to void
+put video V_RESULT ulong 2
+if same_file path source_path
+video_note export_source
+ret
+end
+name = send1 send1 ns part_prefix append_string send0 send0 cls unique_class make_unique unique_text append_string send1 ns dot append_string ns ext_video
+hold_ref V_PART send1 send0 path path_folder append_string name
+hold_ref V_TARGET path
+session = send2 send0 cls session_class alloc session_from get video V_CUT ns copy_preset
+if eq session 0
+video_note export_unsupported
+end_export 2
+ret
+end
+hold_ref V_SESSION session
+unused = send0 session release_obj
+if eq and send1 send0 session session_types has_object ns mp4_type 255 0
+video_note export_unsupported
+end_export 2
+ret
+end
+set1 session set_file_url send1 cls url_class file_url get video V_PART
+set1 session set_file_type ns mp4_type
+set1 session fast_start 1
+note A constant block whose body is getpid. The timer reads the status, so no Omega code runs on a media thread.
+media_word 320 symbol block_kind
+media_word 328 268435456
+media_word 336 symbol idle_call
+media_word 344 ulong libptr media_bytes 360 32
+media_word 352 0
+media_word 360 0
+media_word 368 32
+set1 session begin_export ulong libptr media_bytes 320 40
+put video V_RESULT ulong 0
+note Edits made while the export runs mark the video as unsaved again.
+put video V_UNSAVED ulong 0
+put video_time 5 timeline_span
+show_export_button
+end
+
+fn export_is_sound to bool
+made = send2 cls asset_class open_asset send1 cls url_class file_url get video V_PART 0
+list = send1 made tracks_of ns kind_video
+if eq send0 list item_count 0
+ret false
+end
+if not read_key send1 list item_at 0 key_range 160 48
+ret false
+end
+made_span = time_from 184
+ret and ne made_span BAD_TIME ge add made_span step_ticks get video_time 5
+end
+
+fn poll_export to void
+state = send0 get video V_SESSION session_status
+if lt state 3
+msg_start
+msg_str export_progress
+msg_num ulong mul 100.0f64 number_key get video V_SESSION key_progress
+msg_str export_percent
+set1 get video V_NOTE value_sel msg_ns
+ret
+end
+if eq state 5
+video_note export_cancelled
+end_export 3
+ret
+end
+if ne state 3
+export_problem send0 send0 get video V_SESSION session_error error_text
+end_export 2
+ret
+end
+if not export_is_sound
+export_problem ns export_check
+end_export 2
+ret
+end
+if same_file get video V_TARGET source_path
+video_note export_source
+end_export 2
+ret
+end
+move = symbol move_file
+from_bytes = send0 get video V_PART file_bytes
+to_bytes = send0 get video V_TARGET file_bytes
+reg 0 from_bytes
+reg 8 to_bytes
+if ne and invoke move 4294967295 0
+export_problem ns export_move
+end_export 2
+ret
+end
+msg_start
+msg_str export_good
+name = send1 msg_ns append_string send0 get video V_TARGET last_part
+set1 get video V_NOTE value_sel send1 name append_string ns export_note
+end_export 1
+end
+
+fn export_video to void
+if ne get video V_SESSION 0
+unused = send0 get video V_SESSION cancel_session
+ret
+end
+if or eq get clip_count 0 0 eq get video V_CUT 0
+video_note export_empty
+ret
+end
+hold_video
+path = choose_file 267
+if eq path 0
+video_note file_cancel
+ret
+end
+start_export path
+end
+
+fn stop_video to void
+note Used when the window closes.
+if ne get video V_SESSION 0
+unused = send0 get video V_SESSION cancel_session
+end_export 3
+end
+if ne get video V_OPEN 0
+unused = send0 get video V_PLAYER pause_media
+end
+stop_timer 2
+end
+
+fn video_button tag ulong title view uchar * tip view uchar * x f64 w f64 to void
+btn tag title x 150.0f64 w 28.0f64 FIELD
+set1 get controls tag set_tip ns tip
+end
+
+fn make_video_view to void
+root = make_obj cls ns_canvas
+put video V_ROOT root
+frame root 0.0f64 0.0f64 1164.0f64 686.0f64
+put parent_view 0 root
+put anchor 0 ulong 10
+unused = panel 0.0f64 638.0f64 1164.0f64 48.0f64 STRIP 0.0f64
+put anchor 0 ulong 18
+stage = make_obj cls ns_view
+layer = send1 cls layer_class layer_from get video V_PLAYER
+set1 layer layer_fill send0 color STRIP color_ref
+set1 stage set_layer layer
+set1 stage wants_layer 1
+place stage 0.0f64 190.0f64 1164.0f64 448.0f64
+put anchor 0 ulong 8
+btn 256 scene_button 12.0f64 648.0f64 92.0f64 28.0f64 FIELD
+icon 256 ic_cube 2
+btn 257 open_video_button 110.0f64 648.0f64 104.0f64 28.0f64 FIELD
+icon 257 ic_open 2
+put anchor 0 ulong 10
+put video V_NAME label empty_label 232.0f64 653.0f64 740.0f64 1
+put anchor 0 ulong 9
+btn 267 export_button 1005.0f64 648.0f64 144.0f64 28.0f64 BLUE
+icon 267 ic_save 2
+put anchor 0 ulong 2
+unused = panel 0.0f64 26.0f64 1164.0f64 164.0f64 PANEL 0.0f64
+unused = panel 0.0f64 0.0f64 1164.0f64 26.0f64 STRIP 0.0f64
+put video V_NOTE label video_ready 12.0f64 3.0f64 1140.0f64 0
+put video V_TRACK panel 16.0f64 44.0f64 1132.0f64 66.0f64 STRIP 4.0f64
+s = make_obj cls ns_slider
+set1 s continuous 1
+set1 s set_a11y ns scrub_name
+bind_action s 268
+place s 6.0f64 116.0f64 1152.0f64 24.0f64
+put anchor 0 ulong 0
+square 259 prev_name ic_prev 12.0f64 150.0f64
+btn 258 play_name 46.0f64 150.0f64 78.0f64 28.0f64 SELECTED
+icon 258 ic_play 2
+square 260 next_name ic_next 128.0f64 150.0f64
+unused = panel 172.0f64 152.0f64 92.0f64 24.0f64 STRIP 4.0f64
+editor = make_obj cls ns_label
+set1 editor set_bordered 0
+set1 editor draws_bg 0
+set1 editor set_font get ui 22
+set1 editor set_text color LIGHT
+set1 editor set_align 1
+set1 editor set_a11y ns code_name
+set1 editor set_tip ns code_tip
+bind_action editor 270
+place editor 174.0f64 155.0f64 88.0f64 18.0f64
+put video V_TOTAL label empty_label 268.0f64 155.0f64 100.0f64 2
+video_button 261 split_name split_tip 384.0f64 74.0f64
+icon 261 ic_split 2
+video_button 262 trim_start_name trim_start_tip 462.0f64 84.0f64
+video_button 263 trim_end_name trim_end_tip 550.0f64 78.0f64
+video_button 264 delete_clip_name delete_clip_tip 632.0f64 90.0f64
+square 265 undo_name ic_undo 728.0f64 150.0f64
+square 266 redo_name ic_redo 762.0f64 150.0f64
+put anchor 0 ulong 2
+put video V_INFO label empty_label 804.0f64 155.0f64 346.0f64 2
+put anchor 0 ulong 0
+put video V_HEAD panel 15.0f64 42.0f64 2.0f64 70.0f64 GOLD 0.0f64
+note An empty viewport over the timeline takes the pointer, also on the first click in an inactive window.
+put anchor 0 ulong 2
+cover = make_obj cls ns_canvas
+put video V_COVER cover
+place cover 0.0f64 40.0f64 1164.0f64 74.0f64
+put anchor 0 ulong 0
+put parent_view 0 get ui 2
+end
+
+fn load_media to bool
+if ne get video V_READY 0
+ret true
+end
+if eq framework media_library 0
+ret false
+end
+player = make_obj cls player_class
+if eq player 0
+ret false
+end
+put video V_PLAYER player
+if ne get checks 0 0
+set1 player set_muted 1
+end
+put video V_SCENE send0 get ui 2 retain_obj
+make_video_view
+put video V_READY ulong 1
+ret true
+end
+
+fn video_refused to int
+status video_missing
+if ne get video V_OPEN 0
+video_note video_missing
+end
+ret 0
+end
+
+fn open_video path ulong to int
+note Check the file completely before it replaces the current video.
+if not load_media
+ret video_refused
+end
+url = send1 cls url_class file_url path
+asset = send2 cls asset_class open_asset url 0
+list = send1 asset tracks_of ns kind_video
+if eq send0 list item_count 0
+ret video_refused
+end
+if or eq and send0 asset playable 255 0 ne and send0 asset protected_media 255 0
+ret video_refused
+end
+track = send1 list item_at 0
+step = long 0
+frames = long 30
+if read_key track key_frame_time 160 24
+units = bitcast long media_read 160
+rate = long and media_read 168 4294967295
+if and gt units 0 lt units 4294967296
+step = ticks_per_frame rate units
+frames = frame_upper_bound rate units
+end
+end
+note Rates that do not divide the clock, and files that report no usable rate, are edited on a 30 fps grid.
+if lt step 500
+step = 4000
+frames = 30
+end
+if not read_key track key_range 160 48
+ret video_refused
+end
+begin_at = time_from 160
+length = time_from 184
+if or eq begin_at BAD_TIME eq length BAD_TIME
+ret video_refused
+end
+span = floor_to_frame add add begin_at length 1 step
+if le span 0
+ret video_refused
+end
+if ne get video V_OPEN 0
+hold_video
+end
+stop_play
+stop_timer 1
+hold_ref V_ASSET asset
+hold_ref V_URL url
+put video_time 0 long 0
+put video_time 1 step
+put video_time 4 span
+put video V_FRAMES ulong frames
+put video V_UNSAVED ulong 0
+start_timeline span
+if not load_cut
+note Nothing can be edited, so go back to the scene.
+put video V_OPEN ulong 1
+leave_video
+ret video_refused
+end
+if eq get video V_OPEN 0
+leave_image
+put video V_OPEN ulong 1
+set1 get ui 1 set_content get video V_ROOT
+start_timer 2 0.04f64
+end
+set1 get ui 1 set_focus get video V_ROOT
+set1 get video V_NAME value_sel send0 path last_part
+video_note video_ready
+show_playing 0
+show_export_button
+refresh_video
+ret 1
+end
+
+fn leave_video to void
+if eq get video V_OPEN 0
+ret
+end
+hold_video
+stop_timer 2
+set1 get video V_PLAYER swap_item 0
+hold_ref V_CUT 0
+hold_ref V_ASSET 0
+put video V_OPEN ulong 0
+set1 get ui 1 set_content get video V_SCENE
+set1 get ui 1 set_focus get ui 3
+redraw
+update_ui
+end
+
+fn may_drop_edits tag ulong to bool
+note Warn once before unexported edits are dropped. Repeating the command goes ahead.
+if or eq get video V_UNSAVED 0 eq get video V_ASKED tag
+put video V_ASKED ulong 0
+ret true
+end
+hold_video
+put video V_ASKED tag
+video_note unsaved_edits
+ret false
+end
+
+fn open_from_video tag ulong to void
+hold_video
+if ne get video V_SESSION 0
+video_note export_running
+ret
+end
+if eq tag 257
+path = choose_file 257
+if eq path 0
+video_note file_cancel
+else
+opened_ok = open_video path
+end
+ret
+end
+file_action 76
+if eq get io_result 0 1
+leave_video
+ret
+end
+if eq get io_result 0 0
+set1 get video V_NOTE value_sel send0 get ui 4 field_text
+end
+end
+
+fn video_action tag ulong to void
+if eq get video V_OPEN 0
+if eq tag 257
+path = choose_file 257
+status file_cancel
+if ne path 0
+opened_ok = open_video path
+end
+else
+status video_first
+end
+ret
+end
+if or eq tag 257 eq tag 76
+if may_drop_edits tag
+open_from_video tag
+end
+ret
+end
+if eq tag 256
+if ne get video V_SESSION 0
+video_note export_running
+else
+if may_drop_edits tag
+leave_video
+end
+end
+ret
+end
+put video V_ASKED ulong 0
+if eq tag 267
+export_video
+ret
+end
+if eq tag 270
+go_to_code
+ret
+end
+if eq tag 268
+scrub_to mul long add get_float get controls 268 double_value 0.5f64 step_ticks
+ret
+end
+if or eq tag 258 eq tag 8
+if ne get video V_PLAYING 0
+hold_video
+else
+hold_video
+play_video
+end
+ret
+end
+if eq tag 259
+hold_video
+move_head sub get video_time 0 step_ticks
+ret
+end
+if eq tag 260
+hold_video
+move_head add get video_time 0 step_ticks
+ret
+end
+if eq tag 261
+cut_here KEEP_BOTH split_good
+ret
+end
+if eq tag 262
+cut_here KEEP_RIGHT trim_good
+ret
+end
+if eq tag 263
+cut_here KEEP_LEFT trim_good
+ret
+end
+if eq tag 264
+hold_video
+finish_edit delete_clip get clip_picked 0 delete_good pick_first
+ret
+end
+if or eq tag 265 eq tag 38
+hold_video
+finish_edit undo_edit changed_undo nothing_undo
+ret
+end
+if or eq tag 266 eq tag 39
+hold_video
+finish_edit redo_edit changed_redo nothing_redo
+ret
+end
+if eq tag 77
+video_note video_no_project
+ret
+end
+video_note video_scene_only
+end
+
+fn video_key event ulong to void
+note The letters follow OpenCut's default shortcuts.
+if ne and send0 event key_flags 1835008 0
+ret
+end
+k = and send0 event key_code 65535
+if eq k 49
+video_action 258
+end
+if eq k 123
+video_action 259
+end
+if eq k 124
+video_action 260
+end
+if eq k 1
+video_action 261
+end
+if eq k 12
+video_action 262
+end
+if eq k 13
+video_action 263
+end
+if or eq k 51 eq k 117
+video_action 264
+end
+end
+
+fn begin_drag x f64 t long to void
+note Grab an edge of the selected clip, otherwise select the clip under the pointer and scrub.
+put video V_DRAG ulong 1
+i = get clip_picked 0
+if lt i get clip_count 0
+scale = div track_width f64 timeline_span
+a = mul f64 clip_get i CLIP_START scale
+b = mul f64 clip_end i scale
+near_a = fabs sub x a
+near_b = fabs sub x b
+if le fmin near_a near_b 5.0f64
+hold_video
+keep_prior
+put video_time 2 t
+put video_time 3 timeline_span
+put video V_DRAG ulong 2
+if and lt near_b near_a gt b a
+put video V_DRAG ulong 3
+end
+ret
+end
+end
+hit = clip_at t
+if ne hit NO_CLIP
+put clip_picked 0 hit
+end
+refresh_video
+end
+
+fn video_pointer action ulong event ulong to void
+unused = send0 event get_loc
+x = sub reg_float 64 16.0f64
+y = reg_float 72
+if or eq action sel on_scroll eq get clip_count 0 0
+ret
+end
+if eq action sel on_down
+set1 get ui 1 set_focus get video V_ROOT
+put video V_DRAG ulong 0
+if or lt y 40.0f64 gt y 114.0f64
+ret
+end
+end
+width = track_width
+span = timeline_span
+if ge get video V_DRAG 2
+span = get video_time 3
+end
+inside = fclamp div x width -1.0f64 2.0f64
+t = long mul inside f64 span
+if eq action sel on_down
+t = time_max 0 time_min t sub timeline_span 1
+begin_drag x t
+end
+mode = get video V_DRAG
+if eq mode 0
+ret
+end
+if eq mode 1
+if ne action sel on_up
+scrub_to snap_time t long div mul 6.0f64 f64 span width
+end
+else
+moved = preview_trim get clip_picked 0 eq mode 2 sub t get video_time 2 step_ticks
+if eq action sel on_up
+if ne moved 0
+record_edit
+finish_edit true trim_good trim_good
+end
+end
+refresh_video
+end
+if eq action sel on_up
+put video V_DRAG ulong 0
+end
+end

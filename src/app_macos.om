@@ -9,10 +9,14 @@ text is_visible "isVisible"
 text opened "Omega Blender: window visible\n"
 text runtime_error "AppKit initialization failed\n"
 global live ulong 1
-global timer ulong 2
+global timer ulong 3
 text ns_timer "NSTimer"
 text schedule "scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:"
 text invalidate "invalidate"
+text run_loop_class "NSRunLoop"
+text this_loop "currentRunLoop"
+text add_timer "addTimer:forMode:"
+text every_mode "kCFRunLoopCommonModes"
 text drag_move "Drag an object to move it across the view."
 text drag_turn "Drag an object left or right to rotate it around Y."
 text drag_scale "Drag up or right to enlarge an object."
@@ -21,10 +25,6 @@ text add_limit "Insufficient memory to add an object."
 text large_scene "Could not allocate the evaluated mesh. Hide objects or undo the last edit."
 text mesh_limit "Could not allocate space for the modified mesh."
 text changed "Selection updated."
-text changed_undo "Undid the last edit."
-text changed_redo "Restored the edit."
-text nothing_undo "No earlier edit."
-text nothing_redo "No later edit."
 text changed_mesh "Mesh updated."
 text changed_material "Material applied."
 text changed_visibility "Visibility updated."
@@ -40,7 +40,6 @@ text ink_changed "Ink print. Pick a palette, place the sun, or play the timeline
 text neon_changed "Neon. The contours follow your meshes. Drag to orbit."
 text plan_changed "Blueprint. Hard edges and silhouettes update as you edit."
 text paused "Playback paused."
-text get_loc "locationInWindow"
 text convert_loc "convertPoint:fromView:"
 text scroll_y "scrollingDeltaY"
 text changed_view "Drag to orbit. Scroll to zoom."
@@ -67,6 +66,10 @@ reg 24 action
 reg 32 0
 reg 40 1
 put timer idx call0 c m
+if eq idx 2
+note Video keeps running while a slider is held or a file panel is open.
+unused = send2 send0 cls run_loop_class this_loop add_timer get timer 2 ns every_mode
+end
 end
 
 fn finish_export complete ulong to void
@@ -201,6 +204,10 @@ end
 
 fn tick who ulong to void
 if eq who 0
+ret
+end
+if eq who get timer 2
+video_tick
 ret
 end
 if eq who get timer 0
@@ -505,6 +512,14 @@ if eq tag 14
 ret
 end
 end
+if or ge tag 280 ne get photo I_OPEN 0
+image_action tag
+ret
+end
+if or ge tag 256 ne get video V_OPEN 0
+video_action tag
+ret
+end
 if eq tag 8
 play_toggle
 ret
@@ -731,6 +746,9 @@ end
 if or armature_file tag or or eq tag 172 eq tag 173 or or eq tag 122 eq tag 123 or or eq tag 96 eq tag 100 or or eq tag 76 eq tag 77 or and ge tag 14 le tag 16 and ge tag 28 le tag 30
 stop_timer 1
 file_action tag
+if or ne get video V_OPEN 0 ne get photo I_OPEN 0
+ret
+end
 if and or eq tag 122 armature_file tag eq get io_result 0 1
 rebuild
 framed = frame_geometry false div get viewport 0 get viewport 1
@@ -939,6 +957,14 @@ put art_mode add idx 1 ulong fclamp fma v 1000.0f64 0.5f64 0.0f64 585.0f64
 end
 
 fn pointer_event action ulong event ulong to void
+if ne get photo I_OPEN 0
+image_pointer action event
+ret
+end
+if ne get video V_OPEN 0
+video_pointer action event
+ret
+end
 if or ne get saving_png 0 0 ne get clip_job 0 0
 finish_export 0
 redraw
@@ -1096,6 +1122,14 @@ update_fields
 end
 
 fn key_action event ulong to void
+if ne get photo I_OPEN 0
+image_key event
+ret
+end
+if ne get video V_OPEN 0
+video_key event
+ret
+end
 if ne and send0 event key_flags 1835008 0
 ret
 end
@@ -1179,6 +1213,7 @@ end
 end
 if eq k 2
 if eq b sel on_close
+stop_video
 finish_export 0
 stop_timer 0
 stop_timer 1
@@ -1186,9 +1221,21 @@ if eq get checks 0 0
 set1 get ui 0 quit_app 0
 end
 else
+if eq b sel text_changed
+read_words
+ret 0
+end
+if ne get photo I_OPEN 0
+refresh_image
+ret 0
+end
+if ne get video V_OPEN 0
+refresh_video
+else
 if ne get live 0 0
 redraw
 update_marks
+end
 end
 end
 end

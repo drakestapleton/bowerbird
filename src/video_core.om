@@ -1,0 +1,564 @@
+note SPDX-License-Identifier: MIT
+note Copyright 2025-2026 OpenCut
+note Copyright (c) 2026 Drake Stapleton
+note Omega port of part of the OpenCut classic editing core, commit cf5e79e919144200294fb9fed22a222592a0aeea.
+note Sources: rust/crates/time (frame_rate, media_time, timecode) and apps/web/src (split-elements, delete-elements,
+note ripple/diff, ripple/shift, group-resize/compute-resize, snapping/resolve, core/managers/commands).
+note License and differences from upstream: licenses/OpenCut-MIT.txt and VIDEO.md. No host calls in this file.
+const TICK_RATE long 120000
+const BAD_TIME long -9223372036854775807
+const CLIP_WORDS ulong 5
+const CLIP_ID ulong 0
+const CLIP_START ulong 1
+const CLIP_SPAN ulong 2
+const TRIM_START ulong 3
+const TRIM_END ulong 4
+const CLIP_LIMIT ulong 256
+const EDIT_LIMIT ulong 64
+const KEEP_BOTH ulong 0
+const KEEP_LEFT ulong 1
+const KEEP_RIGHT ulong 2
+const NO_CLIP ulong 256
+const SPAN_WORDS ulong 1024
+global clips long 1280
+global clip_count ulong 1
+global clip_picked ulong 1
+global prior_clips long 1280
+global prior_count ulong 1
+global next_clip_id long 1
+global edit_log long 81920
+global edit_info ulong 128
+global edit_at ulong 2
+
+fn floor_div a long b long to long
+q = div a b
+if lt sub a mul q b 0
+q = sub q 1
+end
+ret q
+end
+
+fn time_min a long b long to long
+if lt a b
+ret a
+end
+ret b
+end
+
+fn time_max a long b long to long
+if gt a b
+ret a
+end
+ret b
+end
+
+fn ticks_per_frame num long den long to long
+note Zero means the rate is invalid or does not divide the tick clock.
+if or le num 0 le den 0
+ret 0
+end
+t = mul TICK_RATE den
+if ne rem t num 0
+ret 0
+end
+ret div t num
+end
+
+fn frame_upper_bound num long den long to long
+if or le num 0 le den 0
+ret 0
+end
+ret div sub add num den 1 den
+end
+
+fn floor_to_frame t long step long to long
+ret mul floor_div t step step
+end
+
+fn round_to_frame t long step long to long
+base = floor_to_frame t step
+if ge mul sub t base 2 step
+ret add base step
+end
+ret base
+end
+
+fn last_frame_time span long step long to long
+if le span 0
+ret 0
+end
+ret floor_to_frame sub span 1 step
+end
+
+fn snapped_seek t long span long step long to long
+ret time_min time_max round_to_frame t step 0 span
+end
+
+fn put_digits dest edit uchar * p ulong v long to ulong
+note At least two digits, as in Rust's {:02}.
+size = ulong 2
+rest = div v 100
+while gt rest 0
+size = add size 1
+rest = div rest 10
+end
+rest = v
+for j ulong size
+put dest add p sub sub size 1 j uchar add 48 rem rest 10
+rest = div rest 10
+end
+ret add p size
+end
+
+fn format_timecode dest edit uchar * t long step long to ulong
+note HH:MM:SS:FF. Returns the byte count.
+total = time_max t 0
+p = put_digits edit dest 0 div total mul 3600 TICK_RATE
+put dest p uchar 58
+p = put_digits edit dest add p 1 rem div total mul 60 TICK_RATE 60
+put dest p uchar 58
+p = put_digits edit dest add p 1 rem div total TICK_RATE 60
+put dest p uchar 58
+ret put_digits edit dest add p 1 div rem total TICK_RATE step
+end
+
+fn parse_timecode code view uchar * n ulong step long bound_frames long to long
+note Two parts are MM:SS, three are HH:MM:SS and four are HH:MM:SS:FF, as guess_timecode_format decides.
+parts = new long 4 0
+first = ulong 0
+last = n
+while lt first last
+c = get code first
+if and ne c 32 or lt c 9 gt c 13
+break
+end
+first = add first 1
+end
+while gt last first
+c = get code sub last 1
+if and ne c 32 or lt c 9 gt c 13
+break
+end
+last = sub last 1
+end
+if eq first last
+ret BAD_TIME
+end
+k = ulong 0
+digits = ulong 0
+fresh_part = true
+for j ulong sub last first
+c = get code add first j
+if eq c 58
+if or eq digits 0 eq k 3
+ret BAD_TIME
+end
+k = add k 1
+digits = 0
+fresh_part = true
+continue
+end
+if and fresh_part eq c 43
+fresh_part = false
+continue
+end
+fresh_part = false
+if or lt c 48 gt c 57
+ret BAD_TIME
+end
+v = add mul get parts k 10 long sub c 48
+if gt v 4294967295
+ret BAD_TIME
+end
+put parts k v
+digits = add digits 1
+end
+if or eq digits 0 eq k 0
+ret BAD_TIME
+end
+if eq k 1
+if ge get parts 1 60
+ret BAD_TIME
+end
+ret mul add mul get parts 0 60 get parts 1 TICK_RATE
+end
+if or ge get parts 1 60 ge get parts 2 60
+ret BAD_TIME
+end
+whole = mul add add mul get parts 0 3600 mul get parts 1 60 get parts 2 TICK_RATE
+if eq k 2
+ret whole
+end
+if ge get parts 3 bound_frames
+ret BAD_TIME
+end
+ret add whole mul get parts 3 step
+end
+
+fn clip_get i ulong part_index ulong to long
+ret get clips add mul i CLIP_WORDS part_index
+end
+
+fn clip_set i ulong part_index ulong v long to void
+put clips add mul i CLIP_WORDS part_index v
+end
+
+fn clip_end i ulong to long
+ret add clip_get i CLIP_START clip_get i CLIP_SPAN
+end
+
+fn timeline_span to long
+v = long 0
+for i ulong get clip_count 0
+v = time_max v clip_end i
+end
+ret v
+end
+
+fn clip_at t long to ulong
+for i ulong get clip_count 0
+if and ge t clip_get i CLIP_START lt t clip_end i
+ret i
+end
+end
+ret NO_CLIP
+end
+
+note Command history. Upstream commands save the tracks before a change. This keeps the state after each change in a
+note fixed log, so undo and redo both load a state. The oldest state is dropped when the log is full.
+fn store_edit slot ulong to void
+base = mul slot mul CLIP_LIMIT CLIP_WORDS
+for j ulong mul get clip_count 0 CLIP_WORDS
+put edit_log add base j get clips j
+end
+put edit_info mul slot 2 get clip_count 0
+put edit_info add mul slot 2 1 get clip_picked 0
+end
+
+fn load_edit slot ulong to void
+base = mul slot mul CLIP_LIMIT CLIP_WORDS
+put clip_count 0 get edit_info mul slot 2
+put clip_picked 0 get edit_info add mul slot 2 1
+for j ulong mul get clip_count 0 CLIP_WORDS
+put clips j get edit_log add base j
+end
+end
+
+fn record_edit to void
+slot = add get edit_at 0 1
+if eq slot EDIT_LIMIT
+slot = sub slot 1
+words = mul CLIP_LIMIT CLIP_WORDS
+for j ulong mul slot words
+put edit_log j get edit_log add j words
+end
+for j ulong mul slot 2
+put edit_info j get edit_info add j 2
+end
+end
+store_edit slot
+put edit_at 0 slot
+put edit_at 1 slot
+end
+
+fn undo_edit to bool
+if eq get edit_at 0 0
+ret false
+end
+put edit_at 0 sub get edit_at 0 1
+load_edit get edit_at 0
+ret true
+end
+
+fn redo_edit to bool
+if ge get edit_at 0 get edit_at 1
+ret false
+end
+put edit_at 0 add get edit_at 0 1
+load_edit get edit_at 0
+ret true
+end
+
+fn start_timeline span long to void
+put clip_count 0 ulong 1
+put clip_picked 0 ulong 0
+put next_clip_id 0 long 1
+clip_set 0 CLIP_ID 0
+clip_set 0 CLIP_START 0
+clip_set 0 CLIP_SPAN span
+clip_set 0 TRIM_START 0
+clip_set 0 TRIM_END 0
+put edit_at 0 ulong 0
+put edit_at 1 ulong 0
+store_edit 0
+end
+
+fn keep_prior to void
+put prior_count 0 get clip_count 0
+for j ulong mul get clip_count 0 CLIP_WORDS
+put prior_clips j get clips j
+end
+end
+
+fn restore_prior to void
+put clip_count 0 get prior_count 0
+for j ulong mul get clip_count 0 CLIP_WORDS
+put clips j get prior_clips j
+end
+end
+
+note Interval lists hold start and end pairs.
+fn normalize_spans spans edit long * n ulong to ulong
+for i ulong n
+j = i
+while gt j 0
+a = mul j 2
+if le get spans sub a 2 get spans a
+break
+end
+for k ulong 2
+v = get spans add a k
+put spans add a k get spans sub add a k 2
+put spans sub add a k 2 v
+end
+j = sub j 1
+end
+end
+m = ulong 0
+for i ulong n
+a = get spans mul i 2
+b = get spans add mul i 2 1
+if le b a
+continue
+end
+if gt m 0
+q = sub mul m 2 1
+if le a get spans q
+put spans q time_max get spans q b
+continue
+end
+end
+put spans mul m 2 a
+put spans add mul m 2 1 b
+m = add m 1
+end
+ret m
+end
+
+fn subtract_spans freed edit long * source view long * n ulong joined view long * m ulong to ulong
+note Both inputs are normalized, so one sweep gives the same intervals as the nested upstream loops.
+count = ulong 0
+for i ulong n
+a = get source mul i 2
+b = get source add mul i 2 1
+for j ulong m
+c = get joined mul j 2
+d = get joined add mul j 2 1
+if or le d a ge c b
+continue
+end
+if gt c a
+put freed mul count 2 a
+put freed add mul count 2 1 c
+count = add count 1
+end
+a = time_max a d
+end
+if gt b a
+put freed mul count 2 a
+put freed add mul count 2 1 b
+count = add count 1
+end
+end
+ret count
+end
+
+fn ripple_shift after long amount long to void
+for i ulong get clip_count 0
+if ge clip_get i CLIP_START after
+clip_set i CLIP_START sub clip_get i CLIP_START amount
+end
+end
+end
+
+fn find_clip id long to ulong
+for i ulong get clip_count 0
+if eq clip_get i CLIP_ID id
+ret i
+end
+end
+ret NO_CLIP
+end
+
+fn ripple_change to void
+note Compare the track with prior_clips and close the time that the change freed.
+vacated = new long SPAN_WORDS 0
+joined = new long SPAN_WORDS 0
+freed = new long SPAN_WORDS 0
+n = ulong 0
+m = ulong 0
+for i ulong get prior_count 0
+p = mul i CLIP_WORDS
+a = get prior_clips add p CLIP_START
+b = add a get prior_clips add p CLIP_SPAN
+k = find_clip get prior_clips add p CLIP_ID
+if ne k NO_CLIP
+a = clip_end k
+end
+if gt b a
+put vacated mul n 2 a
+put vacated add mul n 2 1 b
+n = add n 1
+end
+end
+for i ulong get clip_count 0
+known = false
+for j ulong get prior_count 0
+if eq get prior_clips mul j CLIP_WORDS clip_get i CLIP_ID
+known = true
+end
+end
+if not known
+put joined mul m 2 clip_get i CLIP_START
+put joined add mul m 2 1 clip_end i
+m = add m 1
+end
+end
+n = normalize_spans edit vacated n
+m = normalize_spans edit joined m
+count = subtract_spans edit freed view vacated n view joined m
+for i ulong count
+q = mul sub sub count 1 i 2
+ripple_shift get freed add q 1 sub get freed add q 1 get freed q
+end
+end
+
+fn split_clip i ulong t long side ulong to bool
+note The right part gets a new id. Trim values keep trim start + duration + trim end equal to the source duration.
+if ge i get clip_count 0
+ret false
+end
+start = clip_get i CLIP_START
+if or le t start ge t clip_end i
+ret false
+end
+if and eq side KEEP_BOTH eq get clip_count 0 CLIP_LIMIT
+ret false
+end
+keep_prior
+left = sub t start
+right = sub clip_get i CLIP_SPAN left
+right_trim = add clip_get i TRIM_START left
+left_trim = add clip_get i TRIM_END right
+k = i
+if eq side KEEP_BOTH
+n = get clip_count 0
+for j ulong mul sub n i CLIP_WORDS
+q = sub sub mul n CLIP_WORDS 1 j
+put clips add q CLIP_WORDS get clips q
+end
+put clip_count 0 add n 1
+k = add i 1
+end
+if ne side KEEP_RIGHT
+clip_set i CLIP_SPAN left
+clip_set i TRIM_END left_trim
+put clip_picked 0 i
+end
+if ne side KEEP_LEFT
+clip_set k CLIP_ID get next_clip_id 0
+put next_clip_id 0 add get next_clip_id 0 1
+clip_set k CLIP_START t
+clip_set k CLIP_SPAN right
+clip_set k TRIM_START right_trim
+put clip_picked 0 k
+end
+ripple_change
+record_edit
+ret true
+end
+
+fn delete_clip i ulong to bool
+if ge i get clip_count 0
+ret false
+end
+keep_prior
+n = sub get clip_count 0 1
+for j ulong mul sub n i CLIP_WORDS
+q = add mul i CLIP_WORDS j
+put clips q get clips add q CLIP_WORDS
+end
+put clip_count 0 n
+put clip_picked 0 NO_CLIP
+ripple_change
+record_edit
+ret true
+end
+
+note One member of upstream's group resize, without speed changes. BAD_TIME stands for a missing neighbor.
+fn resize_limit i ulong from_left bool left_bound long right_bound long wanted long step long to long
+span = clip_get i CLIP_SPAN
+trimmed = clip_get i TRIM_START
+low = sub step span
+high = clip_get i TRIM_END
+if from_left
+low = neg clip_get i CLIP_START
+if ne left_bound BAD_TIME
+low = sub left_bound clip_get i CLIP_START
+end
+low = time_max low neg trimmed
+high = sub span step
+else
+if ne right_bound BAD_TIME
+high = time_min high sub right_bound clip_end i
+end
+end
+d = time_min time_max wanted low high
+d = round_to_frame d step
+ret time_min time_max d low high
+end
+
+note Edge trimming that closes or opens the track as it goes. OpenCut resizes against fixed neighbors and only closes
+note gaps left by a shorter right edge. This variant moves the following clips by index, so a longer clip is allowed too.
+fn preview_trim i ulong from_left bool wanted long step long to long
+restore_prior
+bound_left = sub clip_get i CLIP_START clip_get i TRIM_START
+d = resize_limit i from_left bound_left BAD_TIME wanted step
+grow = d
+if from_left
+grow = neg d
+clip_set i TRIM_START add clip_get i TRIM_START d
+else
+clip_set i TRIM_END sub clip_get i TRIM_END d
+end
+clip_set i CLIP_SPAN add clip_get i CLIP_SPAN grow
+for j ulong get clip_count 0
+if gt j i
+clip_set j CLIP_START add clip_get j CLIP_START grow
+end
+end
+ret d
+end
+
+fn snap_time t long reach long to long
+note Nearest clip boundary within reach, else the time itself. The first of two equal distances wins.
+best = t
+closest = add reach 1
+for i ulong get clip_count 0
+for k ulong 2
+p = clip_get i CLIP_START
+if eq k 1
+p = clip_end i
+end
+d = sub t p
+if lt d 0
+d = neg d
+end
+if lt d closest
+closest = d
+best = p
+end
+end
+end
+ret best
+end

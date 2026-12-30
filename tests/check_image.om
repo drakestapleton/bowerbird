@@ -1,0 +1,319 @@
+note SPDX-License-Identifier: MIT
+note Native still-image check. It drives the real window with $HOME/omega-blender-out/banner.png, a PNG of at most 4096 pixels wide,
+note then reads the exported PNG back and compares every pixel.
+text is_on "isEnabled"
+text image_absent "NOT_RUN image: omega-blender-out/banner.png is absent\n"
+text image_view_file "/omega-blender-out/image.png"
+text clear_file "/omega-blender-out/clear.png"
+text linked_photo "/omega-blender-out/linked.png"
+text hard_photo "/omega-blender-out/hard.png"
+text upper_photo "/omega-blender-out/BANNER.PNG"
+text sample_words "Placeholder text"
+text second_words "Second line"
+text block_words "█"
+text sample_hex "#12ab34"
+text wrong_hex "blue"
+text image_ok "PASS image open, typing, size, weight, color, position, drag, arrow keys, centering, layers, delete, undo and redo\n"
+text image_saved_ok "PASS image export: original pixel size, every pixel outside the text equals the source, text color exact, replaced twice\n"
+text image_guard_ok "PASS image source kept: same path, letter case, symbolic link and hard link refused, broken file refused, scene and video unchanged\n"
+text image_facts "Image size "
+text image_inside " changed text pixels="
+global strip_a uchar 262144
+global strip_b uchar 262144
+
+fn rep_at path ulong to ulong
+ret send1 cls ns_bitmap rep_from_data send1 cls ns_data data_from path
+end
+
+fn draw_strip rep ulong first ulong second bool to void
+note Sixteen rows from the top, as plain RGBA in the source's colour space.
+f = symbol make_bitmap
+p = ulong libptr strip_a 0 262144
+if second
+p = ulong libptr strip_b 0 262144
+end
+wide = get photo I_WIDE
+reg 0 p
+reg 8 wide
+reg 16 16
+reg 24 8
+reg 32 mul wide 4
+reg 40 get photo I_SPACE
+reg 48 1
+canvas = invoke f
+expect ne canvas 0 700
+f = symbol blend_mode
+reg 0 canvas
+reg 8 17
+unused = invoke f
+source = send0 rep rep_image
+f = symbol draw_image
+reg 0 canvas
+reg 8 source
+high = get photo I_HIGH
+rect 0.0f64 f64 sub add long first 16 long high f64 wide f64 high
+unused = invoke f
+drop_object canvas
+end
+
+fn changed_pixels rep ulong x0 long y0 long x1 long y1 long inside bool to ulong
+note Count pixels that differ from the source, inside or outside a box.
+n = ulong 0
+wide = get photo I_WIDE
+high = get photo I_HIGH
+for s ulong div add high 15 16
+draw_strip get photo I_REP mul s 16 false
+draw_strip rep mul s 16 true
+for row ulong 16
+y = add mul s 16 row
+if ge y high
+break
+end
+for x ulong wide
+q = mul add mul row wide x 4
+differs = false
+for c ulong 4
+if ne get strip_a add q c get strip_b add q c
+differs = true
+end
+end
+if differs
+lx = long x
+ly = long y
+if eq inside and and ge lx x0 lt lx x1 and ge ly y0 lt ly y1
+n = add n 1
+end
+end
+end
+end
+end
+ret n
+end
+
+fn type_words s view uchar * to void
+note The same notification that AppKit sends for each typed letter.
+set1 get controls 284 set_value ns s
+set1 get ui 6 text_changed 0
+end
+
+fn enter_number tag ulong v f64 to void
+set_float get controls tag set_double v
+send_control tag
+end
+
+fn enter_hex s view uchar * to void
+set1 get controls 288 set_value ns s
+send_control 288
+end
+
+fn image_x x long to f64
+ret add image_fit 1 mul image_fit 0 add f64 x 0.5f64
+end
+
+fn image_y y long to f64
+ret add image_fit 2 mul image_fit 0 sub f64 get photo I_HIGH add f64 y 0.5f64
+end
+
+fn check_words to void
+expect eq send0 get controls 284 is_on 0 701
+click 297
+expect and eq get word_count 0 1 eq get word_picked 0 0 702
+expect ne send0 get controls 284 field_editor 0 703
+type_words sample_words
+expect eq word_get 0 T_BYTES long len sample_words 704
+for j ulong len sample_words
+expect eq get word_text j get sample_words j 705
+end
+set1 get ui 1 set_focus get photo I_ROOT
+enter_number 286 40.0f64
+wide = word_get 0 T_WIDE
+expect and eq word_get 0 T_SIZE 40 gt wide 40 706
+enter_number 285 80.0f64
+off = sub word_get 0 T_WIDE mul wide 2
+expect and eq word_get 0 T_SIZE 80 and lt mul off 10 mul wide 2 gt mul off 10 neg mul wide 2 707
+bold_wide = word_get 0 T_WIDE
+click 290
+expect and eq word_get 0 T_BOLD 0 ne word_get 0 T_WIDE bold_wide 708
+click 290
+expect eq word_get 0 T_WIDE bold_wide 709
+enter_hex sample_hex
+expect eq word_get 0 T_COLOR 1223476 710
+enter_hex wrong_hex
+expect eq word_get 0 T_COLOR 1223476 711
+set1 get controls 287 set_well color 0xffac59
+send_control 287
+expect eq word_get 0 T_COLOR 16755801 712
+enter_number 291 30.0f64
+enter_number 292 20.0f64
+expect and eq word_get 0 T_X 30 eq word_get 0 T_Y 20 713
+click 293
+expect le ulong fabs f64 sub sub long get photo I_WIDE word_get 0 T_WIDE mul 2 word_get 0 T_X 1 714
+click 294
+expect le ulong fabs f64 sub sub long get photo I_HIGH word_get 0 T_HIGH mul 2 word_get 0 T_Y 1 715
+note Drag by 60 and 24 picture pixels, which is one undo step.
+x = word_get 0 T_X
+y = word_get 0 T_Y
+steps = get past_at 0
+mouse_event 1 image_x add x 10 image_y add y 10
+mouse_event 6 image_x add x 40 image_y add y 20
+mouse_event 6 image_x add x 70 image_y add y 34
+mouse_event 2 image_x add x 70 image_y add y 34
+dx = sub word_get 0 T_X add x 60
+dy = sub word_get 0 T_Y add y 24
+expect and and le dx 1 ge dx -1 and le dy 1 ge dy -1 716
+expect eq get past_at 0 add steps 1 717
+x = word_get 0 T_X
+press_key 124
+expect eq word_get 0 T_X add x 1 718
+press_key 126
+expect lt word_get 0 T_Y add add y 24 dy 719
+click 295
+expect eq word_get 0 T_X add x 1 720
+click 295
+click 295
+expect and eq word_get 0 T_X sub x add 60 dx eq word_get 0 T_Y y 721
+click 296
+expect eq word_get 0 T_X x 722
+note A second text on top: pick each by clicking, then delete one.
+click 297
+type_words second_words
+set1 get ui 1 set_focus get photo I_ROOT
+enter_number 286 36.0f64
+enter_number 291 5.0f64
+enter_number 292 5.0f64
+expect and eq get word_count 0 2 eq get word_picked 0 1 723
+mouse_event 1 image_x add word_get 0 T_X 4 image_y add word_get 0 T_Y 12
+mouse_event 2 image_x add word_get 0 T_X 4 image_y add word_get 0 T_Y 12
+expect eq get word_picked 0 0 724
+mouse_event 1 image_x 12 image_y 20
+mouse_event 2 image_x 12 image_y 20
+expect eq get word_picked 0 1 725
+expect eq snapshot image_view_file 1 726
+press_key 51
+expect eq get word_count 0 1 727
+click 295
+expect and eq get word_count 0 2 eq word_get 1 T_SIZE 36 728
+click 296
+expect eq get word_count 0 1 729
+note Scene and video commands do nothing here.
+things = object_count
+click 7
+click 34
+send_control 267
+expect and eq object_count things and eq get word_count 0 1 eq get photo I_OPEN 1 730
+w = write 1 image_ok 0 len image_ok
+end
+
+fn check_image_saving to void
+files = file_count
+x = word_get 0 T_X
+y = word_get 0 T_Y
+x1 = add x word_get 0 T_WIDE
+y1 = add y word_get 0 T_HIGH
+for i ulong 2
+click 281
+expect and eq get photo I_RESULT 1 eq file_count add files 1 740
+end
+rep = rep_at home_path check_titled
+expect and eq send0 rep rep_wide get photo I_WIDE eq send0 rep rep_high get photo I_HIGH 741
+expect eq changed_pixels rep x y x1 y1 false 0 742
+inside = changed_pixels rep x y x1 y1 true
+expect gt inside 500 743
+msg_start
+msg_str image_facts
+msg_num get photo I_WIDE
+msg_str times
+msg_num get photo I_HIGH
+msg_str image_inside
+msg_num inside
+msg_str newline
+w = write 1 message 0 get mpos 0
+note A solid block shows the exact text colour in the file.
+mouse_event 1 image_x add x 10 image_y add y 10
+mouse_event 2 image_x add x 10 image_y add y 10
+expect eq get word_picked 0 0 744
+type_words block_words
+set1 get ui 1 set_focus get photo I_ROOT
+enter_number 286 90.0f64
+enter_hex sample_hex
+click 293
+click 294
+click 281
+expect eq get photo I_RESULT 1 745
+mid_y = ulong add word_get 0 T_Y div word_get 0 T_HIGH 2
+mid_x = ulong add word_get 0 T_X div word_get 0 T_WIDE 2
+draw_strip rep_at home_path check_titled mul div mid_y 16 16 true
+q = mul 4 add mul rem mid_y 16 get photo I_WIDE mid_x
+near = add add fabs sub f64 get strip_b q 18.0f64 fabs sub f64 get strip_b add q 1 171.0f64 fabs sub f64 get strip_b add q 2 52.0f64
+expect le near 3.0f64 746
+note Without any text, the export has the source's pixels.
+press_key 51
+click 281
+expect and eq get photo I_RESULT 1 eq changed_pixels rep_at home_path check_titled 0 0 0 0 false 0 747
+click 295
+w = write 1 image_saved_ok 0 len image_saved_ok
+end
+
+fn refuse_photo path view uchar * code int to void
+put video V_PICK home_path path
+click 281
+put video V_PICK ulong 0
+expect eq get photo I_RESULT 2 code
+end
+
+fn check_image_guards things ulong frame_sum ulong to void
+fm = send0 cls ns_fm default_fm
+files = file_count
+unused = send3 fm make_link home_path linked_photo home_path check_photo 0
+unused = send3 fm make_hard home_path check_photo home_path hard_photo 0
+expect eq file_count add files 2 750
+refuse_photo check_photo 751
+refuse_photo linked_photo 752
+refuse_photo hard_photo 753
+if file_there upper_photo
+refuse_photo upper_photo 754
+end
+expect eq file_count add files 2 755
+expect eq write_data send2 cls ns_data data_bytes ulong libptr strip_a 0 4096 4096 clear_file 1 756
+expect eq open_image home_path clear_file 0 757
+expect and eq get photo I_OPEN 1 eq get word_count 0 1 758
+enter_number 291 9.0f64
+click 282
+expect eq get photo I_OPEN 1 759
+click 282
+expect and eq get photo I_OPEN 0 eq send0 get ui 1 content_view get ui 2 760
+wait_render
+expect and eq object_count things eq sample_frame frame_sum 761
+note Open Project accepts the PNG, then switch to the video and back when a clip is there.
+put video V_PICK home_path check_photo
+click 76
+put video V_PICK ulong 0
+expect and eq get photo I_OPEN 1 eq get word_count 0 0 762
+if file_there check_clip
+set1 get ui 59 menu_perform 0
+expect and and eq get photo I_OPEN 0 eq get video V_OPEN 1 eq send0 get ui 1 content_view get video V_ROOT 763
+set1 get ui 60 menu_perform 0
+expect and and eq get photo I_OPEN 1 eq get video V_OPEN 0 eq send0 get ui 1 content_view get photo I_ROOT 764
+end
+click 282
+expect and eq get photo I_OPEN 0 eq object_count things 765
+wait_render
+expect eq sample_frame frame_sum 766
+w = write 1 image_guard_ok 0 len image_guard_ok
+end
+
+fn check_image to void
+if not file_there check_photo
+w = write 1 image_absent 0 len image_absent
+ret
+end
+things = object_count
+wait_render
+frame_sum = sample_frame
+set1 get ui 60 menu_perform 0
+expect and eq get photo I_OPEN 1 eq send0 get ui 1 content_view get photo I_ROOT 698
+expect and le get photo I_WIDE 4096 ge get photo I_HIGH 200 699
+check_words
+check_image_saving
+check_image_guards things frame_sum
+end

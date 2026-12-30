@@ -1,0 +1,8 @@
+$BUILD_DIR/a64linux-foundation: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/a64linux-studio: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/a64linux-blend: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/a64linux-video: ELF 64-bit LSB executable, ARM aarch64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/x86linux-foundation: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/x86linux-studio: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/x86linux-blend: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header
+$BUILD_DIR/x86linux-video: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, no section header

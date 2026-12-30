@@ -1,0 +1,367 @@
+note SPDX-License-Identifier: MIT
+note Check the OpenCut port. Upstream's own unit values come first, then vectors that upstream's code produced on stdin.
+text core_ok "PASS OpenCut frame rates, media time, timecodes, ripple trim, snapping limits and bounded history\n"
+text vectors_ok "PASS OpenCut vectors: "
+text vectors_end " operations match\n"
+text vector_bad "FAIL OpenCut vector line "
+text line_end "\n"
+text code_minute "01:05"
+text code_frames "00:00:01:15"
+text code_over "00:00:01:30"
+text code_long " 01:02:03 "
+text code_junk "1:2x"
+text code_empty "  "
+text code_one "90"
+text code_five "1:2:3:4:5"
+text code_gap "1::2"
+text code_sixty "00:60"
+text code_last "00:59"
+text code_seconds "00:00:60"
+global input_bytes uchar 1048576
+global input_at ulong 2
+
+fn say_number n ulong to void
+digits = new uchar 20 0
+v = n
+size = ulong 0
+for j ulong 20
+put digits sub 19 j uchar add 48 rem v 10
+size = add size 1
+v = div v 10
+if eq v 0
+break
+end
+end
+w = write 1 digits sub 20 size size
+end
+
+fn check_format t long step long code view uchar * to bool
+shown = new uchar 32 0
+n = format_timecode edit shown t step
+if ne n len code
+ret false
+end
+for j ulong n
+if ne get shown j get code j
+ret false
+end
+end
+ret true
+end
+
+text shown_frames "00:00:01:15"
+text shown_hour "01:02:03:13"
+text shown_large "123:00:00:00"
+
+fn test_time to int
+if or ne ticks_per_frame 24000 1001 5005 or ne ticks_per_frame 24 1 5000 ne ticks_per_frame 25 1 4800
+ret 10
+end
+if or ne ticks_per_frame 30000 1001 4004 or ne ticks_per_frame 30 1 4000 ne ticks_per_frame 48 1 2500
+ret 11
+end
+if or ne ticks_per_frame 50 1 2400 or ne ticks_per_frame 60000 1001 2002 or ne ticks_per_frame 60 1 2000 ne ticks_per_frame 120 1 1000
+ret 12
+end
+if or ne ticks_per_frame 0 1 0 or ne ticks_per_frame 1 0 0 ne ticks_per_frame 7 3 0
+ret 13
+end
+if or ne round_to_frame 151200 4000 152000 or ne floor_to_frame 20001 4000 20000 ne round_to_frame 20001 4000 20000
+ret 14
+end
+if or ne floor_to_frame 22000 4000 20000 ne round_to_frame 22000 4000 24000
+ret 15
+end
+if or ne floor_to_frame -1 4000 -4000 or ne round_to_frame -1 4000 0 ne round_to_frame -2001 4000 -4000
+ret 16
+end
+if or ne last_frame_time 1200000 24000 1176000 or ne last_frame_time 0 24000 0 ne last_frame_time 1200001 24000 1200000
+ret 17
+end
+if or ne snapped_seek 1212000 1200000 24000 1200000 ne snapped_seek -50000 1200000 24000 0
+ret 18
+end
+if not and check_format 180000 4000 shown_frames and check_format 446814000 4000 shown_hour check_format 53136000000 4000 shown_large
+ret 19
+end
+if or ne frame_upper_bound 30000 1001 30 ne frame_upper_bound 30 1 30
+ret 20
+end
+if or ne parse_timecode code_minute 5 4000 30 7800000 ne parse_timecode code_frames 11 4000 30 180000
+ret 21
+end
+if or ne parse_timecode code_over 11 4000 30 BAD_TIME ne parse_timecode code_long 10 4000 30 446760000
+ret 22
+end
+if or ne parse_timecode code_junk 4 4000 30 BAD_TIME or ne parse_timecode code_empty 2 4000 30 BAD_TIME ne parse_timecode code_one 2 4000 30 BAD_TIME
+ret 23
+end
+if or ne parse_timecode code_five 9 4000 30 BAD_TIME ne parse_timecode code_gap 4 4000 30 BAD_TIME
+ret 24
+end
+ret 0
+end
+
+fn track_sound span long to bool
+note Every clip keeps its source length, stays in order and leaves no gap.
+at_time = long 0
+for i ulong get clip_count 0
+if ne clip_get i CLIP_START at_time
+ret false
+end
+if le clip_get i CLIP_SPAN 0
+ret false
+end
+if or lt clip_get i TRIM_START 0 lt clip_get i TRIM_END 0
+ret false
+end
+if ne add add clip_get i TRIM_START clip_get i CLIP_SPAN clip_get i TRIM_END span
+ret false
+end
+at_time = clip_end i
+end
+ret true
+end
+
+fn test_trim to int
+start_timeline 200000
+if not and split_clip 0 60000 KEEP_BOTH split_clip 1 120000 KEEP_BOTH
+ret 30
+end
+keep_prior
+if or ne preview_trim 1 false -20000 2000 -20000 not track_sound 200000
+ret 31
+end
+if or ne clip_get 2 CLIP_START 100000 ne timeline_span 180000
+ret 32
+end
+if or ne preview_trim 1 false 90000 2000 80000 not track_sound 200000
+ret 33
+end
+if or ne clip_get 1 TRIM_END 0 ne clip_get 2 CLIP_START 200000
+ret 34
+end
+if or ne preview_trim 1 true -90000 2000 -60000 not track_sound 200000
+ret 35
+end
+if or ne clip_get 1 TRIM_START 0 or ne clip_get 1 CLIP_START 60000 ne clip_get 0 CLIP_SPAN 60000
+ret 36
+end
+if or ne preview_trim 1 true 900000 2000 58000 ne clip_get 1 CLIP_SPAN 2000
+ret 37
+end
+if or ne preview_trim 1 true 2900 2000 2000 not track_sound 200000
+ret 38
+end
+restore_prior
+if or ne timeline_span 200000 ne clip_get 1 CLIP_SPAN 60000
+ret 39
+end
+ret 0
+end
+
+fn test_history to int
+start_timeline 2000000
+if or undo_edit redo_edit
+ret 50
+end
+for j ulong 100
+if not split_clip j mul 2000 add long j 1 KEEP_BOTH
+ret 51
+end
+end
+if or ne get clip_count 0 101 not track_sound 2000000
+ret 52
+end
+n = ulong 0
+while undo_edit
+n = add n 1
+end
+if or ne n 63 or ne get clip_count 0 38 not track_sound 2000000
+ret 53
+end
+while redo_edit
+n = sub n 1
+end
+if or ne n 0 ne get clip_count 0 101
+ret 54
+end
+for j ulong 155
+if not split_clip add 100 j mul 2000 add long j 101 KEEP_BOTH
+ret 55
+end
+end
+if or ne get clip_count 0 CLIP_LIMIT split_clip 255 1000000 KEEP_BOTH
+ret 56
+end
+if or not split_clip 255 1000000 KEEP_RIGHT not track_sound 2000000
+ret 57
+end
+if or ne get clip_picked 0 255 ne clip_get 255 TRIM_START 1000000
+ret 58
+end
+ret 0
+end
+
+fn next_value to long
+p = get input_at 0
+v = long 0
+minus = false
+while lt p get input_at 1
+c = get input_bytes p
+p = add p 1
+if eq c 45
+minus = true
+continue
+end
+if or eq c 32 eq c 10
+break
+end
+v = add mul v 10 long sub c 48
+end
+put input_at 0 p
+if minus
+v = neg v
+end
+ret v
+end
+
+fn state_matches to bool
+n = ulong next_value
+same = eq n get clip_count 0
+for i ulong n
+for k ulong 4
+v = next_value
+if lt i get clip_count 0
+if ne v clip_get i add k 1
+same = false
+end
+end
+end
+end
+ret same
+end
+
+fn test_vectors to ulong
+note Returns zero or the first line that differs.
+row = ulong 0
+for n ulong 100000
+op = next_value
+row = add row 1
+if eq op 0
+put input_at 0 row
+ret 0
+end
+same = false
+if eq op 1
+start_timeline next_value
+same = true
+end
+if eq op 2
+i = ulong next_value
+t = next_value
+side = ulong next_value
+want = next_value
+did = split_clip i t side
+same = and eq did eq want 1 state_matches
+end
+if eq op 3
+did = delete_clip ulong next_value
+same = and did state_matches
+end
+if eq op 4
+did = undo_edit
+same = state_matches
+end
+if eq op 5
+did = redo_edit
+same = state_matches
+end
+if eq op 6
+i = ulong next_value
+from_left = eq next_value 1
+left = next_value
+right = next_value
+wanted = next_value
+step = next_value
+same = eq resize_limit i from_left left right wanted step next_value
+end
+if eq op 7
+t = next_value
+reach = next_value
+same = eq snap_time t reach next_value
+end
+if not same
+ret row
+end
+end
+ret row
+end
+
+fn test_edges to int
+note Limits: 59 and 60 seconds, snapping at and just past its reach, ties, and clip numbers past the end.
+if or ne parse_timecode code_sixty 5 4000 30 BAD_TIME or ne parse_timecode code_last 5 4000 30 7080000 ne parse_timecode code_seconds 8 4000 30 BAD_TIME
+ret 70
+end
+start_timeline 200000
+if or split_clip 1 60000 KEEP_BOTH delete_clip 1
+ret 71
+end
+if not split_clip 0 60000 KEEP_BOTH
+ret 72
+end
+if or ne snap_time 61000 1000 60000 or ne snap_time 61001 1000 61001 ne snap_time 59000 1000 60000
+ret 73
+end
+if or ne snap_time 30000 30000 0 ne snap_time 199500 1000 200000
+ret 74
+end
+ret 0
+end
+
+fn main to int
+rc = test_time
+if ne rc 0
+ret rc
+end
+rc = test_trim
+if ne rc 0
+ret rc
+end
+rc = test_history
+if ne rc 0
+ret rc
+end
+rc = test_edges
+if ne rc 0
+ret rc
+end
+w = write 1 core_ok 0 len core_ok
+n = ulong 0
+for j ulong 4096
+count = read 0 input_bytes n sub len input_bytes n
+if le count 0
+break
+end
+n = add n ulong count
+if eq n len input_bytes
+break
+end
+end
+if eq n 0
+ret 60
+end
+put input_at 0 ulong 0
+put input_at 1 n
+bad = test_vectors
+if ne bad 0
+w = write 2 vector_bad 0 len vector_bad
+say_number bad
+w = write 1 line_end 0 1
+ret 61
+end
+w = write 1 vectors_ok 0 len vectors_ok
+say_number sub get input_at 0 1
+w = write 1 vectors_end 0 len vectors_end
+ret 0
+end

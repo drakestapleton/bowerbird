@@ -1,0 +1,43 @@
+PASS Coast orbit +60 degrees, hide four building meshes, restore, wireframe and Ink sample recovery
+PASS visible launch, Coast in four styles at one camera pose, 1544 vertices, 2608 triangles
+PASS image open, typing, size, weight, color, position, drag, arrow keys, centering, layers, delete, undo and redo
+Image size 1500 x 500 changed text pixels=16425
+PASS image export: original pixel size, every pixel outside the text equals the source, text color exact, replaced twice
+PASS image source kept: same path, letter case, symbolic link and hard link refused, broken file refused, scene and video unchanged
+PASS video open, play, pause, scrub sound, frame step, time field, split, trims, edge drag, delete, undo and redo
+Video source ticks=7560000 step=2000 control difference=7550831
+PASS video export: length, sound track and 12 frames equal the source, replaced twice, cancelled once, blocked once, no partial files
+PASS video source kept: same path, letter case, symbolic link and hard link refused, broken file refused, 3D scene unchanged
+PASS vertex drag reprojection, offscreen marks and spatial IK under rotated nonuniform scale
+PASS Keys inspector, previous and next, retime, collision rejection, copy, delete, hold, linear, ease, v13 save, reload and undo
+PASS graph branch output, muted copies, cloned keyframes, v14 save and reload, duplicate isolation and undo
+PASS Tools palette, discrete validation, Grid, Helix, animation, v12 reload, mesh bake and undo
+PASS USD static and animated menu actions, cancellation, hidden object, mesh samples and playhead restoration
+PASS bend resistance, rejected invalid stiffness, pinned cloth with self-contact and undo
+PASS native cloth bake, cancel, 120 shape targets, exact frame recovery, save and undo
+PASS Mesh menu, painted cloth anchors, undo, duplicate isolation, Fields palette, v7 reload, reverse seek and animated USDA
+PASS Deform inspector, two-bone pose keys, gravity, node editing, rejected cycle, project reload, bake and undo
+PASS six-bone panel, relative angle keys, bone deletion and undo, GIF cancel, pointer IK and project reload
+PASS mass, damping, velocity Z, bake to keys, undo, redo, v5 reload and reverse scrub
+PASS node palette, independent rings, Join sockets, animated orbit, save, reopen, topology and bake
+PASS Graph amount keys, scrub, markers, clear, GIF restoration, v9 reload, duplication, node deletion, undo
+PASS transform inspector, all axes, invalid scale, interpolation, GIF cancellation, reset, duplicate, v8 reload and undo
+PASS shape keys, vertex drag, basis isolation, indexed subdivision, interpolation, GIF cancel, duplication, apply mix and v6 reload
+PASS face picking, extrusion, inset, flip, delete, custom material, rename, duplicate, framing, v4 reload and undo
+PASS pointer IK, graph navigation and removal, colliders, evaluated OBJ/STL, visible scene export, 4096-triangle subdivision and object 299 picking
+PASS native project Open and Save panels visible, cancelled and scene preserved, MP4 and PNG selectable
+PASS transparent PNG via File menu, 1440x900, clear corner and opaque center
+PASS GIF cancellation, no partial file, 24 frames, 640x400 readback and restored playhead and transforms
+PASS sun drag and scroll, undo/redo, sky reload, scenery switch, moving and stationary water, loop seam
+PASS seven-part coast, moving gulls, Ink, Neon, Blueprint, Pacific, Ember, Indigo and style reload
+PASS four lighting environments, two MatCaps and rendered pixel differences
+PASS project reload, animated transform, mesh, material, visibility, camera, undo and malformed input rejection
+PASS AppKit mouse selection, orbit, move, rotate, scale, undo/redo
+PASS scroll zoom, keyboard tools, menu actions, new and duplicate
+PASS labels, viewport image, hit tests, progressive render
+PASS 10 objects, paging, slot 9 selection, hide, project reload, undo, delete and slot reuse
+PASS isolated mesh edit, transform field, materials, shading, resize
+PASS OBJ/STL round trips, selected mesh, 684-byte reset STL, synthetic .blend and truncation
+PASS timer playback, timeline scrub, pause, PNG readback, close callback
+OMEGA_BLENDER_APP_CHECK PASS actions=760 render_ok=1
+exit 0

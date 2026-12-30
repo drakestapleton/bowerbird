@@ -10,12 +10,27 @@ text panel_url "URL"
 text url_path "path"
 text ns_array "NSArray"
 text array_one "arrayWithObject:"
+text array_more "arrayByAddingObject:"
 text file_types "setAllowedFileTypes:"
 text ext_obj "obj"
 text ext_stl "stl"
 text ext_blend "blend"
 text ext_png "png"
 text ext_project "omscene"
+text changed_undo "Undid the last edit."
+text changed_redo "Restored the edit."
+text nothing_undo "No earlier edit."
+text nothing_redo "No later edit."
+text get_loc "locationInWindow"
+text last_part "lastPathComponent"
+text path_stem "stringByDeletingPathExtension"
+text ext_video "mp4"
+text edit_suffix "-edit.mp4"
+text check_clip "/omega-blender-out/clip.mp4"
+text check_edited "/omega-blender-out/Edited.mp4"
+text check_photo "/omega-blender-out/banner.png"
+text check_titled "/omega-blender-out/Titled.png"
+text text_suffix "-text.png"
 text project_name "Studio.omscene"
 text check_project "/omega-blender-out/Studio.omscene"
 text opened_project "Project opened. Undo restores your previous scene."
@@ -112,6 +127,26 @@ text percentage "%    Edit the scene or click Cancel render to stop."
 
 fn choose_file tag ulong to ulong
 if eq get checks 0 1
+if eq tag 257
+ret home_path check_clip
+end
+if eq tag 76
+if ne check_pick 0
+ret check_pick
+end
+end
+if eq tag 267
+ret home_path check_edited
+end
+if eq tag 280
+ret home_path check_photo
+end
+if eq tag 281
+if ne check_pick 0
+ret check_pick
+end
+ret home_path check_titled
+end
 if eq tag 172
 ret home_path usd_path
 end
@@ -188,14 +223,32 @@ if or eq tag 76 eq tag 77
 ext = ns ext_project
 name = ns project_name
 end
+if eq tag 257
+ext = ns ext_video
+end
+if eq tag 280
+ext = ns ext_png
+end
+if eq tag 281
+ext = ns ext_png
+name = send1 send0 send0 photo_path last_part path_stem append_string ns text_suffix
+end
+if eq tag 267
+ext = ns ext_video
+name = send1 send0 send0 source_path last_part path_stem append_string ns edit_suffix
+end
 p = ulong 0
-if or armature_file tag or eq tag 122 or eq tag 76 and ge tag 28 le tag 30
+if or armature_file tag or or eq tag 122 or eq tag 257 eq tag 280 or eq tag 76 and ge tag 28 le tag 30
 p = send0 cls ns_open open_panel
 else
 p = send0 cls ns_save save_panel
 set1 p name_field name
 end
-set1 p file_types send1 cls ns_array array_one ext
+allowed = send1 cls ns_array array_one ext
+if eq tag 76
+allowed = send1 send1 allowed array_more ns ext_video array_more ns ext_png
+end
+set1 p file_types allowed
 if eq get checks 0 2
 test_modal p
 ret 0
@@ -834,6 +887,14 @@ end
 ret
 end
 if eq tag 76
+if is_video_path path
+put io_result 0 ulong mul 2 open_video path
+ret
+end
+if is_png_path path
+put io_result 0 ulong mul 2 open_image path
+ret
+end
 n = load_project path
 ok = restore_project n
 status bad_project

@@ -8,5 +8,10 @@ Drake Stapleton releases the first-party source and accompanying
 documentation in this revision under the MIT License. Bundled artwork
 keeps its own terms, listed in assets/CREDITS.md.
 
+src/video_core.om is an Omega port of part of OpenCut classic
+(https://github.com/OpenCut-app/opencut-classic).
+Copyright 2025-2026 OpenCut. MIT License.
+License text: licenses/OpenCut-MIT.txt
+
 Omega Blender is an independent project and is not affiliated with or
-endorsed by the Blender Foundation.
+endorsed by the Blender Foundation or OpenCut.

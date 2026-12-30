@@ -1,0 +1,424 @@
+note SPDX-License-Identifier: MIT
+note Native video check. It drives the real window, then reads the exported MP4 back. It needs $HOME/omega-blender-out/clip.mp4,
+note at least 20 seconds long with sound. The video decoder must be reachable, which some sandboxes prevent.
+text there "fileExistsAtPath:"
+text video_absent "NOT_RUN video: omega-blender-out/clip.mp4 is absent\n"
+text broken_clip "/omega-blender-out/broken.mp4"
+text linked_clip "/omega-blender-out/linked.mp4"
+text hard_clip "/omega-blender-out/hard.mp4"
+text upper_clip "/omega-blender-out/CLIP.MP4"
+text stopped_clip "/omega-blender-out/Stopped.mp4"
+text blocked_clip "/omega-blender-out/Blocked.mp4"
+text make_link "createSymbolicLinkAtPath:withDestinationPath:error:"
+text make_hard "linkItemAtPath:toPath:error:"
+text list_folder "contentsOfDirectoryAtPath:error:"
+text set_value "setStringValue:"
+text code_five "00:05"
+text code_frames "00:00:07:15"
+text code_bad "five"
+text code_seven "00:07"
+text code_three "00:03"
+text code_eight "00:08"
+text code_nine "00:09"
+text frames_class "AVAssetImageGenerator"
+text frames_from "initWithAsset:"
+text exact_before "setRequestedTimeToleranceBefore:"
+text exact_after "setRequestedTimeToleranceAfter:"
+text upright "setAppliesPreferredTrackTransform:"
+text copy_frame "copyCGImageAtTime:actualTime:error:"
+text device_rgb "CGColorSpaceCreateDeviceRGB"
+text make_canvas "CGBitmapContextCreate"
+text draw_frame "CGContextDrawImage"
+text video_image "/omega-blender-out/video.png"
+text video_ok "PASS video open, play, pause, scrub sound, frame step, time field, split, trims, edge drag, delete, undo and redo\n"
+text export_ok "PASS video export: length, sound track and 12 frames equal the source, replaced twice, cancelled once, blocked once, no partial files\n"
+text guard_ok "PASS video source kept: same path, letter case, symbolic link and hard link refused, broken file refused, 3D scene unchanged\n"
+text video_facts "Video source ticks="
+text video_rate " step="
+text video_diff " control difference="
+global frame_a uchar 57600
+global frame_b uchar 57600
+
+fn player_at to long
+unused = read_key get video V_PLAYER key_now 160 24
+ret time_from 160
+end
+
+fn expect_head t long code int to void
+note The clock, the playhead and the player agree on one frame.
+for i ulong 80
+if and eq player_at t eq get video V_SCRUB 0
+break
+end
+pump 0.05f64
+end
+expect and eq player_at t eq get video_time 0 t code
+end
+
+fn tracks_in asset ulong kind_name view uchar * to ulong
+ret send0 send1 asset tracks_of ns kind_name item_count
+end
+
+fn frame_source asset ulong to ulong
+g = send1 send0 cls frames_class alloc frames_from asset
+set1 g exact_before time_arg 384 0
+set1 g exact_after time_arg 384 0
+set1 g upright 1
+ret g
+end
+
+fn grab_frame g ulong t long second bool to void
+img = send3 g copy_frame time_arg 408 t 0 0
+expect ne img 0 530
+f = symbol device_rgb
+space = invoke f
+p = ulong libptr frame_a 0 57600
+if second
+p = ulong libptr frame_b 0 57600
+end
+f = symbol make_canvas
+reg 0 p
+reg 8 160
+reg 16 90
+reg 24 8
+reg 32 640
+reg 40 space
+reg 48 1
+canvas = invoke f
+expect ne canvas 0 531
+f = symbol draw_frame
+reg 0 canvas
+reg 8 img
+rect 0.0f64 0.0f64 160.0f64 90.0f64
+unused = invoke f
+f = symbol cg_release
+reg 0 canvas
+unused = invoke f
+reg 0 img
+unused = invoke f
+reg 0 space
+unused = invoke f
+end
+
+fn frame_gap a ulong at_a long b ulong at_b long to ulong
+grab_frame a at_a false
+grab_frame b at_b true
+sum = ulong 0
+for j ulong 57600
+sum = add sum ulong fabs sub f64 get frame_a j f64 get frame_b j
+end
+ret sum
+end
+
+fn same_edit asset ulong code int to ulong
+note Compare the first, middle and last frame of every clip with the source. Return the difference to frames one second away.
+edited = frame_source asset
+source = frame_source get video V_ASSET
+step = step_ticks
+other = ulong 0
+for i ulong get clip_count 0
+span = clip_get i CLIP_SPAN
+for k ulong 3
+o = long 0
+if eq k 1
+o = floor_to_frame div span 2 step
+end
+if eq k 2
+o = sub span step
+end
+want = add clip_get i TRIM_START o
+expect eq frame_gap edited add clip_get i CLIP_START o source want 0 code
+away = add want TICK_RATE
+if gt add away step get video_time 4
+away = sub want TICK_RATE
+end
+other = add other frame_gap edited add clip_get i CLIP_START o source away
+end
+end
+expect gt other 0 add code 1
+ret other
+end
+
+fn finish_video_export code int to void
+for i ulong 1200
+if eq get video V_SESSION 0
+break
+end
+pump 0.05f64
+end
+expect eq get video V_SESSION 0 code
+end
+
+fn file_count to ulong
+ret send0 send2 send0 cls ns_fm default_fm list_folder home_path folder 0 item_count
+end
+
+fn file_there path view uchar * to bool
+ret ne and send1 send0 cls ns_fm default_fm there home_path path 255 0
+end
+
+fn open_edited to ulong
+ret send2 cls asset_class open_asset send1 cls url_class file_url home_path check_edited 0
+end
+
+fn check_length asset ulong code int to void
+unused = read_key send1 send1 asset tracks_of ns kind_video item_at 0 key_range 160 48
+off = sub time_from 184 timeline_span
+expect and le off step_ticks ge off neg step_ticks code
+end
+
+fn time_x t long to f64
+ret add 16.0f64 mul track_width div f64 t f64 timeline_span
+end
+
+fn press_key code ulong to void
+note Synthetic keys inherit the modifiers held on the real keyboard, so wait until none are.
+for i ulong 200
+if eq and send0 test_event 10 9 code key_flags 1835008 0
+break
+end
+pump 0.05f64
+end
+set1 send0 get ui 1 current_focus key_event test_event 10 9 code
+end
+
+fn type_code s view uchar * to void
+set1 get controls 270 set_value ns s
+send_control 270
+end
+
+fn check_playing to void
+click 258
+expect eq get video V_PLAYING 1 540
+pump 1.2f64
+expect gt number_key get video V_PLAYER key_rate 0.0f64 541
+expect and gt get video_time 0 40000 lt get video_time 0 240000 542
+click 258
+expect and eq get video V_PLAYING 0 eq number_key get video V_PLAYER key_rate 0.0f64 543
+expect_head get video_time 0 544
+expect eq rem get video_time 0 step_ticks 0 545
+spot = get video_time 0
+click 260
+expect_head add spot step_ticks 546
+click 259
+click 259
+expect_head sub spot step_ticks 547
+note Sound plays while the slider moves, then the exact frame is held.
+set_float get controls 268 set_double 600.0f64
+send_control 268
+expect and eq get video V_SCRUB 1 gt number_key get video V_PLAYER key_rate 0.0f64 548
+expect eq tracks_in get video V_CUT kind_audio tracks_in get video V_ASSET kind_audio 549
+expect_head mul 600 step_ticks 550
+expect eq number_key get video V_PLAYER key_rate 0.0f64 551
+note Playback stops on the last frame, and starts again from the first.
+set_float get controls 268 set_double f64 sub div last_head step_ticks 20
+send_control 268
+pump 0.4f64
+press_key 49
+expect eq get video V_PLAYING 1 552
+pump 1.5f64
+expect eq get video V_PLAYING 0 553
+expect_head last_head 554
+press_key 49
+pump 0.4f64
+press_key 49
+expect lt get video_time 0 120000 555
+end
+
+fn check_cutting to void
+span = timeline_span
+type_code code_bad
+expect lt get video_time 0 120000 556
+type_code code_five
+expect_head 600000 557
+expect eq get edit_at 0 0 558
+click 261
+expect and eq get clip_count 0 2 eq clip_get 1 TRIM_START 600000 559
+type_code code_frames
+expect_head add 840000 mul 15 step_ticks 560
+type_code code_seven
+expect_head 840000 561
+press_key 12
+expect and eq get clip_count 0 2 eq clip_get 1 TRIM_START 840000 562
+expect and eq timeline_span sub span 240000 eq clip_get 1 CLIP_START 600000 563
+expect_head 600000 564
+other = same_edit get video V_CUT 565
+click 265
+expect and eq timeline_span span eq clip_get 1 TRIM_START 600000 567
+click 266
+expect eq timeline_span sub span 240000 568
+note Drag the left edge of the selected clip to the right, about two seconds.
+expect eq get clip_picked 0 1 569
+x = time_x 600000
+d = sub time_x 840000 time_x 600000
+before = timeline_span
+mouse_event 1 x 77.0f64
+mouse_event 6 add x d 77.0f64
+mouse_event 2 add x d 77.0f64
+cut_by = sub before timeline_span
+expect and gt cut_by 200000 lt cut_by 280000 570
+expect and eq clip_get 1 TRIM_START add 840000 cut_by eq rem cut_by step_ticks 0 571
+click 265
+expect eq timeline_span before 572
+note Click the first clip, then remove its tail from three seconds on.
+mouse_event 1 time_x 360000 77.0f64
+mouse_event 2 time_x 360000 77.0f64
+expect eq get clip_picked 0 0 573
+type_code code_three
+expect_head 360000 574
+press_key 13
+expect and eq clip_get 0 CLIP_SPAN 360000 eq clip_get 1 CLIP_START 360000 575
+expect_head sub 360000 step_ticks 576
+note Cut twice more and delete the middle, so the export joins four pieces.
+type_code code_seven
+click 261
+type_code code_eight
+click 261
+type_code code_nine
+click 261
+expect eq get clip_count 0 5 577
+mouse_event 1 time_x 900000 77.0f64
+mouse_event 2 time_x 900000 77.0f64
+expect eq get clip_picked 0 2 578
+before = timeline_span
+press_key 51
+expect and eq get clip_count 0 4 eq timeline_span sub before 120000 579
+click 265
+expect eq get clip_count 0 5 580
+click 266
+expect eq get clip_count 0 4 581
+expect eq snapshot video_image 1 582
+note Scene commands do nothing here.
+things = object_count
+click 7
+click 34
+expect and eq object_count things and eq get clip_count 0 4 eq get video V_OPEN 1 583
+w = write 1 video_ok 0 len video_ok
+end
+
+fn check_saving to void
+files = file_count
+for i ulong 2
+click 267
+expect ne get video V_SESSION 0 590
+finish_video_export 591
+expect and eq get video V_RESULT 1 eq get video V_PART 0 592
+expect eq file_count add files 1 593
+end
+made = open_edited
+check_length made 594
+expect and eq tracks_in made kind_video 1 eq tracks_in made kind_audio tracks_in get video V_ASSET kind_audio 595
+unused = read_key send1 send1 made tracks_of ns kind_audio item_at 0 key_range 160 48
+off = sub time_from 184 timeline_span
+expect and lt off 6000 gt off -6000 596
+other = same_edit made 597
+msg_start
+msg_str video_facts
+msg_num ulong get video_time 4
+msg_str video_rate
+msg_num ulong step_ticks
+msg_str video_diff
+msg_num other
+msg_str newline
+w = write 1 message 0 get mpos 0
+start_export home_path stopped_clip
+expect ne get video V_SESSION 0 599
+click 267
+finish_video_export 600
+expect and eq get video V_RESULT 3 eq file_count add files 1 601
+expect not file_there stopped_clip 602
+note A folder with the target's name blocks the last step. The finished hidden file must go.
+make_folder = sel mk_dir
+folder_path = home_path blocked_clip
+manager_o = send0 cls ns_fm default_fm
+reg 16 folder_path
+reg 24 1
+reg 32 0
+reg 40 0
+folder_made = call0 manager_o make_folder
+files = file_count
+start_export home_path blocked_clip
+finish_video_export 607
+expect and eq get video V_RESULT 2 eq file_count files 608
+note An empty timeline cannot play or export, and undo restores it.
+for i ulong 4
+put clip_picked 0 ulong 0
+send_control 264
+end
+expect and eq get clip_count 0 0 eq get video V_CUT 0 603
+send_control 258
+expect eq get video V_PLAYING 0 604
+click 267
+expect eq get video V_SESSION 0 605
+for i ulong 4
+click 265
+end
+expect eq get clip_count 0 4 606
+w = write 1 export_ok 0 len export_ok
+end
+
+fn refuse_target path view uchar * code int to void
+start_export home_path path
+expect and eq get video V_SESSION 0 eq get video V_RESULT 2 code
+end
+
+fn check_guards things ulong frame_sum ulong to void
+fm = send0 cls ns_fm default_fm
+files = file_count
+unused = send3 fm make_link home_path linked_clip home_path check_clip 0
+unused = send3 fm make_hard home_path check_clip home_path hard_clip 0
+expect eq file_count add files 2 610
+refuse_target check_clip 611
+refuse_target linked_clip 612
+refuse_target hard_clip 613
+if file_there upper_clip
+refuse_target upper_clip 614
+end
+expect eq file_count add files 2 615
+expect eq write_data send2 cls ns_data data_bytes ulong libptr frame_a 0 4096 4096 broken_clip 1 616
+expect eq open_video home_path broken_clip 0 617
+expect and eq get video V_OPEN 1 eq get clip_count 0 4 618
+note Leaving with unexported edits warns once.
+click 262
+click 256
+expect eq get video V_OPEN 1 619
+click 256
+expect and eq get video V_OPEN 0 eq get timer 2 0 620
+expect eq send0 get ui 1 content_view get ui 2 621
+wait_render
+expect and eq object_count things eq sample_frame frame_sum 622
+expect eq open_video home_path broken_clip 0 623
+expect eq get video V_OPEN 0 624
+note Open Project accepts the MP4, and the scene is back unchanged afterwards.
+put video V_PICK home_path check_clip
+click 76
+put video V_PICK ulong 0
+expect and eq get video V_OPEN 1 eq get clip_count 0 1 625
+click 256
+expect and eq get video V_OPEN 0 eq object_count things 626
+click 2
+expect ne get camera 0 17.0f64 627
+click 19
+wait_render
+expect eq sample_frame frame_sum 628
+w = write 1 guard_ok 0 len guard_ok
+end
+
+fn check_video to void
+if not file_there check_clip
+w = write 1 video_absent 0 len video_absent
+ret
+end
+things = object_count
+wait_render
+frame_sum = sample_frame
+set1 get ui 59 menu_perform 0
+expect and eq get video V_OPEN 1 eq send0 get ui 1 content_view get video V_ROOT 532
+expect and eq get clip_count 0 1 eq timeline_span get video_time 4 533
+expect and ge timeline_span 2400000 gt tracks_in get video V_ASSET kind_audio 0 534
+expect_head 0 535
+check_playing
+check_cutting
+check_saving
+check_guards things frame_sum
+end

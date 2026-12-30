@@ -1,0 +1,1153 @@
+note SPDX-License-Identifier: MIT
+note Still-image workspace: open a PNG, place text on it and export a new PNG with the same pixel dimensions.
+note One function draws the picture for the preview and for the export. Apple's AppKit and CoreGraphics do the drawing.
+const I_ROOT ulong 0
+const I_VIEW ulong 1
+const I_REP ulong 2
+const I_PATH ulong 3
+const I_NAME ulong 4
+const I_NOTE ulong 5
+const I_FRAME ulong 6
+const I_COVER ulong 7
+const I_OPEN ulong 8
+const I_WIDE ulong 9
+const I_HIGH ulong 10
+const I_READY ulong 11
+const I_UNSAVED ulong 12
+const I_ASKED ulong 13
+const I_DRAG ulong 14
+const I_RESULT ulong 15
+const I_SPACE ulong 16
+const I_LAYOUT ulong 17
+global photo ulong 32
+note Words are x, y, size, colour, bold, byte length, measured width and height. Positions are pixels from the top left.
+const T_X ulong 0
+const T_Y ulong 1
+const T_SIZE ulong 2
+const T_COLOR ulong 3
+const T_BOLD ulong 4
+const T_BYTES ulong 5
+const T_WIDE ulong 6
+const T_HIGH ulong 7
+const WORDS_MAX ulong 32
+const WORD_BYTES ulong 256
+const NO_WORDS ulong 99
+global word_meta long 256
+global word_text uchar 8192
+global word_count ulong 1
+global word_picked ulong 1
+note Each state holds the picture's text before an edit. The key joins repeated edits of one kind into one undo step.
+const WORD_STATES ulong 48
+global past_meta long 12288
+global past_text uchar 393216
+global past_count ulong 48
+global past_at ulong 3
+global drag_from long 4
+text image_menu "Image"
+text image_open_menu "Open PNG..."
+text image_export_menu "Export PNG..."
+text add_text_name "Add text"
+text delete_text_name "Delete text"
+text open_image_button "Open PNG"
+text export_image_button "Export PNG"
+text center_across "Center across"
+text center_down "Center down"
+text bold_name "Bold"
+text size_word "Size"
+text color_word "Color"
+text across_word "X"
+text down_word "Y"
+text ic_text "textformat"
+text words_field "Text"
+text size_field "Text size in pixels"
+text size_slide "Text size"
+text color_field "Text color as six hex digits"
+text color_pick "Text color"
+text across_field "Pixels from the left edge"
+text down_field "Pixels from the top edge"
+text first_words "Your text"
+text image_ready "Add text, then drag it into place. Arrow keys move it by 1 pixel, Shift by 10."
+text image_first "Open a PNG first: Image > Open PNG."
+text image_missing "Could not open this picture. Use a PNG of at most 40 megapixels."
+text image_scene_only "That command edits the 3D scene. Choose 3D scene to go back to it."
+text image_no_project "Text on a picture is not saved in a project. Use Export PNG to keep it."
+text image_unsaved "Your text is not exported. Choose the same command again to drop it, or choose Export PNG."
+text image_source "That is the original picture. Choose another name so it is not overwritten."
+text image_failed "Could not write the PNG. Choose another folder."
+text image_saved ". The original picture is unchanged."
+text pick_words "Click a text, or choose Add text."
+text words_long "One text can hold 255 bytes."
+text words_full "One picture can hold 32 texts."
+text color_error "Use six hex digits, such as FFAC59."
+text times " x "
+text pixels_word " pixels"
+text color_well "NSColorWell"
+text well_color "color"
+text set_well "setColor:"
+text in_space "colorUsingColorSpace:"
+text space_class "NSColorSpace"
+text srgb_space "sRGBColorSpace"
+text red_part "redComponent"
+text green_part "greenComponent"
+text blue_part "blueComponent"
+text clear_fill "clearColor"
+text set_line "setBorderColor:"
+text rep_image "CGImage"
+text rep_wide "pixelsWide"
+text rep_high "pixelsHigh"
+text rep_points "size"
+text set_points "setSize:"
+text rep_from_image "initWithCGImage:"
+text image_from "initWithCGImage:size:"
+text space_of "CGImageGetColorSpace"
+text space_model "CGColorSpaceGetModel"
+text space_named "CGColorSpaceCreateWithName"
+text srgb_name "kCGColorSpaceSRGB"
+text alpha_of "CGImageGetAlphaInfo"
+text make_bitmap "CGBitmapContextCreate"
+text picture_of "CGBitmapContextCreateImage"
+text draw_image "CGContextDrawImage"
+text blend_mode "CGContextSetBlendMode"
+text smooth_type "CGContextSetShouldSmoothFonts"
+text drop_ref "CFRelease"
+text ns_context "NSGraphicsContext"
+text context_from "graphicsContextWithCGContext:flipped:"
+text use_context "setCurrentContext:"
+text save_state "saveGraphicsState"
+text restore_state "restoreGraphicsState"
+text ns_dict "NSMutableDictionary"
+text new_dict "dictionary"
+text set_key "setObject:forKey:"
+text font_key "NSFont"
+text ink_key "NSColor"
+text ns_words "NSAttributedString"
+text words_from "initWithString:attributes:"
+text words_size "size"
+text draw_words "drawAtPoint:"
+text field_cell "cell"
+text end_sends "setSendsActionOnEndEditing:"
+text pick_all "selectText:"
+text png_head "PNG"
+text min_value "setMinValue:"
+text auto_release "autorelease"
+
+fn image_note s view uchar * to void
+set1 get photo I_NOTE value_sel ns s
+end
+
+fn hold_photo slot ulong o ulong to void
+note Own one reference per slot.
+if ne o 0
+unused = send0 o retain_obj
+end
+if ne get photo slot 0
+unused = send0 get photo slot release_obj
+end
+put photo slot o
+end
+
+fn word_get i ulong which ulong to long
+ret get word_meta add mul i 8 which
+end
+
+fn word_put i ulong which ulong v long to void
+put word_meta add mul i 8 which v
+end
+
+fn some_words to bool
+ret lt get word_picked 0 get word_count 0
+end
+
+fn drop_object o ulong to void
+f = symbol drop_ref
+reg 0 o
+unused = invoke f
+end
+
+fn word_string i ulong to ulong
+ret send1 get ui 15 from_utf ulong libptr word_text mul i WORD_BYTES WORD_BYTES
+end
+
+fn styled_words i ulong to ulong
+note The font size is in pixels because one point is one pixel in the bitmap.
+marks_d = send0 cls ns_dict new_dict
+weight = 0.0f64
+if ne word_get i T_BOLD 0
+weight = 0.4f64
+end
+unused = send2 marks_d set_key font f64 word_get i T_SIZE weight 0 ns font_key
+unused = send2 marks_d set_key color uint word_get i T_COLOR ns ink_key
+made = send2 send0 cls ns_words alloc words_from word_string i marks_d
+ret send0 made auto_release
+end
+
+fn ceil_long x f64 to long
+n = long x
+if gt x f64 n
+n = add n 1
+end
+ret n
+end
+
+fn measure_words i ulong to void
+if eq word_get i T_BYTES 0
+word_put i T_WIDE 0
+word_put i T_HIGH 0
+ret
+end
+s = styled_words i
+unused = send0 s words_size
+wide = ceil_long reg_float 64
+high = ceil_long reg_float 72
+word_put i T_WIDE wide
+word_put i T_HIGH high
+end
+
+fn keep_near i ulong to void
+note Keep part of the text inside the picture so it can always be grabbed.
+wide = long get photo I_WIDE
+high = long get photo I_HIGH
+x = time_max sub 8 word_get i T_WIDE time_min word_get i T_X sub wide 8
+y = time_max sub 8 word_get i T_HIGH time_min word_get i T_Y sub high 8
+word_put i T_X x
+word_put i T_Y y
+end
+
+fn render_words to ulong
+note Draw the source and every text at the source's pixel size. The caller releases the picture.
+wide = get photo I_WIDE
+high = get photo I_HIGH
+source = send0 get photo I_REP rep_image
+if eq source 0
+ret 0
+end
+f = symbol make_bitmap
+reg 0 0
+reg 8 wide
+reg 16 high
+reg 24 8
+reg 32 0
+reg 40 get photo I_SPACE
+reg 48 get photo I_LAYOUT
+canvas = invoke f
+if eq canvas 0
+ret 0
+end
+f = symbol blend_mode
+reg 0 canvas
+reg 8 17
+unused = invoke f
+f = symbol draw_image
+reg 0 canvas
+reg 8 source
+rect 0.0f64 0.0f64 f64 wide f64 high
+unused = invoke f
+f = symbol blend_mode
+reg 0 canvas
+reg 8 0
+unused = invoke f
+f = symbol smooth_type
+reg 0 canvas
+reg 8 0
+unused = invoke f
+c = cls ns_context
+unused = send0 c save_state
+set1 c use_context send2 c context_from canvas 0
+for i ulong get word_count 0
+if gt word_get i T_BYTES 0
+s = styled_words i
+m = sel draw_words
+rect f64 word_get i T_X f64 sub sub long high word_get i T_Y word_get i T_HIGH 0.0f64 0.0f64
+unused = call0 s m
+end
+end
+unused = send0 c restore_state
+f = symbol picture_of
+reg 0 canvas
+made = invoke f
+drop_object canvas
+ret made
+end
+
+fn image_fit which ulong to f64
+note 0 scale, 1 left edge and 2 bottom edge of the drawn picture in window points.
+unused = send0 get photo I_VIEW bounds
+cw = reg_float 80
+ch = reg_float 88
+wide = f64 get photo I_WIDE
+high = f64 get photo I_HIGH
+scale = fmin div cw wide div ch high
+if eq which 0
+ret scale
+end
+if eq which 1
+ret div sub cw mul wide scale 2.0f64
+end
+ret add 126.0f64 div sub ch mul high scale 2.0f64
+end
+
+fn show_number tag ulong v long to void
+msg_start
+if lt v 0
+msg_byte uchar 45
+end
+msg_num ulong fabs f64 v
+set1 get controls tag value_sel msg_ns
+end
+
+fn hex_digit v uint to uchar
+if lt v 10
+ret uchar add 48 v
+end
+ret uchar add 55 v
+end
+
+fn refresh_image to void
+note Redraw the picture, the selection outline and the controls.
+if eq get photo I_OPEN 0
+ret
+end
+made = render_words
+if ne made 0
+o = send0 cls ns_image alloc
+m = sel image_from
+reg 16 made
+rect f64 get photo I_WIDE f64 get photo I_HIGH 0.0f64 0.0f64
+o = call0 o m
+set1 get photo I_VIEW image_sel o
+unused = send0 o release_obj
+drop_object made
+end
+some = some_words
+on = flag_value some
+i = get word_picked 0
+set1 get photo I_FRAME set_hidden sub 1 on
+for tag ulong 12
+set1 get controls add 283 tag set_enabled on
+end
+set1 get controls 295 set_enabled flag_value gt get past_at 0 0
+set1 get controls 296 set_enabled flag_value lt get past_at 0 get past_at 1
+if not some
+set1 get controls 284 value_sel ns empty_label
+set1 get tiles 290 set_fill color FIELD
+ret
+end
+scale = image_fit 0
+x = add image_fit 1 mul scale f64 word_get i T_X
+y = add image_fit 2 mul scale f64 sub sub long get photo I_HIGH word_get i T_Y word_get i T_HIGH
+frame get photo I_FRAME sub x 3.0f64 sub y 3.0f64 add 6.0f64 mul scale f64 word_get i T_WIDE add 6.0f64 mul scale f64 word_get i T_HIGH
+note Leave the text field alone while its value is current, so typing keeps its cursor.
+words = word_string i
+if eq and send1 send0 get controls 284 field_text same_text words 255 0
+set1 get controls 284 value_sel words
+end
+set_float get controls 285 set_double f64 word_get i T_SIZE
+show_number 286 word_get i T_SIZE
+rgb = uint word_get i T_COLOR
+set1 get controls 287 set_well color rgb
+msg_start
+for j ulong 6
+msg_byte hex_digit and shr rgb mul 4 sub 5 j 15
+end
+set1 get controls 288 value_sel msg_ns
+show_number 291 word_get i T_X
+show_number 292 word_get i T_Y
+fill = FIELD
+if ne word_get i T_BOLD 0
+fill = SELECTED
+end
+set1 get tiles 290 set_fill color fill
+end
+
+fn copy_words state ulong back bool to void
+note Copy the live texts into a state, or a state into the live texts.
+m = mul state 256
+t = mul state 8192
+if back
+for j ulong 256
+put word_meta j get past_meta add m j
+end
+for j ulong 8192
+put word_text j get past_text add t j
+end
+put word_count 0 get past_count state
+else
+for j ulong 256
+put past_meta add m j get word_meta j
+end
+for j ulong 8192
+put past_text add t j get word_text j
+end
+put past_count state get word_count 0
+end
+end
+
+fn remember_words key ulong to void
+note Store the texts before an edit. Key 0 always makes its own undo step. past_at holds position, end and last key.
+put photo I_UNSAVED ulong 1
+put photo I_ASKED ulong 0
+if and ne key 0 eq key get past_at 2
+ret
+end
+put past_at 2 key
+n = get past_at 0
+if eq n sub WORD_STATES 1
+for s ulong sub n 1
+m = mul s 256
+for j ulong 256
+put past_meta add m j get past_meta add add m 256 j
+end
+t = mul s 8192
+for j ulong 8192
+put past_text add t j get past_text add add t 8192 j
+end
+put past_count s get past_count add s 1
+end
+n = sub n 1
+end
+copy_words n false
+put past_at 0 add n 1
+put past_at 1 add n 1
+end
+
+fn step_words back bool to bool
+note The newest live texts are stored on the first undo so redo can return to them.
+n = get past_at 0
+if back
+if eq n 0
+ret false
+end
+if eq n get past_at 1
+copy_words n false
+end
+n = sub n 1
+else
+if ge n get past_at 1
+ret false
+end
+n = add n 1
+end
+copy_words n true
+put past_at 0 n
+put past_at 2 ulong 0
+put photo I_UNSAVED ulong 1
+if ge get word_picked 0 get word_count 0
+put word_picked 0 NO_WORDS
+end
+ret true
+end
+
+fn remove_words i ulong to void
+n = sub get word_count 0 1
+for j ulong n
+if ge j i
+for k ulong 8
+word_put j k word_get add j 1 k
+end
+for k ulong WORD_BYTES
+put word_text add mul j WORD_BYTES k get word_text add mul add j 1 WORD_BYTES k
+end
+end
+end
+put word_count 0 n
+put word_picked 0 NO_WORDS
+end
+
+fn pick_text i ulong to void
+note An emptied text cannot be seen or clicked, so it goes when another one is picked.
+old = get word_picked 0
+want = i
+if and lt old get word_count 0 ne old i
+if eq word_get old T_BYTES 0
+remove_words old
+if and ne want NO_WORDS gt want old
+want = sub want 1
+end
+end
+end
+put word_picked 0 want
+put past_at 2 ulong 0
+end
+
+fn add_words to void
+if eq get word_count 0 WORDS_MAX
+image_note words_full
+ret
+end
+pick_text NO_WORDS
+remember_words 0
+i = get word_count 0
+put word_count 0 add i 1
+for j ulong len first_words
+put word_text add mul i WORD_BYTES j get first_words j
+end
+put word_text add mul i WORD_BYTES len first_words uchar 0
+word_put i T_BYTES long len first_words
+word_put i T_SIZE time_max 12 time_min 400 long div get photo I_HIGH 8
+word_put i T_COLOR 16777215
+word_put i T_BOLD 1
+measure_words i
+word_put i T_X floor_div sub long get photo I_WIDE word_get i T_WIDE 2
+word_put i T_Y floor_div sub long get photo I_HIGH word_get i T_HIGH 2
+put word_picked 0 i
+image_note image_ready
+refresh_image
+set1 get controls 284 pick_all 0
+end
+
+fn read_words to void
+note Follow the text field while the user types.
+if not some_words
+ret
+end
+i = get word_picked 0
+s = send0 send0 get controls 284 field_text to_utf
+reg 0 ulong libptr message 0 512
+reg 8 s
+reg 16 512
+n = invoke get runtime 7
+if ge n WORD_BYTES
+image_note words_long
+ret
+end
+same = eq n ulong word_get i T_BYTES
+for j ulong n
+if ne get message j get word_text add mul i WORD_BYTES j
+same = false
+end
+end
+if same
+ret
+end
+remember_words add 64 i
+for j ulong n
+put word_text add mul i WORD_BYTES j get message j
+end
+put word_text add mul i WORD_BYTES n uchar 0
+word_put i T_BYTES long n
+measure_words i
+keep_near i
+refresh_image
+end
+
+fn set_word which ulong v long to void
+note One property of the picked text. Moves of the size slider and the colour picker join into one undo step.
+if not some_words
+image_note pick_words
+refresh_image
+ret
+end
+i = get word_picked 0
+if ne word_get i which v
+remember_words add mul add which 2 64 i
+word_put i which v
+measure_words i
+keep_near i
+end
+refresh_image
+end
+
+fn read_hex to void
+s = send0 send0 get controls 288 field_text to_utf
+reg 0 ulong libptr message 0 512
+reg 8 s
+reg 16 512
+n = invoke get runtime 7
+start = ulong 0
+if and gt n 0 eq get message 0 uchar 35
+start = 1
+end
+ok = eq sub n start 6
+v = long 0
+if ok
+for j ulong 6
+c = long get message add start j
+d = long 16
+if and ge c 48 le c 57
+d = sub c 48
+end
+if and ge c 65 le c 70
+d = sub c 55
+end
+if and ge c 97 le c 102
+d = sub c 87
+end
+if eq d 16
+ok = false
+end
+v = add mul v 16 d
+end
+end
+if ok
+set_word T_COLOR v
+else
+image_note color_error
+refresh_image
+end
+end
+
+fn shade_byte c ulong shade view uchar * to long
+ret long fma fclamp get_float c shade 0.0f64 1.0f64 255.0f64 0.5f64
+end
+
+fn read_well to void
+c = send1 send0 get controls 287 well_color in_space send0 cls space_class srgb_space
+if eq c 0
+ret
+end
+r = shade_byte c red_part
+g = shade_byte c green_part
+b = shade_byte c blue_part
+set_word T_COLOR add add mul r 65536 mul g 256 b
+end
+
+fn number_in tag ulong low long high long to long
+v = fclamp get_float get controls tag double_value f64 low f64 high
+if lt v 0.0f64
+ret long sub v 0.5f64
+end
+ret long add v 0.5f64
+end
+
+fn is_png_path path ulong to bool
+ret ne and send1 send0 send0 path path_ext lower_text same_text ns ext_png 255 0
+end
+
+fn photo_path to ulong
+ret get photo I_PATH
+end
+
+fn export_image to void
+put photo I_RESULT ulong 2
+note Drop an emptied text first, so the file and the picture agree.
+if some_words
+if eq word_get get word_picked 0 T_BYTES 0
+pick_text NO_WORDS
+end
+end
+path = choose_file 281
+if eq path 0
+image_note file_cancel
+ret
+end
+if same_file path photo_path
+image_note image_source
+ret
+end
+made = render_words
+if eq made 0
+image_note image_failed
+ret
+end
+rep = send1 send0 cls ns_bitmap alloc rep_from_image made
+drop_object made
+note Keep the source's resolution setting along with its pixel size.
+unused = send0 get photo I_REP rep_points
+pw = reg_float 64
+ph = reg_float 72
+m = sel set_points
+rect pw ph 0.0f64 0.0f64
+unused = call0 rep m
+data = send2 rep png_rep 4 0
+unused = send0 rep release_obj
+if eq data 0
+image_note image_failed
+ret
+end
+if eq and send2 data save_data path 1 255 0
+image_note image_failed
+ret
+end
+back = send1 cls ns_bitmap rep_from_data send1 cls ns_data data_from path
+if or ne send0 back rep_wide get photo I_WIDE ne send0 back rep_high get photo I_HIGH
+image_note image_failed
+ret
+end
+put photo I_RESULT ulong 1
+put photo I_UNSAVED ulong 0
+put photo I_ASKED ulong 0
+put past_at 2 ulong 0
+msg_start
+msg_str export_good
+name = send1 msg_ns append_string send0 path last_part
+set1 get photo I_NOTE value_sel send1 name append_string ns image_saved
+end
+
+fn image_field tag ulong name view uchar * x f64 y f64 w f64 to void
+unused = panel x sub y 3.0f64 w 24.0f64 STRIP 4.0f64
+o = make_obj cls ns_label
+set1 o set_bordered 0
+set1 o draws_bg 0
+set1 o set_font get ui 22
+set1 o set_text color LIGHT
+set1 o set_a11y ns name
+set1 o set_tip ns name
+set1 send0 o field_cell end_sends 1
+bind_action o tag
+place o add x 4.0f64 y sub w 8.0f64 18.0f64
+end
+
+fn make_image_view to void
+root = make_obj cls ns_canvas
+put photo I_ROOT root
+frame root 0.0f64 0.0f64 1164.0f64 686.0f64
+put parent_view 0 root
+put anchor 0 ulong 18
+board = make_obj cls ns_box
+set1 board set_box 4
+set1 board set_title_pos 0
+set_float board set_border 0.0f64
+set1 board set_fill color STRIP
+place board 0.0f64 126.0f64 1164.0f64 512.0f64
+view_i = make_obj cls ns_canvas
+put photo I_VIEW view_i
+set1 view_i set_size 3
+place view_i 0.0f64 126.0f64 1164.0f64 512.0f64
+put anchor 0 ulong 0
+box = panel 0.0f64 126.0f64 10.0f64 10.0f64 STRIP 0.0f64
+set1 box set_fill send0 cls ns_color clear_fill
+set1 box set_line color GOLD
+set_float box set_border 1.0f64
+put photo I_FRAME box
+put anchor 0 ulong 10
+unused = panel 0.0f64 638.0f64 1164.0f64 48.0f64 STRIP 0.0f64
+put anchor 0 ulong 8
+btn 282 scene_button 12.0f64 648.0f64 92.0f64 28.0f64 FIELD
+icon 282 ic_cube 2
+btn 280 open_image_button 110.0f64 648.0f64 104.0f64 28.0f64 FIELD
+icon 280 ic_open 2
+put anchor 0 ulong 10
+put photo I_NAME label empty_label 232.0f64 653.0f64 740.0f64 1
+put anchor 0 ulong 9
+btn 281 export_image_button 1005.0f64 648.0f64 144.0f64 28.0f64 BLUE
+icon 281 ic_save 2
+put anchor 0 ulong 2
+unused = panel 0.0f64 26.0f64 1164.0f64 100.0f64 PANEL 0.0f64
+unused = panel 0.0f64 0.0f64 1164.0f64 26.0f64 STRIP 0.0f64
+put photo I_NOTE label image_ready 12.0f64 3.0f64 1140.0f64 0
+put anchor 0 ulong 0
+btn 297 add_text_name 12.0f64 84.0f64 96.0f64 28.0f64 SELECTED
+icon 297 ic_text 2
+image_field 284 words_field 116.0f64 89.0f64 560.0f64
+set1 get controls 284 set_delegate get ui 6
+btn 283 delete_text_name 684.0f64 84.0f64 96.0f64 28.0f64 FIELD
+square 295 undo_name ic_undo 788.0f64 84.0f64
+square 296 redo_name ic_redo 822.0f64 84.0f64
+unused = label size_word 12.0f64 46.0f64 34.0f64 0
+s = make_obj cls ns_slider
+set_float s min_value 8.0f64
+set_float s max_value 400.0f64
+set1 s continuous 1
+set1 s set_a11y ns size_slide
+bind_action s 285
+place s 48.0f64 43.0f64 180.0f64 24.0f64
+image_field 286 size_field 236.0f64 46.0f64 56.0f64
+unused = label color_word 308.0f64 46.0f64 40.0f64 0
+well = make_obj cls color_well
+set1 well set_a11y ns color_pick
+set1 well set_tip ns color_pick
+bind_action well 287
+place well 350.0f64 43.0f64 44.0f64 24.0f64
+image_field 288 color_field 402.0f64 46.0f64 76.0f64
+btn 290 bold_name 492.0f64 41.0f64 64.0f64 28.0f64 FIELD
+unused = label across_word 574.0f64 46.0f64 16.0f64 0
+image_field 291 across_field 592.0f64 46.0f64 60.0f64
+unused = label down_word 664.0f64 46.0f64 16.0f64 0
+image_field 292 down_field 682.0f64 46.0f64 60.0f64
+btn 293 center_across 756.0f64 41.0f64 110.0f64 28.0f64 FIELD
+btn 294 center_down 872.0f64 41.0f64 104.0f64 28.0f64 FIELD
+put anchor 0 ulong 18
+cover = make_obj cls ns_canvas
+put photo I_COVER cover
+place cover 0.0f64 126.0f64 1164.0f64 512.0f64
+put anchor 0 ulong 0
+put parent_view 0 get ui 2
+put photo I_READY ulong 1
+end
+
+fn image_refused to int
+status image_missing
+if ne get photo I_OPEN 0
+image_note image_missing
+end
+if ne get video V_OPEN 0
+video_note image_missing
+end
+ret 0
+end
+
+fn open_image path ulong to int
+note Check the file completely before it replaces what is open.
+data = send1 cls ns_data data_from path
+if eq data 0
+ret image_refused
+end
+if lt send0 data data_len 8
+ret image_refused
+end
+unused = send2 data data_copy ulong libptr message 0 8 8
+if ne get message 0 uchar 137
+ret image_refused
+end
+for j ulong len png_head
+if ne get message add j 1 get png_head j
+ret image_refused
+end
+end
+rep = send1 cls ns_bitmap rep_from_data data
+if eq rep 0
+ret image_refused
+end
+wide = send0 rep rep_wide
+high = send0 rep rep_high
+if or or eq wide 0 eq high 0 or gt wide 20000 gt high 20000
+ret image_refused
+end
+source = send0 rep rep_image
+if or gt mul wide high 40000000 eq source 0
+ret image_refused
+end
+note Draw in the picture's own colour space, so pixels without text keep their exact values. Gray and indexed files use sRGB.
+f = symbol space_of
+reg 0 source
+space = invoke f
+model = ulong 0
+if ne space 0
+f = symbol space_model
+reg 0 space
+model = and invoke f 4294967295
+end
+f = symbol alpha_of
+reg 0 source
+alpha = and invoke f 4294967295
+if eq model 1
+unused = send0 space retain_obj
+else
+f = symbol space_named
+key = ns srgb_name
+reg 0 key
+space = invoke f
+end
+if eq space 0
+ret image_refused
+end
+pixel_kind = ulong 1
+if or eq alpha 0 or eq alpha 5 eq alpha 6
+pixel_kind = 5
+end
+if eq get photo I_READY 0
+put video V_SCENE get ui 2
+make_image_view
+end
+if ne get video V_OPEN 0
+leave_video
+end
+stop_play
+stop_timer 1
+hold_photo I_REP rep
+hold_photo I_PATH send1 path append_string ns empty_label
+hold_photo I_SPACE space
+unused = send0 space release_obj
+put photo I_LAYOUT pixel_kind
+put photo I_WIDE wide
+put photo I_HIGH high
+put photo I_UNSAVED ulong 0
+put photo I_ASKED ulong 0
+put photo I_RESULT ulong 0
+put word_count 0 ulong 0
+put word_picked 0 NO_WORDS
+for j ulong 3
+put past_at j ulong 0
+end
+if eq get photo I_OPEN 0
+put photo I_OPEN ulong 1
+set1 get ui 1 set_content get photo I_ROOT
+end
+set1 get ui 1 set_focus get photo I_ROOT
+msg_start
+msg_str slash
+msg_num wide
+msg_str times
+msg_num high
+msg_str pixels_word
+detail = msg_ns
+set1 get photo I_NAME value_sel send1 send0 path last_part append_string detail
+image_note image_ready
+refresh_image
+ret 1
+end
+
+fn leave_image to void
+if eq get photo I_OPEN 0
+ret
+end
+put photo I_OPEN ulong 0
+set1 get photo I_VIEW image_sel 0
+hold_photo I_REP 0
+set1 get ui 1 set_content get ui 2
+set1 get ui 1 set_focus get ui 3
+redraw
+update_ui
+end
+
+fn may_drop_words tag ulong to bool
+note Warn once before text that is not exported is dropped. Repeating the command goes ahead.
+if or eq get photo I_UNSAVED 0 eq get photo I_ASKED tag
+put photo I_ASKED ulong 0
+ret true
+end
+put photo I_ASKED tag
+image_note image_unsaved
+ret false
+end
+
+fn choose_image to void
+path = choose_file 280
+if ne path 0
+opened_ok = open_image path
+ret
+end
+status file_cancel
+if ne get photo I_OPEN 0
+image_note file_cancel
+end
+if ne get video V_OPEN 0
+video_note file_cancel
+end
+end
+
+fn leave_for tag ulong to void
+note Commands that open something else or go back to the scene.
+if not may_drop_words tag
+ret
+end
+if eq tag 280
+choose_image
+ret
+end
+if eq tag 257
+path = choose_file 257
+if eq path 0
+image_note file_cancel
+else
+if eq open_video path 0
+image_note video_missing
+end
+end
+ret
+end
+if eq tag 76
+file_action 76
+if eq get io_result 0 1
+leave_image
+ret
+end
+if eq get io_result 0 0
+set1 get photo I_NOTE value_sel send0 get ui 4 field_text
+end
+ret
+end
+leave_image
+end
+
+fn image_action tag ulong to void
+if eq get photo I_OPEN 0
+if ne tag 280
+status image_first
+if ne get video V_OPEN 0
+video_note image_first
+end
+ret
+end
+if ne get video V_OPEN 0
+if ne get video V_SESSION 0
+video_note export_running
+ret
+end
+if not may_drop_edits tag
+ret
+end
+end
+choose_image
+ret
+end
+if or or eq tag 280 eq tag 257 or eq tag 76 or eq tag 256 eq tag 282
+leave_for tag
+ret
+end
+put photo I_ASKED ulong 0
+if eq tag 281
+export_image
+ret
+end
+if eq tag 297
+add_words
+ret
+end
+if or eq tag 295 eq tag 38
+if step_words true
+image_note changed_undo
+else
+image_note nothing_undo
+end
+refresh_image
+ret
+end
+if or eq tag 296 eq tag 39
+if step_words false
+image_note changed_redo
+else
+image_note nothing_redo
+end
+refresh_image
+ret
+end
+if eq tag 77
+image_note image_no_project
+ret
+end
+if or lt tag 283 gt tag 294
+image_note image_scene_only
+ret
+end
+i = get word_picked 0
+if not some_words
+image_note pick_words
+refresh_image
+ret
+end
+if eq tag 283
+remember_words 0
+remove_words i
+refresh_image
+ret
+end
+if eq tag 284
+read_words
+ret
+end
+if or eq tag 285 eq tag 286
+set_word T_SIZE number_in tag 1 2000
+ret
+end
+if eq tag 287
+read_well
+ret
+end
+if eq tag 288
+read_hex
+ret
+end
+if eq tag 290
+set_word T_BOLD sub 1 word_get i T_BOLD
+ret
+end
+if eq tag 291
+set_word T_X number_in tag -20000 20000
+ret
+end
+if eq tag 292
+set_word T_Y number_in tag -20000 20000
+ret
+end
+if eq tag 293
+set_word T_X floor_div sub long get photo I_WIDE word_get i T_WIDE 2
+ret
+end
+if eq tag 294
+set_word T_Y floor_div sub long get photo I_HIGH word_get i T_HIGH 2
+end
+end
+
+fn image_key event ulong to void
+flags = send0 event key_flags
+if or ne and flags 1835008 0 not some_words
+ret
+end
+k = and send0 event key_code 65535
+if or eq k 51 eq k 117
+image_action 283
+ret
+end
+if eq k 53
+pick_text NO_WORDS
+refresh_image
+ret
+end
+i = get word_picked 0
+by = long 1
+if ne and flags 131072 0
+by = 10
+end
+if eq k 123
+set_word T_X sub word_get i T_X by
+end
+if eq k 124
+set_word T_X add word_get i T_X by
+end
+if eq k 126
+set_word T_Y sub word_get i T_Y by
+end
+if eq k 125
+set_word T_Y add word_get i T_Y by
+end
+end
+
+fn text_at x long y long to ulong
+note The last text is drawn on top, so it is tried first.
+n = get word_count 0
+for j ulong n
+i = sub sub n j 1
+if and and ge x word_get i T_X lt x add word_get i T_X word_get i T_WIDE and ge y word_get i T_Y lt y add word_get i T_Y word_get i T_HIGH
+ret i
+end
+end
+ret NO_WORDS
+end
+
+fn image_pointer action ulong event ulong to void
+unused = send0 event get_loc
+wx = reg_float 64
+wy = reg_float 72
+if eq action sel on_scroll
+ret
+end
+scale = image_fit 0
+x = neg ceil_long neg div sub wx image_fit 1 scale
+y = sub long get photo I_HIGH ceil_long div sub wy image_fit 2 scale
+if eq action sel on_down
+note Ends typing first, which stores the text field.
+set1 get ui 1 set_focus get photo I_ROOT
+put photo I_DRAG ulong 0
+if lt wy 126.0f64
+ret
+end
+i = text_at x y
+pick_text i
+if some_words
+i = get word_picked 0
+put photo I_DRAG ulong 1
+put drag_from 0 sub x word_get i T_X
+put drag_from 1 sub y word_get i T_Y
+end
+refresh_image
+ret
+end
+if and ne get photo I_DRAG 0 some_words
+i = get word_picked 0
+nx = sub x get drag_from 0
+ny = sub y get drag_from 1
+if or ne nx word_get i T_X ne ny word_get i T_Y
+note One drag is one undo step.
+remember_words add 640 i
+word_put i T_X nx
+word_put i T_Y ny
+keep_near i
+refresh_image
+end
+end
+if eq action sel on_up
+put photo I_DRAG ulong 0
+put past_at 2 ulong 0
+end
+end

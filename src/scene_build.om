@@ -307,6 +307,32 @@ sc_set_scenery i rgb 0.0f64 1.0f64 0.0f64 dark
 ret true
 end
 
+fn sc_night_hills rgb ulong dark f64 to bool
+note Low hills behind the things at night. Ground that leans to the viewer does not mirror the app's lamps.
+mk_reset
+start = add 0.9f64 get sc_whole 7
+for j ulong 9
+t = div f64 j 8.0f64
+rise = mul mul t t sub 3.0f64 mul 2.0f64 t
+for k ulong 49
+u = mul 1.25f64 sub f64 k 24.0f64
+top = fma fsin mul u 0.55f64 0.45f64 fma fsin fma u 0.23f64 1.3f64 0.55f64 1.75f64
+sc_far_point u fma top rise -1.002f64 neg fma 4.2f64 t start
+if and gt j 0 gt k 0
+q = add mul j 49 k
+mk_tri sub q 50 sub q 49 q
+mk_tri sub q 50 q sub q 1
+end
+end
+end
+i = sc_scenery w_ground 2 4
+if eq i NO_SLOT
+ret false
+end
+sc_set_scenery i rgb 0.0f64 1.0f64 0.0f64 dark
+ret true
+end
+
 fn sc_mood to bool
 note Light and sky for the time of day. The studio keeps the app's own floor.
 hour = get sc_env ENV_TIME
@@ -330,7 +356,7 @@ dark = 0.62f64
 end
 if eq hour 3
 mood = 3
-dark = 0.36f64
+dark = 0.48f64
 end
 if and eq hour 4 gt sky 0
 which = 0
@@ -353,7 +379,7 @@ end
 if eq sky 5
 mood = 3
 which = 9
-dark = 0.36f64
+dark = 0.48f64
 end
 if ne light 0
 mood = light
@@ -373,7 +399,8 @@ ret false
 end
 end
 k = get sc_env ENV_GROUND
-if ne k 9
+note The app's own night floor is a calm mirror, which makes better water than a painted ground.
+if and ne k 9 not and eq mood 3 eq k 4
 rgb = get sc_env ENV_COLOUR
 if eq rgb NO_SLOT
 rgb = sc_ink sc_ground_inks mul k 7
@@ -381,6 +408,9 @@ end
 if eq mood 3
 note Moonlight takes the warm colours away first.
 rgb = sc_blend rgb 0x35507f 0.45f64
+if not sc_night_hills rgb dark
+ret false
+end
 end
 ret sc_field rgb dark
 end
@@ -416,6 +446,10 @@ fn sc_aim to bool
 note Turn the camera to the subjects and step back until all of them fit.
 put camera 0 16.0f64
 put camera 1 11.0f64
+if eq get sc_env ENV_TIME 3
+note Seen from a little higher, the dark ground mirrors less of the app's lamps.
+put camera 1 18.0f64
+end
 if ne get sc_cam 3 0.0f64
 put camera 0 get sc_cam 0
 end

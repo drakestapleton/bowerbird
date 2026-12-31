@@ -901,9 +901,14 @@ given = sc_get i add T_POS k
 low = sc_get i add T_BOX k
 high = sc_get i add T_BOX add k 3
 mid = fma size mul 0.5f64 add low high get th add add q 9 k
+near_mid = mid
+if and ne k 1 sc_has_keys i K_AT
+note What crosses the picture may come close to its edge.
+near_mid = mul 0.8f64 mid
+end
 half = mul mul share size sub high low
-put sc_whole add 1 k fmin get sc_whole add 1 k sub mid half
-put sc_whole add 4 k fmax get sc_whole add 4 k add mid half
+put sc_whole add 1 k fmin get sc_whole add 1 k sub near_mid half
+put sc_whole add 4 k fmax get sc_whole add 4 k add near_mid half
 if ne k 1
 reach = fmax reach add fabs mid half
 end

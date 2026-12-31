@@ -13,8 +13,9 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 - Objects on Linux are freed by a sweep that runs only when the main loop is idle. Inside one action every object stays valid.
 - Omega on ARM64 gives a function 16 registers and does not spill. Split a function that fails with error 12. Compile for both processors with `sh build.sh --codegen`.
 - Bones use `RIG_STRIDE` words in memory. Saved versions before 15 use the first `BONE_WORDS`. Go through `rig_pos` and `bone_track`.
-- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures and 300 to 310 to the Create menu and the film commands.
+- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures, 300 to 310 to the Create menu and the film commands, and 320 to 326 to its camera moves.
 - The app never draws a described picture or a film inside its own process. `studio_create.om` starts the `bowerbird` program in `helper_part`, reads its exit code and opens the result.
+- `tools/camera_path.om` is in both `bowerbird`, which refuses mistakes, and `bowerbird-still`, which gets the same text as its last argument. A picture's camera comes from its number alone, because several programs draw every third or eighth picture. `lens_scale` is 0 for the app's own lens.
 - A sky is a picture in `sky_pixels`. `take_sky` turns it into the panorama and the 256 by 128 light map. `own_sky_on` is true only while the lighting is Dusk's slot, so every other lighting ignores it. Projects do not store the sky.
 - `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep window calls in `studio_screen` and the files after it.
 - `video_core.om` makes no host calls and compiles alone with `tests/test_video.om`. Keep the OpenCut notice with it.
@@ -36,6 +37,7 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 41 | `ffmpeg` is missing or stopped |
 | 42 | A clip or picture could not be read |
 | 43 | No captions in that file |
+| 44 | The camera file could not be read, or a line in it has a mistake |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

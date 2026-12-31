@@ -195,6 +195,18 @@ compile_test() {
   chmod +x "$3"
 }
 
+# compile_sum TARGET OUT: SHA-256 of standard input, for the test of the film record.
+compile_sum() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    cat "$DIR/engine/support/gpu/tile/sha256_dyn.om" "$DIR/tools/sum.om" "$DIR/tests/test_sum.om"
+  } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = "a64macos" ]; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
 # compile_film TARGET OUT: joins and trims films without encoding them again.
 compile_film() {
   {
@@ -234,6 +246,7 @@ case "${1:-}" in
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
+      compile_sum "$arch" "$OUT_DIR/$arch-sum"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -281,6 +294,9 @@ build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
+sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
+compile_sum "$target" "$OUT_DIR/test_sum"
+sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"

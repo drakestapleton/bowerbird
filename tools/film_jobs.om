@@ -31,6 +31,8 @@ text e_facts "bowerbird: could not read one of the clips.\n"
 text e_titles "bowerbird: no captions in that file. Use an .srt, like the one bowerbird captions makes.\n"
 note The words that ffmpeg takes: a_ is a whole argument, g_ a piece of one.
 text a_nostdin "-nostdin"
+text a_threads "-threads:v"
+text r_none ""
 text g_mark "."
 text a_c_v "-c:v"
 text a_libx264 "libx264"
@@ -275,6 +277,10 @@ end
 
 note How every film is packed: H.264 that phones and sites take, a key picture each second so cuts are clean, no program names in the file.
 fn pack_args to void
+  if ne get cnt 12 0
+    arg a_threads
+    arg2 threadp get cnt 12 r_none
+  end
   arg a_c_v
   arg a_libx264
   arg a_preset
@@ -420,6 +426,10 @@ fn shot to int
     end
   end
   total = mul get filmw 2 3
+  if read_arg 2 6
+    note_input 2 0 get cnt 6
+    hash_inputs
+  end
   team = processors
   if gt team total
     team = total
@@ -524,6 +534,7 @@ fn shot to int
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 1
   ret 0
 end
 
@@ -622,6 +633,7 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   end
   z = sub z len o_sound
   put tracks add row 2 z
+  note_input slot len o_sound add z len o_sound
   for i ulong z bound 4096
     put words i get words add i len o_sound
   end
@@ -752,6 +764,7 @@ fn film to int
       end
     end
     n = get parts add row 4
+    note_input slot 0 n
     if ends_with words n png_end
       put parts add row 1 1
       if or eq get parts add row 2 0 gt get parts add row 2 60000
@@ -803,10 +816,12 @@ fn film to int
     film_args count sounds
     become
   end
+  hash_inputs
   if ne finished pid 0
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 2
   ret 0
 end
 
@@ -1233,6 +1248,7 @@ fn titles to int
     say e_args
     ret 2
   end
+  note_input 2 0 get cnt 6
   if not clip_facts words get cnt 6
     say e_facts
     ret 42
@@ -1246,6 +1262,7 @@ fn titles to int
     say e_args
     ret 2
   end
+  note_input 3 0 get cnt 6
   fd = fopen words 0 get cnt 6 0 0
   n = ulong 0
   if ge fd 0
@@ -1293,6 +1310,7 @@ fn titles to int
       title_args upright
       become
     end
+    hash_inputs
     code = finished pid
   end
   temp_name tmp_srt
@@ -1302,6 +1320,7 @@ fn titles to int
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 3
   ret 0
 end
 

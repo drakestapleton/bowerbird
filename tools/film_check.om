@@ -1,0 +1,610 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bowerbird check FILM.mp4 [again] [FOLDER]...: is this the film in its record, and does the record really make it?
+note Where each line about an input begins in seen.
+global in_line ulong 96
+global in_n ulong 1
+
+fn film_to_check to bool
+  if lt argcnt 3
+    ret false
+  end
+  ret and read_arg 2 5 ends_with destp get cnt 5 mp4_end
+end
+
+fn first_folder again bool to ulong
+  if again
+    ret 4
+  end
+  ret 3
+end
+
+fn put_folder d ulong again bool to ulong
+note Folder d goes into pathb with a slash after it: 1 the film's own, 2 this one, 3 and on those that were named. NOT_FOUND when there are no more.
+  if eq d 1
+    b = base_name
+    for i ulong b bound 2048
+      put pathb i get destp i
+    end
+    ret b
+  end
+  if eq d 2
+    ret 0
+  end
+  k = add first_folder again sub d 3
+  if ge k ulong argcnt
+    ret NOT_FOUND
+  end
+  n = path_arg k
+  if or eq n 0 gt n 4096
+    ret NOT_FOUND
+  end
+  put pathb n 47
+  ret add n 1
+end
+
+fn name_from p ulong to ulong
+note The name in an input line begins after the 64 letters of its sum.
+  ret add p add len r_input 65
+end
+
+fn same_line p ulong q ulong to bool
+  n = sub seen_end p p
+  if ne n sub seen_end q q
+    ret false
+  end
+  for i ulong n bound LONGEST
+    if ne get seen add p i get seen add q i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn find_input k ulong again bool to bool
+note Look for input k. False when a file with its name is there but holds something else, and none that is right.
+  p = get in_line k
+  put found_in k 0
+  for j ulong k bound 96
+    if same_line p get in_line j
+      put found_in k get found_in j
+      ret true
+    end
+  end
+  other = false
+  for d ulong 96
+    n = put_folder add d 1 again
+    if eq n NOT_FOUND
+      break
+    end
+    from = name_from p
+    e = seen_end p
+    for i ulong sub e from bound 4096
+      put pathb add n i get seen add from i
+    end
+    if hash_file pathb add n sub e from
+      if sum_is add p len r_input
+        put found_in k add d 1
+        ret true
+      end
+      other = true
+    end
+  end
+  ret not other
+end
+
+fn list_inputs to bool
+note False when a name in the record is not a plain file name.
+  put in_n 0 0
+  p = ulong 0
+  for k ulong 97
+    p = seen_find r_input p
+    if eq p NOT_FOUND
+      ret true
+    end
+    e = seen_end p
+    if or ge k 96 ge name_from p e
+      ret false
+    end
+    for i ulong sub e name_from p bound LONGEST
+      if eq get seen add name_from p i 47
+        ret false
+      end
+    end
+    put in_line k p
+    put in_n 0 add k 1
+    p = e
+  end
+  ret false
+end
+
+fn say_input fd int k ulong to void
+  p = get in_line k
+  e = seen_end p
+  r = write fd seen name_from p sub e name_from p
+end
+
+fn tell s view uchar * to void
+  r = write 1 s 0 len s
+end
+
+fn tell_missing to void
+note One plain sentence with the names that are not here.
+  tell y_some
+  first = true
+  for k ulong get in_n 0 bound 96
+    if eq get found_in k 0
+      again_named = false
+      for j ulong k bound 96
+        if same_line get in_line j get in_line k
+          again_named = true
+        end
+      end
+      if not again_named
+        if not first
+          tell comma
+          tell r_space
+        end
+        say_input 1 k
+        first = false
+      end
+    end
+  end
+  tell g_mark
+  tell nl
+end
+
+fn check_film to int
+  again = false
+  if ge argcnt 4
+    if read_arg 3 7
+      again = same_word extra get cnt 7 w_again
+    end
+  end
+  if not here destp get cnt 5
+    say e_no_film
+    ret 42
+  end
+  n = put_record_path
+  if not load_record n
+    say e_no_record
+    ret 45
+  end
+  if or ne record_state 0 not list_inputs
+    say e_bad_record
+    ret 45
+  end
+  ok = hash_file destp get cnt 5
+  if or not ok not sum_is add seen_find r_film 0 len r_film
+    say e_other_film
+    ret 46
+  end
+  missing = ulong 0
+  for k ulong get in_n 0 bound 96
+    if not find_input k again
+      say e_other_input
+      say_input 2 k
+      say nl
+      ret 46
+    end
+    if eq get found_in k 0
+      missing = add missing 1
+      if again
+        say e_need_input
+        say_input 2 k
+        say e_need_end
+        ret 42
+      end
+    end
+  end
+  if again
+    ret make_again
+  end
+  if ne missing 0
+    tell_missing
+  else
+    tell y_yes
+  end
+  ret 0
+end
+
+note ---- Making it once more ----
+fn new_film_word to ulong
+note Which word of the command is the new film. 0 when it is no film command.
+  p = add seen_find r_word 0 len r_word
+  n = sub seen_end p p
+  if and eq n len c_film seen_is p c_film
+    ret 2
+  end
+  if and eq n len c_shot seen_is p c_shot
+    ret 3
+  end
+  if and eq n len c_titles seen_is p c_titles
+    ret 4
+  end
+  ret 0
+end
+
+fn arg_seen from ulong until ulong to void
+  for i ulong sub until from bound 8192
+    put pathc i get seen add from i
+  end
+  arg_bytes pathc sub until from
+end
+
+fn arg_with_folder p ulong e ulong k ulong again bool to void
+note The word from p to e with the folder of input k put before the name in it.
+  a = name_from get in_line k
+  n = sub seen_end get in_line k a
+  spot = p
+  for i ulong sub e p bound 8192
+    if le add add p i n e
+      same = true
+      for j ulong n bound 8192
+        if ne get seen add add p i j get seen add a j
+          same = false
+          break
+        end
+      end
+      if same
+        spot = add p i
+        break
+      end
+    end
+  end
+  f = put_folder get found_in k again
+  g = arg_open
+  arg_seen p spot
+  arg_bytes pathb f
+  arg_seen spot e
+  arg_close g
+end
+
+fn again_args film_word ulong to void
+note The words of the record as a new command, with a temporary film.
+  program_at selfp get cnt 4 w_own
+  p = ulong 0
+  k = ulong 0
+  for w ulong 96
+    p = seen_find r_word p
+    if eq p NOT_FOUND
+      break
+    end
+    from = add p len r_word
+    e = seen_end p
+    p = e
+    if eq add w 1 film_word
+      temp_name dot_mp4
+      arg2 namep get cnt 9 r_none
+      continue
+    end
+    if seen_is add e 1 r_input
+      arg_with_folder from e k true
+      k = add k 1
+    else
+      g = arg_open
+      arg_seen from e
+      arg_close g
+    end
+  end
+  p = seen_find r_threads 0
+  if ne p NOT_FOUND
+    take_threads add p len r_threads
+  end
+end
+
+fn take_threads p ulong to void
+  n = sub seen_end p p
+  if gt n 3
+    ret
+  end
+  for i ulong n bound 3
+    put threadp i get seen add p i
+  end
+  put cnt 12 n
+end
+
+fn clear_again to void
+  temp_name dot_mp4
+  r = unlink namep 0 get cnt 9
+  n = get cnt 9
+  for i ulong len r_end
+    put namep add n i get r_end i
+  end
+  r = unlink namep 0 add n len r_end
+  r = rmdir tmpd 0 get cnt 8
+end
+
+fn same_tools to bool
+note Are the lines about programs and ffmpeg in the new film's record, in rec, the ones in seen?
+  a = seen_find r_program 0
+  z = seen_find r_seal 0
+  if or eq a NOT_FOUND eq z NOT_FOUND
+    ret false
+  end
+  n = sub z a
+  m = get rec_n 0
+  if lt m n
+    ret false
+  end
+  for s ulong sub m n bound LONGEST
+    same = true
+    for i ulong n bound LONGEST
+      if ne get rec add s i get seen add a i
+        same = false
+        break
+      end
+    end
+    if same
+      ret true
+    end
+  end
+  ret false
+end
+
+fn read_new_record to void
+  n = get cnt 9
+  for i ulong n bound 2048
+    put pathb i get namep i
+  end
+  for i ulong len r_end
+    put pathb add n i get r_end i
+  end
+  put rec_n 0 0
+  fd = fopen pathb 0 add n len r_end 0 0
+  if lt fd 0
+    ret
+  end
+  for turn ulong 1024
+    m = get rec_n 0
+    r = read int fd rec m sub len rec m
+    if le r 0
+      break
+    end
+    put rec_n 0 add m ulong r
+  end
+  z = fclose int fd
+end
+
+fn make_again to int
+  film_word = new_film_word
+  if eq film_word 0
+    say e_bad_record
+    ret 45
+  end
+  if not make_temp
+    ret 70
+  end
+  say y_working
+  pid = fork
+  if eq pid 0
+    again_args film_word
+    become
+  end
+  code = finished pid
+  if ne code 0
+    say e_no_again
+    clear_again
+    ret code
+  end
+  temp_name dot_mp4
+  ok = hash_file namep get cnt 9
+  if and ok sum_is add seen_find r_film 0 len r_film
+    tell y_same
+    clear_again
+    ret 0
+  end
+  read_new_record
+  code = 47
+  if same_films
+    tell y_close
+    code = 0
+  else
+    say e_differs
+    if not same_tools
+      say e_tools
+    end
+  end
+  clear_again
+  ret code
+end
+
+note ---- Do two films look and sound the same? ----
+fn decode_start which ulong heard bool to void
+note One ffmpeg for each film, giving plain pixels or plain samples. Its pipe goes into rdfd.
+  put rdfd which -1
+  if lt pipefds fds 0 8 524288 0
+    ret
+  end
+  pid = fork
+  if eq pid 0
+    move_fd pair 1 1
+    ffmpeg_start
+    arg a_i
+    if eq which 0
+      arg2 destp get cnt 5 r_none
+    else
+      arg2 namep get cnt 9 r_none
+    end
+    arg a_map
+    if heard
+      arg a_map_a
+      arg a_f
+      arg a_s16le
+      arg a_ac
+      arg a_2
+      arg a_ar
+      arg a_48000
+    else
+      arg a_map_v
+      arg a_f
+      arg a_rawvideo
+      arg a_pix_fmt
+      arg a_yuv420p
+    end
+    arg dash
+    become
+  end
+  put kid which pid
+  z = fclose pair 1
+  put rdfd which pair 0
+end
+
+fn fill_frame which ulong n ulong to ulong
+  p = ulong 0
+  while lt p n bound 3110401
+    r = long 0
+    if eq which 0
+      r = read get rdfd 0 frame_a p sub n p
+    else
+      r = read get rdfd 1 frame_b p sub n p
+    end
+    if le r 0
+      break
+    end
+    p = add p ulong r
+  end
+  ret p
+end
+
+fn picture_apart wide ulong high ulong to void
+note The brightness of the two pictures, in blocks of 16 by 16. One small thing that changed stands out in its own block, and a faint change all over in the sum.
+  whole = ulong 0
+  for y ulong high bound 1920
+    if eq rem y 16 0
+      for b ulong 128
+        put blocks b 0
+      end
+    end
+    row = mul y wide
+    for x ulong wide bound 1920
+      a = ulong get frame_a add row x
+      c = ulong get frame_b add row x
+      d = sub a c
+      if lt a c
+        d = sub c a
+      end
+      if ne d 0
+        put blocks shr x 4 add get blocks shr x 4 d
+      end
+    end
+    if eq rem y 16 15
+      for b ulong 128
+        whole = add whole get blocks b
+        worse 0 div mul get blocks b 10 256
+      end
+    end
+  end
+  worse 2 div mul whole 100 mul wide high
+end
+
+fn color_apart from ulong until ulong to void
+note The two colour planes, 64 values at a time.
+  s = ulong 0
+  for i ulong sub until from bound 3110400
+    a = ulong get frame_a add from i
+    c = ulong get frame_b add from i
+    if lt a c
+      s = add s sub c a
+    else
+      s = add s sub a c
+    end
+    if eq and i 63 63
+      worse 0 div mul s 10 64
+      s = 0
+    end
+  end
+end
+
+fn sound_apart n ulong to void
+note Samples of two channels, 1024 at a time.
+  s = ulong 0
+  for i ulong div n 2 bound 1555200
+    a = or ulong get frame_a mul i 2 shl ulong get frame_a add mul i 2 1 8
+    c = or ulong get frame_b mul i 2 shl ulong get frame_b add mul i 2 1 8
+    a = rem add a 32768 65536
+    c = rem add c 32768 65536
+    if lt a c
+      s = add s sub c a
+    else
+      s = add s sub a c
+    end
+    if eq and i 1023 1023
+      worse 1 div s 1024
+      s = 0
+    end
+  end
+end
+
+fn worse k ulong v ulong to void
+  if gt v get apart k
+    put apart k v
+  end
+end
+
+fn compare_streams heard bool wide ulong high ulong to bool
+note False when one is longer than the other or could not be read.
+  decode_start 0 heard
+  decode_start 1 heard
+  n = div mul mul wide high 3 2
+  if heard
+    n = 1048576
+  end
+  even = and ge get rdfd 0 0 ge get rdfd 1 0
+  while even bound 4294967296
+    a = fill_frame 0 n
+    b = fill_frame 1 n
+    if ne a b
+      even = false
+      break
+    end
+    if heard
+      sound_apart a
+    else
+      if eq a n
+        picture_apart wide high
+        color_apart mul wide high n
+      end
+    end
+    if lt a n
+      break
+    end
+  end
+  for k ulong 2
+    z = fclose get rdfd k
+  end
+  for k ulong 2
+    if ne finished get kid k 0
+      even = false
+    end
+  end
+  ret even
+end
+
+fn same_films to bool
+note Another ffmpeg or processor packs the same film into slightly different bytes. No block may differ by more than an eye can see.
+  put apart 0 0
+  put apart 1 0
+  put apart 2 0
+  if not clip_facts destp get cnt 5
+    ret false
+  end
+  wide = get filmw 6
+  high = get filmw 7
+  heard = get filmw 5
+  frames = get filmw 9
+  if or gt mul wide high 2073600 gt wide 1920
+    ret false
+  end
+  if not clip_facts namep get cnt 9
+    ret false
+  end
+  if or ne wide get filmw 6 or ne high get filmw 7 or ne heard get filmw 5 ne frames get filmw 9
+    ret false
+  end
+  even = compare_streams false wide high
+  if and even ne heard 0
+    even = compare_streams true wide high
+  end
+  ret and even and le get apart 0 EYE and le get apart 1 EAR le get apart 2 ALL_OVER
+end

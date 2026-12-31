@@ -36,6 +36,9 @@ want 2 captions "$d/none.mp4" "$d/a.png"
 want 3 captions "$d/none.mp4" "$d/there.srt"
 want 30 captions "$d/none.mp4" "$d/a.srt"
 want 2 check "$d/there.png"
+want 42 check "$d/none.mp4"
+want 42 check "$d/none.mp4" again "$d"
+want 2 check "$d/there.png" again
 want 0 voices
 speak="$(dirname "$bird")/bowerbird-speak"
 read_as() {

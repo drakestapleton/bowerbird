@@ -2,7 +2,7 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note The one command behind the app: make a picture, caption a clip, write down speech, speak a sentence.
 note It starts the engine programs that sit beside it. Prompts travel as data, never through a shell.
-text help "bowerbird picture NEW.png \"what to draw\" [WIDTHxHEIGHT] [SEED]\nbowerbird captions CLIP NEW.srt\nbowerbird listen RECORDING.wav\nbowerbird say NEW.wav \"English text.\" [VOICE]\nbowerbird voices\n\nbowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]\nbowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...    (a part is CLIP.mp4, CLIP.mp4@1-3.5, PICTURE.png@SECONDS, or that with in or out for a slow move)\nbowerbird titles CLIP.mp4 WORDS.srt NEW.mp4\n\nbowerbird check PICTURE.png\nbowerbird serve    (one picture request on standard input, the PNG on standard output)\n"
+text help "bowerbird picture NEW.png \"what to draw\" [WIDTHxHEIGHT] [SEED]\nbowerbird captions CLIP NEW.srt\nbowerbird listen RECORDING.wav\nbowerbird say NEW.wav \"English text.\" [VOICE]\nbowerbird voices\n\nbowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]\nbowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS]...    (a part is CLIP.mp4, CLIP.mp4@1-3.5, PICTURE.png@SECONDS, or that with in or out for a slow move; between parts fade=, black=, white=, wipe= or slide=)\nbowerbird titles CLIP.mp4 WORDS.srt NEW.mp4\n\nbowerbird check PICTURE.png\nbowerbird check FILM.mp4 [again] [FOLDER]...    (is it the film in its record, and does the record make it again?)\nbowerbird serve    (one picture request on standard input, the PNG on standard output)\n"
 text e_args "bowerbird: check the arguments. Run bowerbird help.\n"
 text png_end ".png"
 text wav_end ".wav"
@@ -35,6 +35,7 @@ text v_host "BOWERBIRD_HOST="
 text v_models "BOWERBIRD_MODELS="
 text v_gpu "BOWERBIRD_ENGINE=gpu"
 text v_agent "SSH_AUTH_SOCK="
+text v_threads "BOWERBIRD_THREADS="
 text local_bin "/.local/bin/"
 text host_file "/.config/bowerbird/host"
 text models_dir "/models"
@@ -87,6 +88,7 @@ global modelp uchar 2048
 global hostp uchar 256
 global agentp uchar 2048
 global selfp uchar 4096
+global threadp uchar 4
 global destp uchar 2048
 global words uchar 4096
 global extra uchar 256
@@ -100,7 +102,7 @@ global ans uchar 16384
 global fds uchar 8
 global wst uchar 4
 global level uint 72000
-note Lengths: 0 home, 1 models, 2 host, 3 agent, 4 own folder, 5 dest, 6 words, 7 extra, 8 temp, 9 name. 10 GPU, 11 packet end.
+note Lengths: 0 home, 1 models, 2 host, 3 agent, 4 own folder, 5 dest, 6 words, 7 extra, 8 temp, 9 name. 10 GPU, 11 packet end, 12 threads.
 global cnt ulong 16
 global want ulong 3
 
@@ -229,6 +231,9 @@ fn become to void
   if ne get cnt 3 0
     p = env_add p v_agent agentp get cnt 3
   end
+  if ne get cnt 12 0
+    p = env_add p v_threads threadp get cnt 12
+  end
   r = execenv cmd 0 get cnt 11 envb 0 p
   say e_engine
   exit 72
@@ -310,6 +315,16 @@ fn read_settings to void
           put agentp i get envl add i len v_agent
         end
         put cnt 3 m
+      end
+    end
+    if starts envl n v_threads
+      note How many threads pack a film. bowerbird check sets it, because another number gives other bytes.
+      m = sub n len v_threads
+      if and le m 3 ne number_at envl len v_threads n 0
+        for i ulong m bound 3
+          put threadp i get envl add i len v_threads
+        end
+        put cnt 12 m
       end
     end
     if same_word envl n v_gpu
@@ -1258,7 +1273,11 @@ fn main to int
     become
   end
   hear = same_word extra n c_hear
-  if and eq argcnt 3 or hear same_word extra n c_check
+  asked = same_word extra n c_check
+  if and asked film_to_check
+    ret check_film
+  end
+  if and eq argcnt 3 or hear asked
     if not read_arg 2 5
       say e_args
       ret 2

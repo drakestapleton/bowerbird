@@ -4,8 +4,10 @@ note One path of light, followed backwards from the camera: what it meets, the l
 note What the noise filter needs from the first surface that is not a mirror: color 0, direction 3, distance 6, brightness of the sample 7.
 global pc_guide f32 8
 note 0 the longest path, 1 the brightest a sample may add after the first bounce (0 for no limit), 2 1 without the floor,
-note 3 1 once the path has met a matte place
-global pc_rule f32 4
+note 3 1 once the path has met a matte place, 4 1 when anything moves while the shutter is open
+global pc_rule f32 8
+note The camera at the moment of the ray.
+global pc_now f32 12
 global pc_grain f32 1
 const FLOOR_NEAR f32 5.5
 const FLOOR_FAR f32 12.5
@@ -28,23 +30,31 @@ fn camera_ray x ulong y ulong wide ulong high ulong to void
   v = sub 1.0f32 mul 2.0f32 div add f32 y add 0.5f32 b f32 high
   u = mul u mul get pc_view 24 get pc_view 25
   v = mul v get pc_view 24
-  next_pair
-  s = get pr_pair 0
-  put pt_ray 6 get pr_pair 1
-  next_pair
-  r = mul fsqrt get pr_pair 0 get pc_view 26
-  turn_of get pr_pair 1
-  lx = mul r get pr_turn 0
-  ly = mul r get pr_turn 1
+  lx = 0.0f32
+  ly = 0.0f32
+  if ne get pc_rule 4 0.0f32
+    next_pair
+    put pt_ray 6 get pr_pair 0
+    for k ulong 12
+      put pc_now k fma get pt_ray 6 get pc_view add k 12 get pc_view k
+    end
+  end
+  if gt get pc_view 26 0.0f32
+    next_pair
+    r = mul fsqrt get pr_pair 0 get pc_view 26
+    turn_of get pr_pair 1
+    lx = mul r get pr_turn 0
+    ly = mul r get pr_turn 1
+  end
   far = get pc_view 27
   u = sub mul u far lx
   v = sub mul v far ly
   l = 0.0f32
-  for k ulong 3
-    place = view_at k
-    ahead = view_at add k 3
-    right = view_at add k 6
-    up = view_at add k 9
+  for k ulong 3 unroll
+    place = get pc_now k
+    ahead = get pc_now add k 3
+    right = get pc_now add k 6
+    up = get pc_now add k 9
     d = fma ahead far fma right u mul up v
     put pt_ray k fma right lx fma up ly place
     put pt_ray add k 3 d
@@ -62,10 +72,6 @@ fn tent_share u f32 to f32
     ret mul 0.9f32 sub fsqrt add 1.0f32 a 1.0f32
   end
   ret mul 0.9f32 sub 1.0f32 fsqrt sub 1.0f32 a
-end
-
-fn view_at k ulong to f32
-  ret fma get pt_ray 6 get pc_view add k 12 get pc_view k
 end
 
 note ---- What was met ----
@@ -310,10 +316,13 @@ end
 
 fn light_here bounce ulong to void
 note Light that comes straight from the sky or from something that glows.
-  next_pair
-  which = get pr_pair 0
-  next_pair
   sky = chance_of_sky
+  which = 0.0f32
+  if lt sky 1.0f32
+    next_pair
+    which = get pr_pair 0
+  end
+  next_pair
   step_off 1.0f32
   for k ulong 3 unroll
     put pt_pass k 1.0f32

@@ -61,6 +61,8 @@ fn real_next_moment to bool
 end
 
 fn aim_view share f32 to void
+  put pt_ray 6 0.0f32
+  put pc_rule 4 0.0f32
   view_now 0
   for k ulong 12
     d = 0.0f32
@@ -68,6 +70,10 @@ fn aim_view share f32 to void
       d = mul share sub get real_later_view k get pc_view k
     end
     put pc_view add 12 k d
+    put pc_now k get pc_view k
+    if ne d 0.0f32
+      put pc_rule 4 1.0f32
+    end
   end
   note Sharp at the point that the camera turns around, or nearer or farther by hundredths of that distance.
   far = mul f32 get camera 2 mul 0.01f32 f32 get real_look 3
@@ -122,6 +128,9 @@ fn real_ready w ulong h ulong to bool
   aim_view share
   if not take_scene share div mul 2.0f32 get pc_view 24 f32 h
     ret false
+  end
+  if ne get pt_size 1 0
+    put pc_rule 4 1.0f32
   end
   if not reserve_picture w h
     ret false

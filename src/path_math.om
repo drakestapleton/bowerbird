@@ -48,23 +48,63 @@ fn seed_sample s ulong to void
   put pr_state 2 uint 0
 end
 
+note Four numbers that wait to be taken.
+global pr_ahead f32 4
+
+fn turn_two a ulong to ulong
+note turn_bits for two numbers in one word.
+  x = or and shr a 16 ulong 281470681808895 shl and a ulong 281470681808895 16
+  x = or and shr x 8 ulong 71777214294589695 shl and x ulong 71777214294589695 8
+  x = or and shr x 4 ulong 1085102592571150095 shl and x ulong 1085102592571150095 4
+  x = or and shr x 2 ulong 3689348814741910323 shl and x ulong 3689348814741910323 2
+  ret or and shr x 1 ulong 6148914691236517205 shl and x ulong 6148914691236517205 1
+end
+
+note The second side of Sobol's sequence, for two numbers in one word.
+fn second_side a ulong to ulong
+  y = xor a and shr a 16 ulong 281470681808895
+  y = xor y and shr y 8 ulong 71777214294589695
+  y = xor y and shr y 4 ulong 1085102592571150095
+  y = xor y and shr y 2 ulong 3689348814741910323
+  ret xor y and shr y 1 ulong 6148914691236517205
+end
+
+fn two_in_one a uint b uint to ulong
+  ret or ulong a shl ulong b 32
+end
+
+fn pairs_ahead k uint to void
+note Work out pair k and the one after it. Most steps wait for the one before, so two at once cost little more than one.
+  base = get pr_state 0
+  s = mix_bits add base mul add k uint 1 uint 2654435769
+  t = mix_bits add base mul add k uint 2 uint 2654435769
+  a = get pr_state 1
+  i = turn_two two_in_one owen_bits a s owen_bits a t
+  y = second_side i
+  a = owen_bits uint and i ulong 4294967295 mix_bits xor s uint 1779033703
+  b = owen_bits uint shr i 32 mix_bits xor t uint 1779033703
+  c = owen_bits uint and y ulong 4294967295 mix_bits xor s uint 3144134277
+  d = owen_bits uint shr y 32 mix_bits xor t uint 3144134277
+  i = turn_two two_in_one a b
+  y = turn_two two_in_one c d
+  put pr_ahead 0 mul f32 and shr i 8 16777215 0.000000059604645f32
+  put pr_ahead 2 mul f32 shr i 40 0.000000059604645f32
+  put pr_ahead 1 mul f32 and shr y 8 16777215 0.000000059604645f32
+  put pr_ahead 3 mul f32 shr y 40 0.000000059604645f32
+end
+
 note The next two numbers from 0 to 1. Over the samples of one pixel each pair fills its square evenly:
 note a shuffled (0,2) sequence, the first two sides of Sobol's. pr_pair holds them.
 fn next_pair to void
   k = get pr_state 2
   put pr_state 2 add k uint 1
-  seed = mix_bits add get pr_state 0 mul add k uint 1 uint 2654435769
-  i = turn_bits owen_bits get pr_state 1 seed
-  y = i
-  x = turn_bits owen_bits i mix_bits xor seed uint 1779033703
-  y = xor y and shr y 16 uint 65535
-  y = xor y and shr y 8 uint 16711935
-  y = xor y and shr y 4 uint 252645135
-  y = xor y and shr y 2 uint 858993459
-  y = xor y and shr y 1 uint 1431655765
-  y = turn_bits owen_bits y mix_bits xor seed uint 3144134277
-  put pr_pair 0 mul f32 shr x 8 0.000000059604645f32
-  put pr_pair 1 mul f32 shr y 8 0.000000059604645f32
+  odd = and k uint 1
+  if eq odd uint 0
+    pairs_ahead k
+  end
+  p = mul 2 ulong odd
+  put pr_pair 0 get pr_ahead p
+  put pr_pair 1 get pr_ahead add p 1
 end
 
 note ---- Angles and powers ----

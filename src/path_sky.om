@@ -220,6 +220,48 @@ fn scale_sky s f32 to void
   put pk_stage 9 mul s get pk_stage 9
 end
 
+note Where to begin the search in the running sums: for each 256th part of all rows, and for each 128th part of one row.
+global pk_row_from ushort 256
+global pk_col_from ushort 32768
+
+fn mark_starts to void
+  p = ulong 0
+  for k ulong 256
+    while and lt p 255 le get pk_rows add p 1 mul f32 k 0.00390625f32 bound 256
+      p = add p 1
+    end
+    put pk_row_from k ushort p
+  end
+  for j ulong PK_HIGH
+    p = 0
+    q = mul j 513
+    for k ulong 128
+      while and lt p 511 le get pk_cols add add q p 1 mul f32 k 0.0078125f32 bound 512
+        p = add p 1
+      end
+      put pk_col_from add mul j 128 k ushort p
+    end
+  end
+end
+
+note The row whose stretch of the running sum holds u, and the column.
+fn stretch_of_row u f32 to ulong
+  p = ulong get pk_row_from ulong mul 256.0f32 u
+  while and lt p 255 le get pk_rows add p 1 u bound 256
+    p = add p 1
+  end
+  ret p
+end
+
+fn stretch_of_col j ulong u f32 to ulong
+  p = ulong get pk_col_from add mul j 128 ulong mul 128.0f32 u
+  q = mul j 513
+  while and lt p 511 le get pk_cols add add q p 1 u bound 512
+    p = add p 1
+  end
+  ret p
+end
+
 note Make the map for the lighting that the project uses. The same map serves every picture of a film.
 fn ready_sky to void
   key = add mul get art_mode 0 2 1
@@ -244,32 +286,8 @@ fn ready_sky to void
     scale_sky hold32 div 0.62f32 fmax 0.001f32 get pk_sum 1 0.25f32 6.0f32
     sum_cells
   end
+  mark_starts
   put pk_ready 0 key
-end
-
-note The place in a list of n rising numbers whose stretch holds u.
-fn stretch_of_row u f32 to ulong
-  p = ulong 0
-  step = ulong 128
-  while gt step 0 bound 8
-    if le get pk_rows add p step u
-      p = add p step
-    end
-    step = shr step 1
-  end
-  ret p
-end
-
-fn stretch_of_col q ulong u f32 to ulong
-  p = ulong 0
-  step = ulong 256
-  while gt step 0 bound 9
-    if le get pk_cols add add q p step u
-      p = add p step
-    end
-    step = shr step 1
-  end
-  ret p
 end
 
 note Which way to look for light: brighter parts more often. Gives direction, color and chance.
@@ -279,7 +297,7 @@ fn pick_sky u f32 v f32 to void
   a = get pk_rows j
   down = hold32 div sub v a fmax 1.0e-12f32 sub get pk_rows add j 1 a 0.0f32 0.9999f32
   q = mul j 513
-  i = stretch_of_col q u
+  i = stretch_of_col j u
   a = get pk_cols add q i
   across = hold32 div sub u a fmax 1.0e-12f32 sub get pk_cols add add q i 1 a 0.0f32 0.9999f32
   y = sub 1.0f32 div add f32 j down 128.0f32

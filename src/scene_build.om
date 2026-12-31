@@ -192,6 +192,14 @@ if and or eq row 22 or eq row ROW_ROWBOAT eq row 142 lt sc_get i T_TARGET 0.0f64
 k = 4
 end
 end
+if eq k 4
+note But who walks or drives there needs land.
+for i ulong sc_things bound 4294967296
+if and and sc_is_thing i KIND_AHEAD lt sc_get i T_TARGET 0.0f64 not or sc_is_thing i KIND_FLOAT sc_is_thing i KIND_SKY
+k = 1
+end
+end
+end
 end
 if and or eq k 1 eq k 9 sc_furnished
 k = 6

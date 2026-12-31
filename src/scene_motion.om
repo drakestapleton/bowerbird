@@ -359,7 +359,15 @@ if eq how 4
 if eq k 1
 ret 0.0f64
 end
-d = mul mul 3.2f64 reach sub u 0.5f64
+far = mul 3.2f64 reach
+if and sc_is_thing i KIND_FLOAT ge sc_get i T_UPON 0.0f64
+t = sc_num_of i T_UPON
+if sc_is_thing t KIND_WATER
+note On a pond it stays on the pond.
+far = fmax 0.2f64 fmin far sub fma 0.80f64 sc_wide t 0 neg sc_wide i 0 mul 2.0f64 fabs sub sc_get i T_POS sc_get t T_POS
+end
+end
+d = mul far sub u 0.5f64
 a = fdeg2rad sc_get i T_YAW
 if eq k 0
 ret mul d fsin a

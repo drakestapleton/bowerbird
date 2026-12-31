@@ -469,7 +469,8 @@ end
 end
 end
 if lt get top_worth 0 0.97f64
-note What the plain words alone would make
+note What the plain words alone would make. The matcher reads the wish, not the scene at hand.
+z = use_text wish get wish_n 0
 if match_new
 if use_text made get mt 0
 if sc_build

@@ -687,6 +687,18 @@ end
 fn sc_place_on i ulong t ulong to void
 space = sc_get i T_GROUP
 row = sc_num_of t T_ROW
+if and sc_is_thing i KIND_FACE eq row 116
+note On a swing: on its seat between the ropes, not on top of the frame.
+if and eq sc_num_of i T_POSE 0 not sc_has_keys i K_POSE
+sc_set i T_POSE 8.0f64
+end
+sc_see t space
+high = sub get near_box 4 get near_box 1
+sc_stand i mul 0.5f64 add get near_box 0 get near_box 3 fma 0.255f64 high get near_box 1 mul 0.5f64 add get near_box 2 get near_box 5
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
 if and and sc_is_thing i KIND_FACE eq sc_num_of i T_POSE 0 or or eq row 46 eq row 60 eq row ROW_SOFA
 if not sc_has_keys i K_POSE
 note On a bench or a chair people sit.
@@ -917,10 +929,14 @@ end
 wide = mul 0.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
 best_x = x
 best_z = add add z mul 0.5f64 sub get near_box 5 get near_box 2 mul 0.6f64 sc_wide i 2
-for lap ulong 20
-r = mul mul 0.05f64 wide f64 lap
+for lap ulong 40
+note First only to the front, so that the trunk hides nobody.
+r = mul mul 0.05f64 wide f64 rem lap 20
 done = false
 for k ulong 12
+if and lt lap 20 gt k 4
+break
+end
 note 0, then 30 degrees left and right of the front, and so on
 a = mul 0.5235987756f64 f64 div add k 1 2
 if eq and k 1 1
@@ -1702,12 +1718,20 @@ ret mul 360.0f64 sc_chance i 1
 end
 if and sc_is_thing i KIND_AHEAD and eq sc_num_of i T_REL REL_ON ge sc_get i T_TARGET 0.0f64
 t = sc_num_of i T_TARGET
+if and eq sc_num_of t T_ROW 25 or not sc_is_thing i KIND_FACE eq sc_do i 4
+note Over a bridge
+ret add 90.0f64 sc_get t T_YAW
+end
 if and eq sc_num_of t T_ROW 16 or not sc_is_thing i KIND_FACE eq sc_do i 4
 note On a road, along the road.
 ret sc_get t T_YAW
 end
 end
 yaw = sc_cell sc_num_of i T_ROW TC_TURN 0
+if and and sc_is_thing i KIND_AHEAD lt yaw 30.0f64 and eq sc_do i 4 not sc_is_thing i KIND_FACE
+note A crab goes across the picture too.
+yaw = 74.0f64
+end
 if sc_is_thing i KIND_FACE
 ret sc_own_yaw i yaw
 end

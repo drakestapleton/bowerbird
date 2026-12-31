@@ -557,7 +557,7 @@ end
 fn ms_colour line ulong row ulong to void
 note An animal has its own colours. Black or grey for it is only right when the wish says so.
 i = md_find line k_colour
-if or eq i NO_SLOT not or sc_is row KIND_FACE sc_is row KIND_HANGS
+if or eq i NO_SLOT not or or and ge row 7 le row 10 sc_is row KIND_FACE sc_is row KIND_HANGS
 ret
 end
 if or ck_people row eq row ROW_TOYBALLOON
@@ -890,6 +890,91 @@ md_copy p n
 md_become i w
 end
 
+fn ms_home line ulong row ulong to void
+note A bed in a house is not seen, and on the roof it is a joke. Without a house in the wish the house goes. A house has its own door.
+spare = false
+if eq row 115
+k = ms_wish_row 115
+spare = eq k 0
+if ne k 0
+spare = ne mr_at k 9 0
+end
+end
+if spare
+for other ulong get md 2 bound 2001
+if ms_built md_row other
+ms_drop_line line
+ret
+end
+end
+end
+i = ms_relation line
+if or eq i NO_SLOT not or or ms_floor_only row eq row 95 eq row 115
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ret
+end
+if not ms_built md_row other
+ret
+end
+if eq ms_wish_row md_row other 0
+ms_drop_line other
+md_gone i
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+w = get md 1
+md_write k_front_word 0 len k_front_word
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_rooted line ulong row ulong to void
+note A tree or a house with a height of its own would hang in the air.
+if not or or sc_is row KIND_ROOT sc_is row KIND_LAND or ms_floor_only row ms_built row
+ret
+end
+i = md_find line k_at
+if eq i NO_SLOT
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+first_comma = NO_SLOT
+last_comma = NO_SLOT
+commas = ulong 0
+for k ulong n bound 64
+if eq get src_text add p k 44
+if eq commas 0
+first_comma = k
+end
+last_comma = k
+commas = add commas 1
+end
+end
+if ne commas 2
+ret
+end
+w = get md 1
+md_write k_at 0 len k_at
+md_byte 61
+md_copy p first_comma
+md_copy add p last_comma sub n last_comma
+md_become i w
+end
+
 fn ms_too_large line ulong row ulong to void
 note An elephant does not stand on a flower.
 i = ms_relation line
@@ -1008,6 +1093,15 @@ for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT
 ms_kind line row
+end
+end
+if ne get asked 1 0
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_home line row
+ms_rooted line row
+end
 end
 end
 for line ulong lines bound 2001

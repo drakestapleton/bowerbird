@@ -9,6 +9,9 @@ text ma_poses "-|waves|cheers|hugs|points|thinks|-|sits|-|wave|cheer|hug|point|t
 text ma_looks "looks|looking|stares|staring|watches|watching|sees|gazes|gazing|watch|stare|notices|finds|discovers|admires|points|pointing|point|"
 text ma_talks "talks|talking|speaks|speaking|sings|singing|says|chats|chatting|tells|"
 text ma_talk_all "talk|speak|sing|chat|"
+note Words for somebody who sleeps or lies
+text ma_sleep "sleeps|asleep|sleeping|sleep|naps|napping|snores|snoring|dozes|dozing|"
+text ma_lies "lies|lying|lie|"
 text ma_up "up|stars|sky|clouds|heaven|"
 text l_up "up"
 text ma_viewer "us|me|viewer|camera|audience|"
@@ -29,6 +32,12 @@ text l_later " 60"
 
 fn act_who to ulong
 note The last thing with a face that was named, or 0.
+i = match_doer
+if ne i 0
+if sc_is mr_at i 0 KIND_FACE
+ret i
+end
+end
 i = get mt 1
 while gt i 0 bound 128
 if sc_is mr_at i 0 KIND_FACE
@@ -106,6 +115,25 @@ waits = or eq who 0 ne get mt 4 0
 if act_small p n
 ret true
 end
+sleeps = wish_has ma_sleep p n
+if or sleeps and wish_has ma_lies p n not waits
+note Asleep, or only lying down
+i = ulong 0
+if not waits
+i = who
+if and eq match_doer 0 ne who get mt 1
+ret false
+end
+end
+if sleeps
+act_put i 10 8
+end
+act_put i 11 9
+if not waits
+match_did
+end
+ret true
+end
 k = sc_pick_from ma_moods p n
 if ne k NO_SLOT
 k = add 1 rem k 11
@@ -126,10 +154,14 @@ k = sc_pick_from ma_poses p n
 posed = ne k NO_SLOT
 if posed
 act_put who 11 add 1 rem k 8
+match_together p n 11 add 1 rem k 8
+match_did
 end
 if wish_has ma_looks p n
 put mt 11 who
 put mt 3 who
+match_did
+put mt 31 0
 ret true
 end
 if posed

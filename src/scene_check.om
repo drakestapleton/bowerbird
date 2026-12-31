@@ -342,7 +342,14 @@ if ne get ck_of j i
 continue
 end
 do_it = sc_do j
-if or le how 3 or eq how 5 eq how 6
+if eq how 5
+note Round and round: not only from side to side.
+if or eq do_it 5 and gt fabs sub seen_spot j 1 1 seen_spot j 0 1 0.4f64 gt fabs sub seen_spot j 1 0 seen_spot j 0 0 0.4f64
+ret true
+end
+continue
+end
+if or le how 3 eq how 6
 if or ge do_it 1 sc_has_keys j K_AT
 ret true
 end
@@ -759,6 +766,11 @@ end
 end
 end
 
+fn ck_top t ulong to bool
+note Does one who comes to this thing get onto it?
+ret and and not or sc_is_thing t KIND_AHEAD sc_is_thing t KIND_FACE not sc_is_thing t KIND_LAND and and lt sc_wide t 1 1.3f64 gt sc_wide t 1 0.1f64 gt sc_wide t 0 0.35f64
+end
+
 fn ck_direction j ulong t ulong which ulong to bool
 d0 = ck_way j t 0
 d2 = ck_way j t 2
@@ -767,6 +779,19 @@ ret and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
 end
 if eq which 2
 ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05f64
+end
+if eq which 6
+source = ck_first mr_at get ck_of j 23
+if eq source NO_SLOT
+ret false
+end
+near = fma 0.5f64 add sc_wide j 0 sc_wide source 0 0.5f64
+near_end = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.5f64
+if and ck_top t lt seen_spot j 2 2 fma 0.35f64 sc_wide t 1 seen_spot t 2 2
+note Under the table is not on it.
+ret false
+end
+ret and and lt ck_way j source 0 near lt d2 near_end gt ck_gone j 0.3f64
 end
 if eq which 4
 near = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.35f64

@@ -698,6 +698,9 @@ end
 how = mr_at i 4
 if and ne how NO_SLOT ne how 0
 if not ck_moves i how
+if eq how 5
+fx_stay j
+end
 fx_say line k_do l_do sc_moves how
 end
 end
@@ -734,6 +737,10 @@ ret
 end
 if eq which 5
 fx_next j t
+ret
+end
+if eq which 6
+fx_from_to j t
 ret
 end
 if eq which 4
@@ -892,6 +899,64 @@ end
 ok = fx_judge
 end
 
+fn fx_from_to j ulong t ulong to void
+note From one thing to another one, on top of them or to their sides.
+source = ck_first mr_at get ck_of j 23
+if eq source NO_SLOT
+ret
+end
+line = sc_num_of j T_LINE
+fx_stay j
+fx_no_place line
+if or eq sc_do j 4 eq sc_do j 5
+fx_cut line k_do
+end
+for n ulong 3
+target = source
+if eq n 2
+target = t
+end
+if ck_top target
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_space
+if eq n 0
+note_all f_frame_a
+end
+if eq n 1
+note_all f_frame_e
+end
+if eq n 2
+note_all f_frame_b
+end
+note_all f_on_it
+fx_name target
+fx_new_line
+continue
+end
+if eq n 1
+continue
+end
+y = 0.0f64
+deep = fma 0.5f64 add sc_wide target 2 sc_wide j 2 0.12f64
+if sc_is_thing j KIND_HANGS
+note Who flies from one to the other does so at their height.
+y = fmin 2.4f64 add 0.05f64 sc_wide target 1
+deep = 0.0f64
+end
+x = sc_get target T_POS
+if eq n 0
+fx_key j f_frame_a x y add deep sc_get target add T_POS 2
+else
+fx_key j f_frame_b x y add deep sc_get target add T_POS 2
+end
+end
+fx_pin source
+fx_pin t
+ok = fx_judge
+end
+
 fn fx_uncover i ulong to void
 note Somebody who is hidden: what stands before it goes behind it, or it comes to the front itself.
 if gt ck_best_view i 0.28f64
@@ -911,6 +976,14 @@ if lt h 0.0f64
 ret
 end
 t = ulong h
+if and eq mr_at i 6 REL_BEHIND sc_has_keys j K_AT
+note Its own ways may lead it right behind. Without them it looks out at the side.
+fx_stay j
+if fx_judge
+ret
+end
+j = fx_line_of i 0
+end
 if or not sc_is_thing t KIND_FACE sc_backdrop t
 line = sc_num_of t T_LINE
 put mt 0 0

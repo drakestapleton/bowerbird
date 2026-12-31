@@ -445,10 +445,10 @@ fn backdrop_through_lens to void
   for k ulong 3 unroll
     put pc_kept add k 8 get pk_rgb k
   end
-  looks = get pc_looks 0
+  glances = get pc_looks 0
   least = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
   most = least
-  for j ulong looks bound 16
+  for j ulong glances bound 16
     camera_ray get pc_pixel 0 get pc_pixel 1 get pc_pixel 2 get pc_pixel 3
     backdrop_seen get pt_ray 3 get pt_ray 4 get pt_ray 5
     l = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
@@ -462,9 +462,9 @@ fn backdrop_through_lens to void
     put pt_ray k get pc_kept k
   end
   for k ulong 3 unroll
-    put pk_rgb k div get pc_kept add k 8 f32 add looks 1
+    put pk_rgb k div get pc_kept add k 8 f32 add glances 1
   end
-  if eq looks FIRST_LOOKS
+  if eq glances FIRST_LOOKS
     put pc_looks 0 0
     if gt most mul 2.0f32 least
       put pc_looks 0 MORE_LOOKS

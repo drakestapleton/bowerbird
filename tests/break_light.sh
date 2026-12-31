@@ -14,7 +14,7 @@ bad=0
 broken() {
   rm -rf "$work/copy"; mkdir "$work/copy"
   cp -R "$repo/src" "$repo/tools" "$repo/tests" "$repo/build.sh" "$work/copy/"
-  ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
+  ln -s "$repo/engine" "$work/copy/engine"; ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
   f="$work/copy/$3"
   [ "$(grep -cF -- "$4" "$f")" = 1 ] || { echo "FAIL $1: the line to break is not there once"; bad=1; return; }
   OLD="$4" NEW="$5" awk '{ i = index($0, ENVIRON["OLD"]); if (i) $0 = substr($0, 1, i - 1) ENVIRON["NEW"] substr($0, i + length(ENVIRON["OLD"])); print }' "$f" > "$f.new"

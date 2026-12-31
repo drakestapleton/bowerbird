@@ -8,7 +8,8 @@ note The constant bank: places of the tables from byte 896 on, then the plain va
 global chip_bank uchar 32768
 note 0 0 before the first try, 1 ready, 2 this machine has no such chip or it does not answer, 3 it stopped in the middle of the work
 global chip_state ulong 1
-note 0 bytes in the room for tables, 1 how many times it was filled, 2 bytes sent, 3 launches, 4 time of the launches in nanoseconds, 5 stack places for each ray
+note 0 bytes in the room for tables, 1 how many times it was filled, 2 bytes sent, 3 launches, 4 time of the launches in nanoseconds, 5 stack places for each ray,
+note 6 which sky the chip has
 global chip_count ulong 8
 note The mappings of the two programs and of the tables
 global chip_maps long 4

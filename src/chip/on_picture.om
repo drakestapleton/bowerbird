@@ -4,6 +4,7 @@ note A whole picture on the chip. Every ray of a team of 32 has one pixel and dr
 note CHIP NAME chip
 note CHIP MEMORY pq_sum
 note CHIP HELD pq_sum
+note CHIP KEEP g_env_rgb sky_own sky_dusk sky_night metal_grain pk_map pk_rows pk_cols pk_row_from pk_col_from pe_table
 note CHIP COUNT pq_sum 14 cp_size 0
 note CHIP COUNT pt_node 24 pt_size 2
 note CHIP COUNT pt_child 4 pt_size 2

@@ -615,6 +615,7 @@ end
 
 note How much of an array is in use: the words behind COUNT, 4 for each, and for an array the one that speaks of it.
 note "note CHIP HELD arrays" says that those stay on the chip: the processor neither sends nor owns their numbers.
+note "note CHIP KEEP arrays" says that those rarely change. The unit then tells which they are, so that they need not go over for every picture.
 note "note CHIP NAME word" gives the word that the names in the finished unit begin with, so that a program can hold several.
 global ka_held uint *
 global kt_prefix ulong 2
@@ -664,7 +665,8 @@ fn follow_wish from ulong to void
   if eq get kt_text p 83
     place = 3
   end
-  if eq get kt_text p 72
+  kept = eq get kt_text p 75
+  if or kept eq get kt_text p 72
     place = 0
     grown = enlarge ka_held add get kt_n 5 1
     need_room grown
@@ -687,7 +689,10 @@ fn follow_wish from ulong to void
         give_up kt_wish_bad
       end
       if eq place 0
-        put ka_held get kn_means w 1
+        put ka_held get kn_means w uint 1
+        if kept
+          put ka_held get kn_means w uint 2
+        end
       else
         put ka_place get kn_means w place
       end

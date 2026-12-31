@@ -40,7 +40,7 @@ note Fill pq_sum on the chip. real_ready has to come first.
   h = get pq_size 1
   put cp_size 0 mul w h
   put cp_size 1 mul div add w 7 8 div add h 7 8
-  if not chip_send_all
+  if not chip_send_all add 1 get pk_ready 0
     ret false
   end
   y = ulong 0

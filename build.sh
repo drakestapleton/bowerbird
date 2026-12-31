@@ -171,10 +171,43 @@ compile_app() {
   app_source "$1" | "$OMC" $CHIP --out "$2"
 }
 
+# chip_unit: the realistic look as code for the graphics chip of an NVIDIA GB10, with everything that starts it. src/chip has a small compiler,
+# written in Omega, that reads the same path_*.om files as the processor's program. It runs here, on the computer that builds.
+chip_unit() {
+  c="$DIR/src/chip"; n="$DIR/engine/support/gpu/nvidia/native"
+  if [ -z "${chip_ready:-}" ]; then
+    chip_ready=1
+    { printf 'target %s\nom2\n' "$target"
+      cat "$c/chip_words.om" "$c/chip_steps.om" "$c/chip_flow.om" "$c/chip_tidy.om" "$c/chip_place.om" "$c/chip_code.om" "$c/chip_main.om"
+    } | "$OMC" $CHIP --out "$OUT_DIR/chip_compiler"
+    if [ "$target" = a64macos ]; then codesign -s - -f "$OUT_DIR/chip_compiler"; fi
+    chmod +x "$OUT_DIR/chip_compiler"
+    world="$DIR/src/bli_math_base.om $DIR/src/bli_render.om $DIR/src/bli_studio_render.om"
+    # shellcheck disable=SC2086
+    cat "$c/on_math.om" "$c/on_ray.om" "$c/on_path.om" "$c/on_picture.om" "$c/on_sheets.om" $world "$DIR/src/studio_scene.om" "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" $PATH_UNITS > "$OUT_DIR/chip_paths.txt"
+    # shellcheck disable=SC2086
+    cat "$c/on_math.om" "$c/on_sheets.om" "$c/on_clean.om" $world $PATH_UNITS > "$OUT_DIR/chip_tidy.txt"
+    "$OUT_DIR/chip_compiler" < "$OUT_DIR/chip_paths.txt" > "$OUT_DIR/chip_paths.om"
+    "$OUT_DIR/chip_compiler" < "$OUT_DIR/chip_tidy.txt" > "$OUT_DIR/chip_tidy.om"
+    cat "$n/nvrm/context.om" "$n/blackwell/vector.om" "$n/blackwell/launch.om" "$n/blackwell/batch.om" | grep -v '^om2$' > "$OUT_DIR/chip.new"
+    { cat "$c/on_sheets.om"; sed -n '/^global sh_/p;/^const DO_/p' "$c/on_clean.om"
+      cat "$c/on_open.om" "$c/on_stack.om" "$OUT_DIR/chip_paths.om" "$OUT_DIR/chip_tidy.om" "$c/on_two.om" "$c/on_launch.om" "$c/on_draw.om" "$DIR/tools/on_chip.om"
+    } >> "$OUT_DIR/chip.new"
+    mv "$OUT_DIR/chip.new" "$OUT_DIR/chip.om"
+  fi
+}
+
 # compile_render TARGET MAIN OUT [UNIT...]: a program over the shared renderer, with more units before MAIN
 compile_render() {
   cores=linux
   if [ "$1" = a64macos ]; then cores=mac; fi
+  where=/dev/null
+  case "$2" in
+    */still.om)
+      where="$DIR/tools/on_none.om"
+      if [ "$1" = a64linux ]; then chip_unit; where="$OUT_DIR/chip.om"; fi
+      ;;
+  esac
   {
     printf 'target %s\nom2\n' "$1"
     # shellcheck disable=SC2086
@@ -184,7 +217,7 @@ compile_render() {
     cat $RENDER_UNITS
     # shellcheck disable=SC2086
     cat $PATH_UNITS "$DIR/tools/look_words.om" "$DIR/tools/cores_$cores.om"
-    cat "${4:-/dev/null}" "${5:-/dev/null}"
+    cat "${4:-/dev/null}" "${5:-/dev/null}" "$where"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then

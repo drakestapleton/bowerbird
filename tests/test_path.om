@@ -53,6 +53,9 @@ note The higher the picture, the rounder the balls are made.
   if not real_ready 64 high
     ret false
   end
+  if not reserve_picture real_blurs
+    ret false
+  end
   note No limit on bright samples, long paths, and no stage.
   put pc_rule 0 200.0f32
   put pc_rule 1 0.0f32

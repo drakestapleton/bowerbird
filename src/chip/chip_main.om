@@ -89,6 +89,9 @@ text om_endif "%end%"
 text om_zero "ret 0%end%"
 text om_wide "fn @_table_wide t ulong to ulong%"
 text om_own "fn @_table_own t ulong to bool%"
+text om_keep "fn @_table_keep t ulong to bool%"
+text om_eight "%if eq and n 7 0%for i ulong shr n 3 bound 1048576%put ulong chip_pack mul i 8 get ulong "
+text om_eight_end " add from mul i 8%end%ret%end%for i ulong n bound 1048576%"
 text om_true "true"
 text om_false "ret false%end%"
 text om_fill "fn @_fill_table t ulong from ulong n ulong to void%"
@@ -208,10 +211,15 @@ note Plain values of the processor go into the constant bank. That includes the 
 end
 
 fn is_held a ulong to bool
+  ret eq wish_of a 1
+end
+
+fn wish_of a ulong to uint
+note 1 for an array that is only on the chip, 2 for one that rarely changes
   if ge a len ka_held
-    ret false
+    ret 0
   end
-  ret ne get ka_held a 0
+  ret get ka_held a
 end
 
 fn use_of a ulong to ulong
@@ -288,6 +296,17 @@ fn say_tables to void
     end
   end
   say om_false
+  say om_keep
+  for a ulong arrays bound 4294967295
+    if and ne get tb_array a NONE eq wish_of a 2
+      say om_if
+      say_number ulong get tb_array a
+      say om_ret
+      say om_true
+      say om_endif
+    end
+  end
+  say om_false
   say_fill arrays
 end
 
@@ -301,8 +320,14 @@ note One loop for each table: from the processor's array into bytes, and back fo
     type = get ka_type a
     say om_if
     say_number ulong get tb_array a
-    say om_for
     wide = size_of_type type
+    if eq wide 1
+      say om_eight
+      say_name ulong get ka_name a
+      say om_eight_end
+    else
+      say om_for
+    end
     if eq wide 1
       say om_pack1
       say om_get

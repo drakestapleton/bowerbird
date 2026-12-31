@@ -95,6 +95,7 @@ note Give every table its place. A little more than now needed, so that the next
   end
   put chip_maps 2 m
   put chip_count 0 total
+  put chip_count 6 0
   ret true
 end
 
@@ -112,7 +113,7 @@ note One table goes over.
     chip_fill_table t done n
     r = mapwrite get chip_maps 2 add get chip_from t mul done wide chip_pack 0 mul n wide
     if ne r long mul n wide
-      ret false
+      ret chip_lost
     end
     done = add done n
   end
@@ -120,12 +121,15 @@ note One table goes over.
   ret true
 end
 
-fn chip_send_all to bool
+fn chip_send_all sky ulong to bool
+note sky is a number other than 0 for the sky as it is now. While it stays the same, the large tables of the sky are still there from the last picture.
   if not chip_room
     ret false
   end
+  same = eq sky get chip_count 6
+  put chip_count 6 sky
   for t ulong CHIP_TABLES
-    if not chip_table_own t
+    if not or chip_table_own t and same chip_table_keep t
       if not chip_send t
         ret false
       end

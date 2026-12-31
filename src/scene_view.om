@@ -276,7 +276,7 @@ end
 if or sc_is_thing i KIND_FACE sc_has_keys i K_AT
 ret 1.0f64
 end
-if gt fmax sc_wide i 0 fmax sc_wide i 1 sc_wide i 2 1.7f64
+if gt fmax sc_wide i 0 fmax sc_wide i 1 sc_wide i 2 2.5f64
 ret 2.0f64
 end
 ret 1.0f64
@@ -325,7 +325,7 @@ end
 fn sc_ever_moves i ulong to bool
 j = i
 for n ulong sc_things bound 4294967296
-if or sc_has_keys j K_AT ge sc_do j 2
+if or or sc_has_keys j K_AT ge sc_do j 2 sc_flag j T_FOLLOW
 ret true
 end
 j = sc_moves_with j

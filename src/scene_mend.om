@@ -1064,7 +1064,7 @@ ret
 end
 for other ulong get md 2 bound 2001
 r = md_row other
-if and and ne r 46 ne r 47 ne r 60
+if and and ne r 46 ne r 47 and ne r 60 and ne r ROW_SOFA ne r 94
 continue
 end
 f = md_first other
@@ -1155,6 +1155,7 @@ md_on_ground line
 md_find_seat line
 end
 end
+sense_text
 if ge get md 1 get md 3
 ret false
 end

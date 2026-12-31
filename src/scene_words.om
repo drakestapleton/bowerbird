@@ -107,6 +107,8 @@ const T_LOOK_N ulong 114
 note 1 more than the place of made= in its list, 0 when it was not given, and how many times its usual light it gives, -1 for not given
 const T_MADE ulong 115
 const T_GLOW ulong 116
+note 1 more than the thing that i goes along with, without standing on it
+const T_FOLLOW ulong 117
 const REL_ON ulong 1
 const REL_UNDER ulong 2
 const REL_ABOVE ulong 3

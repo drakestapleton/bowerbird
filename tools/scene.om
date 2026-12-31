@@ -422,6 +422,9 @@ note Up to three tries. 0 when a scene was built, 1 when no model helped, 2 when
 if not find_model
 ret 1
 end
+z = use_text wish get wish_n 0
+match_wish
+put asked 0 get mt 2
 first_question changed
 with_setting = true
 for try ulong 3

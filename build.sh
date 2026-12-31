@@ -272,6 +272,7 @@ SCENE_UNITS="
   $DIR/src/scene_match.om
   $DIR/src/scene_act.om
   $DIR/src/scene_mend.om
+  $DIR/src/scene_sense.om
 "
 
 # compile_scene TARGET MAIN OUT: a program over the scene language, with no window and no renderer

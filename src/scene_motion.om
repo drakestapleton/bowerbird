@@ -76,7 +76,73 @@ ret false
 end
 
 note ---- Key lines become places ----
+fn sc_share_keys to bool
+note bee count=3 and then key bee: all three do it, each from its own place.
+many = get sc_at 5
+for j ulong many bound 4294967296
+i = ulong get ky mul j KY
+if or le sc_get i T_COUNT 1.0f64 ne sc_num_of i T_INDEX 1
+continue
+end
+for n ulong sub sc_num_of i T_COUNT 1 bound 4294967296
+other = add add i n 1
+if ge other sc_things
+break
+end
+if ne sc_num_of other T_LINE sc_num_of i T_LINE
+continue
+end
+k = get sc_at 5
+r = enlarge ky mul KY add k 1
+if ne r 0
+sc_no sc_num_of i T_LINE no_memory
+ret false
+end
+for m ulong KY
+put ky add mul k KY m get ky add mul j KY m
+end
+put ky mul k KY f64 other
+if and eq get ky add mul k KY K_REL 0.0f64 ne get ky add mul k KY K_AT 0.0f64
+for m ulong 2
+a = add mul k KY add K_X mul 2 m
+put ky a add get ky a sub sc_get other add T_POS mul 2 m sc_get i add T_POS mul 2 m
+end
+end
+put sc_at 5 add k 1
+end
+end
+ret true
+end
+
+fn sc_find_followers to void
+note Bees around a bear go along with the bear, and a dog behind a boy walks behind him.
+for i ulong sc_things bound 4294967296
+sc_set i T_FOLLOW 0.0f64
+end
+for i ulong sc_things bound 4294967296
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if or lt t 0.0f64 not or or eq rel REL_AROUND eq rel REL_BEHIND eq rel REL_ABOVE
+continue
+end
+if not or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_HANGS
+continue
+end
+if or or sc_has_keys i K_AT ge sc_do i 4 ge sc_get i T_PARENT 0.0f64
+continue
+end
+k = ulong t
+if and sc_is_thing k KIND_AHEAD or sc_has_keys k K_AT eq sc_do k 4
+sc_set i T_FOLLOW add t 1.0f64
+end
+end
+end
+
 fn sc_resolve_keys to bool
+if not sc_share_keys
+ret false
+end
+sc_find_followers
 for j ulong get sc_at 5 bound 4294967296
 q = mul j KY
 i = ulong get ky q
@@ -88,6 +154,25 @@ end
 ret true
 end
 
+fn sc_right_side i ulong z f64 to f64
+note Who is said to be behind something, or in front of it, passes on that side, whatever the numbers of its way say.
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if or lt t 0.0f64 not or eq rel REL_BEHIND eq rel REL_FRONT
+ret z
+end
+k = ulong t
+near = add sc_get k add T_POS 2 sc_get k add T_BOX 5
+far = add sc_get k add T_POS 2 sc_get k add T_BOX 2
+if and eq rel REL_BEHIND gt z sub far 0.05f64
+ret sc_get i add T_POS 2
+end
+if and eq rel REL_FRONT lt z add near 0.05f64
+ret sc_get i add T_POS 2
+end
+ret z
+end
+
 fn sc_resolve_key q ulong i ulong to void
 note K_POS holds x, y, z of the thing's own middle, then 1, then 1 when it is in the air there.
 line = ulong get ky add q K_LINE
@@ -97,6 +182,10 @@ y = 0.0f64
 air = 0.0f64
 if and eq get ky add q K_AT 0.0f64 eq get ky add q K_REL 0.0f64
 ret
+end
+if and eq get ky add q K_AT 2.0f64 eq get ky add q K_REL 0.0f64
+z = sc_right_side i z
+put ky add q add K_X 2 z
 end
 t = get ky add q K_TO
 if and ne get ky add q K_REL 0.0f64 ge t 0.0f64
@@ -313,6 +402,10 @@ end
 fn sc_local i ulong k ulong f f64 to f64
 note The place of i along one axis at frame f, before anything carries it.
 v = sc_channel_at i add K_POS 3 add K_POS k sc_get i add T_POS k f
+if sc_flag i T_FOLLOW
+t = sub sc_num_of i T_FOLLOW 1
+v = add v sub sc_local t k f sc_local t k 0.0f64
+end
 ret add v sc_shift i k f
 end
 
@@ -324,7 +417,7 @@ end
 if or sc_flag i T_TURNED sc_has_keys i K_TURNED
 ret false
 end
-ret or sc_has_keys i K_AT eq sc_do i 5
+ret or or sc_has_keys i K_AT eq sc_do i 5 sc_flag i T_FOLLOW
 end
 
 fn sc_go i ulong f f64 k ulong to f64
@@ -973,6 +1066,9 @@ s = 0.0f64
 found = false
 for n ulong 44
 s = mul 0.15f64 f64 n
+if eq sc_num_of i T_REL REL_BEHIND
+s = neg s
+end
 if sc_road_clear i s
 found = true
 break

@@ -1063,6 +1063,186 @@ md_copy add p last_comma sub n last_comma
 md_become i w
 end
 
+fn ms_named_once row ulong to bool
+note Does the wish speak of just one thing of this kind?
+some = ulong 0
+for k ulong get mt 1 bound 128
+if eq mr_at add k 1 0 row
+some = add some 1
+if gt mr_at add k 1 1 1
+some = 9
+end
+end
+end
+ret eq some 1
+end
+
+fn ms_same_words line ulong other ulong to bool
+note Two lines that say the very same.
+i = md_first line
+j = md_first other
+while and ne i NO_SLOT ne j NO_SLOT bound 4096
+if not src_same get md_at i get md_n i get md_at j get md_n j
+ret false
+end
+i = md_next i
+j = md_next j
+end
+ret eq i j
+end
+
+fn ms_run_away row ulong line ulong to bool
+note Now and then a model writes one line over and over. Enough is as many as the wish asks for, or three.
+enough = ulong 0
+for k ulong get mt 1 bound 128
+if eq mr_at add k 1 0 row
+enough = add enough 1
+if gt mr_at add k 1 1 1
+enough = add enough sub mr_at add k 1 1 1
+end
+end
+end
+if eq enough 0
+enough = 3
+end
+same = ulong 0
+for other ulong line bound 2001
+if eq md_first other NO_SLOT
+continue
+end
+if ms_same_words line other
+same = add same 1
+end
+end
+ret ge same enough
+end
+
+fn ms_twice line ulong row ulong to void
+note Models write a thing on one line and say more about it on a second line. Those are one thing.
+mine = md_find line k_name
+for other ulong line bound 2001
+if eq md_row other NO_SLOT
+continue
+end
+if ne md_row other row
+continue
+end
+its = md_find other k_name
+same_name = false
+if and ne mine NO_SLOT ne its NO_SLOT
+md_value mine
+p = get md 4
+n = get md 5
+md_value its
+same_name = src_same p n get md 4 get md 5
+end
+clash = false
+same_spot = false
+i = md_next md_first line
+while ne i NO_SLOT bound 4096
+j = md_next md_first other
+while ne j NO_SLOT bound 4096
+if and md_same_key i j not md_key i k_name
+md_value i
+p = get md 4
+n = get md 5
+md_value j
+if src_same p n get md 4 get md 5
+if md_key i k_at
+same_spot = true
+end
+else
+clash = true
+end
+end
+if and md_is_relation i md_key j k_at
+clash = true
+end
+j = md_next j
+end
+i = md_next i
+end
+if clash
+continue
+end
+if not or or same_name same_spot and and or eq mine NO_SLOT eq its NO_SLOT ms_named_once row not sc_is row KIND_ROOT
+note The same name, the very same spot, or just one of them in the wish
+continue
+end
+if and ne mine NO_SLOT eq its NO_SLOT
+continue
+end
+if same_spot
+md_gone md_find line k_at
+end
+md_pour line other
+ret
+end
+end
+
+text ms_second "the-second"
+
+fn ms_far_seat line ulong to void
+note on=stone at=1.5,0: so far from its middle nobody finds a seat. The seat counts.
+rel = ms_relation line
+i = md_find line k_at
+if or eq rel NO_SLOT eq i NO_SLOT
+ret
+end
+z = md_is_relation rel
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+lines = get md 2
+row = NO_SLOT
+md_value rel
+seat = ms_line_for get md 4 get md 5
+if ne seat NO_SLOT
+row = md_row seat
+if eq row NO_SLOT
+ret
+end
+if or sc_is row KIND_LAND lt row 7
+ret
+end
+end
+md_value i
+p = get md 4
+n = get md 5
+if ne seat NO_SLOT
+for other ulong lines bound 2001
+if or eq other seat ne md_row other row
+continue
+end
+j = md_find other k_at
+if or eq j NO_SLOT ne md_find other k_name NO_SLOT
+continue
+end
+md_value j
+if src_same p n get md 4 get md 5
+note Two stones, and this is the place of the second one.
+ms_add other k_name ms_second
+md_gone rel
+md_gone i
+ms_add line k_on_word ms_second
+ret
+end
+end
+end
+put word_at 0 get md_at i
+md_value i
+put word_at 2 get md 4
+put word_at 3 get md 5
+n = sc_read_numbers 3
+for k ulong n bound 4
+if gt fabs get sc_num k 1.0f64
+md_gone i
+ret
+end
+end
+end
+
 fn ms_same_spot line ulong to void
 note Two things with the very same numbers stand in each other. The later one finds its own place.
 i = md_find line k_at
@@ -1212,6 +1392,19 @@ ms_kind line row
 end
 end
 if ne get asked 1 0
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+if ms_run_away row line
+ms_drop_line line
+else
+ms_twice line row
+end
+end
+end
+for line ulong lines bound 2001
+ms_far_seat line
+end
 for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT

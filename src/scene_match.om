@@ -10,7 +10,7 @@ note 5 a place word that came before any thing, 6 leave the next thing out, 7 "t
 note 8 the last word was a thing, 9 letters in missed
 note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
 global mt ulong 48
-note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something
+note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof
 note 22 the things before the last comma, 23 who the sentence is about, 24 a new part of the sentence began and nothing was named since,
 note 25 that one has done something already, 26 the first of several who do it together, 27 an unknown word came after a place word
 note 32 to 34 are for "from a chair onto a table": how far it is, the chair, and who
@@ -114,6 +114,7 @@ text mw_down "down|along|across|crosses|crossing|cross|up|"
 text mw_over "over|"
 text mw_rides "rides|ride|riding|"
 text mw_at "at|"
+text mw_roof "roof|rooftop|roofs|"
 text mw_puts "puts|put|places|lays|leaves|hangs|sets|"
 text mw_body "head|nose|shoulder|shoulders|back|hat|ear|"
 text mw_hands "hand|hands|paw|paws|arms|"
@@ -546,6 +547,31 @@ match_forget
 ret
 end
 end
+q = get mt 1
+if and and gt q 0 eq rel 0 ne mr_at q 0 0
+if ms_built mr_at q 0
+if wish_has mw_roof p n
+note "A house with a red roof": one house
+match_forget
+ret
+end
+if and eq get mt 41 q ms_built row
+note "The roof of a tall castle" is the castle.
+mr_set q 0 row
+for k ulong 4
+if and ne k 0 ne mr_at 0 k 0
+mr_set q k mr_at 0 k
+end
+end
+if ne mr_at 0 5 0
+mr_set q 5 mr_at 0 5
+end
+put mt 41 0
+match_forget
+ret
+end
+end
+end
 if and and eq rel 0 wish_has mw_at get mt 36 get mt 37 or eq row 45 eq row 61
 note At a table: people around it, small things on it.
 match_at row add get mt 1 1
@@ -575,6 +601,11 @@ match_with add j 1
 match_goes_to add j 1
 match_forget
 match_named add j 1
+if and eq rel 0 and or sc_is row KIND_FACE sc_is row KIND_HANGS eq mr_at add j 1 6 0
+note "A fox and a crow, the crow sits on a branch": only the crow does.
+put mt 3 get mt 1
+put mt 31 add j 1
+end
 ret
 end
 end
@@ -650,6 +681,9 @@ if ge mr_at who 4 4
 mr_set who 4 NO_SLOT
 end
 end
+end
+if wish_has mw_roof p n
+put mt 41 i
 end
 act_seen i
 match_goes_to i
@@ -1547,7 +1581,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 20
+for k ulong 21
 put mt add 21 k 0
 end
 put mt 24 1

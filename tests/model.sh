@@ -31,6 +31,15 @@ tail -c 108000 "$d/parts.ppm" | od -An -v -tu1 -w3 | awk '
   $3 < 60 && $1 > $2 + 40 { red++ }  $3 < 60 && $2 > $1 + 40 { green++ }  $3 > $1 + 70 && $3 > $2 + 70 { blue++ }
   END { printf "%d red, %d green, %d blue\n", red, green, blue; exit !(red > 100 && green > 100 && blue > 600) }' > "$d/seen" || fail "colours in the picture: $(cat "$d/seen")"
 
+# --- a JPEG and a PNG become the colours of two boards: white and orange, green and purple ---
+bird open "$repo/tests/models/pictures.gltf" "$d/pictures.omscene" > /dev/null
+"$still" "$repo/assets" "$d/pictures.omscene" - 240 150 > "$d/pictures.ppm"
+tail -c 108000 "$d/pictures.ppm" | od -An -v -tu1 -w3 | awk '
+  $1 > 140 && $2 > 140 && $3 > 130 { white++ }  $1 > 140 && $1 > $2 + 30 && $3 < 60 { orange++ }
+  $2 > $1 + 50 && $2 > $3 + 50 { green++ }  $1 > $2 + 50 && $3 > $2 + 50 { purple++ }
+  END { printf "%d white, %d orange, %d green, %d purple\n", white, orange, green, purple
+    exit !(white > 300 && orange > 300 && green > 300 && purple > 300) }' > "$d/seen" || fail "colours of the pictures: $(cat "$d/seen")"
+
 # --- bones and shapes ---
 bird open "$repo/tests/models/SimpleSkin.gltf" "$d/skin.omscene" > /dev/null
 bird export "$d/skin.omscene" "$d/skin.glb" > /dev/null
@@ -127,4 +136,4 @@ while [ $k -lt 120 ]; do
   rm -f "$d/hurt.omscene"
   damaged=$((damaged + 1))
 done
-echo "PASS glTF models: places, colours, bones, shapes and movement, $again saved and opened again, $refused refusals, $damaged damaged files"
+echo "PASS glTF models: places, colours, pictures, bones, shapes and movement, $again saved and opened again, $refused refusals, $damaged damaged files"

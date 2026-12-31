@@ -951,6 +951,10 @@ end
 put weld_new a place
 end
 weld_pack p n kept
+if lt kept 3
+note A part that has shrunk to a point or a line shows nothing.
+piece_put p 3 0
+end
 end
 
 fn weld_pack p ulong n ulong kept ulong to void

@@ -2300,7 +2300,7 @@ end
 text model_check_ok "PASS glTF menu items: saved the scene, opened it again, undo, and no second file over the first\n"
 fn check_models to void
 note Save the scene as a .glb and open that file, both through the File menu.
-click 74
+dispatch 74
 before = object_count
 dispatch 341
 wait_model
@@ -2310,7 +2310,7 @@ note The file is there now, so a second one is refused.
 dispatch 341
 wait_model
 expect eq get making MAKE_RESULT 3 713
-click 86
+dispatch 86
 expect ne object_count before 714
 dispatch 340
 wait_model
@@ -2318,7 +2318,7 @@ expect eq object_count before 715
 expect ne name_length 0 0 716
 expect and eq get kind 0 3 eq get model_scene 0 0 717
 wait_render
-click 38
+dispatch 38
 expect ne object_count before 718
 w = write 1 model_check_ok 0 len model_check_ok
 end

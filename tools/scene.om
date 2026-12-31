@@ -417,8 +417,11 @@ guide_text g_again
 chat_keep
 end
 
+global began ulong 1
+
 fn from_model changed bool to int
 note Up to three tries. 0 when a scene was built, 1 when no model helped, 2 when its scenes were refused.
+put began 0 ulong monons
 if not find_model
 ret 1
 end
@@ -476,7 +479,8 @@ end
 end
 end
 end
-if lt get top_worth 0 0.97f64
+note Somebody waits: when the first answer took long, a second one is not worth it.
+if and lt get top_worth 0 0.97f64 lt sub ulong monons get began 0 12000000000
 if fx_top
 z = ck_all
 correct_question

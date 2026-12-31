@@ -2,6 +2,7 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note From the read scene text to an ordinary project: objects, sky, ground, light and camera.
 text w_sky "Sky"
+text w_wall "Wall"
 text w_far "far"
 text w_ground "Ground"
 text w_ground_sea "Sea"
@@ -118,13 +119,31 @@ fn sc_outdoors to bool
 note Is there anything here that belongs under the sky?
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
-if or or eq row 56 eq row 60 and ge row 7 le row 44
+if or or eq row 56 eq row 60 or and ge row 7 le row 44 or eq row 94 or eq row 103 or and ge row 105 le row 111 or and ge row 116 le row 117 ge row 136
 if not or eq row 38 eq row 43
 ret true
 end
 end
 end
 ret false
+end
+
+fn sc_furnished to bool
+note Things that belong in a room, and nothing that belongs outside.
+some = false
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if or and ge row 45 le row 48 or or eq row ROW_SOFA eq row 95 or eq row 97 or eq row 99 eq row 112
+some = true
+end
+if or or and ge row 7 le row 16 and ge row 21 le row 34 or and ge row 105 le row 111 or and ge row 116 le row 117 eq row 142
+ret false
+end
+if eq row 18
+ret false
+end
+end
+ret some
 end
 
 fn sc_settle_mood to void
@@ -151,6 +170,24 @@ end
 if and eq row 32 and ne k 4 lt sc_get i T_TARGET 0.0f64
 k = 4
 end
+end
+if eq k 1
+note Who lives in the snow, in the desert or at sea brings the ground along.
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if or eq row 44 or eq row 67 eq row 110
+k = 3
+end
+if or eq row 80 or eq row 4 eq row 111
+k = 2
+end
+if and or eq row 22 or eq row ROW_ROWBOAT eq row 142 lt sc_get i T_TARGET 0.0f64
+k = 4
+end
+end
+end
+if and or eq k 1 eq k 9 sc_furnished
+k = 6
 end
 put sc_env ENV_GROUND k
 end
@@ -445,6 +482,65 @@ sc_set_scenery i rgb 0.0f64 1.0f64 0.0f64 dark
 ret true
 end
 
+fn sc_wall night bool to bool
+note The room: a wall behind everything, with a white board along the floor.
+a = fdeg2rad get camera 0
+g = get sc_whole 0
+back = 0.6f64
+for i ulong sc_things bound 4294967296
+if eq sc_num_of i T_PIECES 0
+continue
+end
+q = add mul i TH T_REST
+for k ulong 4
+x = sc_get i add T_BOX mul 3 and k 1
+z = sc_get i add T_BOX add 2 mul 3 shr k 1
+u = mul g add x sc_get i T_POS
+v = mul g add z sc_get i add T_POS 2
+back = fmax back neg fma u fsin a mul v fcos a
+end
+end
+back = neg fma 0.35f64 g back
+rgb = ulong 0xe3cfae
+dark = 0.86f64
+if night
+rgb = 0x6f86b8
+dark = 0.62f64
+end
+if ne get light_tint 0 0
+rgb = 0xe8e4dc
+dark = 0.8f64
+end
+for n ulong 2
+mk_reset
+v = fma f64 n 0.05f64 back
+low = -1.01f64
+high = 12.0f64
+if eq n 1
+high = fma g 0.13f64 -1.0f64
+rgb = 0xf7f2e6
+end
+sc_far_point -24.0f64 low v
+sc_far_point 24.0f64 low v
+sc_far_point 24.0f64 high v
+sc_far_point -24.0f64 high v
+mk_tri 0 1 2
+mk_tri 0 2 3
+if eq n 1
+sc_far_point -24.0f64 high back
+sc_far_point 24.0f64 high back
+mk_tri 3 2 5
+mk_tri 3 5 4
+end
+i = sc_scenery w_wall n 4
+if eq i NO_SLOT
+ret false
+end
+sc_set_scenery i rgb fsin a 0.0f64 fcos a dark
+end
+ret true
+end
+
 fn sc_mood to bool
 note Light and sky for the time of day. The studio keeps the app's own floor.
 hour = get sc_env ENV_TIME
@@ -506,6 +602,13 @@ dark = 0.8f64
 end
 put art_mode 0 mood
 put art_mode 2 0
+room = and eq get sc_env ENV_GROUND 6 sc_furnished
+if room
+if not sc_wall eq mood 3
+ret false
+end
+which = 9
+end
 if ne which 9
 bright = 1.0f64
 if eq hour 2
@@ -533,8 +636,10 @@ note Snow keeps more of the light, and it is blue.
 rgb = sc_blend rgb 0x5f86d6 0.50f64
 dark = mul dark 1.55f64
 end
+if not room
 if not sc_night_hills rgb dark
 ret false
+end
 end
 end
 ret sc_field rgb dark

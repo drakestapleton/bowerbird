@@ -425,6 +425,7 @@ end
 z = use_text wish get wish_n 0
 match_wish
 put asked 0 get mt 2
+put asked 1 sc_one_if not changed
 first_question changed
 with_setting = true
 for try ulong 3

@@ -861,7 +861,7 @@ for other ulong get md 2 bound 2001
 if or eq other line ne md_row other row
 continue
 end
-if or ne found NO_SLOT ne md_find other k_count NO_SLOT
+if ne found NO_SLOT
 ret NO_SLOT
 end
 found = other

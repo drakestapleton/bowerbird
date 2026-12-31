@@ -24,6 +24,8 @@ const ROW_ROWBOAT ulong 109
 const ROW_SOFA ulong 93
 const KIND_FACE ulong 67
 const KIND_FOUR ulong 81
+note 1 more than the place of lie among the poses
+const LIES ulong 9
 text no_stand "There is no place to stand on \""
 text no_stand_end "\" there. Leave outward at=, or use smaller numbers."
 text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
@@ -780,6 +782,24 @@ end
 ret 0.0f64
 end
 
+fn sc_peek i ulong box view f64 6 to f64
+note Somebody small behind something larger looks out at one side, else nobody would know.
+if or not or sc_is_thing i KIND_FACE sc_is_thing i KIND_AHEAD gt sc_get i T_COUNT 1.0f64
+ret 0.0f64
+end
+wide = sub get box 3 get box 0
+if or gt sc_wide i 1 mul 0.95f64 sub get box 4 get box 1 gt sc_wide i 0 mul 1.1f64 wide
+ret 0.0f64
+end
+if gt wide 1.45f64
+note Low and wide, like a fence: the head is above it, or the walk goes past its end.
+if gt sc_wide i 1 mul 0.7f64 sub get box 4 get box 1
+ret 0.0f64
+end
+end
+ret mul 0.5f64 wide
+end
+
 fn sc_place_beside i ulong t ulong rel ulong to void
 note Edge to edge with a small gap, then outward until nothing is in the way.
 sc_see t sc_get i T_GROUP
@@ -804,6 +824,10 @@ z = sc_edge i view box 2 sc_side_step rel n 1 gap outward
 if sc_flag i T_AT
 x = add x sc_get i T_X
 z = add z sc_get i add T_X 2
+else
+if eq rel REL_BEHIND
+x = add x sc_peek i view box
+end
 end
 if and gt sc_get i T_COUNT 1.0f64 or eq rel REL_FRONT eq rel REL_BEHIND
 note Several of them stand in a row along the thing.
@@ -929,6 +953,10 @@ half = fdeg2rad 98.0f64
 u = 0.5f64
 if gt n 1.0f64
 u = div f64 get ring_n 1 sub n 1.0f64
+end
+if and gt n 2.0f64 lt fabs sub u 0.5f64 0.13f64
+note Right behind the middle one would not be seen.
+u = 0.30f64
 end
 if le n 2.0f64
 half = fdeg2rad 80.0f64
@@ -1322,6 +1350,10 @@ if eq rel REL_AROUND
 sc_place_around i k
 ret
 end
+if and eq rel REL_BESIDE eq sc_num_of k T_ROW 16
+note Beside a road is behind it, not at its end.
+rel = REL_BEHIND
+end
 sc_place_beside i k rel
 ret
 end
@@ -1455,6 +1487,72 @@ end
 ret fma mul d sub 1.0f64 share 1.0f64 front
 end
 
+fn sc_first_look i ulong to f64
+note What a character looks at first: the number of a thing, or below 0.
+if sc_flag i T_LOOKS
+ret sc_get i T_LOOK
+end
+when = 1000.0f64
+t = -1.0f64
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if and and eq get ky q f64 i ne get ky add q K_LOOKS 0.0f64 lt get ky add q K_FRAME when
+when = get ky add q K_FRAME
+t = get ky add q K_LOOK
+end
+end
+ret t
+end
+
+fn sc_own_yaw i ulong usual f64 to f64
+note Which way a character stands when the text does not say. Who looks at something turns the body toward it, as far as the face is still seen.
+t = sc_num_of i T_TARGET
+rel = sc_num_of i T_REL
+carried = and ge sc_get i T_TARGET 0.0f64 or eq rel REL_ON eq rel REL_IN
+lies = and eq sc_num_of i T_POSE LIES not sc_is_thing i KIND_FOUR
+if carried
+row = sc_num_of t T_ROW
+if and lies eq row 47
+note The head is on the pillow.
+ret sc_get t T_YAW
+end
+if and lies eq row ROW_SOFA
+ret add 90.0f64 sc_get t T_YAW
+end
+if or or eq row 46 eq row 60 or eq row ROW_SOFA eq row 47
+note Sitting, the way the seat faces.
+yaw = sc_get t T_YAW
+if eq row 47
+yaw = add yaw 75.0f64
+end
+ret sc_toward_viewer yaw 0.2f64
+end
+end
+if lies
+ret 72.0f64
+end
+if eq sc_do i 4
+note It walks across the picture.
+ret 74.0f64
+end
+look = sc_first_look i
+if lt look 0.0f64
+ret usual
+end
+k = ulong look
+if or eq k i not sc_flag k T_HEADING
+ret usual
+end
+dx = sub sc_get k T_POS sc_get i T_POS
+dz = sub sc_get k add T_POS 2 sc_get i add T_POS 2
+if lt fma dx dx mul dz dz 0.01f64
+ret usual
+end
+yaw = sc_toward_viewer frad2deg fatan2 dx dz 0.42f64
+front = sc_toward_viewer yaw 1.0f64
+ret add front fclamp sub yaw front -66.0f64 66.0f64
+end
+
 fn sc_first_yaw i ulong to f64
 if sc_flag i T_FACE
 ret add sc_facing_yaw i sc_get i T_TURN
@@ -1482,7 +1580,17 @@ end
 if and sc_wild i gt sc_get i T_COUNT 1.0f64
 ret mul 360.0f64 sc_chance i 1
 end
+if and sc_is_thing i KIND_AHEAD and eq sc_num_of i T_REL REL_ON ge sc_get i T_TARGET 0.0f64
+t = sc_num_of i T_TARGET
+if and eq sc_num_of t T_ROW 16 or not sc_is_thing i KIND_FACE eq sc_do i 4
+note On a road, along the road.
+ret sc_get t T_YAW
+end
+end
 yaw = sc_cell sc_num_of i T_ROW TC_TURN 0
+if sc_is_thing i KIND_FACE
+ret sc_own_yaw i yaw
+end
 if and gt sc_get i T_COUNT 1.0f64 sc_is_thing i KIND_AHEAD
 yaw = fma 50.0f64 sub sc_chance i 2 0.5f64 yaw
 end

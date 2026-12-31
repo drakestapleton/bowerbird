@@ -496,20 +496,28 @@ ret true
 end
 best = -1000.0f64
 kept = 16.0f64
-for n ulong 7
+for n ulong 6
+note Further round, the app's lamps would lie on the ground as bright bars.
 t = 16.0f64
-bonus = 0.12f64
+if eq n 1
+t = 2.0f64
+end
+if eq n 2
+t = 30.0f64
+end
+if eq n 3
+t = -12.0f64
+end
+if eq n 4
+t = 40.0f64
+end
+if eq n 5
+t = -26.0f64
+end
+bonus = sub 0.12f64 mul 0.004f64 fabs sub t 16.0f64
 if gt n 0
-t = fma f64 div add n 1 2 16.0f64 2.0f64
-bonus = mul -0.004f64 t
-if eq and n 1 0
-t = neg t
+bonus = sub bonus 0.10f64
 end
-end
-if eq t 18.0f64
-continue
-end
-put sc_cam 5 1.0f64
 put side_turn 0 t
 if not sc_aim
 ret false

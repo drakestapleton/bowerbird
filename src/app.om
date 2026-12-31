@@ -512,6 +512,10 @@ if and ge tag 300 le tag 310
 create_action tag
 ret
 end
+if and ge tag 320 le tag 326
+choose_move tag
+ret
+end
 i = get active 0
 if or ne get saving_png 0 0 ne get clip_job 0 0
 finish_export 0

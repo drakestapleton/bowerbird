@@ -2285,6 +2285,19 @@ end
 pump 0.1f64
 end
 expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 2 706
+note The films of the scene turn slowly until another camera move is chosen, and the menu says which one it is.
+expect eq and send1 move_word equals ns shot_0 1 1 707
+for j ulong 7
+k = sub 6 j
+dispatch add 320 k
+expect eq get film_move 0 k 708
+said = send1 move_title k append_string ns move_chosen
+expect eq and send1 send0 get move_lines k title_read equals said 1 1 709
+expect eq and send1 send0 get move_lines rem add k 1 7 title_read equals move_title rem add k 1 7 1 1 710
+if eq k 1
+expect eq and send1 move_word equals ns shot_1 1 1 711
+end
+end
 end
 
 text part_a "BOWERBIRD_CHECK_A"

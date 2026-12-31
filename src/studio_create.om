@@ -28,7 +28,6 @@ text word_same "same"
 text upright_size "1080x1920"
 text wide_size "1920x1080"
 text shot_long "seconds=8"
-text shot_turn "turn=24"
 text part_seconds "@3"
 text starts_at "@"
 text starts_dot "."
@@ -350,7 +349,7 @@ list = send1 list array_more ns upright_size
 else
 list = send1 list array_more ns wide_size
 end
-list = send1 send1 list array_more ns shot_long array_more ns shot_turn
+list = send1 send1 list array_more ns shot_long array_more move_word
 begin_film 4 list path
 end
 

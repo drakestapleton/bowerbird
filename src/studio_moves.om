@@ -1,0 +1,99 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Which way the camera moves in the films of the Create menu. The choice goes to bowerbird shot as one of its own words.
+const MOVE_TAG ulong 320
+const MOVE_COUNT ulong 7
+note 0 the chosen move, from 0 to 6. The menu lines stand in move_lines.
+global film_move ulong 1
+global move_lines ulong 7
+text move_0 "Camera: slow turn"
+text move_1 "Camera: push in"
+text move_2 "Camera: pull out"
+text move_3 "Camera: rise"
+text move_4 "Camera: orbit"
+text move_5 "Camera: slide"
+text move_6 "Camera: reveal"
+text move_chosen "  (chosen)"
+text move_said "The next film of the 3D scene uses this camera move."
+text shot_0 "turn=24"
+text shot_1 "camera=push-in"
+text shot_2 "camera=pull-out"
+text shot_3 "camera=rise"
+text shot_4 "camera=orbit"
+text shot_5 "camera=slide"
+text shot_6 "camera=reveal"
+
+fn move_title k ulong to ulong
+if eq k 0
+ret ns move_0
+end
+if eq k 1
+ret ns move_1
+end
+if eq k 2
+ret ns move_2
+end
+if eq k 3
+ret ns move_3
+end
+if eq k 4
+ret ns move_4
+end
+if eq k 5
+ret ns move_5
+end
+ret ns move_6
+end
+
+fn move_word to ulong
+note What the chosen move is called by bowerbird shot.
+k = get film_move 0
+if eq k 0
+ret ns shot_0
+end
+if eq k 1
+ret ns shot_1
+end
+if eq k 2
+ret ns shot_2
+end
+if eq k 3
+ret ns shot_3
+end
+if eq k 4
+ret ns shot_4
+end
+if eq k 5
+ret ns shot_5
+end
+ret ns shot_6
+end
+
+fn name_moves to void
+for k ulong MOVE_COUNT
+name = move_title k
+if eq k get film_move 0
+name = send1 name append_string ns move_chosen
+end
+if ne get move_lines k 0
+set1 get move_lines k title_sel name
+end
+end
+end
+
+fn choose_move tag ulong to void
+put film_move 0 sub tag MOVE_TAG
+name_moves
+create_note move_said
+end
+
+fn move_menu menu ulong to void
+note One line for each move. The chosen one says so.
+for k ulong MOVE_COUNT
+item = send3 menu create_item move_title k sel on_action ns empty_label
+set1 item set_target get ui 6
+set1 item set_tag add MOVE_TAG k
+put move_lines k item
+end
+name_moves
+end

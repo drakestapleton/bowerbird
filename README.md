@@ -21,7 +21,7 @@ Everything is written in [Omega](https://omegese.com). On Linux that includes th
 | **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Export PNG, GIF, OBJ and USD. |
 | **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
-| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Have words read aloud. Get captions from the speech in a video. |
+| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Describe a 3D scene and get one that you can edit, with characters that show how they feel ([how](FILMS.md#write-a-3d-scene-down)). Have words read aloud. Get captions from the speech in a video. |
 
 ![A sunrise lake drawn from words, then the same lake behind and on a 3D rocket](docs/sky-scene.jpg)
 
@@ -87,6 +87,10 @@ bowerbird say NEW.wav "English text." [VOICE]
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
+bowerbird scene NEW.omscene "what is in it"
+bowerbird scene OLD.omscene NEW.omscene "what to change"
+bowerbird build NEW.omscene SCENE.txt
+bowerbird things
 bowerbird check PICTURE.png
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
 ```

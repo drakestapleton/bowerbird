@@ -66,6 +66,24 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - A scene that is more than about three units wide is made smaller as a whole, because the soft shadows reach only about four units from the middle.
 - The painted sky stands behind the scene. Keep `turn=` in a shot under about 60 degrees, or its edge comes into view.
 
+## Or say it in your own words
+
+Bowerbird can write that text for you. In the window choose Create > New 3D scene from words, or run:
+
+```sh
+bowerbird scene snow.omscene "a shy creature stands in the snow at night and looks up at a star, then gets excited and waves at us"
+bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves back"
+```
+
+- The first line makes a new scene. The second one changes a scene that was made with `build` or `scene`, and saves the result under a new name. The first scene stays as it is.
+- A language model on your own computer writes the scene text. Bowerbird checks every line of it. When a line cannot be built, the model gets the reason and tries again, up to three times.
+- Bowerbird looks for the model at `http://127.0.0.1:18091`. For another address put it in the file `~/.config/bowerbird/writer`, on one line. Any server that speaks the OpenAI chat form over plain http works. For one command you can also set `BOWERBIRD_WRITER`.
+- Your words go to that address and nowhere else.
+- No model? Then Bowerbird places the things that it knows from your words by itself, says so, and tells you which words it did not understand. Simple sentences work best there: "a red car next to a house, a robot waves at us".
+- When the model is busy, Bowerbird waits for its turn, up to five minutes in all.
+- The result is a start, not a finished film. Open `NAME.scene.txt`, change a number or a mood, and build it again under a new name.
+- In the window, move one part of a thing and the whole thing moves with it. Undo brings the earlier scene back.
+
 ## What makes a film easy to watch
 
 - Upright, 1080x1920, for a phone.

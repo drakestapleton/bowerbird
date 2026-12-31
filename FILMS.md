@@ -258,7 +258,10 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
 | `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
 | `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
+| `on=processor` | Who draws it. `on=chip` is the graphics chip of a DGX Spark (NVIDIA GB10), `on=processor` is the processor. Without this word the chip draws when the computer has one. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
+
+The graphics chip is much faster, and you will not see a difference. A few pixels in a thousand are one step of 255 lighter or darker. If the chip is full, stops, or cannot take a scene, the processor finishes the film and Bowerbird tells you. The record beside the film says where it was drawn, and `check FILM.mp4 again` draws it there again. Macs and other computers always use the processor.
 
 To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. A project with one of these needs this version of Bowerbird. All others are saved as before.
 

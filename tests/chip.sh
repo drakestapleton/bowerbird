@@ -104,10 +104,27 @@ if command -v bwrap >/dev/null 2>&1 && bwrap --dev-bind / / --dev /dev true 2>/d
 else
   gone="NOT_RUN hidden chip"
 fi
+# A film: its record says where it was drawn, and making it again goes to the same place.
+films="NOT_RUN films"
+if [ -x "$1/bowerbird" ] && command -v ffmpeg >/dev/null 2>&1; then
+  mkdir "$d/programs"; cp "$1/bowerbird" "$still" "$1/bowerbird-film" "$d/programs/"; ln -s "$repo/assets" "$d/assets"
+  bird="$d/programs/bowerbird"
+  # shellcheck disable=SC2086
+  shot() { "$bird" shot "$glass" "$d/$1.mp4" 160x128 seconds=0.5 turn=20 light=real samples=4 $2 > "$d/said" 2>&1 || fail "the film $1 was not made: $(cat "$d/said")"; [ ! -s "$d/said" ] || fail "film $1: $(cat "$d/said")"; }
+  shot free ""; shot chip on=chip; shot cpu on=processor
+  cmp -s "$d/free.mp4" "$d/chip.mp4" || fail "without a word the film is not drawn on the chip"
+  [ "$(grep -c '^word on=chip$' "$d/free.mp4.record")" = 1 ] && [ "$(grep -c '^word on=chip$' "$d/chip.mp4.record")" = 1 ] || fail "the record does not say on=chip once"
+  grep -q '^drawn on the graphics chip$' "$d/free.mp4.record" && grep -q '^drawn on the processor$' "$d/cpu.mp4.record" || fail "the record does not say where the film was drawn"
+  for film in free cpu; do
+    "$bird" check "$d/$film.mp4" again "$repo/examples" > "$d/said" 2>&1 || fail "made again, $film is different: $(cat "$d/said")"
+    grep -q "byte for byte" "$d/said" || fail "made again, $film has other bytes: $(cat "$d/said")"
+  done
+  films="films made again to the byte"
+fi
 refuse() { got=0; draw "$glass" 96 64 "$@" > "$d/out" 2>/dev/null || got=$?; [ "$got" = 2 ] && [ ! -s "$d/out" ] || fail "not refused: $*"; }
 refuse light=real on=
 refuse light=real on=moon
 refuse on=chip
 [ -z "${CHIP_NUMBERS:-}" ] || cp "$d/numbers" "$CHIP_NUMBERS"
 cat "$d/numbers"
-echo "PASS realistic look on the graphics chip: 10 kinds of scenes like the processor's, the same bytes every time, noise falls alike, $gone, 3 refusals"
+echo "PASS realistic look on the graphics chip: 10 kinds of scenes like the processor's, the same bytes every time, noise falls alike, $films, $gone, 3 refusals"

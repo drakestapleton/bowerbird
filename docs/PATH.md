@@ -1,6 +1,6 @@
 # The realistic look, inside
 
-`light=real` follows single paths of light backwards from the camera. This page is for whoever changes that code or moves it to the GPU. How to use it is in [FILMS.md](../FILMS.md).
+`light=real` follows single paths of light backwards from the camera. This page is for whoever changes that code. How to use it is in [FILMS.md](../FILMS.md), and how it runs on a graphics chip is in [CHIP.md](CHIP.md).
 
 ## Where things are
 
@@ -75,7 +75,7 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 
 The tree is built with 16 bins on each side by surface area, then folded so that each node has four children. When things move, every box covers the way from start to end.
 
-On a GPU, `ps`, `pf`, `pt_ray` and `pt_hit` become one entry for each path. Everything else is read only while a picture is drawn. `one_bounce` is one step of a path and keeps nothing outside those four, `pc_met`, `pc_guide` and the count of random pairs.
+On the graphics chip every ray has its own `ps`, `pf`, `pt_ray` and `pt_hit`. Everything else is read only while a picture is drawn. `one_bounce` is one step of a path and keeps nothing outside those four, `pc_met`, `pc_guide` and the count of random pairs.
 
 ## From samples to a picture
 

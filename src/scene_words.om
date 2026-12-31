@@ -92,6 +92,14 @@ const T_WALK ulong 104
 const T_PARENT_YES ulong 105
 const T_YAW_NOW ulong 106
 const T_PLAIN ulong 107
+note Feelings of a character. Each word is kept as its number and 1, so that 0 is none.
+const T_MOOD ulong 108
+const T_POSE ulong 109
+const T_TALK ulong 110
+const T_LOOKS ulong 111
+const T_LOOK ulong 112
+const T_LOOK_AT ulong 113
+const T_LOOK_N ulong 114
 const REL_ON ulong 1
 const REL_UNDER ulong 2
 const REL_ABOVE ulong 3
@@ -104,7 +112,7 @@ const REL_AROUND ulong 10
 const REL_IN ulong 11
 const GROUP_ROW ulong 9999
 note ---- Keys ----
-const KY ulong 28
+const KY ulong 36
 global ky f64 *
 const K_THING ulong 0
 const K_FRAME ulong 1
@@ -124,6 +132,13 @@ const K_POS ulong 16
 const K_HAS_TILT ulong 23
 const K_HAS_ROLL ulong 24
 const K_REST ulong 25
+const K_MOOD ulong 26
+const K_POSE ulong 27
+const K_TALK ulong 28
+const K_LOOKS ulong 29
+const K_LOOK ulong 30
+const K_LOOK_AT ulong 31
+const K_LOOK_N ulong 32
 note How things move with do=
 text sc_moves "still|spin|bob|sway|forward|circle|hop|rise|drift|"
 text sc_times "day|dawn|sunset|night|studio|"
@@ -992,7 +1007,7 @@ k = sc_choice sc_moves get word_at 2 get word_at 3
 sc_set i T_DO f64 k
 ret true
 end
-ret false
+ret sc_take_feel i
 end
 
 fn sc_pieces_of row ulong to ulong
@@ -1187,6 +1202,9 @@ if sc_one 0.05f64 50.0f64 span_size
 put ky add q K_SIZE get sc_num 0
 put ky add q K_SIZED 1.0f64
 end
+end
+if not known
+known = sc_key_feel q
 end
 if not known
 sc_no_key no_pair
@@ -1568,5 +1586,5 @@ end
 put ky add q K_TO t
 end
 end
-ret true
+ret sc_bind_feelings
 end

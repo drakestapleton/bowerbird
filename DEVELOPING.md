@@ -36,6 +36,7 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 41 | `ffmpeg` is missing or stopped |
 | 42 | A clip or picture could not be read |
 | 43 | No captions in that file |
+| 50 | The scene text cannot be built. The message names the line |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

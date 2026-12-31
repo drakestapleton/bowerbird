@@ -2,8 +2,6 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note How things move over the 120 frames: key lines, do= words, riding along, and the small movements of each piece.
 global mapped f64 3
-note What a piece does by itself: turning about X, Y and Z in degrees, a lift, and its stretch in three directions
-global own_move f64 7
 note 0 the size of the whole scene, 1 to 6 the box of the subjects over time
 global sc_whole f64 8
 note 0 to 5: the box round everything
@@ -649,6 +647,10 @@ put tx add b 3 mul g get th add q 12
 for k ulong 3
 put axes add b k get own_move add 4 k
 end
+if ge get piece add mul PC p 4 f64 RIG_BODY
+sc_write_rigged slot q i before
+ret
+end
 if sc_flag i T_PLAIN
 sc_angles slot get own_move 0 get own_move 2 add sc_get i T_YAW_NOW get own_move 1 before false
 ret
@@ -668,6 +670,33 @@ mk_lean 0.0f64 0.0f64 0.0f64
 h = fclamp get m 3 -1.0f64 1.0f64
 az = frad2deg fatan2 h fsqrt sub 1.0f64 mul h h
 sc_angles slot frad2deg fatan2 neg get m 5 get m 4 az frad2deg fatan2 neg get m 6 get m 0 before true
+end
+
+fn sc_write_rigged slot ulong q ulong i ulong before f64 to void
+note A piece of a character: its place and turning come from the rig.
+g = get sc_whole 0
+b = mul 5 slot
+for k ulong 3
+put tx add b k mul g sc_through q k get rig 27 get rig 28 get rig 29
+end
+put tx add b 1 sub get tx add b 1 1.0f64
+m = new f64 9 0.0f64
+for r ulong 3
+for c ulong 3
+v = mul get th add q mul 3 r get rig add 18 c
+v = fma get th add q add 1 mul 3 r get rig add 21 c v
+v = fma get th add q add 2 mul 3 r get rig add 24 c v
+put m add mul 3 r c v
+end
+end
+h = fclamp get m 3 -1.0f64 1.0f64
+az = frad2deg fatan2 h fsqrt sub 1.0f64 mul h h
+sc_angles slot frad2deg fatan2 neg get m 5 get m 4 az frad2deg fatan2 neg get m 6 get m 0 before true
+end
+
+fn sc_feels i ulong to bool
+note Has a key line that changes how it feels?
+ret or or sc_has_keys i K_MOOD sc_has_keys i K_POSE or sc_has_keys i K_TALK sc_has_keys i K_LOOKS
 end
 
 fn sc_angles slot ulong ax f64 az f64 ay f64 before f64 other bool to void
@@ -722,6 +751,7 @@ ret false
 end
 
 fn sc_note_lively to void
+sc_feel_load
 note A thing moves when it or anything that carries it moves.
 for i ulong sc_things bound 4294967296
 sc_mark i T_PARENT_YES ge sc_get i T_PARENT 0.0f64
@@ -790,6 +820,13 @@ end
 fn sc_pace p ulong i ulong to ulong
 note How many frames between two keys of this piece. 0 for one that never moves.
 how = ulong get piece add mul PC p 4
+if ge how RIG_BODY
+note A character is never quite still.
+if and eq sc_get i T_DO 0.0f64 and not sc_flag i T_LIVELY not sc_feels i
+ret 0
+end
+ret 2
+end
 if or eq how MOVE_NONE eq sc_get i T_DO 0.0f64
 if not sc_flag i T_LIVELY
 ret 0
@@ -814,6 +851,11 @@ end
 fn sc_record f ulong to void
 note Keys for every piece that needs one at this frame.
 for i ulong sc_things bound 4294967296
+if sc_has_face i
+if or eq f 0 eq rem f 2 0
+rig_ready i f64 f
+end
+end
 for n ulong sc_num_of i T_PIECES bound 64
 p = add n sc_num_of i T_PIECE
 pace = sc_pace p i
@@ -829,7 +871,12 @@ end
 if not take
 continue
 end
+rigged = ge get piece add mul PC p 4 f64 RIG_BODY
+if rigged
+rig_piece p i
+else
 sc_piece_move p i f64 f
+end
 before = get piece add mul PC p 7
 if eq f 0
 before = -1.0f64
@@ -854,6 +901,9 @@ ret false
 end
 sc_note_lively
 sc_room
+if not sc_grow_for_close
+ret false
+end
 for f ulong 121
 sc_all_now f64 f
 sc_record f

@@ -210,8 +210,10 @@ SCENE_UNITS="
   $DIR/src/scene_nature.om
   $DIR/src/scene_built.om
   $DIR/src/scene_living.om
+  $DIR/src/scene_stars.om
   $DIR/src/scene_words.om
   $DIR/src/scene_place.om
+  $DIR/src/scene_feel.om
   $DIR/src/scene_motion.om
   $DIR/src/scene_build.om
   $DIR/src/scene_json.om

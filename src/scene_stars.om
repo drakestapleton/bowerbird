@@ -1,0 +1,602 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The characters that can carry a close shot. scene_feel.om moves them.
+text w_mask "mask"
+text w_cheeks "cheeks"
+text w_nose_tip "nose"
+text w_pupil_l "left pupil"
+text w_pupil_r "right pupil"
+text w_glint_l "left glint"
+text w_glint_r "right glint"
+text w_lid_l "left lid"
+text w_lid_r "right lid"
+text w_low_l "left lower lid"
+text w_low_r "right lower lid"
+text w_brow_l "left brow"
+text w_brow_r "right brow"
+text w_smile "smile"
+text w_frown "frown"
+text w_open "open mouth"
+text w_tongue "tongue"
+text w_leaf_l "left leaf"
+text w_leaf_r "right leaf"
+text w_arm_l "left arm"
+text w_arm_r "right arm"
+text w_hand_l "left hand"
+text w_hand_r "right hand"
+text w_foot_l "left foot"
+text w_foot_r "right foot"
+text w_neck "neck"
+text w_plate_r "plate"
+note The round form at hand: 0 half width, 1 height of its widest place, 2 from there up, 3 and down, 4 how full, 5 depth to width
+global form f64 6
+note 0 eye x, 1 eye y, 2 eye size
+global face f64 3
+
+fn sc_form wide f64 mid f64 up f64 down f64 full f64 deep f64 to void
+put form 0 wide
+put form 1 mid
+put form 2 up
+put form 3 down
+put form 4 full
+put form 5 deep
+end
+
+fn sc_form_r y f64 to f64
+note Half the width of the form at height y. Everything on a face is placed on exactly this surface.
+t = sub y get form 1
+if gt t 0.0f64
+t = div t get form 2
+else
+t = div neg t get form 3
+end
+if ge t 1.0f64
+ret 0.0f64
+end
+q = mul t t
+ret mul mul get form 0 fsqrt sub 1.0f64 q fma get form 4 q 1.0f64
+end
+
+fn sc_face_z x f64 y f64 to f64
+note How far forward the form is at x, y.
+r = sc_form_r y
+ret mul get form 5 fsqrt fmax 0.000001f64 sub mul r r mul x x
+end
+
+fn sc_form_skin segs ulong to void
+note The form itself, from the bottom up.
+put pen_mood 4 get form 5
+low = sub get form 1 get form 3
+high = add get form 1 get form 2
+for k ulong 33
+y = fma mul 0.5f64 sub high low sub 1.0f64 fcos mul PI div f64 k 32.0f64 low
+r = sc_form_r y
+if or eq k 0 eq k 32
+r = 0.0f64
+end
+mk_ring r y
+end
+mk_spin segs
+end
+
+fn sc_patch y0 f64 w f64 h f64 thick f64 to void
+note An oval that lies on the front of the form, as if it were painted on it, with a soft rim.
+first = get pen_n 0
+a = mk_point 0.0f64 y0 add thick sc_face_z 0.0f64 y0
+for k ulong 12
+t = div f64 add k 1 12.0f64
+d = mul thick sub 1.0f64 mul 1.7f64 mul t mul t t
+for j ulong 40
+u = mul TAU div f64 j 40.0f64
+x = mul mul w t fsin u
+y = fma mul h t fcos u y0
+a = mk_point x y add d sc_face_z x y
+end
+end
+for j ulong 40
+i = rem add j 1 40
+mk_tri first add add first 1 i add add first 1 j
+for k ulong 11
+p = add add first 1 mul 40 k
+mk_tri add p j add p i add add p 40 i
+mk_tri add p j add add p 40 i add add p 40 j
+end
+end
+note Its back, well inside the form
+b = mk_point 0.0f64 y0 mul 0.3f64 sc_face_z 0.0f64 y0
+p = add first 441
+for j ulong 40
+i = rem add j 1 40
+mk_tri b add p j add p i
+end
+end
+
+note A line on the face: its points, and how thick it is at each
+global line_at f64 64
+
+fn sc_line_point k ulong x f64 y f64 r f64 to void
+p = mul 4 k
+put line_at p x
+put line_at add p 1 y
+put line_at add p 2 fma 0.35f64 r sc_face_z x y
+put line_at add p 3 r
+end
+
+fn sc_line n ulong to void
+note A smooth cord through the points, round at its ends.
+first = get pen_n 0
+for k ulong n
+p = mul 4 k
+q = p
+if gt k 0
+q = sub p 4
+end
+v = p
+if lt k sub n 1
+v = add p 4
+end
+dx = sub get line_at v get line_at q
+dy = sub get line_at add v 1 get line_at add q 1
+far = fmax 0.000001f64 fsqrt fma dx dx mul dy dy
+r = get line_at add p 3
+for j ulong 10
+u = mul TAU div f64 j 10.0f64
+s = mul r fsin u
+a = mk_point fma s div neg dy far get line_at p fma s div dx far get line_at add p 1 fma r fcos u get line_at add p 2
+end
+end
+for k ulong sub n 1
+p = add first mul 10 k
+for j ulong 10
+i = rem add j 1 10
+mk_tri add p j add add p 10 j add add p 10 i
+mk_tri add p j add add p 10 i add p i
+end
+end
+sc_line_end first false
+sc_line_end add first mul 10 sub n 1 true
+end
+
+fn sc_line_end p ulong last bool to void
+for j ulong 8
+if last
+mk_tri p add add p j 2 add add p j 1
+else
+mk_tri p add add p j 1 add add p j 2
+end
+end
+end
+
+fn sc_side_of j ulong to f64
+note The first of a pair is at the left of the picture, where x is below 0.
+ret fma f64 j 2.0f64 -1.0f64
+end
+
+fn sc_mouth how ulong word view uchar * rgb ulong y f64 wide f64 bend f64 thick f64 to void
+note A bent line on the face. It grows from its middle.
+sc_piece word rgb 0.2f64 0
+mk_hinge 0.0f64 y sc_face_z 0.0f64 y how 1.0f64
+for k ulong 15
+a = fsin mul HALF_PI div sub f64 k 7.0f64 7.0f64
+q = mul a a
+sc_line_point k mul a wide fma bend sub q 0.4f64 y mul thick fsqrt sub 1.02f64 mul q q
+end
+sc_line 15
+end
+
+fn sc_open_mouth y f64 w f64 h f64 to void
+sc_piece w_open 0x5a1f24 0.15f64 0
+z = sc_face_z 0.0f64 y
+mk_hinge 0.0f64 y z RIG_OPEN 1.0f64
+mk_home 0.0f64 y sub z 0.004f64
+mk_ball w h 0.016f64
+sc_piece w_tongue 0xf08a86 0.2f64 0
+mk_hinge 0.0f64 y z RIG_OPEN 1.0f64
+mk_home 0.0f64 fma h -0.42f64 y add z 0.001f64
+mk_ball mul 0.62f64 w mul 0.44f64 h 0.014f64
+end
+
+fn sc_star_eye j ulong iris ulong skin ulong to void
+note An eye that turns, and two lids that close over it.
+s = sc_side_of j
+x = mul s get face 0
+y = get face 1
+r = get face 2
+z = add sc_face_z x y mul -0.46f64 r
+if eq j 0
+sc_piece w_pupil_l iris 0.35f64 0
+else
+sc_piece w_pupil_r iris 0.35f64 0
+end
+mk_hinge x y z RIG_EYE s
+mk_home x y fma 0.60f64 r z
+mk_ball mul 0.72f64 r mul 0.76f64 r mul 0.40f64 r
+if eq j 0
+sc_piece w_glint_l 0xffffff 0.0f64 0
+else
+sc_piece w_glint_r 0xffffff 0.0f64 0
+end
+mk_hinge x y z RIG_EYE s
+mk_home fma r -0.24f64 x fma r 0.30f64 y fma 0.905f64 r z
+mk_ball mul 0.20f64 r mul 0.21f64 r mul 0.08f64 r
+mk_home fma r 0.22f64 x fma r -0.26f64 y fma 0.925f64 r z
+mk_ball mul 0.10f64 r mul 0.105f64 r mul 0.05f64 r
+for k ulong 2
+if eq k 0
+if eq j 0
+sc_piece w_lid_l skin 0.12f64 MAIN
+else
+sc_piece w_lid_r skin 0.12f64 MAIN
+end
+mk_hinge x y z RIG_LID s
+else
+if eq j 0
+sc_piece w_low_l skin 0.12f64 MAIN
+else
+sc_piece w_low_r skin 0.12f64 MAIN
+end
+mk_hinge x y z RIG_LOW_LID s
+end
+mk_home x y z
+if eq k 1
+mk_lean 180.0f64 0.0f64 0.0f64
+end
+sc_lid mul r fma f64 k 0.02f64 1.10f64
+end
+end
+
+fn sc_lid r f64 to void
+note Half a ball with a soft edge and more sides than a dome, because it is seen from close by.
+put pen_mood 4 1.0f64
+mk_ring 0.0f64 0.0f64
+mk_edge mul r 0.96f64 0.0f64
+mk_ring r mul r 0.05f64
+for k ulong 8
+a = mul HALF_PI div f64 add k 1 9.0f64
+mk_ring mul r fcos a mul r fsin a
+end
+mk_ring 0.0f64 r
+mk_spin 32
+end
+
+fn sc_eye_whites rgb ulong glow f64 to void
+sc_piece w_eyes rgb glow 0
+mk_hinge 0.0f64 0.0f64 0.0f64 RIG_HEAD 1.0f64
+for j ulong 2
+x = mul sc_side_of j get face 0
+mk_home x get face 1 add sc_face_z x get face 1 mul -0.46f64 get face 2
+mk_ball get face 2 get face 2 get face 2
+end
+end
+
+fn sc_brow j ulong rgb ulong y f64 span f64 thick f64 to void
+s = sc_side_of j
+if eq j 0
+sc_piece w_brow_l rgb 0.12f64 0
+else
+sc_piece w_brow_r rgb 0.12f64 0
+end
+x = mul s get face 0
+mk_hinge x y sc_face_z x y RIG_BROW s
+for k ulong 11
+a = fsin mul HALF_PI div sub f64 k 5.0f64 5.0f64
+q = mul a a
+sc_line_point k fma span a x fma mul -0.20f64 span q y mul thick fsqrt sub 1.02f64 mul q q
+end
+sc_line 11
+end
+
+fn sc_star_arm j ulong sleeve ulong hand ulong x f64 y f64 z f64 span f64 r f64 to void
+note Made 80 degrees up from hanging. The hand has a thumb.
+s = sc_side_of j
+c = mul s 0.9848f64
+d = -0.1736f64
+if eq j 0
+sc_piece w_arm_l sleeve 0.12f64 MAIN
+else
+sc_piece w_arm_r sleeve 0.12f64 MAIN
+end
+mk_hinge mul s x y z RIG_ARM s
+x0 = mul s x
+x1 = fma c mul 0.55f64 span x0
+y1 = fma d mul 0.55f64 span y
+x2 = fma c span x0
+y2 = fma d span y
+mk_rod x0 y z x1 y1 add z 0.004f64 mul 1.08f64 r mul 0.92f64 r
+mk_rod x1 y1 add z 0.004f64 x2 y2 add z 0.014f64 mul 0.92f64 r mul 0.88f64 r
+if eq j 0
+sc_piece w_hand_l hand 0.12f64 TRIM
+else
+sc_piece w_hand_r hand 0.12f64 TRIM
+end
+mk_hinge mul s x y z RIG_ARM s
+x3 = fma c fma 1.05f64 r span x0
+y3 = fma d fma 1.05f64 r span y
+mk_home x3 y3 add z 0.018f64
+mk_ball mul 1.55f64 r mul 1.22f64 r mul 1.30f64 r
+mk_rod x3 y3 add z 0.03f64 x3 fma 0.95f64 r y3 fma 1.45f64 r z mul 0.56f64 r mul 0.50f64 r
+end
+
+fn sc_star_leg j ulong rgb ulong shoe ulong x f64 hip f64 r f64 to void
+s = sc_side_of j
+if eq j 0
+sc_piece w_left_leg rgb 0.12f64 MAIN
+else
+sc_piece w_right_leg rgb 0.12f64 MAIN
+end
+mk_hinge mul s x hip 0.0f64 RIG_LEG s
+mk_rod mul s x mul 1.1f64 r 0.0f64 mul s x hip 0.0f64 r mul 1.12f64 r
+if eq j 0
+sc_piece w_foot_l shoe 0.2f64 TRIM
+else
+sc_piece w_foot_r shoe 0.2f64 TRIM
+end
+mk_hinge mul s x hip 0.0f64 RIG_LEG s
+mk_home mul s x 0.0f64 mul 0.62f64 r
+mk_dome mul 1.42f64 r mul 1.35f64 r mul 2.1f64 r
+end
+
+fn sc_leaf_ear j ulong x f64 y f64 z f64 to void
+note A leaf with a rib, bent upward, on the head. It says as much as an ear.
+s = sc_side_of j
+if eq j 0
+sc_piece w_leaf_l 0x58a744 0.25f64 0
+else
+sc_piece w_leaf_r 0x58a744 0.25f64 0
+end
+mk_hinge x y z RIG_LEAF s
+first = get pen_n 0
+for side ulong 2
+for k ulong 11
+t = div f64 k 10.0f64
+wide = mul 0.078f64 mul fsin mul PI fsqrt t add 0.55f64 mul 0.45f64 sub 1.0f64 t
+if or eq k 0 eq k 10
+wide = 0.002f64
+end
+u = mul 0.225f64 t
+v = mul 0.055f64 fsin mul 2.4f64 t
+for m ulong 5
+w = fma f64 m 0.5f64 -1.0f64
+lift = fma mul w w mul 0.34f64 wide v
+d = mul 0.006f64 sub 1.02f64 mul w w
+if eq side 1
+d = neg d
+end
+a = mk_point fma s u x add y add lift fma mul w wide 0.80f64 mul d 0.6f64 fma mul w wide 0.6f64 fma d -0.8f64 z
+end
+end
+end
+for side ulong 2
+for k ulong 10
+for m ulong 4
+a = add first add mul 55 side add mul 5 k m
+if eq eq side 0 gt s 0.0f64
+mk_tri a add a 1 add a 6
+mk_tri a add a 6 add a 5
+else
+mk_tri a add a 6 add a 1
+mk_tri a add a 5 add a 6
+end
+end
+end
+end
+sc_leaf_edge first s
+end
+
+fn sc_leaf_edge first ulong s f64 to void
+note Close the rim between the upper and the lower side.
+for k ulong 10
+for m ulong 2
+a = add first add mul 5 k mul 4 m
+b = add a 5
+c = add a 55
+d = add b 55
+if eq eq m 0 gt s 0.0f64
+mk_tri a b d
+mk_tri a d c
+else
+mk_tri a d b
+mk_tri a c d
+end
+end
+end
+for k ulong 2
+for m ulong 4
+a = add first add mul 50 k m
+b = add a 1
+c = add a 55
+d = add b 55
+if eq eq k 0 gt s 0.0f64
+mk_tri a d b
+mk_tri a c d
+else
+mk_tri a b d
+mk_tri a d c
+end
+end
+end
+end
+
+fn thing_pip to void
+note A small round creature with two leaves for ears.
+skin = ulong 0xff9a5e
+if ne get making_it 0 NO_SLOT
+skin = get making_it 0
+end
+put face 0 0.088f64
+put face 1 0.490f64
+put face 2 0.066f64
+sc_piece w_body 0xff9a5e 0.12f64 MAIN
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+sc_form 0.154f64 0.180f64 0.195f64 0.108f64 0.05f64 0.92f64
+sc_form_skin 40
+sc_piece w_belly 0xfff0da 0.10f64 0
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+sc_patch 0.195f64 0.092f64 0.082f64 0.006f64
+sc_piece w_head 0xff9a5e 0.12f64 MAIN
+mk_hinge 0.0f64 0.335f64 0.0f64 RIG_HEAD 1.0f64
+sc_form 0.238f64 0.455f64 0.225f64 0.158f64 0.14f64 0.88f64
+sc_form_skin 52
+mk_ring 0.0f64 0.665f64
+mk_ring 0.032f64 0.668f64
+mk_ring 0.019f64 0.695f64
+mk_ring 0.014f64 0.735f64
+mk_ring 0.0f64 0.742f64
+put pen_mood 4 1.0f64
+mk_soft
+mk_spin 20
+sc_piece w_mask 0xfff0da 0.10f64 0
+mk_hinge 0.0f64 0.335f64 0.0f64 RIG_HEAD 1.0f64
+sc_patch 0.455f64 0.178f64 0.112f64 0.006f64
+sc_piece w_cheeks 0xffa59a 0.08f64 0
+mk_hinge 0.0f64 0.335f64 0.0f64 RIG_HEAD 1.0f64
+for j ulong 2
+x = mul sc_side_of j 0.150f64
+mk_home x 0.415f64 sub sc_face_z x 0.415f64 0.004f64
+mk_lean 0.0f64 mul sc_side_of j 40.0f64 0.0f64
+mk_ball 0.030f64 0.020f64 0.014f64
+end
+sc_piece w_nose_tip 0xe0603c 0.45f64 0
+mk_hinge 0.0f64 0.335f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.449f64 add 0.006f64 sc_face_z 0.0f64 0.449f64
+mk_ball 0.020f64 0.013f64 0.014f64
+sc_eye_whites 0xffffff 0.06f64
+for j ulong 2
+sc_star_eye j 0x2a1712 skin
+sc_brow j 0x8c3f2a 0.592f64 0.036f64 0.0100f64
+end
+sc_mouth RIG_SMILE w_smile 0x7a2b2a 0.402f64 0.044f64 0.026f64 0.0062f64
+sc_mouth RIG_FROWN w_frown 0x7a2b2a 0.396f64 0.036f64 -0.022f64 0.0062f64
+sc_open_mouth 0.396f64 0.036f64 0.032f64
+for j ulong 2
+sc_leaf_ear j 0.0f64 0.730f64 0.0f64
+sc_star_arm j 0xff9a5e 0xdd6440 0.104f64 0.282f64 0.0f64 0.165f64 0.030f64
+sc_star_leg j 0xff9a5e 0xdd6440 0.066f64 0.120f64 0.040f64
+end
+end
+
+note ---- The robot ----
+fn sc_robot_eye j ulong shell ulong to void
+note A round lamp in a dark rim. It turns, and two shutters close over it.
+s = sc_side_of j
+x = mul s get face 0
+y = get face 1
+r = get face 2
+z = 0.098f64
+if eq j 0
+sc_piece w_pupil_l 0x5fe8d4 0.35f64 0
+else
+sc_piece w_pupil_r 0x5fe8d4 0.35f64 0
+end
+mk_hinge x y z RIG_EYE s
+mk_home x y fma 0.62f64 r z
+mk_ball mul 0.72f64 r mul 0.72f64 r mul 0.42f64 r
+if eq j 0
+sc_piece w_glint_l 0xffffff 0.0f64 0
+else
+sc_piece w_glint_r 0xffffff 0.0f64 0
+end
+mk_hinge x y z RIG_EYE s
+mk_home fma r -0.24f64 x fma r 0.28f64 y fma 0.92f64 r z
+mk_ball mul 0.19f64 r mul 0.20f64 r mul 0.08f64 r
+for k ulong 2
+if eq k 0
+if eq j 0
+sc_piece w_lid_l shell 0.45f64 MAIN
+else
+sc_piece w_lid_r shell 0.45f64 MAIN
+end
+mk_hinge x y z RIG_LID s
+else
+if eq j 0
+sc_piece w_low_l shell 0.45f64 MAIN
+else
+sc_piece w_low_r shell 0.45f64 MAIN
+end
+mk_hinge x y z RIG_LOW_LID s
+end
+mk_home x y z
+if eq k 1
+mk_lean 180.0f64 0.0f64 0.0f64
+end
+sc_lid mul r fma f64 k 0.02f64 1.10f64
+end
+end
+
+fn sc_robot_ear j ulong to void
+note A small antenna on each side of the head. The two rise and hang with the mood.
+s = sc_side_of j
+if eq j 0
+sc_piece w_leaf_l 0xf0683a 0.4f64 TRIM
+else
+sc_piece w_leaf_r 0xf0683a 0.4f64 TRIM
+end
+x = mul s 0.150f64
+mk_hinge x 0.585f64 0.0f64 RIG_LEAF s
+mk_rod x 0.585f64 0.0f64 mul s 0.245f64 0.615f64 0.0f64 0.011f64 0.008f64
+mk_home mul s 0.262f64 0.622f64 0.0f64
+mk_ball 0.026f64 0.026f64 0.026f64
+end
+
+fn sc_robot_face to void
+note Flat, so that the mouth and the brows lie on a plate.
+sc_form 3.0f64 0.52f64 3.0f64 3.0f64 0.0f64 0.0397f64
+end
+
+fn thing_robot to void
+note A friendly robot of rounded metal, with a plate for a face.
+shell = ulong 0x8fc1cf
+if ne get making_it 0 NO_SLOT
+shell = get making_it 0
+end
+put face 0 0.066f64
+put face 1 0.545f64
+put face 2 0.050f64
+sc_piece w_body 0x8fc1cf 0.45f64 or MAIN FLAT
+mk_hinge 0.0f64 0.145f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.255f64 0.0f64
+mk_box 0.250f64 0.250f64 0.190f64 0.050f64
+sc_piece w_buttons 0xf0683a 0.4f64 TRIM
+mk_hinge 0.0f64 0.145f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.055f64 0.310f64 0.096f64
+mk_ball 0.016f64 0.016f64 0.010f64
+mk_home 0.012f64 0.310f64 0.096f64
+mk_ball 0.016f64 0.016f64 0.010f64
+sc_piece w_plate_r 0xf3efe2 0.2f64 FLAT
+mk_hinge 0.0f64 0.145f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.225f64 0.094f64
+mk_box 0.150f64 0.080f64 0.016f64 0.007f64
+sc_piece w_neck 0x47545f 0.5f64 0
+mk_hinge 0.0f64 0.145f64 0.0f64 RIG_BODY 1.0f64
+mk_rod 0.0f64 0.37f64 0.0f64 0.0f64 0.425f64 0.0f64 0.046f64 0.046f64
+sc_piece w_head 0x8fc1cf 0.45f64 or MAIN FLAT
+mk_hinge 0.0f64 0.405f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.525f64 0.0f64
+mk_box 0.320f64 0.230f64 0.210f64 0.055f64
+sc_piece w_mask 0x2c3943 0.3f64 FLAT
+mk_hinge 0.0f64 0.405f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.522f64 0.105f64
+mk_box 0.262f64 0.176f64 0.022f64 0.010f64
+sc_robot_face
+sc_piece w_eyes 0x18222a 0.15f64 0
+mk_hinge 0.0f64 0.405f64 0.0f64 RIG_HEAD 1.0f64
+for j ulong 2
+mk_home mul sc_side_of j get face 0 get face 1 0.098f64
+mk_ball get face 2 get face 2 get face 2
+end
+for j ulong 2
+sc_robot_eye j shell
+sc_brow j 0xf0683a 0.614f64 0.034f64 0.0085f64
+sc_robot_ear j
+end
+sc_mouth RIG_SMILE w_smile 0x5fe8d4 0.470f64 0.044f64 0.024f64 0.0070f64
+sc_mouth RIG_FROWN w_frown 0x5fe8d4 0.466f64 0.038f64 -0.022f64 0.0070f64
+sc_piece w_open 0x5fe8d4 0.2f64 0
+mk_hinge 0.0f64 0.468f64 0.117f64 RIG_OPEN 1.0f64
+mk_home 0.0f64 0.468f64 0.116f64
+mk_ball 0.036f64 0.026f64 0.010f64
+for j ulong 2
+sc_star_arm j 0x47545f 0xf0683a 0.128f64 0.335f64 0.0f64 0.160f64 0.026f64
+sc_star_leg j 0x47545f 0xf0683a 0.066f64 0.135f64 0.036f64
+end
+end

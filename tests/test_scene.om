@@ -28,6 +28,21 @@ text t_go "car do=forward\n"
 text t_wide "house at=-6,0\ntree at=6,0\n"
 text t_order "cat on=table\ntable\n"
 text t_mixed "time day\nground grass\nhouse\ntree behind=house count=3\ncar do=forward colour=blue\nbird count=2 do=circle\n"
+text t_glad "pip mood=happy\n"
+text t_glum "pip mood=sad\n"
+text t_turns "pip mood=calm look=left\nkey pip 40 mood=sad look=right\nball at=1.5,0\n"
+text t_sits "pip pose=sit\n"
+text t_star "pip facing=viewer look=star\nstar at=1.5,0.5,1.5\n"
+text t_still "pip do=still\n"
+text t_table "table\nrobot on=table\nkey robot 30 mood=excited pose=cheer\nkey robot 80 mood=sleepy pose=sit\n"
+text p_smile "pip: smile"
+text p_frown "pip: frown"
+text p_nose "pip: nose"
+text p_head "pip: head"
+text p_hand "pip: right hand"
+text n_pip "pip"
+text n_robot "robot"
+text ok_feel "PASS scene characters: moods change the mouth and the arms, eyes and head turn to a thing, feet stay on the ground, sitting, and a still one has no keys\n"
 text n_house "house"
 text n_table "table"
 text n_cat "cat"
@@ -531,6 +546,97 @@ end
 ret 0
 end
 
+fn part_size name view uchar * to f64
+note How wide one piece of a character is.
+find_box name 0
+ret sub get bounds 3 get bounds 0
+end
+
+fn nose_side to f64
+note Where the nose is, seen from the middle of the head: below 0 is left in the picture.
+find_box p_head 0
+x = centre_of 0
+find_box p_nose 0
+ret sub centre_of 0 x
+end
+
+fn test_feelings to int
+if not build_it t_glad
+ret 121
+end
+if lt part_size p_smile 0.06f64
+ret 122
+end
+if gt part_size p_frown 0.02f64
+ret 123
+end
+if not build_it t_glum
+ret 124
+end
+if or gt part_size p_smile 0.02f64 lt part_size p_frown 0.05f64
+ret 125
+end
+if not build_it t_turns
+ret 126
+end
+if gt nose_side -0.05f64
+ret 127
+end
+at_frame 40
+if gt nose_side -0.05f64
+ret 128
+end
+at_frame 60
+if lt nose_side 0.05f64
+ret 129
+end
+if lt part_size p_frown 0.05f64
+ret 130
+end
+note The feet do not leave the ground while the feelings change.
+for f ulong 61
+at_frame mul 2 f
+find_box n_pip 0
+if gt fabs sub get bounds 1 FLOOR_AT 0.02f64
+ret 131
+end
+end
+if not build_it t_star
+ret 132
+end
+if lt nose_side 0.05f64
+ret 133
+end
+if not build_it t_sits
+ret 134
+end
+find_box n_pip 0
+if gt fabs sub get bounds 1 FLOOR_AT 0.03f64
+ret 135
+end
+if not build_it t_table
+ret 136
+end
+for k ulong 7
+at_frame mul 20 k
+g = feet_gap n_robot 0 n_table
+if gt fabs g 0.04f64
+ret 137
+end
+end
+if not build_it t_still
+ret 138
+end
+find_box p_hand 0
+x = get bounds 1
+at_frame 57
+find_box p_hand 0
+if ne x get bounds 1
+ret 139
+end
+ret 0
+end
+
 global failing ulong 1
 
 fn test_things to int
@@ -695,6 +801,11 @@ if ne r 0
 ret report r
 end
 w = write 1 ok_moves 0 len ok_moves
+r = test_feelings
+if ne r 0
+ret report r
+end
+w = write 1 ok_feel 0 len ok_feel
 r = test_things
 if ne r 0
 ret report r

@@ -8,10 +8,15 @@ text g_ground "  ground WORD     may be followed by colour=. One of: "
 text g_style "  style WORD      studio is the normal look, the others are printed looks. ink takes palette=sea, ember or indigo. One of: "
 text g_light "  light WORD      only when the light should differ from the time of day. One of: "
 text g_camera "  camera turn=DEGREES height=DEGREES zoom=NUMBER look=NAME   best left out: the camera finds the things by itself. zoom=1.5 goes closer.\n\nPlace of a thing. Give at most one place word. A place word needs no numbers: things touch by themselves and never overlap.\n  on=NAME in=NAME under=NAME above=NAME beside=NAME left=NAME right=NAME behind=NAME front=NAME around=NAME\n    NAME is the name= of another line, or its kind. on= also carries: what stands on a boat goes with it. around= with count= makes a ring.\n  at=X,Z          on the ground. X goes from -2.5 left to 2.5 right, Z from -3 far to 2 near. A hill or an island below is used by itself.\n  at=X,HEIGHT,Z   in the air.\n  With neither, the things stand next to each other.\n  high=NUMBER     height above the ground, or the gap for above=\n\nLook of a thing:\n  name=WORD       needed when two lines have the same kind and another line names one of them\n  size=NUMBER     1 is normal, 2 is twice as large. size=X,Y,Z stretches.\n  colour=NAME or #rrggbb, trim=COLOUR for its second colour, shine=0 to 1\n  turn=DEGREES    0 looks at the viewer, 90 to the right, 180 away, -90 to the left. tilt= and roll= lean it.\n  facing=NAME, or facing=viewer, left, right or away\n  count=NUMBER    several of them, spread naturally. spread=2 puts them further apart.\n\nMovement. The film has frames 0 to 120, which is four seconds. Wings, wheels, legs, sails, flames and flags move by themselves.\n  do=WORD         one of: "
-text g_moves "                  forward crosses the picture, circle goes round (with around=NAME round that thing), rise takes off. reach=2 moves twice as far.\n  key NAME FRAME at=X,Z     where the thing is at that frame. Use two or more key lines. Also: on=NAME, above=NAME, at=X,HEIGHT,Z, turn=, tilt=, roll=, size=\n                  Things that move look where they go. A bird that is on= something folds its wings.\n  group name=WORD at=X,Z    then in=WORD on the lines of its things: they stand and move together.\n\nColours: "
+text g_moves "                  forward crosses the picture, circle goes round (with around=NAME round that thing), rise takes off. reach=2 moves twice as far.\n  key NAME FRAME at=X,Z     where the thing is at that frame. Use two or more key lines. Also: on=NAME, above=NAME, at=X,HEIGHT,Z, turn=, tilt=, roll=, size=\n                  Things that move look where they go. A bird that is on= something folds its wings.\n  group name=WORD at=X,Z    then in=WORD on the lines of its things: they stand and move together.\n"
+text g_faces "\nCharacters. Only these have a face and can act: "
+text g_mood "\n  mood=WORD       how it feels, shown by face, arms and posture. One of: "
+text g_pose "  pose=WORD       a gesture. auto lets the mood decide. One of: "
+text g_look "  look=NAME       head and eyes turn to that thing, or to one of: "
+text g_talk "  talk=yes        the mouth moves as if speaking, talk=no stops it\n                  All four also go on key lines, and hold until the next key: key pip 40 mood=surprised look=star\n\nColours: "
 text g_things "\nKinds, with their size, longest side x height, and what they are:\n"
-text g_example "\nExample. The user says: a seagull lands on a lighthouse at sunset while a boat sails past\ntime sunset\nground water\nisland at=-1,-1\nlighthouse on=island\nrock on=island count=2\npalm on=island\nseagull name=gull\nkey gull 0 at=3,2.6,1\nkey gull 70 on=lighthouse\nkey gull 120 on=lighthouse\nboat colour=red\nkey boat 0 at=2.5,1\nkey boat 120 at=-2.5,1.6\n"
-text g_advice "\nAdvice: name every thing that the user names, with the colours, numbers and places that they give. Add a few fitting things so that the picture is not empty, 5 to 14 lines in all. Prefer place words to numbers. Keep one main thing in the middle. If something has no kind of its own, build it from box, ball, cylinder, cone, pyramid, ring and slab in a group, with sizes and colours, or use the nearest kind.\n"
+text g_example "\nExample. The user says: at dusk a little creature finds a gift under a tree and gets excited, a paper plane goes by\ntime sunset\nground grass\ntree size=1.4\nbush behind=tree count=2\ngift front=tree colour=blue trim=yellow\npip mood=curious look=gift\nkey pip 0 at=-2,0.8\nkey pip 45 at=-0.8,0.8\nkey pip 55 mood=surprised\nkey pip 80 mood=excited pose=cheer look=viewer\nplane colour=white size=0.6\nkey plane 20 at=2.5,2,-1\nkey plane 120 at=-2.5,2.3,-1\n"
+text g_advice "\nAdvice: name every thing that the user names, with the colours, numbers and places that they give. Add a few fitting things so that the picture is not empty, 5 to 14 lines in all. Prefer place words to numbers. Keep one main thing in the middle. When the story needs somebody with feelings, use a character and let its mood change on key lines. If something has no kind of its own, build it from box, ball, cylinder, cone, pyramid, ring and slab in a group, with sizes and colours, or use the nearest kind.\n"
 text g_also "    also: "
 text g_x " x "
 text g_dash "  "
@@ -150,6 +155,21 @@ guide_list sc_lights
 guide_text g_camera
 guide_list sc_moves
 guide_text g_moves
+guide_text g_faces
+for row ulong sc_rows bound 128
+if sc_is row KIND_FACE
+p = sc_column row TC_NAME
+guide sc_table p sub sc_column_end p p
+guide_text g_dash
+end
+end
+guide_text g_mood
+guide_list sc_moods
+guide_text g_pose
+guide_list sc_poses
+guide_text g_look
+guide_list sc_looks
+guide_text g_talk
 guide_list sc_colours
 guide_text g_things
 guide_things

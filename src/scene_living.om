@@ -423,49 +423,6 @@ mk_home -0.141f64 0.268f64 0.036f64
 mk_ball 0.025f64 0.032f64 0.024f64
 end
 
-fn thing_robot to void
-sc_piece w_body 0x8fb3c4 0.7f64 or MAIN FLAT
-mk_home 0.0f64 0.345f64 0.0f64
-mk_box 0.26f64 0.25f64 0.18f64 0.035f64
-mk_home 0.0f64 0.585f64 0.0f64
-mk_box 0.23f64 0.17f64 0.17f64 0.035f64
-sc_piece w_edges 0x47545f 0.6f64 0
-mk_rod 0.0f64 0.46f64 0.0f64 0.0f64 0.51f64 0.0f64 0.045f64 0.045f64
-mk_rod 0.0f64 0.665f64 0.0f64 0.0f64 0.755f64 0.0f64 0.009f64 0.007f64
-for j ulong 2
-s = fma f64 j 2.0f64 -1.0f64
-mk_rod mul s 0.062f64 0.05f64 0.0f64 mul s 0.062f64 0.23f64 0.0f64 0.030f64 0.030f64
-mk_home mul s 0.122f64 0.585f64 0.0f64
-mk_lean 0.0f64 0.0f64 90.0f64
-mk_taper 0.032f64 0.032f64 -0.012f64 0.014f64 16
-end
-mk_rod -0.125f64 0.425f64 0.0f64 -0.185f64 0.32f64 0.02f64 0.024f64 0.022f64
-sc_piece w_feet 0x47545f 0.5f64 FLAT
-mk_block 0.066f64 0.0f64 0.018f64 0.105f64 0.055f64 0.155f64
-mk_block -0.066f64 0.0f64 0.018f64 0.105f64 0.055f64 0.155f64
-mk_home 0.0f64 0.59f64 0.083f64
-mk_box 0.18f64 0.085f64 0.014f64 0.005f64
-sc_piece w_lights 0x6df0d8 0.8f64 0
-sc_eyes 0.042f64 0.592f64 0.092f64 0.020f64
-mk_home 0.0f64 0.772f64 0.0f64
-mk_ball 0.020f64 0.020f64 0.020f64
-sc_piece w_buttons 0xef6a3a 0.6f64 TRIM
-mk_home 0.055f64 0.385f64 0.092f64
-mk_ball 0.017f64 0.017f64 0.010f64
-mk_home 0.0f64 0.385f64 0.092f64
-mk_ball 0.017f64 0.017f64 0.010f64
-mk_home -0.022f64 0.310f64 0.090f64
-mk_box 0.13f64 0.045f64 0.012f64 0.004f64
-sc_piece w_waving_arm 0x47545f 0.6f64 0
-mk_hinge 0.125f64 0.425f64 0.0f64 MOVE_WAVE 1.0f64
-mk_rod 0.125f64 0.425f64 0.0f64 0.205f64 0.445f64 0.01f64 0.024f64 0.022f64
-mk_rod 0.205f64 0.445f64 0.01f64 0.235f64 0.525f64 0.02f64 0.022f64 0.020f64
-sc_piece w_hands 0xef6a3a 0.6f64 TRIM
-mk_hinge 0.125f64 0.425f64 0.0f64 MOVE_WAVE 1.0f64
-mk_home 0.243f64 0.555f64 0.022f64
-mk_ball 0.033f64 0.033f64 0.028f64
-end
-
 fn thing_snowman to void
 sc_piece w_body 0xf7fafe 0.15f64 MAIN
 mk_ring 0.0f64 0.0f64
@@ -676,6 +633,10 @@ ret true
 end
 if eq row 44
 thing_snowman
+ret true
+end
+if eq row 56
+thing_pip
 ret true
 end
 ret false

@@ -79,7 +79,7 @@ if [ -x "$scene" ]; then
   [ "$gold" -ge 2 ] || fail "there is no gold near the horizon"
   # Behind clear glass the filter must not take the few mirrored samples for edges. The wall of a small house, close, seen into a globe:
   # grain is how much each pixel of the wall differs from its two neighbors, in thousandths.
-  written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.5\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
+  written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.34\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
   real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=16 sky=8 bright=260 > "$d/globe.rgb"
   grain=$(od -An -v -tu1 -w3 "$d/globe.rgb" | awk '{ x = (NR - 1) % 192; y = int((NR - 1) / 192); v = $1 + $2 + $3; if (y >= 29 && y < 37 && x > 92 && x < 184) { e = 2 * l - v - ll; if (e < 0) e = -e; s += e; m += l } ll = l; l = v } END { printf "%d", 1000 * s / m }')
   [ "$grain" -lt 36 ] || fail "what is behind glass is full of grain: $grain"

@@ -706,6 +706,40 @@ end
 end
 end
 
+fn fx_over j ulong t ulong to void
+note Over the road from one side to the other, where nobody else is
+line = sc_num_of j T_LINE
+best_x = 0.0f64
+most = -1.0f64
+for k ulong 9
+x = mul 0.5f64 sub f64 k 4.0f64
+room = 9.0f64
+for m ulong sc_things bound 4294967296
+if or or eq m j eq m t or sc_is_thing m KIND_LAND sc_backdrop m
+continue
+end
+for f ulong 3
+if lt fabs sub seen_spot m f 1 sc_get t add T_POS 2 add 0.6f64 mul 0.5f64 sc_wide m 0
+room = fmin room sub fabs sub seen_spot m f 0 x mul 0.5f64 sc_wide m 0
+end
+end
+end
+note Near the middle, when there is room
+room = sub fmin room 0.8f64 mul 0.05f64 fabs x
+if gt room most
+most = room
+best_x = x
+end
+end
+deep = fma 0.5f64 add sc_wide t 2 sc_wide j 2 0.2f64
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+fx_key j f_frame_a add sc_get t T_POS best_x 0.0f64 sub sc_get t add T_POS 2 deep
+fx_key j f_frame_b add sc_get t T_POS best_x 0.0f64 add sc_get t add T_POS 2 deep
+ok = fx_judge
+end
+
 fn fx_go j ulong t ulong which ulong to void
 line = sc_num_of j T_LINE
 note On the side where there is more room
@@ -743,6 +777,10 @@ ret
 end
 if eq which 5
 fx_next j t
+ret
+end
+if eq which 8
+fx_over j t
 ret
 end
 if eq which 7

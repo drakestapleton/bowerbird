@@ -115,6 +115,10 @@ text mw_down "down|along|across|crosses|crossing|cross|up|"
 text mw_over "over|"
 text mw_rides "rides|ride|riding|"
 text mw_at "at|"
+text mw_steps "walks|walk|walking|hops|hop|hopping|struts|pecks|pecking|waddles|stands|standing|"
+text l_low " high=0"
+text mw_cross "crosses|crossing|cross|"
+text mw_full "full|loaded|filled|"
 text mw_push "pushes|pushing|push|pulls|pulling|pull|drags|dragging|"
 text mw_who "who|that|which|"
 text mw_teddy "teddy|"
@@ -905,6 +909,15 @@ end
 if wish_has mw_down p n
 put mt 30 1
 end
+if wish_has mw_cross p n
+put mt 45 get mt 23
+end
+if and wish_has mw_steps p n eq get mt 4 0
+if sc_is mr_at get mt 1 0 KIND_HANGS
+note A bird that walks is on the ground.
+put mt 46 get mt 1
+end
+end
 if or wish_has mw_at p n ne match_relation p n 0
 put mt 36 p
 put mt 37 n
@@ -1397,7 +1410,7 @@ end
 
 fn match_carries row ulong to bool
 note What people ride in
-ret or or or eq row 32 eq row 109 eq row 36 or or eq row 12 eq row 13 eq row 133
+ret or or or eq row 32 eq row 109 or eq row 36 or eq row 31 and ge row 105 le row 106 or or eq row 12 or eq row 13 eq row 121 eq row 133
 end
 
 fn match_opens row ulong to bool
@@ -1427,6 +1440,11 @@ end
 if and and wish_has mw_out p n eq mr_at who 4 NO_SLOT ne match_next p n mw_of 1
 note Blows out a candle
 ret false
+end
+if and and wish_has mw_out p n and ge mr_at who 0 17 le mr_at who 0 19 ne match_next p n mw_of 1
+note The sun comes out: it comes up, and out of nobody.
+mr_set who 4 7
+ret true
 end
 if wish_has mw_out p n
 for k ulong who
@@ -1470,6 +1488,11 @@ end
 fn match_way p ulong n ulong to bool
 if wish_has mw_only_with p n
 put mt 20 match_subject
+ret true
+end
+if and wish_has mw_full p n gt get mt 1 0
+note A cart full of pumpkins
+put mt 20 get mt 1
 ret true
 end
 if or or ne match_relation p n 0 wish_has mw_and_so p n wish_has mw_go p n
@@ -1738,6 +1761,29 @@ end
 end
 end
 
+fn match_last_things to void
+who = get mt 45
+if ne who 0
+t = mr_at who 7
+if and and ne t 0 eq mr_at t 0 16 eq mr_at who 20 0
+note Who crosses a road goes over it, not along it.
+mr_set who 20 8
+mr_set who 21 t
+end
+end
+for k ulong get mt 1 bound 128
+i = add k 1
+t = mr_at i 7
+if or eq t 0 ne mr_at i 6 REL_ABOVE
+continue
+end
+if and eq mr_at t 0 30 and and ge mr_at i 0 45 not sc_is mr_at i 0 KIND_FACE not or sc_is mr_at i 0 KIND_HANGS sc_is mr_at i 0 KIND_SKY
+note A pot over a fire stands on it.
+mr_set i 6 REL_ON
+end
+end
+end
+
 fn match_wish to void
 note The wish stands in src_text. Settings go to made at once, things are kept for the end.
 put mt 0 0
@@ -1758,7 +1804,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 24
+for k ulong 26
 put mt add 21 k 0
 end
 put mt 24 1
@@ -1804,6 +1850,7 @@ end
 match_doors
 match_side_by_side
 match_carried
+match_last_things
 end
 
 fn match_nth i ulong to ulong
@@ -1860,6 +1907,9 @@ end
 if and eq mr_at i 5 2 ne mr_at i 0 56
 note Pip is the little creature already.
 note_all l_small
+end
+if and eq get mt 46 i or eq mr_at i 6 0 eq mr_at i 6 REL_FRONT
+note_all l_low
 end
 if ne mr_at i 4 NO_SLOT
 note_all l_do

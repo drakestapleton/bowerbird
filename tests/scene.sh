@@ -208,6 +208,13 @@ fits 'a bear and a rabbit eat cake at a table' 'table\ncake on=table\nbear on=ta
 fits 'a small penguin follows its mother' 'penguin name=mother do=forward\npenguin name=baby on=mother size=0.6\n'; gone 'on=mother'; clean
 fits 'santa puts a present under a christmas tree' 'tree\ngift under=tree\nsanta\n' 'gift under=tree'; grep -q '^pine' a.scene.txt || fail 'a christmas tree is no fir tree'; clean
 fits 'a white boat next to a red pot' 'boat colour=white\npot colour=red\nboat beside=pot\n' 'boat colour=white beside=pot'; clean
+fits 'a cowboy rides a brown horse' 'horse colour=brown do=forward\ncowboy on=horse do=forward\n' 'cowboy on=horse'; clean
+fits 'a girl builds a tower of blocks' 'girl\nbox colour=red\nbox colour=blue\nbox colour=green\n' 'girl'
+[ "$(grep -c '^box.*count=5.*spread=0' a.scene.txt)" = 1 ] || fail "blocks of a tower became: $(cat a.scene.txt)"; clean
+fits 'a small robot waters a flower' 'ground grass\nrobot\nflower\nlamp glow=1\n' 'flower'; gone lamp; clean
+fits 'a tiny mouse' 'mouse size=0.2\n' 'mouse size=0.5'; clean
+fits 'a pigeon walks in front of a man' 'man\npigeon front=man do=forward\n' 'pigeon front=man do=forward high=0'; clean
+fits 'a chicken crosses the road' 'road\nchicken\nkey chicken 0 at=-2,0\nkey chicken 60 at=2,0\n' 'road'; grep -q '^key chicken 0 at=0.0,-' a.scene.txt || fail "the chicken went along the road: $(cat a.scene.txt)"; clean
 fits 'a cat does a dance' 'cat\nkey cat 40 do=spin\n' 'cat do=spin'; clean
 
 # A change begins with the saved text.
@@ -252,6 +259,9 @@ words 'a knight on a white horse walks past a castle' 'knight on=horse' 'horse c
 words 'a girl blows out the candles on her cake' 'girl' 'candle count=3 on=cake' 'cake'
 words 'a tower of blocks next to a boy' 'box count=5 spread=0 beside=boy' 'boy'
 words 'a nurse gives a teddy bear to a boy who sits on a bed' 'woman do=forward' 'bear size=0.6 held=woman' 'boy on=bed pose=sit' 'bed'
+words 'an owl watches a fox from a tree' 'owl on=tree look=fox' 'fox' 'tree'
+words 'a truck full of pumpkins' 'truck' 'pumpkin count=3 on=truck'
+words 'a robot in the rain, then the sun comes out' 'sky storm' 'robot' 'sun do=rise'
 words 'a dog in a red car' 'dog on=car' 'car colour=red'
 words 'a chef shows a pizza and a dog looks up at it' 'person' 'pizza' 'dog look=pizza'
 words 'a fox and a rabbit dance around a campfire' 'fox do=sway around=campfire' 'rabbit do=sway around=campfire' 'campfire'

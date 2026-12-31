@@ -31,6 +31,7 @@ text ck_look_at " should look at the "
 text ck_look_up " should have look=up.\n"
 text ck_out_of " should come out of the "
 text ck_reach " should come from the other thing to the "
+text ck_over " go from one side to the other side of the "
 text ck_lands " should come down and land on the "
 text ck_next " should go from one to another "
 text ck_talks " should talk.\n"
@@ -460,7 +461,7 @@ end
 fn ck_best_view i ulong to f64
 note How well the best of the things for i is seen.
 best = 0.0f64
-total = 0.0f64
+least = 1.0f64
 n = 0.0f64
 for j ulong sc_things bound 4294967296
 if eq get ck_of j i
@@ -469,13 +470,13 @@ for f ulong 3
 mine = fmax mine sc_clear_view j f
 end
 best = fmax best mine
-total = add total mine
+least = fmin least mine
 n = add n 1.0f64
 end
 end
 if and gt n 1.0f64 lt n 5.0f64
 note Two monkeys: both should be seen.
-ret div total n
+ret least
 end
 ret best
 end
@@ -787,6 +788,9 @@ end
 if eq mr_at i 20 7
 lack ck_lands
 end
+if eq mr_at i 20 8
+lack ck_over
+end
 gap_kind mr_at mr_at i 21 0
 lack ck_stop
 end
@@ -807,6 +811,10 @@ ret and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
 end
 if eq which 2
 ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05f64
+end
+if eq which 8
+note From one side of the road to the other
+ret gt fabs sub seen_spot j 2 1 seen_spot j 0 1 mul 0.8f64 sc_wide t 2
 end
 if eq which 7
 ret and gt seen_spot j 0 2 add 0.25f64 seen_spot j 2 2 and lt ck_way j t 2 mul 0.5f64 sc_wide t 0 gt seen_spot j 2 2 seen_spot t 2 2

@@ -428,6 +428,35 @@ md_write value 0 len value
 md_new w sub get md 1 w line
 end
 
+text ms_half "0.5"
+
+fn ms_read p ulong n ulong to f64
+note A number with a point, as in at=1.5,-2
+v = 0.0f64
+unit = 0.0f64
+minus = false
+for i ulong n bound 32
+c = get src_text add p i
+if eq c 45
+minus = true
+end
+if eq c 46
+unit = 1.0f64
+end
+if and ge c 48 le c 57
+v = fma v 10.0f64 f64 sub c 48
+unit = mul unit 10.0f64
+end
+end
+if gt unit 1.0f64
+v = div v unit
+end
+if minus
+ret neg v
+end
+ret v
+end
+
 fn ms_size line ulong row ulong to void
 note Every kind has its right size. Only the wish makes something large or small. A ball to play with is not as high as a child.
 i = md_find line k_size
@@ -461,6 +490,14 @@ ret
 end
 if and eq said 0 ne i NO_SLOT
 md_gone i
+end
+if and and eq said 2 ne i NO_SLOT sc_is row KIND_FACE
+md_value i
+if lt ms_read get md 4 get md 5 0.5f64
+note Tiny, but still to be seen
+md_gone i
+ms_add line k_size ms_half
+end
 end
 end
 
@@ -813,33 +850,6 @@ ret
 end
 end
 
-fn ms_read p ulong n ulong to f64
-note A number with a point, as in at=1.5,-2
-v = 0.0f64
-unit = 0.0f64
-minus = false
-for i ulong n bound 32
-c = get src_text add p i
-if eq c 45
-minus = true
-end
-if eq c 46
-unit = 1.0f64
-end
-if and ge c 48 le c 57
-v = fma v 10.0f64 f64 sub c 48
-unit = mul unit 10.0f64
-end
-end
-if gt unit 1.0f64
-v = div v unit
-end
-if minus
-ret neg v
-end
-ret v
-end
-
 fn ms_number_out x f64 to void
 v = x
 if lt v 0.0f64
@@ -1156,6 +1166,17 @@ note A stack of them
 ms_add line k_spread ms_zero
 end
 end
+if and and ne who 0 eq who get mt 46 eq md_find line k_high NO_SLOT
+note A bird that walks is on the ground.
+seated = false
+if ne i NO_SLOT
+z = md_is_relation i
+seated = or or eq sc_relation REL_ON eq sc_relation REL_IN eq sc_relation REL_ABOVE
+end
+if not seated
+ms_add line k_high ms_zero
+end
+end
 if eq i NO_SLOT
 ret
 end
@@ -1206,10 +1227,119 @@ ms_other_place line i k_around_word
 ret
 end
 end
+if and eq target 30 sc_is row KIND_FACE
+note Nobody stands in a fire.
+ms_other_place line i k_beside
+ret
+end
 if and and or eq target 45 eq target 61 lt row 7 and eq md_find line k_size NO_SLOT eq md_find line k_high NO_SLOT
 note A box on a table is a small one.
 ms_add line k_size ms_quarter
 end
+end
+
+fn ms_rider line ulong row ulong to void
+note Who sits on a horse or in a car does not walk. What carries them goes.
+i = ms_relation line
+if or eq i NO_SLOT not sc_is row KIND_FACE
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+who = ms_wish_row row
+if ne who 0
+if ne mr_at who 20 0
+ret
+end
+end
+md_value i
+seat = ms_line_for get md 4 get md 5
+if eq seat NO_SLOT
+ret
+end
+target = md_row seat
+if eq target NO_SLOT
+ret
+end
+if not or sc_is target KIND_AHEAD sc_is target KIND_FLOAT
+ret
+end
+j = md_find line k_do
+moved = ne j NO_SLOT
+if moved
+if eq md_find seat k_do NO_SLOT
+w = get md 1
+md_copy get md_at j get md_n j
+md_new w sub get md 1 w seat
+end
+md_gone j
+end
+if or moved ne md_find seat k_do NO_SLOT
+ms_no_ways line row
+end
+end
+
+fn ms_few v ulong to ulong
+note One digit
+if gt v 9
+ret 9
+end
+ret v
+end
+
+fn ms_pile line ulong row ulong to void
+note A tower of blocks, block by block: one line for all of them.
+who = ms_wish_row row
+if eq who 0
+ret
+end
+if eq mr_at who 24 0
+ret
+end
+for other ulong line bound 2001
+if eq md_first other NO_SLOT
+continue
+end
+if eq md_row other row
+note The first line of them stands for all.
+ms_drop_line line
+ret
+end
+end
+for k ulong 2
+i = md_find line k_count
+if eq k 1
+i = md_find line k_spread
+end
+if ne i NO_SLOT
+md_gone i
+end
+end
+w = get md 1
+md_write k_count 0 len k_count
+md_byte 61
+md_byte uchar add 48 ms_few mr_at who 1
+md_new w sub get md 1 w line
+ms_add line k_spread ms_zero
+end
+
+fn ms_lamp line ulong row ulong to void
+note Models say light and mean the light. A table lamp that nobody asked for has no place on grass.
+if or ne row 48 ne ms_wish_row row 0
+ret
+end
+for other ulong get md 2 bound 2001
+its = md_row other
+if ne its NO_SLOT
+if and ne its 48 or ms_floor_only its or eq its 97 eq its 113
+ret
+end
+end
+end
+ms_drop_line line
 end
 
 fn ms_same_words line ulong other ulong to bool
@@ -1246,6 +1376,22 @@ if eq md_first other NO_SLOT
 continue
 end
 if ms_same_words line other
+same = add same 1
+end
+end
+ret ge same enough
+end
+
+fn ms_too_many row ulong line ulong to bool
+note The same thing in one colour after the other: far more of them than anybody asked for
+enough = ulong 9
+who = ms_wish_row row
+if ne who 0
+enough = add 9 mul 2 mr_at who 1
+end
+same = ulong 0
+for other ulong line bound 2001
+if and ne md_first other NO_SLOT eq md_row other row
 same = add same 1
 end
 end
@@ -1530,7 +1676,7 @@ if ne get asked 1 0
 for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT
-if ms_run_away row line
+if or ms_run_away row line ms_too_many row line
 ms_drop_line line
 else
 ms_twice line row
@@ -1539,12 +1685,28 @@ end
 end
 for line ulong lines bound 2001
 ms_far_seat line
+row = md_row line
+if ne row NO_SLOT
+ms_lamp line row
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_pile line row
+end
 end
 for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT
 ms_key_deeds line row
 ms_on_what line row
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_rider line row
 ms_home line row
 ms_rooted line row
 ms_same_spot line

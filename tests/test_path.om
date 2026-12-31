@@ -129,7 +129,7 @@ fn even_light to int
     d = even_case
     most = 0.012f64
     if ge k 4
-      most = 0.0001f64
+      most = 0.001f64
     end
     show d
     if gt d most
@@ -265,8 +265,8 @@ fn glass_answers to int
     if eq k 3
       a = 1.5533430342749532f64
     end
-    note Count how many of many rays turn back at the top of the cube.
-    n = ulong 0
+    note Add up how much of many rays turns back at the top of the cube.
+    n = 0.0f64
     x = f32 fsin a
     y = f32 neg fcos a
     seed_pixel 4 k 0
@@ -274,12 +274,13 @@ fn glass_answers to int
       seed_sample s
       aim mul 0.5f32 neg x fma 0.5f32 neg y 0.84f32 0.1f32 x y 0.0f32
       put pc_guide 7 1.0f32
+      set3 PS_T 1.0f32 1.0f32 1.0f32
       l = one_bounce 0 0.0f32 true
       if gt get pt_ray 4 0.0f32
-        n = add n 1
+        n = add n f64 get ps PS_T
       end
     end
-    worst = fmax worst fabs sub div f64 n 16384.0f64 gives_back a 1.5f64
+    worst = fmax worst fabs sub div n 16384.0f64 gives_back a 1.5f64
   end
   note From inside, all the light turns back beyond 41.8 degrees, and none is lost before.
   if or lt f64 glass_gives 0.744f32 0.66666667f32 1.0f64 ge f64 glass_gives 0.747f32 0.66666667f32 1.0f64

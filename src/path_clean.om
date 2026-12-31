@@ -116,7 +116,7 @@ fn light_at q ulong to f32
   ret bright32 get pq q get pq add q size get pq add q mul 2 size
 end
 
-note A single pixel far brighter than all its neighbors is a stray sample. Bring it down to the brightest of them.
+note A single pixel far brighter than all its neighbors is a stray sample. Bring it down to twice the brightest of them.
 fn tame_row y ulong to void
   size = get pq_size 3
   row = get pq_size 2
@@ -135,8 +135,8 @@ fn tame_row y ulong to void
       end
     end
     s = 1.0f32
-    if gt l most
-      s = div most l
+    if gt l mul 2.0f32 most
+      s = div mul 2.0f32 most l
     end
     for k ulong 3 unroll
       put pq add q mul size add k 14 mul s get pq add q mul size k
@@ -370,6 +370,46 @@ fn even_edges to void
   end
 end
 
+note A pixel on an outline shows two surfaces, so no neighbor is like it and the rounds would leave its noise in.
+note It takes the light of the nine pixels around it, each counted by how much its surface gives back. Its own mixed color stays.
+fn share_row y ulong to void
+  size = get pq_size 3
+  w = get pq_size 0
+  for x ulong w bound 4096
+    q = add sheet_at 0 y x
+    for k ulong 4 unroll
+      put pq add q mul size add k 14 get pq add q mul size k
+    end
+    if or or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1 not is_unsure q surface_bright q
+      continue
+    end
+    for k ulong 8 unroll
+      put pq_even k 0.0f32
+    end
+    for j ulong 9
+      p = sub add add q rem j 3 mul div j 3 get pq_size 2 add 1 get pq_size 2
+      s = mul mul tent_of rem j 3 tent_of div j 3 0.0625f32
+      put pq_even 3 fma mul s s get pq add p mul size 3 get pq_even 3
+      for k ulong 3 unroll
+        t = mul s get pq add p mul size add k 4
+        put pq_even k fma t get pq add p mul size k get pq_even k
+        put pq_even add k 4 add t get pq_even add k 4
+      end
+    end
+    for k ulong 3 unroll
+      put pq add q mul size add k 14 div get pq_even k fmax 0.00001f32 get pq_even add k 4
+    end
+    put pq add q mul size 17 get pq_even 3
+  end
+end
+
+fn tent_of k ulong to f32
+  if eq k 1
+    ret 2.0f32
+  end
+  ret 1.0f32
+end
+
 note The whole filter: rounds with holes of 1, 2, 4, 8 and 16 pixels, so that few steps reach far (Dammertz and others).
 fn clean_picture samples ulong filtered bool blurred bool to void
   h = get pq_size 1
@@ -383,13 +423,17 @@ fn clean_picture samples ulong filtered bool blurred bool to void
     even_edges
   end
   for y ulong h bound 4096
+    share_row y
+  end
+  copy_back 14 0 4
+  for y ulong h bound 4096
     slopes y
     tame_row y
   end
   copy_back 14 0 3
   for round ulong 5
     for y ulong h bound 4096
-      doubt_row y 3.0f32
+      doubt_row y 4.5f32
     end
     for y ulong h bound 4096
       filter_row y shl ulong 1 round

@@ -416,8 +416,12 @@ fn meet_glow i ulong bounce ulong last f32 to void
   add_light even_odds last chance bounce
 end
 
+fn weaken s f32 to void
+  set3 PS_T mul s get ps PS_T mul s get ps add PS_T 1 mul s get ps add PS_T 2
+end
+
 note Glass: some light turns back, the rest goes through and bends. Both are sharp, or a little spread when the glass is frosted.
-fn pass_glass i ulong u f32 which f32 v f32 to void
+fn pass_glass i ulong bounce ulong u f32 which f32 v f32 to void
   p = mul i PM
   inside = ne get pc_met 2 0
   if inside
@@ -441,10 +445,17 @@ fn pass_glass i ulong u f32 which f32 v f32 to void
   back = glass_gives c n
   s = 0.0f32
   side = 1.0f32
-  if lt which back
+  turns = back
+  if and eq bounce 0 lt back 0.2f32
+    note Few rays would turn back at the first wall, and a lamp mirrored there would be a handful of dots. Send more, each worth less.
+    turns = 0.2f32
+  end
+  if lt which turns
     c = mul 2.0f32 c
+    weaken div back turns
     s = -1.0f32
   else
+    weaken div sub 1.0f32 back fmax 1.0e-6f32 sub 1.0f32 turns
     note Snell: the part along the surface shrinks by the same number by which the glass bends light.
     s = div -1.0f32 n
     c = sub mul div 1.0f32 n c get pr_far 0
@@ -554,7 +565,7 @@ fn one_bounce bounce ulong last f32 guided bool to f32
     if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
       frosted_guide
     end
-    pass_glass i a b get pr_pair 0
+    pass_glass i bounce a b get pr_pair 0
     next_ray
     note Glass keeps the chance that the ray came with. After a matte place light_here has looked straight through the same glass,
     note and even_odds shares the light between the straight way and the bent one, so that none counts twice.

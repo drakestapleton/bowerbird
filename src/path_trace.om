@@ -4,20 +4,19 @@ note One path of light, followed backwards from the camera: what it meets, the l
 note What the noise filter needs from the first surface that is not a mirror: color 0, direction 3, distance 6, brightness of the sample 7.
 global pc_guide f32 8
 note 0 the longest path, 1 the brightest a sample may add after the first bounce (0 for no limit), 2 1 without the floor,
-note 3 1 once the path has met a matte place, 4 1 when anything moves while the shutter is open
+note 3 1 once the path has met a matte place, 4 1 when anything moves while the shutter is open,
+note 5 where the stage begins to melt away, 6 one over the way until it is gone, 7 1 when it is the sea
 global pc_rule f32 8
 note The camera at the moment of the ray.
 global pc_now f32 12
 global pc_grain f32 1
-const FLOOR_NEAR f32 5.5
-const FLOOR_FAR f32 12.5
 
 fn floor_solid x f32 z f32 to f32
 note The stage is a round floor that melts into what is behind it.
   if ne get pc_rule 2 0.0f32
     ret 0.0f32
   end
-  t = hold32 div sub fsqrt fma x x mul z z FLOOR_NEAR sub FLOOR_FAR FLOOR_NEAR 0.0f32 1.0f32
+  t = hold32 mul sub fsqrt fma x x mul z z get pc_rule 5 get pc_rule 6 0.0f32 1.0f32
   ret sub 1.0f32 mul mul t t sub 3.0f32 mul 2.0f32 t
 end
 
@@ -173,7 +172,55 @@ note Leave the surface by a hair, so that the next ray does not meet it again.
 end
 
 note ---- What it is made of ----
+note ---- The sea ----
+note Nine small waves that cross each other. Each: how fast it changes along x, along z and in time, and how steep it is.
+global pc_wave f32 36
+global pc_when f32 1
+
+fn ready_sea when f32 to void
+  put pc_when 0 when
+  for j ulong 9
+    size = mul 0.42f32 two_to mul 0.42f32 f32 j
+    note The wind blows them mostly one way.
+    turn_of add 0.02f32 mul 0.080f32 f32 rem mul j 5 9
+    p = mul j 4
+    put pc_wave p mul size get pr_turn 0
+    put pc_wave add p 1 mul size get pr_turn 1
+    put pc_wave add p 2 mul 0.42f32 fsqrt size
+    put pc_wave add p 3 mul 0.034f32 two_to mul -0.06f32 f32 j
+  end
+end
+
+fn load_sea to void
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  a = 0.0f32
+  b = 0.0f32
+  for j ulong 9
+    p = mul j 4
+    u = fma x get pc_wave p fma z get pc_wave add p 1 fma get pc_when 0 get pc_wave add p 2 mul 0.37f32 f32 j
+    turn_of sub u floor_of u
+    c = mul get pr_turn 0 get pc_wave add p 3
+    l = div 1.0f32 fmax 0.01f32 two_to mul 0.42f32 f32 j
+    a = fma mul c l mul 2.38f32 get pc_wave p a
+    b = fma mul c l mul 2.38f32 get pc_wave add p 1 b
+  end
+  set3 PS_N neg a 1.0f32 neg b
+  unit3 PS_N
+  put pf 0 0.010f32
+  put pf 1 0.030f32
+  put pf 2 0.042f32
+  put pf 3 0.0f32
+  put pf 4 0.006f32
+  put pf 5 0.0f32
+  put pf 17 0.02f32
+end
+
 fn load_floor to void
+  if ne get pc_rule 7 0.0f32
+    load_sea
+    ret
+  end
   note The stage is brightest in its middle.
   x = get ps PS_P
   z = get ps add PS_P 2
@@ -576,9 +623,17 @@ fn one_bounce bounce ulong last f32 guided bool to f32
   ret go_on bounce guided
 end
 
+note The light from behind the melting stage.
+global pc_back f32 3
+
 fn meet_floor bounce ulong last f32 guided bool d f32 solid f32 to f32
-  if lt solid 1.0f32
+  put pc_met 0 2
+  behind = lt solid 1.0f32
+  if behind
     leave_scene bounce last sub 1.0f32 solid
+    for k ulong 3 unroll
+      put pc_back k get ps add PS_L k
+    end
     set3 PS_T mul solid get ps PS_T mul solid get ps add PS_T 1 mul solid get ps add PS_T 2
   end
   set3 PS_P fma d get pt_ray 3 get pt_ray 0 -1.0f32 fma d get pt_ray 5 get pt_ray 2
@@ -589,9 +644,9 @@ fn meet_floor bounce ulong last f32 guided bool d f32 solid f32 to f32
   end
   load_floor
   next = go_on bounce guided
-  if and not guided lt solid 1.0f32
+  if and not guided behind
     for k ulong 3 unroll
-      put pc_guide k fma get pk_stage k sub 1.0f32 solid get pc_guide k
+      put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
     end
   end
   ret next
@@ -632,6 +687,10 @@ fn go_on bounce ulong guided bool to f32
     put pc_rule 3 1.0f32
   end
   from_surface PS_IN PS_IN
+  if and ne get pc_rule 7 0.0f32 eq get pc_met 0 2
+    note A wave that would send light into the water sends it on over the water.
+    put ps add PS_IN 1 fmax 0.0001f32 fabs get ps add PS_IN 1
+  end
   if le dot3 PS_IN PS_G 0.0f32
     ret -1.0f32
   end

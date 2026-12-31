@@ -4,6 +4,7 @@
 # sh build.sh --engine     build the bowerbird command and its programs into build/
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
+# sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
 
@@ -242,6 +243,15 @@ build_linux_app() {
   ls -l "$2/Bowerbird"
 }
 
+# light_tests STILL: the realistic look against answers worked out by hand, then from the command line.
+light_tests() {
+  compile_render "$target" "$DIR/tests/make_glass.om" "$OUT_DIR/make_glass"
+  "$OUT_DIR/make_glass" | cmp - "$DIR/examples/Glass.omscene"
+  compile_render "$target" "$DIR/tests/test_path.om" "$OUT_DIR/test_path"
+  "$OUT_DIR/test_path"
+  sh "$DIR/tests/light.sh" "$1" "$DIR"
+}
+
 PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film"
 
 case "${1:-}" in
@@ -252,6 +262,7 @@ case "${1:-}" in
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
+      compile_render "$arch" "$DIR/tests/test_path.om" "$OUT_DIR/$arch-path"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -265,6 +276,12 @@ case "${1:-}" in
     ;;
   --engine)
     build_programs "$target" "$DIR/build"
+    exit 0
+    ;;
+  --light)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still"
+    light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
   --install)
@@ -300,6 +317,7 @@ compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
+light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then

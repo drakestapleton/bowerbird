@@ -290,7 +290,7 @@ end
 if eq kind_of 1
 first = fmin_count first add k 1
 else
-if gt k first
+if ge k first
 ret 0
 end
 end

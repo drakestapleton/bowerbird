@@ -128,6 +128,17 @@ fn real_blurs to bool
   ret or gt get pc_view 26 0.0f32 ne get pc_rule 4 0.0f32
 end
 
+note The lighthouse, its rocks and trees stand in the sea.
+fn on_the_coast to bool
+  for i ulong slot_count bound 4294967295
+    k = get kind i
+    if and ge k 11 le k 17
+      ret true
+    end
+  end
+  ret false
+end
+
 note Everything that has to be ready before the first ray.
 fn real_ready w ulong h ulong to bool
   choose_lighting
@@ -144,13 +155,22 @@ fn real_ready w ulong h ulong to bool
   if not reserve_picture w h real_blurs
     ret false
   end
+  put pc_rule 5 5.5f32
+  put pc_rule 6 0.142857f32
+  put pc_rule 7 0.0f32
+  if on_the_coast
+    ready_sea div f32 get real_time 0 30.0f32
+    put pc_rule 5 25.0f32
+    put pc_rule 6 0.008f32
+    put pc_rule 7 1.0f32
+  end
   put pc_rule 0 14.0f32
   put pc_rule 1 6.0f32
   ret true
 end
 
 fn real_exposure to f32
-  ret 0.95f32
+  ret 1.05f32
 end
 
 fn finish_picture to bool

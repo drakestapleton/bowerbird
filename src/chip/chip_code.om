@@ -892,7 +892,7 @@ note The instruction that was just written is the one.
 end
 
 fn is_live j ulong to bool
-  ret gt get jn_edges j 1
+  ret gt add get jn_edges j get jn_loop j 1
 end
 
 fn level_of j ulong to ulong

@@ -160,7 +160,16 @@ note One launch of program g with wide times high teams of 32 rays. The plain va
   if or lt beside 8 ne g 0
     beside = 8
   end
-  put gbq1 36 uint or 78923776 uint beside
+  note How much of each unit's fast memory is for stacks: 32, 64 or 100 KB (Blackwell Tuning Guide, page 14), as much as twelve teams need. The rest is a cache.
+  note The three numbers of six bits are the least, the most and the wanted size, each as KB / 4 + 1.
+  room = ulong 9
+  if gt mul beside 12 256
+    room = 17
+  end
+  if gt mul beside 12 512
+    room = 26
+  end
+  put gbq1 36 uint or or 3426304 shl room 23 beside
   put gbq1 37 0
   put gbq1 39 uint wide
   put gbq1 40 uint high

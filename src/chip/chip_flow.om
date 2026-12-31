@@ -29,6 +29,8 @@ global jn_step uint *
 global jn_block uint *
 global jn_open uint 256
 global jn_around uint *
+note 1 for the end of a loop that rays may leave at different times. They wait there for each other even when only one way leads out.
+global jn_loop uint *
 note Edges: a way that ends in a join.
 global ed_block uint *
 global ed_saved uint *
@@ -290,6 +292,9 @@ fn open_join to ulong
   if ge level 256
     give_up fl_deep
   end
+  grown = enlarge jn_loop most
+  need_room grown
+  put jn_loop j 0
   put jn_around j NONE
   if gt level 0
     put jn_around j get jn_open sub level 1
@@ -411,7 +416,8 @@ fn close_join j ulong to void
 note Go on after the join. When no way leads here, nothing follows.
   put ev_n 7 sub get ev_n 7 1
   ways = get jn_edges j
-  if le ways 1
+  waits = or gt ways 1 and eq ways 1 ne get jn_loop j 0
+  if not waits
     put so ulong get jn_step j OP_NOTHING
   end
   if eq ways 0
@@ -433,7 +439,7 @@ note Go on after the join. When no way leads here, nothing follows.
     end
   end
   merge_edges j ulong NONE
-  if gt ways 1
+  if waits
     n = add_step OP_MET 0 0 0 uint j 0
   end
 end
@@ -1217,6 +1223,9 @@ note A loop that goes on while something is true. With a counter it goes on unti
   loop_end = get ev_n 13
   round_end = get ev_n 14
   x = open_join
+  if or eq counter ulong NONE not is_plain most
+    put jn_loop x 1
+  end
   put ev_n 13 x
   put s_n 7 add get s_n 7 1
   first = begin_rounds l counter

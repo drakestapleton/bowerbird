@@ -156,7 +156,7 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 | Movement | Moving parts, bones and shapes, in steps, straight lines or curves | Bowerbird has 4 seconds. A longer animation plays faster to fit, and `bowerbird open` says so. `start=2` takes 4 seconds from there at the real speed |
 | Other | | Cameras, lights, `EXT_mesh_gpu_instancing`. Files packed with Draco or Meshopt are refused by name |
 
-A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently.
+A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently. Both sides of a surface are always drawn, also where a file asks for one.
 
 On December 31, 2026, on a DGX Spark, 49 sample files from [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) opened. Everything saved from them passed the Khronos glTF validator with no errors or warnings. 2,400 damaged files were opened or refused, and none stopped the program with a fault. On a Mac this part is compiled, not run yet.
 

@@ -24,6 +24,7 @@ text f_frame_b "80"
 text f_frame_c "0"
 text f_frame_d "75"
 text f_on_it " on="
+text f_frame_last "120"
 text f_second "-2"
 text f_apart " spread=2.5"
 text f_look_at " look="
@@ -730,13 +731,47 @@ put mt 0 0
 note_all l_behind
 fx_name t
 fx_write line
-if fx_judge
-ret
+if and and sc_is_thing t KIND_AHEAD not sc_has_keys t K_AT lt sc_do t 4
+note One who is followed goes.
+fx_cut sc_num_of t T_LINE k_do
+put mt 0 0
+note_all l_do
+note_entry sc_moves 4
+fx_write sc_num_of t T_LINE
 end
+ok = fx_judge
 ret
 end
 if eq which 5
 fx_next j t
+ret
+end
+if eq which 7
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+for n ulong 3
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_space
+if eq n 0
+note_all f_frame_a
+note_all l_space
+note_all k_above_word
+note_all l_is
+else
+if eq n 1
+note_all f_frame_b
+else
+note_all f_frame_last
+end
+note_all f_on_it
+end
+fx_name t
+fx_new_line
+end
+ok = fx_judge
 ret
 end
 if eq which 6

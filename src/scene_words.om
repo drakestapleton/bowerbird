@@ -162,7 +162,7 @@ text sc_mades "plain|metal|glass|glow|"
 text sc_relations "-|on|under|above|beside|left|right|behind|front|-|around|in|held|"
 text sc_colours "red d8382e|orange ee7f2d|yellow f6c832|gold e3ac35|green 4b9a3f|lime 9ccc3c|teal 2b9a94|blue 2f78c4|navy 26406f|purple 7d4bb0|pink f08fb0|brown 7d5230|beige e6d3b0|white faf8f3|grey 9a9da1|gray 9a9da1|silver c9ced4|black 24262b|cream f7ecd2|cyan 45c3d8|violet 9a63c9|turquoise 3fbfb2|maroon 7c2431|olive 7f8636|tan cda777|"
 note Names that are understood but not listed in the guide
-text sc_more_colours "crimson b3202f|scarlet e02a1f|rose e8768f|peach ffc2a1|coral ff7f61|magenta c8389a|lavender b9a5e0|lilac c3a6dc|mint a5dcc0|ivory f6f0dc|bronze 9c6b34|copper b8693c|amber f0a030|wood a5713f|wooden a5713f|golden e3ac35|indigo 3f3f8f|charcoal 3a3c42|khaki b7a878|aqua 45c3d8|"
+text sc_more_colours "ice eef5fa|iceberg eef5fa|floe eef5fa|polar f4f4f0|crimson b3202f|scarlet e02a1f|rose e8768f|peach ffc2a1|coral ff7f61|magenta c8389a|lavender b9a5e0|lilac c3a6dc|mint a5dcc0|ivory f6f0dc|bronze 9c6b34|copper b8693c|amber f0a030|wood a5713f|wooden a5713f|golden e3ac35|indigo 3f3f8f|charcoal 3a3c42|khaki b7a878|aqua 45c3d8|"
 note The first two make darker, the others lighter, each less than the one before.
 text sc_shades "dark|deep|pale|light|soft|bright|"
 

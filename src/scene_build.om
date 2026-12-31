@@ -134,6 +134,9 @@ end
 fn sc_furnished to bool
 note Things that belong in a room, and nothing that belongs outside.
 some = false
+if eq get sc_env ENV_SKY 3
+ret false
+end
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
 if or and ge row 45 le row 48 or or eq row ROW_SOFA eq row 95 or eq row 97 or eq row 99 eq row 112

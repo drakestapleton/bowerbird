@@ -30,6 +30,8 @@ text ck_pose_is " should have pose="
 text ck_look_at " should look at the "
 text ck_look_up " should have look=up.\n"
 text ck_out_of " should come out of the "
+text ck_reach " should come from the other thing to the "
+text ck_lands " should come down and land on the "
 text ck_next " should go from one to another "
 text ck_talks " should talk.\n"
 text ck_toward " should go toward the "
@@ -384,6 +386,13 @@ end
 end
 end
 if or eq rel REL_ON eq rel REL_IN
+for m ulong get sc_at 5 bound 4294967296
+q = mul m KY
+if and and eq get ky q f64 j eq get ky add q K_REL f64 REL_ON and lt ck_way j k f mul 0.5f64 sc_wide k 0 gt seen_spot j f 2 seen_spot k f 2
+note A key line puts it there.
+ret true
+end
+end
 if and eq sc_get j T_TARGET f64 k or eq sc_num_of j T_REL REL_ON eq sc_num_of j T_REL REL_IN
 ret true
 end
@@ -451,12 +460,22 @@ end
 fn ck_best_view i ulong to f64
 note How well the best of the things for i is seen.
 best = 0.0f64
+total = 0.0f64
+n = 0.0f64
 for j ulong sc_things bound 4294967296
 if eq get ck_of j i
+mine = 0.0f64
 for f ulong 3
-best = fmax best sc_clear_view j f
+mine = fmax mine sc_clear_view j f
+end
+best = fmax best mine
+total = add total mine
+n = add n 1.0f64
 end
 end
+if and gt n 1.0f64 lt n 5.0f64
+note Two monkeys: both should be seen.
+ret div total n
 end
 ret best
 end
@@ -530,6 +549,9 @@ if and get_bit get mt 2 1 get_bit get mt 2 2
 if wish_says ck_moons
 ret 8
 end
+end
+if and wish_says mw_ice wish_says mw_sea
+ret 4
 end
 if wish_says mw_sand
 ret 2
@@ -759,6 +781,12 @@ end
 if eq mr_at i 20 5
 lack ck_next
 end
+if eq mr_at i 20 6
+lack ck_reach
+end
+if eq mr_at i 20 7
+lack ck_lands
+end
 gap_kind mr_at mr_at i 21 0
 lack ck_stop
 end
@@ -779,6 +807,9 @@ ret and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
 end
 if eq which 2
 ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05f64
+end
+if eq which 7
+ret and gt seen_spot j 0 2 add 0.25f64 seen_spot j 2 2 and lt ck_way j t 2 mul 0.5f64 sc_wide t 0 gt seen_spot j 2 2 seen_spot t 2 2
 end
 if eq which 6
 source = ck_first mr_at get ck_of j 23

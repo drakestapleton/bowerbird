@@ -506,6 +506,94 @@ end
 ret false
 end
 
+fn ms_stands line ulong row ulong to void
+note Places on key lines that all say the same, or that take a thing away from the place that the wish gives it.
+same = true
+some = false
+first_p = ulong 0
+first_n = ulong 0
+rider = NO_SLOT
+i = ms_relation line
+if ne i NO_SLOT
+z = md_is_relation i
+which = sc_relation
+if or eq which REL_ON eq which REL_IN
+md_value i
+rider = ms_line_for get md 4 get md 5
+end
+end
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+j = md_next k
+while ne j NO_SLOT bound 4096
+after = md_next j
+if and ne rider NO_SLOT md_is_relation j
+same = false
+end
+if md_key j k_at
+md_value j
+if not some
+first_p = get md 4
+first_n = get md 5
+end
+some = true
+if not src_same get md 4 get md 5 first_p first_n
+same = false
+end
+end
+j = after
+end
+end
+if not some
+ret
+end
+who = ms_wish_row row
+bound_there = false
+if ne who 0
+bound_there = and ne mr_at who 6 0 and eq mr_at who 20 0 or eq mr_at who 4 NO_SLOT lt mr_at who 4 4
+end
+if ne rider NO_SLOT
+other = md_row rider
+if ne other NO_SLOT
+if and and sc_is other KIND_AHEAD sc_is row KIND_FACE not or same ms_has_ways rider other
+note The rider would leave the horse behind: the horse goes instead.
+ms_no_ways line row
+i = md_find rider k_do
+if eq i NO_SLOT
+ms_add rider k_do ms_forward
+end
+ret
+end
+end
+end
+if or same bound_there
+ms_no_ways line row
+if bound_there
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+j = md_next k
+while ne j NO_SLOT bound 4096
+after = md_next j
+if md_is_relation j
+md_gone j
+end
+j = after
+end
+end
+end
+end
+end
+
 fn ms_goes line ulong to bool
 row = md_row line
 if eq row NO_SLOT
@@ -994,6 +1082,9 @@ if eq other NO_SLOT
 ret
 end
 target = md_row other
+if eq target NO_SLOT
+ret
+end
 if or sc_is target KIND_LAND or lt target 7 lt row 7
 ret
 end
@@ -1128,6 +1219,7 @@ if ne row NO_SLOT
 ms_loops line
 ms_size line row
 if ne get asked 1 0
+ms_stands line row
 ms_company line row
 ms_colour line row
 end

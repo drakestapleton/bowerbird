@@ -699,7 +699,7 @@ sc_set i T_PARENT f64 t
 sc_set i T_UPON f64 t
 ret
 end
-if and and sc_is_thing i KIND_FACE eq sc_num_of i T_POSE 0 or or eq row 46 eq row 60 eq row ROW_SOFA
+if and and sc_is_thing i KIND_FACE eq sc_num_of i T_POSE 0 or and sc_is_thing t KIND_FOUR not sc_is_thing i KIND_FOUR or or eq row 46 eq row 60 eq row ROW_SOFA
 if not sc_has_keys i K_POSE
 note On a bench or a chair people sit.
 sc_set i T_POSE 8.0f64
@@ -978,7 +978,7 @@ end
 if sc_is_thing i KIND_HANGS
 most = mul 0.6f64 most
 end
-if eq sc_num_of i T_ROW ROW_TOYBALLOON
+if or eq sc_num_of i T_ROW 104 eq sc_num_of i T_ROW ROW_TOYBALLOON
 most = mul 0.5f64 most
 end
 if gt most mul 1.02f64 fits
@@ -1007,6 +1007,12 @@ end
 if eq sc_num_of t T_POSE 8
 note Whoever sits is lower than when standing.
 y = sub y mul 0.17f64 tall
+end
+if eq sc_num_of i T_ROW 104
+note An umbrella is over the head, its handle in the hand.
+side = mul 0.30f64 sc_wide t 0
+reach_z = mul 0.45f64 reach_z
+y = mul 0.50f64 tall
 end
 note Several things: one in each hand
 if and eq and sc_num_of i T_INDEX 1 0 eq sc_get t T_COUNT 1.0f64

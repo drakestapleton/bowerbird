@@ -747,6 +747,16 @@ end
 break
 end
 if or eq m n eq sc_find_row p m NO_SLOT
+i = md_find line k_name
+if eq i NO_SLOT
+ret
+end
+md_value i
+if ne sc_find_row get md 4 get md 5 NO_SLOT
+note stack name=books: the name says what it is.
+put md_at f get md 4
+put md_n f get md 5
+end
 ret
 end
 put md_n f m

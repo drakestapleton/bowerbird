@@ -9,7 +9,8 @@ note 0 letters in made, 1 things, 2 the bits of the settings seen, 3 the first t
 note 5 a place word that came before any thing, 6 leave the next thing out, 7 "the" came before the next thing
 note 8 the last word was a thing, 9 letters in missed
 note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
-global mt ulong 40
+global mt ulong 48
+note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something
 note 22 the things before the last comma, 23 who the sentence is about, 24 a new part of the sentence began and nothing was named since,
 note 25 that one has done something already, 26 the first of several who do it together, 27 an unknown word came after a place word
 note 32 to 34 are for "from a chair onto a table": how far it is, the chair, and who
@@ -27,7 +28,7 @@ note 20 may also be 4, out of something, and 5, from one of them to the next
 note 22 who does something with it: "reads a book on a bench" puts the reader on the bench, not the book
 note The look that means up
 const LOOK_UP ulong 200
-note 20 may be 6 as well: from thing 23 to thing 21
+note 20 may be 7, it lands on thing 21, and 6 as well: from thing 23 to thing 21
 const MR ulong 24
 global mr ulong 3072
 const MOST_THINGS ulong 127
@@ -89,7 +90,7 @@ text mw_the "the|this|that|my|"
 text mw_open "a|an|the|and|"
 text mw_plain "bus|glass|grass|"
 text l_is "="
-text mw_go "sneaks|slides|crawls|chases|follows|comes|rides|goes|strolls|wanders|marches|rushes|rolls|passes|chase|follow|slide|ride|sneak|come|chasing|following|sliding|riding|coming|escapes|flees|hurries|crosses|tiptoes|tiptoe|steps|creeps|gallops|trots|speeds|races|race|racing|dashes|skates|skis|marching|crossing|cross|"
+text mw_go "sneaks|slides|crawls|chases|follows|comes|rides|goes|strolls|wanders|marches|rushes|rolls|passes|chase|follow|slide|ride|sneak|come|chasing|following|sliding|riding|coming|escapes|flees|hurries|crosses|tiptoes|tiptoe|climbs|climb|climbing|swims|swim|swimming|steps|creeps|gallops|trots|speeds|races|race|racing|dashes|skates|skis|marching|crossing|cross|"
 text mw_verbs "slides|swings|flies|fly|watch|lights|lands|rocks|slide|swing|rings|love|loves|"
 text mw_toward "toward|towards|to|into|onto|"
 text mw_after "chases|follows|chase|follow|chasing|following|after|"
@@ -97,8 +98,8 @@ text mw_away "away|escapes|flees|"
 text mw_from "from|"
 text mw_ordinal "another|second|third|fourth|fifth|"
 text mw_one "one|"
-text mw_hold "holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|"
-text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|gives|picks|meets|greets|touches|feeds|smells|"
+text mw_hold "gives|give|giving|holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|"
+text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|picks|meets|greets|touches|feeds|smells|"
 text mw_hug "hugs|hugging|hug|kisses|kissing|"
 text mw_out "out|"
 text ms_hot "hot|basket|airship|ride|rides|riding|"
@@ -111,8 +112,16 @@ text mw_new "a|an|the|his|her|their|my|its|"
 text mw_tips "knocks|knock|knocking|falls|fall|falling|tips|tip|turns|turn|rolls|all|"
 text mw_down "down|along|across|crosses|crossing|cross|up|"
 text mw_over "over|"
-text mw_bring "brings|bring|bringing|carries|carrying|carry|delivers|delivering|pushes|pulls|takes|drags|"
-text mw_pairs "ice cream icecream|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
+text mw_rides "rides|ride|riding|"
+text mw_at "at|"
+text mw_hands "hand|hands|paw|paws|arms|"
+text mw_ice "ice|iceberg|floe|"
+text mw_sea "sea|ocean|"
+text mw_lands "lands|land|landing|"
+text mw_mother "mother|father|mom|mum|dad|sister|brother|baby|babies|child|children|son|daughter|"
+text mw_whose "its|his|her|their|"
+text mw_bring "brings|bring|bringing|gives|carries|carrying|carry|delivers|delivering|pushes|pulls|takes|drags|"
+text mw_pairs "ice cream icecream|lamp post streetlamp|stop sign sign|road sign sign|traffic sign sign|steam train train|toy car car|picnic basket basket|picnic blanket rug|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
 text mw_only_with "with|wearing|wears|"
 text mw_and_so "while|as|"
 text mw_to "to|"
@@ -250,6 +259,13 @@ end
 if wish_has mw_sand p n
 ret match_line 4 l_sand
 end
+if and wish_has mw_ice p n wish_says mw_sea
+note A piece of ice in the sea
+mr_set 0 2 p
+mr_set 0 3 n
+match_thing 13 p n
+ret true
+end
 if wish_has mw_snow p n
 ret match_line 4 l_snow
 end
@@ -366,6 +382,9 @@ end
 if wish_has mw_hug p n
 k = 4
 end
+if wish_has mw_rides p n
+k = 5
+end
 if ne k 0
 put mt 16 who
 put mt 17 k
@@ -388,6 +407,14 @@ if or eq who 0 eq who i
 ret
 end
 row = mr_at i 0
+if and eq k 5 or sc_is row KIND_AHEAD sc_is row KIND_FLOAT
+note Who rides a horse sits on it, and the horse goes.
+mr_set who 6 REL_ON
+mr_set who 7 i
+mr_set who 4 NO_SLOT
+mr_set i 4 4
+ret
+end
 if ne k 2
 note "Finds a butterfly on a flower": there the flower is the place of the butterfly.
 mr_set i 22 who
@@ -423,7 +450,7 @@ end
 if or ne k 1 or sc_is row KIND_AHEAD sc_is row KIND_SKY
 ret
 end
-if and eq mr_at i 6 0 or and lt row 7 gt row 0 or and ge row 49 le row 55 or eq row 57 or eq row 98 and ge row 101 le row 104
+if and eq mr_at i 6 0 or and lt row 7 gt row 0 or and ge row 48 le row 55 or eq row 57 or eq row 98 and ge row 101 le row 104
 mr_set i 6 REL_HELD
 mr_set i 7 who
 end
@@ -448,10 +475,20 @@ note A thing was named. It takes what was waiting, and it may be the place for t
 if eq get mt 32 3
 mr_set 0 6 0
 end
+who = get mt 23
+if and ne who 0 and wish_has mw_whose get mt 28 get mt 29 wish_has mw_mother p n
+if and sc_is mr_at who 0 KIND_FACE not ck_people mr_at who 0
+note The mother of a penguin is a penguin.
+row = mr_at who 0
+put mt 7 0
+put mt 38 1
+end
+end
 rel = mr_at 0 6
-if and and eq rel 0 ne get mt 30 0 or eq row 16 eq row 25
-note Down the road, across a bridge
+if and and eq rel 0 ne get mt 30 0 or or eq row 16 eq row 25 or eq row 11 eq row 12
+note Down the road, across a bridge, up a hill. Only the one who goes.
 rel = REL_ON
+put mt 31 get mt 23
 end
 if and and eq rel 0 ne get mt 30 0 eq row 15
 rel = REL_IN
@@ -496,6 +533,24 @@ end
 end
 match_forget
 ret
+end
+end
+if and and eq rel 0 wish_has mw_at get mt 36 get mt 37 or eq row 45 eq row 61
+note At a table: people around it, small things on it.
+match_at row add get mt 1 1
+rel = 0
+end
+if and ne get mt 39 0 le mr_at 0 1 1
+for j ulong get mt 39 bound 128
+if and eq mr_at add j 1 0 row eq mr_at add j 1 3 0
+for k ulong 5
+if and ne k 0 ne k 3
+mr_set add j 1 add 1 k mr_at 0 add 1 k
+end
+end
+put mt 7 1
+break
+end
 end
 end
 if ne get mt 7 0
@@ -572,10 +627,42 @@ mr_set i 7 sub i 1
 end
 end
 end
+who = get mt 40
+put mt 40 0
+if and ne who 0 ne who i
+if and and eq mr_at who 7 i or eq mr_at who 6 REL_ON eq mr_at who 6 REL_IN sc_is mr_at who 0 KIND_HANGS
+note It lands: first above, then on it.
+mr_set who 6 REL_ON
+mr_set who 20 7
+mr_set who 21 i
+if ge mr_at who 4 4
+mr_set who 4 NO_SLOT
+end
+end
+end
 act_seen i
 match_goes_to i
 match_forget
 match_named i
+end
+
+fn match_at row ulong i ulong to void
+for k ulong get mt 1 bound 128
+q = add k 1
+if or or ne mr_at q 6 0 ne mr_at q 9 0 ms_built mr_at q 0
+continue
+end
+if sc_is mr_at q 0 KIND_FACE
+mr_set q 6 REL_AROUND
+mr_set q 7 i
+else
+if not or or ms_floor_only mr_at q 0 sc_is mr_at q 0 KIND_ROOT or sc_is mr_at q 0 KIND_LAND sc_is mr_at q 0 KIND_SKY
+mr_set q 6 REL_ON
+mr_set q 7 i
+end
+end
+end
+put mt 3 i
 end
 
 fn match_target rel ulong row ulong i ulong to void
@@ -693,6 +780,25 @@ end
 if wish_has mw_down p n
 put mt 30 1
 end
+if or wish_has mw_at p n ne match_relation p n 0
+put mt 36 p
+put mt 37 n
+end
+if and and wish_has mw_hands p n gt get mt 1 1 ne get mt 23 0
+note With a lamp in its hand
+i = get mt 1
+who = get mt 23
+if and and ne i who sc_is mr_at who 0 KIND_FACE not sc_is mr_at i 0 KIND_FACE
+mr_set i 6 REL_HELD
+mr_set i 7 who
+mr_set 0 6 0
+put mt 4 0
+ret
+end
+end
+if wish_has mw_lands p n
+put mt 40 match_subject
+end
 things = get mt 1
 was = get mt 18
 put mt 18 0
@@ -719,6 +825,10 @@ ret
 end
 if ne mr_at 0 6 0
 put mt 27 1
+end
+if and and ne get mt 24 0 gt n 3 and eq src_low sub add p n 1 115 eq get mt 4 0
+note "And hides behind": a deed that nobody knows is still a deed of that one.
+match_did
 end
 m = get mt 9
 if gt add add m n 2 len missed
@@ -787,6 +897,11 @@ end
 end
 if hit
 put mt 8 0
+if and ne sc_colour p n NO_SLOT eq mr_at 0 3 0
+note A polar bear is white.
+mr_set 0 2 p
+mr_set 0 3 n
+end
 match_thing row q sub e q
 put mt 8 1
 put mt 21 q
@@ -1246,6 +1361,10 @@ i = get mt 1
 if ne match_doer 0
 i = match_doer
 end
+if and sc_is mr_at i 0 KIND_LAND ne get mt 23 0
+note "Crosses the road in front of it": not the road
+i = get mt 23
+end
 if eq mr_at i 6 0
 one = match_it i
 if and eq i one gt i 1
@@ -1360,6 +1479,23 @@ end
 match_miss p n
 end
 
+fn match_carried to void
+note Who rides on a horse or sits in a boat that goes: the horse goes.
+for k ulong get mt 1 bound 128
+i = add k 1
+t = mr_at i 7
+if or or eq t 0 eq mr_at i 4 NO_SLOT lt mr_at i 4 4
+continue
+end
+if and or eq mr_at i 6 REL_ON eq mr_at i 6 REL_IN and or sc_is mr_at t 0 KIND_AHEAD sc_is mr_at t 0 KIND_FLOAT sc_is mr_at i 0 KIND_FACE
+if and eq mr_at t 4 NO_SLOT eq mr_at i 20 0
+mr_set t 4 mr_at i 4
+mr_set i 4 NO_SLOT
+end
+end
+end
+end
+
 fn match_wish to void
 note The wish stands in src_text. Settings go to made at once, things are kept for the end.
 put mt 0 0
@@ -1380,7 +1516,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 15
+for k ulong 20
 put mt add 21 k 0
 end
 put mt 24 1
@@ -1409,6 +1545,12 @@ put mt 20 0
 put mt 22 get mt 1
 match_break
 end
+if eq c 58
+note "A pig in love: a pink pig gives": the same one
+put mt 39 get mt 1
+match_break
+put mt 25 1
+end
 if or eq c 46 eq c 59
 note A new sentence starts a new list.
 put mt 3 add get mt 1 1
@@ -1418,6 +1560,7 @@ end
 start = add i 1
 end
 match_doors
+match_carried
 end
 
 fn match_nth i ulong to ulong

@@ -5,7 +5,7 @@ note Cells of a thing's row in mr: 10 mood, 11 pose, 12 look, 13 talks, 14 to 16
 note Moods and poses are kept one higher, so that 0 means none. A look is 1 for the viewer, else 2 more than the thing's number.
 note Cells of mt: 10 "then" was said, 11 who looks at the next thing, 12 "takes" was one word ago
 text ma_moods "calm|happy|excited|sad|surprised|scared|angry|sleepy|shy|curious|proud|relaxed|glad|thrilled|sadly|amazed|frightened|cross|tired|bashful|interested|proudly|peaceful|cheerful|overjoyed|unhappy|astonished|afraid|furious|exhausted|timid|curiously|-|calmly|smiling|excitedly|lonely|shocked|nervous|mad|sleepily|shyly|wondering|-|quiet|happily|joyful|crying|startled|terrified|angrily|yawning|embarrassed|puzzled|-|"
-text ma_poses "-|waves|cheers|hugs|points|thinks|-|sits|-|wave|cheer|hug|point|think|-|sit|-|waving|cheering|hugging|pointing|thinking|-|sitting|-|greets|celebrates|welcomes|reaches|-|-|seated|"
+text ma_poses "-|waves|cheers|hugs|points|thinks|-|sits|-|wave|cheer|hug|point|think|-|sit|-|waving|cheering|hugging|pointing|thinking|-|sitting|-|greets|celebrates|welcomes|reaches|-|-|seated|-|-|clapping|-|-|-|-|-|-|-|claps|-|-|-|-|-|-|-|clap|-|-|-|-|-|-|-|applauds|-|-|-|-|-|-|-|dances|-|-|-|-|-|-|-|laughs|-|-|-|-|-|"
 text ma_looks "looks|looking|stares|staring|watches|watching|sees|gazes|gazing|watch|stare|notices|finds|discovers|admires|points|pointing|point|"
 text ma_talks "talks|talking|speaks|speaking|sings|singing|says|chats|chatting|tells|"
 text ma_talk_all "talk|speak|sing|chat|"
@@ -147,10 +147,15 @@ put mt 3 who
 end
 ret true
 end
+k = sc_pick_from ma_poses p n
+if and and waits ne k NO_SLOT match_ing p n
+note Two clapping monkeys
+mr_set 0 11 add 1 rem k 8
+ret true
+end
 if waits
 ret false
 end
-k = sc_pick_from ma_poses p n
 posed = ne k NO_SLOT
 if posed
 act_put who 11 add 1 rem k 8

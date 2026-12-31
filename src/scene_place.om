@@ -682,10 +682,24 @@ end
 
 fn sc_place_on i ulong t ulong to void
 space = sc_get i T_GROUP
+row = sc_num_of t T_ROW
+if and and sc_is_thing i KIND_FACE eq sc_num_of i T_POSE 0 or or eq row 46 eq row 60 eq row ROW_SOFA
+if not sc_has_keys i K_POSE
+note On a bench or a chair people sit.
+sc_set i T_POSE 8.0f64
+end
+end
 sc_see t space
 x = sc_seat_x t 0 space
 z = sc_seat_x t 1 space
 ok = false
+if and sc_is_thing i KIND_HANGS and sc_is_thing t KIND_ROOT lt sc_wide t 0 mul 1.2f64 sc_wide i 0
+note A butterfly or a bee sits on top of a flower. It needs no floor there.
+sc_stand i mul 0.5f64 add get near_box 0 get near_box 3 fma 0.93f64 sub get near_box 4 get near_box 1 get near_box 1 mul 0.5f64 add get near_box 2 get near_box 5
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
 if sc_flag i T_AT
 note A step from that place. Someone who gave the place in the scene instead is understood as well.
 u = sc_get i T_X
@@ -818,6 +832,17 @@ gap = mul 0.13f64 sc_get i T_SPREAD
 base = get box 1
 x = 0.0f64
 z = 0.0f64
+step_back = 0.0f64
+if and eq rel REL_BESIDE sc_is_thing i KIND_FACE
+look = sc_first_look i
+if ge look 0.0f64
+k = ulong look
+if or eq k t eq sc_get k T_TARGET f64 t
+note Who looks at what is next to it stands a little further back, so that the face is seen and not the neck.
+step_back = fma 0.35f64 sc_wide i 2 0.25f64
+end
+end
+end
 for n ulong 60
 outward = f64 n
 if eq rel REL_BESIDE
@@ -835,6 +860,7 @@ else
 if eq rel REL_BEHIND
 x = add x sc_peek i view box
 end
+z = sub z step_back
 end
 if and gt sc_get i T_COUNT 1.0f64 or eq rel REL_FRONT eq rel REL_BEHIND
 note Several of them stand in a row along the thing.
@@ -908,7 +934,12 @@ end
 sc_same_floor i t best_x best_z
 end
 
-fn sc_place_held i ulong t ulong to void
+fn sc_place_held i ulong given ulong to void
+t = given
+if and gt sc_get t T_COUNT 1.0f64 gt sc_get i T_COUNT 1.0f64
+note Two children with two balloons: one for each
+t = add t rem sub sc_num_of i T_INDEX 1 sc_num_of t T_COUNT
+end
 note In the hands: before the body and a little to the side, and it goes along with whoever holds it.
 tall = sc_wide t 1
 if not sc_is_thing t KIND_FACE
@@ -954,7 +985,7 @@ note Whoever sits is lower than when standing.
 y = sub y mul 0.17f64 tall
 end
 note Several things: one in each hand
-if eq and sc_num_of i T_INDEX 1 0
+if and eq and sc_num_of i T_INDEX 1 0 eq sc_get t T_COUNT 1.0f64
 side = neg side
 end
 x = fma reach_z fsin a fma side fcos a sc_get t T_POS

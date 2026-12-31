@@ -82,6 +82,18 @@ end
 fn act_word p ulong n ulong to bool
 note True when the word said something about a character, or about going up.
 who = act_who
+if and ne get mt 11 0 ne match_relation p n 0
+note "Watches from under the table": the table is the place. Who is watched was named before.
+looker = get mt 11
+put mt 11 0
+for k ulong looker
+j = sub looker k
+if and and gt j 0 ne j looker sc_is mr_at j 0 KIND_FACE
+act_put looker 12 add j 2
+break
+end
+end
+end
 if and ne get mt 11 0 wish_has ma_up p n
 act_put get mt 11 12 LOOK_UP
 put mt 11 0

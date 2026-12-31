@@ -513,6 +513,7 @@ end
 guide_text f_words
 guide wish 0 get wish_n 0
 guide_text f_send
+chat_keep
 end
 
 fn say_why code int to void
@@ -564,6 +565,7 @@ complain_told
 ret 51
 end
 if not changed
+put asked 0 get mt 2
 put asked 1 1
 if not fx_all
 ret 51

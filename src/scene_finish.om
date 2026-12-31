@@ -3,6 +3,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note The last step: what the wish names and the scene lacks is written into the scene text, one thing at a time. Each change stays only
 note when the scene can still be built and more of the wish is in it than before.
 global best_worth f64 1
+global fx_tries ulong 1
 note Where a line of src_text begins and ends
 global fx_line ulong 2
 note The best scene text of all tries, and what it was worth
@@ -208,7 +209,12 @@ ret ck_all
 end
 
 fn fx_judge to bool
-note Keep the change when it helps, else take it back.
+note Keep the change when it helps, else take it back. After many tries it is enough.
+put fx_tries 0 add get fx_tries 0 1
+if gt get fx_tries 0 30
+z = fx_back
+ret false
+end
 if sc_build
 if ck_all
 if gt ck_worth add get best_worth 0 0.002f64
@@ -355,7 +361,7 @@ for k ulong sc_things bound 4294967296
 if eq get ck_of k i
 have = add have 1
 end
-if and eq get ck_of k 0 eq sc_num_of k T_ROW row
+if and eq get ck_of k 0 or eq sc_num_of k T_ROW row and ck_people row ck_people sc_num_of k T_ROW
 more = add more 1
 extra = k
 end
@@ -377,6 +383,17 @@ fx_cut line k_count
 put mt 0 0
 note_all l_count
 note_number need
+if and ge need 9 ne mr_at i 6 0
+note Many trees stand behind, or they hide everybody.
+t = ck_first mr_at i 7
+if ne t NO_SLOT
+note_all l_space
+note_entry sc_relations mr_at i 6
+note_all l_is
+fx_name t
+fx_no_place line
+end
+end
 fx_write line
 z = fx_judge
 ret
@@ -404,32 +421,39 @@ fx_new_line
 z = fx_judge
 ret
 end
-if and gt sc_get j T_COUNT 1.0f64 eq sc_num_of j T_LINE sc_num_of extra T_LINE
-fx_cut line k_count
-if gt need 1
+note Too many: lines of which nothing is needed go, and the others count less.
+last = NO_SLOT
+for k ulong sc_things bound 4294967296
+if or not or eq sc_num_of k T_ROW row and ck_people row ck_people sc_num_of k T_ROW eq sc_num_of k T_LINE last
+continue
+end
+last = sc_num_of k T_LINE
+wanted = ulong 0
+spare = ulong 0
+for m ulong sc_things bound 4294967296
+if eq sc_num_of m T_LINE last
+if eq get ck_of m 0
+spare = add spare 1
+else
+wanted = add wanted 1
+end
+end
+end
+if eq wanted 0
+fx_drop_line last
+continue
+end
+if gt spare 0
+fx_cut last k_count
+if gt wanted 1
 put mt 0 0
 note_all l_count
-note_number need
-fx_write line
+note_number wanted
+fx_write last
+end
+end
 end
 z = fx_judge
-ret
-end
-for n ulong 6
-extra = NO_SLOT
-for k ulong sc_things bound 4294967296
-if and eq get ck_of k 0 eq sc_num_of k T_ROW row
-extra = k
-end
-end
-if eq extra NO_SLOT
-ret
-end
-fx_drop_line sc_num_of extra T_LINE
-if not fx_judge
-ret
-end
-end
 end
 
 fn fx_drop_line line ulong to void
@@ -450,6 +474,16 @@ fx_write line
 z = fx_judge
 end
 
+fn fx_quiet j ulong cell ulong key view uchar * from f64 to void
+note The keys of thing j say nothing about this from a frame on.
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if and and eq get ky q f64 j ne get ky add q cell 0.0f64 ge get ky add q K_FRAME from
+fx_cut ulong fabs get ky add q K_LINE key
+end
+end
+end
+
 fn fx_acts i ulong to void
 j = fx_line_of i 0
 if eq j NO_SLOT
@@ -461,16 +495,20 @@ second = fx_line_of i n
 mood = mr_at i add 10 mul 4 n
 if and ne mood 0 not ck_any_word i T_MOOD K_MOOD mood
 if ne second NO_SLOT
+fx_quiet second K_MOOD k_mood 0.0f64
 fx_say sc_num_of second T_LINE k_mood l_mood sc_moods sub mood 1
 else
+fx_quiet j K_MOOD k_mood 60.0f64
 fx_later j l_mood sc_moods sub mood 1
 end
 end
 pose = mr_at i add 11 mul 4 n
 if and gt pose 1 not ck_any_word i T_POSE K_POSE pose
 if ne second NO_SLOT
+fx_quiet second K_POSE k_pose 0.0f64
 fx_say sc_num_of second T_LINE k_pose l_pose sc_poses sub pose 1
 else
+fx_quiet j K_POSE k_pose 60.0f64
 fx_later j l_pose sc_poses sub pose 1
 end
 end
@@ -880,6 +918,7 @@ end
 
 fn fx_all to bool
 note Make the scene in src_text, which is built, as good as the program can. False only when nothing can be built any more.
+put fx_tries 0 0
 if not ck_all
 ret false
 end

@@ -6,7 +6,6 @@ note What a place loses here is asked for again when the scene is held against t
 text ms_moves "still stop stops stopped stay stand wait park parked arrive arrives|forward chase chases follow follows run walk go come slide slides move enter approach pass cross travel march flee leave escape sneak crawl ride|hop skip climb play|circle orbit surround|bob nod|sway wiggle wave|spin roll tumble|rise fly ascend soar|drift glide|"
 text ms_parts "tree branch treetop trunk|house roof rooftop chimney|boat deck|bed pillow blanket|"
 text ms_none "-|"
-text ms_hot "hot|basket|airship|ride|rides|riding|"
 text ms_party "partyballoon"
 text ms_play "0.45"
 text ms_tiny "0.25"
@@ -355,7 +354,7 @@ furnished = or furnished or ms_floor_only row eq row 97
 end
 lake = or lake eq row 15
 end
-if or or and and wet not lake ne k 4 and outside eq k 6 and and furnished not outside ne k 6
+if or or or and eq k 4 lake and and wet not lake ne k 4 and outside eq k 6 and and furnished not outside ne k 6
 for i ulong get md 0 bound 4096
 if eq get md_line i line
 md_gone i
@@ -459,8 +458,150 @@ md_gone i
 end
 end
 
+fn ms_no_ways line ulong row ulong to void
+note Take the places out of its key lines.
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if ms_key_of k line row
+i = md_find get md_line k k_at
+if ne i NO_SLOT
+md_gone i
+end
+end
+end
+end
+
+fn ms_key_of k ulong line ulong row ulong to bool
+note Does word k begin a key line of this thing, or of one of several, such as bee-2?
+if md_key_of k line row
+ret true
+end
+if not md_is k word_key
+ret false
+end
+f = md_next k
+if eq f NO_SLOT
+ret false
+end
+p = get md_at f
+n = get md_n f
+for j ulong n bound 256
+if eq get src_text add p j 45
+ret eq ms_line_for p j line
+end
+end
+ret false
+end
+
+fn ms_has_ways line ulong row ulong to bool
+for k ulong get md 0 bound 4096
+if ne get md_line k NO_SLOT
+if and ms_key_of k line row ne md_find get md_line k k_at NO_SLOT
+ret true
+end
+end
+end
+ret false
+end
+
+fn ms_goes line ulong to bool
+row = md_row line
+if eq row NO_SLOT
+ret false
+end
+i = md_find line k_do
+if ne i NO_SLOT
+md_value i
+if src_is get md 4 get md 5 ms_forward
+ret true
+end
+end
+ret ms_has_ways line row
+end
+
+fn ms_company line ulong row ulong to void
+note Bees around a bear that walks: they go along with it by themselves, and ways of their own would take them away.
+i = ms_relation line
+if or eq i NO_SLOT not or sc_is row KIND_AHEAD sc_is row KIND_HANGS
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_AROUND eq which REL_BEHIND
+ret
+end
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ret
+end
+target = md_row other
+if eq target NO_SLOT
+ret
+end
+if or not sc_is target KIND_AHEAD not ms_goes other
+ret
+end
+ms_no_ways line row
+i = md_find line k_do
+if ne i NO_SLOT
+md_value i
+if src_is get md 4 get md 5 ms_forward
+md_gone i
+end
+end
+end
+
+fn ms_colour line ulong row ulong to void
+note An animal has its own colours. Black or grey for it is only right when the wish says so.
+i = md_find line k_colour
+if or eq i NO_SLOT not or sc_is row KIND_FACE sc_is row KIND_HANGS
+ret
+end
+if or ck_people row eq row ROW_TOYBALLOON
+ret
+end
+who = ms_wish_row row
+if ne who 0
+if ne mr_at who 3 0
+ret
+end
+end
+md_value i
+c = sc_colour get md 4 get md 5
+if eq c NO_SLOT
+ret
+end
+least = 255.0f64
+most = 0.0f64
+for k ulong 3
+v = f64 and shr c mul 8 k 255
+least = fmin least v
+most = fmax most v
+end
+if lt sub most least 26.0f64
+md_gone i
+end
+end
+
 fn ms_way line ulong row ulong to void
 note What crosses the picture finds its own way, and what drives keeps to the road.
+if and or eq row 31 and ge row 105 le row 107 ms_has_ways line row
+note Numbers beside a road are a guess: what drives keeps to the road.
+for other ulong get md 2 bound 2001
+if and eq md_row other 16 eq md_find other k_name NO_SLOT
+ms_no_ways line row
+i = md_find line k_do
+if ne i NO_SLOT
+md_gone i
+end
+ms_add line k_do ms_forward
+break
+end
+end
+end
 i = md_find line k_do
 if eq i NO_SLOT
 ret
@@ -892,6 +1033,10 @@ row = md_row line
 if ne row NO_SLOT
 ms_loops line
 ms_size line row
+if ne get asked 1 0
+ms_company line row
+ms_colour line row
+end
 ms_way line row
 ms_candles line row
 if ne get asked 1 0
@@ -900,5 +1045,8 @@ end
 end
 ms_ground line
 ms_studio_time line
+end
+for line ulong lines bound 2001
+ms_empty_key line
 end
 end

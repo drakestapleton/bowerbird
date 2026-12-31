@@ -122,7 +122,11 @@ end
 for i ulong sc_things bound 4294967296
 rel = sc_num_of i T_REL
 t = sc_get i T_TARGET
-if or lt t 0.0f64 not or or eq rel REL_AROUND eq rel REL_BEHIND eq rel REL_ABOVE
+if lt t 0.0f64
+continue
+end
+pair = and eq rel REL_BESIDE and sc_is_thing i KIND_FACE sc_is_thing ulong t KIND_FACE
+if not or or pair eq rel REL_AROUND or eq rel REL_BEHIND eq rel REL_ABOVE
 continue
 end
 if not or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_HANGS

@@ -153,7 +153,11 @@ fn sc_settle_mood to void
 note Fill in what was left open: the time of day, the kind of sky and the ground.
 given = get sc_env ENV_GIVEN
 if eq and given 1 0
-if not or ne and given 2 0 or sc_outdoors and ne and given 16 0 and ne get sc_env ENV_GROUND 6 ne get sc_env ENV_GROUND 9
+lively = false
+for i ulong sc_things bound 4294967296
+lively = or lively and sc_is_thing i KIND_FACE not sc_furnished
+end
+if not or or lively ne and given 2 0 or sc_outdoors and ne and given 16 0 and ne get sc_env ENV_GROUND 6 ne get sc_env ENV_GROUND 9
 put sc_env ENV_TIME 4
 end
 if eq get sc_env ENV_SKY 5

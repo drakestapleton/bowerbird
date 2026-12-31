@@ -555,11 +555,93 @@ md_byte uchar add 48 rem u 10
 md_become i w
 end
 
+fn md_named_kind i ulong to void
+note front=robot name=happy means front=happy, and key robot name=happy 60 means key happy 60.
+j = md_next i
+if eq j NO_SLOT
+ret
+end
+if not md_key j k_name
+ret
+end
+md_value j
+p = get md 4
+n = get md 5
+if md_is_relation i
+if eq md_name_line p n get md_line i NO_SLOT
+ret
+end
+w = get md 1
+md_copy get md_at i md_equals i
+md_byte 61
+md_copy p n
+md_become i w
+md_gone j
+ret
+end
+put md_at i p
+put md_n i n
+md_gone j
+end
+
+fn md_member f ulong line ulong to void
+note bee count=3 and then bee 2 colour=black: that is one of the three, not one more.
+row = md_row line
+j = md_next f
+if or eq row NO_SLOT eq j NO_SLOT
+ret
+end
+if or ne md_equals j NO_SLOT not md_number_like get md_at j get md_n j
+ret
+end
+for other ulong get md 2 bound 2001
+if and ne other line eq md_row other row
+if eq md_find other k_count NO_SLOT
+continue
+end
+k = md_next j
+while ne k NO_SLOT bound 4096
+after = md_next k
+if and or md_key k k_colour or md_key k k_mood md_key k k_pose eq md_find other k_colour NO_SLOT
+put md_line k other
+end
+k = after
+end
+for m ulong get md 0 bound 4096
+if eq get md_line m line
+md_gone m
+end
+end
+ret
+end
+end
+end
+
 fn md_mend_key f ulong to void
 note key NAME FRAME. The two may stand the other way round, or as name=pip frame=40.
 a = md_next f
 if eq a NO_SLOT
 ret
+end
+if and eq md_equals a NO_SLOT not md_number_like get md_at a get md_n a
+md_named_kind a
+c = md_next a
+if ne c NO_SLOT
+d = md_next c
+if and ne d NO_SLOT and eq md_equals c NO_SLOT md_number_like get md_at c get md_n c
+if and eq md_equals d NO_SLOT md_number_like get md_at d get md_n d
+note key bee 2 60: the second bee at frame 60. The first one has no number.
+w = get md 1
+md_copy get md_at a get md_n a
+if not and eq get md_n c 1 eq get src_text get md_at c 49
+md_byte 45
+md_copy get md_at c get md_n c
+end
+md_become a w
+md_gone c
+end
+end
+end
 end
 b = md_next a
 if eq b NO_SLOT
@@ -1125,6 +1207,22 @@ end
 lines = get md 2
 if gt lines 2000
 ret false
+end
+for line ulong lines bound 2001
+f = md_first line
+if eq f NO_SLOT
+continue
+end
+if not md_is f word_key
+md_member f line
+i = md_first line
+while ne i NO_SLOT bound 4096
+if md_is_relation i
+md_named_kind i
+end
+i = md_next i
+end
+end
 end
 for line ulong lines bound 2001
 md_mend_line line

@@ -92,10 +92,15 @@ text mw_away "away|escapes|flees|"
 text mw_from "from|"
 text mw_ordinal "another|second|third|fourth|fifth|"
 text mw_one "one|"
-text mw_hold "holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|wears|wearing|"
+text mw_hold "holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|"
 text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|gives|picks|meets|greets|touches|feeds|smells|"
 text mw_hug "hugs|hugging|hug|kisses|kissing|"
 text mw_out "out|"
+text ms_hot "hot|basket|airship|ride|rides|riding|"
+note Two words that are one thing, and what it is here
+text mw_pairs "ice cream icecream|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
+text mw_only_with "with|wearing|wears|"
+text mw_and_so "while|as|"
 text mw_to "to|"
 text mw_stars "stars|"
 text mw_another "another|"
@@ -327,7 +332,7 @@ end
 
 fn match_verb p ulong n ulong to bool
 note Somebody does something with what is named next.
-who = get mt 1
+who = match_subject
 if or eq who 0 ne get mt 4 0
 ret false
 end
@@ -364,7 +369,12 @@ if or eq who 0 eq who i
 ret
 end
 row = mr_at i 0
+if ne k 2
+note "Finds a butterfly on a flower": there the flower is the place of the butterfly.
 mr_set i 22 who
+else
+put mt 3 i
+end
 if and eq k 4 sc_is row KIND_FACE
 note Two who hug stand next to each other with open arms.
 mr_set i 22 0
@@ -398,13 +408,23 @@ if and eq mr_at i 6 0 or and lt row 7 gt row 0 or and ge row 49 le row 55 or eq 
 mr_set i 6 REL_HELD
 mr_set i 7 who
 end
+if and gt mr_at who 1 1 ne mr_at i 19 0
+note Children with ice creams: as many as there are children
+mr_set i 1 mr_at who 1
+mr_set i 19 0
+end
 if and eq mr_at i 6 0 or eq row 1 or and ge row 119 le row 129 eq row 135
 mr_set i 6 REL_HELD
 mr_set i 7 who
 end
 end
 
-fn match_thing row ulong p ulong n ulong to void
+fn match_thing given ulong p ulong n ulong to void
+row = given
+if and eq row ROW_BALLOON not wish_says ms_hot
+note A balloon is a toy on a string, unless the wish speaks of a basket or of hot air.
+row = ROW_TOYBALLOON
+end
 note A thing was named. It takes what was waiting, and it may be the place for the things before it.
 rel = mr_at 0 6
 if and and eq row 19 or eq rel REL_ON eq get mt 5 REL_ON eq and get mt 2 7 0
@@ -442,6 +462,7 @@ note "The pond" that was named before
 match_target rel row add j 1
 act_seen add j 1
 match_object add j 1
+match_with add j 1
 match_goes_to add j 1
 match_forget
 ret
@@ -474,6 +495,7 @@ count = 9
 end
 mr_set i 1 count
 match_object i
+match_with i
 if and ne get mt 5 0 gt i 1
 note "On the table there is a cup": the place came first.
 mr_set i 6 match_fit get mt 5 mr_at 1 0
@@ -546,6 +568,14 @@ end
 
 fn match_word p ulong n ulong to void
 note One word of the wish.
+if and ne get mt 21 0 eq get mt 21 p
+note The second word of a pair
+put mt 21 0
+ret
+end
+if match_pair p n
+ret
+end
 things = get mt 1
 was = get mt 18
 put mt 18 0
@@ -583,6 +613,124 @@ for i ulong n bound 1024
 put missed add m i src_low add p i
 end
 put mt 9 add m n
+end
+
+fn match_pair p ulong n ulong to bool
+note Is this word and the next one together one thing?
+total = get src_n 0
+q = add add p n 1
+e = q
+while lt e total bound 40
+c = src_low e
+if not and ge c 97 le c 122
+break
+end
+e = add e 1
+end
+if le e q
+ret false
+end
+start = ulong 0
+for i ulong len mw_pairs bound 8192
+if ne get mw_pairs i 124
+continue
+end
+m = sub e p
+if eq src_low sub e 1 115
+note ice creams
+m = sub m 1
+end
+if and gt sub i start add m 1 eq get mw_pairs add start m 32
+same = true
+for j ulong m bound 80
+if ne get mw_pairs add start j src_low add p j
+same = false
+break
+end
+end
+if same
+for row ulong 200
+a = sc_column row TC_NAME
+z = sub sc_column_end a a
+if eq z 0
+break
+end
+if ne z sub sub i start add m 1
+continue
+end
+hit = true
+for j ulong z bound 80
+if ne get sc_table add a j get mw_pairs add add add start m 1 j
+hit = false
+break
+end
+end
+if hit
+put mt 8 0
+match_thing row q sub e q
+put mt 8 1
+put mt 21 q
+ret true
+end
+end
+end
+end
+start = add i 1
+end
+ret false
+end
+
+fn match_subject to ulong
+note Who does what is told next: the last thing, or whoever has it. "A wizard with a hat walks": the wizard walks.
+who = get mt 1
+if eq who 0
+ret 0
+end
+if sc_is mr_at who 0 KIND_FACE
+ret who
+end
+if ne mr_at who 22 0
+ret mr_at who 22
+end
+if or eq mr_at who 6 REL_HELD and eq mr_at who 6 REL_ON eq mr_at who 0 119
+ret mr_at who 7
+end
+ret who
+end
+
+fn match_with i ulong to void
+note A boy with a balloon has it in the hand, a boat with two people carries them, a witch with a hat wears it.
+who = get mt 20
+put mt 20 0
+if or or eq who 0 eq who i or ne mr_at i 6 0 eq get mt 1 who
+ret
+end
+row = mr_at i 0
+holder = mr_at who 0
+if sc_is holder KIND_FACE
+if eq row 119
+mr_set i 6 REL_ON
+mr_set i 7 who
+ret
+end
+put mt 16 who
+put mt 17 1
+match_object i
+ret
+end
+if or match_carries holder and ms_floor_only holder not ms_floor_only row
+mr_set i 6 REL_ON
+mr_set i 7 who
+end
+if ms_floor_only holder
+note A table with a lamp and a cup
+put mt 20 who
+end
+end
+
+fn match_carries row ulong to bool
+note What people ride in
+ret or or or eq row 32 eq row 109 eq row 36 or or eq row 12 eq row 13 eq row 133
 end
 
 fn match_opens row ulong to bool
@@ -641,6 +789,13 @@ ret false
 end
 
 fn match_way p ulong n ulong to bool
+if wish_has mw_only_with p n
+put mt 20 match_subject
+ret true
+end
+if or or ne match_relation p n 0 wish_has mw_and_so p n wish_has mw_go p n
+put mt 20 0
+end
 if match_ways_out p n
 ret true
 end
@@ -652,7 +807,7 @@ end
 ret match_setting p n
 end
 note Who goes where, and words that are a thing in one sentence and a deed in another.
-who = get mt 1
+who = match_subject
 if and and ne who 0 wish_has mw_it p n ne get mt 13 0
 if ne who 1
 match_goes_to 1
@@ -811,8 +966,8 @@ k = sc_pick_from mw_moves p n
 if ne k NO_SLOT
 k = rem k 9
 if and gt get mt 1 0 eq get mt 4 0
-if eq mr_at get mt 1 4 NO_SLOT
-mr_set get mt 1 4 k
+if eq mr_at match_subject 4 NO_SLOT
+mr_set match_subject 4 k
 end
 else
 mr_set 0 4 k
@@ -849,6 +1004,8 @@ put mt 16 0
 put mt 17 0
 put mt 18 0
 put mt 19 0
+put mt 20 0
+put mt 21 0
 put asked 2 0
 put asked 3 0
 match_forget
@@ -868,6 +1025,7 @@ end
 if eq c 44
 note A cat, a dog: two things.
 put mt 8 0
+put mt 20 0
 end
 if or eq c 46 eq c 59
 note A new sentence starts a new list.

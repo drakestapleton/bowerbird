@@ -208,7 +208,7 @@ ret false
 end
 end
 end
-ret and eq mr_at i 9 0 eq mr_at i 8 0
+ret eq mr_at i 9 0
 end
 
 fn ck_pair to bool
@@ -240,18 +240,29 @@ end
 ret true
 end
 
+fn ck_early j ulong cell ulong to bool
+note Does a key change this at the very start?
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if and and eq get ky q f64 j ne get ky add q cell 0.0f64 lt get ky add q K_FRAME 12.0f64
+ret true
+end
+end
+ret false
+end
+
 fn ck_any_word i ulong base ulong cell ulong value ulong to bool
-note Has one of the things for i this mood or pose, at the start or on a key?
+note Has one of the things for i this mood or pose, at the start or on a key? What comes at the very end is not seen.
 for j ulong sc_things bound 4294967296
 if ne get ck_of j i
 continue
 end
-if eq sc_num_of j base value
+if and eq sc_num_of j base value not ck_early j cell
 ret true
 end
 for k ulong get sc_at 5 bound 4294967296
 q = mul k KY
-if and eq get ky q f64 j eq ulong get ky add q cell value
+if and and eq get ky q f64 j eq ulong get ky add q cell value le get ky add q K_FRAME 90.0f64
 ret true
 end
 end
@@ -347,7 +358,7 @@ end
 
 fn ck_is_placed j ulong k ulong rel ulong f ulong to bool
 if eq rel REL_HELD
-ret or and eq sc_get j T_TARGET f64 k eq sc_num_of j T_REL rel and lt ck_way j k 0 fma 0.5f64 sc_wide k 0 0.3f64 lt ck_way j k 2 fma 0.5f64 sc_wide k 0 0.3f64
+ret or and eq sc_get j T_PARENT f64 k eq sc_num_of j T_REL rel and and ne sc_get j T_UPON f64 k lt ck_way j k 0 fma 0.5f64 sc_wide k 0 0.3f64 lt ck_way j k 2 fma 0.5f64 sc_wide k 0 0.3f64
 end
 note Is thing j where the word says, seen from thing k?
 declared = and eq sc_get j T_TARGET f64 k eq sc_num_of j T_REL rel
@@ -376,6 +387,10 @@ ret or declared and eq rel REL_AROUND lt ck_way j k f fma 0.5f64 add sc_wide j 0
 end
 if eq rel REL_ABOVE
 ret or declared gt seen_spot j f 2 fma 0.4f64 sc_wide k 1 seen_spot k f 2
+end
+if and eq rel REL_BESIDE and sc_is_thing j KIND_FACE sc_is_thing k KIND_FACE
+note Two who belong together are together at the end.
+ret lt ck_way j k 2 fma 0.5f64 add sc_wide j 0 sc_wide k 0 0.75f64
 end
 if eq rel REL_BESIDE
 if or eq sc_get j T_TARGET f64 k eq sc_get k T_TARGET f64 j
@@ -497,6 +512,9 @@ end
 
 
 fn ck_wish_ground to ulong
+if eq and get asked 0 4 0
+ret NO_SLOT
+end
 note The kind of ground that the wish names, NO_SLOT for none. A lake may be a pond or all of the ground.
 if wish_says ck_beaches
 ret 2
@@ -580,7 +598,7 @@ for k ulong sc_things bound 4294967296
 if eq get ck_of k i
 have = add have 1
 end
-if and eq get ck_of k 0 eq sc_num_of k T_ROW row
+if and eq get ck_of k 0 or eq sc_num_of k T_ROW row and ck_people row ck_people sc_num_of k T_ROW
 more = add more 1
 end
 end

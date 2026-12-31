@@ -22,6 +22,8 @@ const ENV_LOOK ulong 7
 const ENV_LOOK_N ulong 8
 const ENV_FRAME ulong 9
 const ENV_LINE ulong 10
+note One bit for each setting that the text gave
+const ENV_GIVEN ulong 11
 global sc_env ulong 16
 note Camera: 0 turn, 1 height in degrees, 2 zoom, and 3 to 5 say which of them were given
 global sc_cam f64 6
@@ -87,6 +89,9 @@ const T_PLACED ulong 101
 const T_HEADING ulong 102
 const T_SEAT ulong 103
 const T_WALK ulong 104
+const T_PARENT_YES ulong 105
+const T_YAW_NOW ulong 106
+const T_PLAIN ulong 107
 const REL_ON ulong 1
 const REL_UNDER ulong 2
 const REL_ABOVE ulong 3
@@ -1273,6 +1278,7 @@ end
 ret
 end
 put sc_env slot sc_choice list get word_at 0 get word_at 1
+put sc_env ENV_GIVEN or get sc_env ENV_GIVEN shl ulong 1 slot
 while sc_next_word bound 4294967296
 if sc_refused
 ret

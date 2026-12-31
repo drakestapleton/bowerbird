@@ -9,9 +9,10 @@ note Their bounds: low x, y, z and high x, y, z
 global near_box f64 6
 note A corner list while a triangle is cut to a patch
 global cut_p f64 64
-note The place that is being tried: x, y, z, then the patch of the feet: low x, low z, high x, high z
+note The place that is being tried: x, y, z, then the patch of the feet: low x, low z, high x, high z,
+note and how much of the feet must have ground below them
 global spot f64 8
-const NOTHING f64 -1000000.0f64
+const NOTHING f64 -1000000.0
 note How a thing goes down: on the highest point, with its roots down to the lowest, or onto the lowest floor
 const DROP_TOP ulong 0
 const DROP_ROOT ulong 1
@@ -20,7 +21,7 @@ const ROW_BALLOON ulong 35
 const ROW_BOAT ulong 32
 const ROW_FENCE ulong 26
 text no_stand "There is no place to stand on \""
-text no_stand_end "\" there. Leave out at=, or use smaller numbers."
+text no_stand_end "\" there. Leave outward at=, or use smaller numbers."
 text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
 text no_member "\" is outside the group. Things in a group are placed beside or on things of the same group."
 
@@ -52,8 +53,13 @@ end
 
 fn sc_load_piece p ulong q ulong outer ulong to void
 note Add the triangles of a piece, through one pose or two, to those at hand. outer is NO_SLOT for none.
+note Steam holds nothing up.
+if eq ulong get piece add mul PC p 4 MOVE_STEAM
+ret
+end
 slot = ulong get piece mul PC p
-if ne enlarge near_t mul 9 add get near_n 0 get nt slot 0
+r = enlarge near_t mul 9 add get near_n 0 get nt slot
+if ne r 0
 sc_no 0 no_memory
 ret
 end
@@ -437,6 +443,34 @@ ret y
 end
 
 note ---- Free places ----
+fn sc_blocked_from first_one ulong i ulong x f64 y f64 z f64 to bool
+note Does one of the triangles from first_one on reach into the box of i?
+for n ulong sub get near_n 0 first_one bound 4294967296
+met = true
+for k ulong 3
+p = x
+if eq k 1
+p = sub y sc_get i add T_BOX 1
+end
+if eq k 2
+p = z
+end
+q = add mul 9 add n first_one k
+a = get near_t q
+b = get near_t add q 3
+c = get near_t add q 6
+if or ge fmin a fmin b c sub add p sc_get i add T_BOX add k 3 0.003f64 le fmax a fmax b c add add p sc_get i add T_BOX k 0.003f64
+met = false
+break
+end
+end
+if met
+ret true
+end
+end
+ret false
+end
+
 fn sc_clash i ulong x f64 y f64 z f64 skip ulong to bool
 note Would the box of i, with its lowest point at y, cut into a thing that has its place already?
 base = sub y sc_get i add T_BOX 1
@@ -447,7 +481,15 @@ end
 if and sc_is_thing j KIND_LAND not sc_is_thing i KIND_LAND
 continue
 end
-if sc_boxes_meet i j x base z
+if not sc_boxes_meet i j x base z
+continue
+end
+note The boxes meet. Now its real triangles: a book may lie below the shade of a lamp.
+kept = get near_n 0
+sc_load j sc_get i T_GROUP
+met = sc_blocked_from kept i x y z
+put near_n 0 kept
+if met
 ret true
 end
 end
@@ -488,8 +530,8 @@ z = mul 0.5f64 add get spot 4 get spot 6
 if lt a 4
 u = get spot add 3 mul 2 and a 1
 v = get spot add 4 mul 2 shr a 1
-x = flerp x u 0.9f64
-z = flerp z v 0.9f64
+x = flerp x u get spot 7
+z = flerp z v get spot 7
 end
 h = sc_over x z
 if or eq h NOTHING lt h sub y slack
@@ -520,6 +562,28 @@ end
 ret not sc_clash i x y z t
 end
 
+fn sc_turn_on i ulong t ulong to f64
+note Several things on one table share its width: -0.5 for the left end, 0.5 for the right. 0 when it is alone.
+count = 0.0f64
+before = 0.0f64
+for j ulong sc_things bound 4294967296
+if or ne sc_get j T_TARGET f64 t sc_flag j T_AT
+continue
+end
+rel = sc_num_of j T_REL
+if or eq rel REL_ON eq rel REL_IN
+count = add count 1.0f64
+if lt j i
+before = add before 1.0f64
+end
+end
+end
+if lt count 1.5f64
+ret 0.0f64
+end
+ret sub div add before 0.5f64 count 0.5f64
+end
+
 fn sc_seat_x t ulong k ulong space f64 to f64
 note The favourite place on t. Groups and turned things without one use the middle of their box.
 if eq sc_num_of t T_ROW GROUP_ROW
@@ -544,13 +608,34 @@ end
 
 fn sc_find_on i ulong t ulong sx f64 sz f64 to bool
 note The free place on t that is nearest to sx, sz. When all of it is taken, on top of what is there.
+put spot 7 0.9f64
 if sc_try_on i t sx sz not sc_alone i t
 ret true
 end
-step = fmax 0.03f64 mul 0.3f64 fmax sc_wide i 0 sc_wide i 2
-for ring ulong 24
-r = mul step f64 add ring 1
-if gt r mul 1.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
+if sc_find_near i t sx sz
+ret true
+end
+note The feet may reach over the edge a little.
+put spot 7 0.45f64
+if sc_find_near i t sx sz
+put spot 7 0.9f64
+ret true
+end
+put spot 7 0.9f64
+for j ulong sc_things bound 4294967296
+if and sc_flag j T_PLACED eq sc_get j T_UPON f64 t
+sc_load j sc_get i T_GROUP
+end
+end
+ret sc_try_on i t sx sz false
+end
+
+fn sc_find_near i ulong t ulong sx f64 sz f64 to bool
+step = fmax 0.03f64 mul 0.2f64 fmin sc_wide i 0 sc_wide i 2
+limit = mul 1.1f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
+for lap ulong 40
+r = mul step f64 lap
+if gt r limit
 break
 end
 for k ulong 16
@@ -560,12 +645,7 @@ ret true
 end
 end
 end
-for j ulong sc_things bound 4294967296
-if and sc_flag j T_PLACED eq sc_get j T_UPON f64 t
-sc_load j sc_get i T_GROUP
-end
-end
-ret sc_try_on i t sx sz false
+ret false
 end
 
 fn sc_alone i ulong t ulong to bool
@@ -595,6 +675,7 @@ if not ok
 ok = sc_try_on i t u v false
 end
 else
+x = fma sc_turn_on i t mul 0.86f64 sub get near_box 3 get near_box 0 x
 ok = sc_find_on i t x z
 end
 if not ok
@@ -682,13 +763,15 @@ put box k get near_box k
 end
 gap = mul 0.13f64 sc_get i T_SPREAD
 base = get box 1
+x = 0.0f64
+z = 0.0f64
 for n ulong 60
-out = f64 n
+outward = f64 n
 if eq rel REL_BESIDE
-out = f64 div n 6
+outward = f64 div n 6
 end
-x = sc_edge i view box 0 sc_side_step rel n 0 gap out
-z = sc_edge i view box 2 sc_side_step rel n 1 gap out
+x = sc_edge i view box 0 sc_side_step rel n 0 gap outward
+z = sc_edge i view box 2 sc_side_step rel n 1 gap outward
 if sc_flag i T_AT
 x = add x sc_get i T_X
 z = add z sc_get i add T_X 2
@@ -704,47 +787,19 @@ end
 sc_same_floor i t x z
 end
 
-fn sc_edge i ulong box view f64 6 axis ulong way f64 gap f64 out f64 to f64
+fn sc_edge i ulong box view f64 6 axis ulong way f64 gap f64 outward f64 to f64
 note The coordinate that puts i against one side of the box, or in line with its middle.
 if gt fabs way 0.9f64
-step = mul out add sc_wide i axis gap
+step = mul outward add sc_wide i axis gap
 if gt way 0.0f64
 ret add sub add get box add axis 3 gap sc_get i add T_BOX axis step
 end
 ret sub sub sub get box axis gap sc_get i add T_BOX add axis 3 step
 end
 mid = mul 0.5f64 add get box axis get box add axis 3
-own = mul 0.5f64 add sc_get i add T_BOX axis sc_get i add T_BOX add axis 3
-part = mul way mul 0.5f64 add sub get box add axis 3 get box axis sc_wide i axis
-ret add sub mid own part
-end
-
-fn sc_blocked i ulong x f64 y f64 z f64 to bool
-note Does a part of the thing at hand reach into the box of i?
-for j ulong get near_n 0 bound 4294967296
-met = true
-for k ulong 3
-p = x
-if eq k 1
-p = sub y sc_get i add T_BOX 1
-end
-if eq k 2
-p = z
-end
-q = add mul 9 j k
-a = get near_t q
-b = get near_t add q 3
-c = get near_t add q 6
-if or ge fmin a fmin b c sub add p sc_get i add T_BOX add k 3 0.003f64 le fmax a fmax b c add add p sc_get i add T_BOX k 0.003f64
-met = false
-break
-end
-end
-if met
-ret true
-end
-end
-ret false
+mine = mul 0.5f64 add sc_get i add T_BOX axis sc_get i add T_BOX add axis 3
+lean = mul way mul 0.5f64 add sub get box add axis 3 get box axis sc_wide i axis
+ret add sub mid mine lean
 end
 
 fn sc_place_under i ulong t ulong to void
@@ -763,8 +818,8 @@ end
 wide = mul 0.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
 best_x = x
 best_z = add add z mul 0.5f64 sub get near_box 5 get near_box 2 mul 0.6f64 sc_wide i 2
-for ring ulong 20
-r = mul mul 0.05f64 wide f64 ring
+for lap ulong 20
+r = mul mul 0.05f64 wide f64 lap
 done = false
 for k ulong 12
 note 0, then 30 degrees left and right of the front, and so on
@@ -774,7 +829,7 @@ a = neg a
 end
 u = fma r fsin a x
 v = fma r fcos a z
-if not or sc_blocked i u floor_y v sc_clash i u floor_y v t
+if not or sc_blocked_from 0 i u floor_y v sc_clash i u floor_y v t
 best_x = u
 best_z = v
 done = true
@@ -823,10 +878,10 @@ x = mul 0.5f64 add get near_box 0 get near_box 3
 z = mul 0.5f64 add get near_box 2 get near_box 5
 r = mul 0.5f64 fmax sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
 n = sc_get i T_COUNT
-own = mul 0.62f64 fmax sc_wide i 0 sc_wide i 2
-r = add r add own 0.12f64
+mine = mul 0.62f64 fmax sc_wide i 0 sc_wide i 2
+r = add r add mine 0.12f64
 note Room for all of them next to each other
-r = fmax r div mul n mul 1.75f64 own TAU
+r = fmax r div mul n mul 1.75f64 mine TAU
 r = mul r mul sc_get i T_SPREAD sc_get i T_REACH
 a = div mul TAU sub sc_get i T_INDEX 0.5f64 n
 if eq n 1.0f64
@@ -867,6 +922,8 @@ note In the sky wide rather than deep
 pace = mul pace 1.35f64
 flat = 0.4f64
 end
+u = x
+v = z
 for try ulong 60
 m = fma f64 try 0.37f64 f64 k
 a = fma m 2.399963f64 0.6f64
@@ -950,6 +1007,8 @@ if gt sc_get i T_COUNT 1.0f64
 sc_scatter i 0.0f64 far
 ret
 end
+u = 0.0f64
+z = far
 for n ulong 400
 u = mul 0.25f64 f64 div add rem n 40 1 2
 if eq and n 1 1
@@ -968,6 +1027,7 @@ sc_settle i u z
 end
 
 fn sc_scatter_sky i ulong u f64 to void
+x = u
 for n ulong 40
 x = mul u add 1.0f64 mul 0.9f64 f64 div n 2
 if eq and n 1 1
@@ -1184,6 +1244,7 @@ note Places depend on turns, and turns on places when one thing faces another. T
 if not sc_check_members
 ret false
 end
+put spot 7 0.9f64
 for i ulong sc_things bound 4294967296
 sc_set i T_HEADING 0.0f64
 end

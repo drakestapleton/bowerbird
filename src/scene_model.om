@@ -6,9 +6,11 @@ global writer uchar 512
 note 0 letters in writer, 1 where the host begins, 2 its end, 3 the port, 4 where the path begins, 5 letters in it
 note 6 bytes in ask, 7 bytes in reply, 8 the first byte of its body, 9 the end of the answer, 10 the status
 note 11 seconds that all of it may take, 12 the time when it must be done, in nanoseconds, 13 why it failed
+note 14 the flag that keeps a closed connection from ending this program
 global net_at ulong 16
 global net_addr uchar 16
 global ask uchar *
+global mac_yes uchar 4
 global reply uchar 4260096
 note What goes over the wire passes through here.
 global wire uchar 65536
@@ -323,14 +325,19 @@ put net_addr 0 2
 put net_addr 1 0
 put net_addr 2 uchar shr get net_at 3 8
 put net_addr 3 uchar and get net_at 3 255
+put net_at 14 16384
 fd = socknew 2 526337 0
 if lt fd 0
 put net_addr 0 16
 put net_addr 1 2
+put net_at 14 0
 fd = socknew 2 1 0
-end
 if lt fd 0
 ret fd
+end
+note On a Mac the socket itself is told not to raise a signal.
+put mac_yes 0 1
+z = sockopt int fd 65535 4130 mac_yes 0 4
 end
 r = connect int fd net_addr 0 16
 if or eq r -115 eq r -36
@@ -365,7 +372,7 @@ end
 for i ulong m bound 65536
 put wire i get ask add p i
 end
-r = send fd wire 0 m 0
+r = send fd wire 0 m int get net_at 14
 if gt r 0
 p = add p ulong r
 continue

@@ -72,6 +72,7 @@ grep -q '^  cat: ' said.txt || fail "the list of things has no cat"
 # A count is limited by memory only: a large one is built, or refused in one sentence.
 printf 'flower count=400\n' > many.txt
 want 0 build many.omscene many.txt
+refuse 'flower count=100000\n' 'line 1: The scene is too large for the memory'
 if "$1/bowerbird-still" "$2/assets" new.omscene - 64 64 > a.ppm 2>/dev/null; then
   [ "$(wc -c < a.ppm | tr -d ' ')" = 12301 ] || fail "the picture of a built scene has the wrong size"
 else fail "a built scene cannot be drawn"; fi

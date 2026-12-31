@@ -323,6 +323,10 @@ sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
 "$OUT_DIR/test_scene"
 sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"
+{ printf 'target %s\n' "$target"; cat "$DIR/tests/fake_writer.om"; } | "$OMC" $CHIP --out "$OUT_DIR/fake_writer"
+if [ "$target" = "a64macos" ] && command -v codesign >/dev/null 2>&1; then codesign -s - -f "$OUT_DIR/fake_writer"; fi
+chmod +x "$OUT_DIR/fake_writer"
+sh "$DIR/tests/scene.sh" "$OUT_DIR/programs" "$OUT_DIR/fake_writer"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"

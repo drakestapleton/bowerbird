@@ -37,6 +37,8 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 42 | A clip or picture could not be read |
 | 43 | No captions in that file |
 | 50 | The scene text cannot be built. The message names the line |
+| 51 | No language model gave a scene that can be used, and the words name nothing that Bowerbird knows |
+| 52 | There is no scene text beside that project, so it cannot be changed with words |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

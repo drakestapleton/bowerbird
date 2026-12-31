@@ -21,7 +21,7 @@ grep -q "2 objects, with its movement of 4 seconds" "$d/said" || fail "saving pa
 has "$d/parts.glb" '"name":"Board","translation":[0,1,0],"rotation":[0,0,0,1],"scale":[1,1,1]'
 has "$d/parts.glb" '"name":"Card \"blue\"","translation":[4,1,0]'
 has "$d/parts.glb" '"max":[1,1,0],"min":[-1,-1,0]'
-has "$d/parts.glb" '"baseColorFactor":[0.05,0.1,0.9,1],"metallicFactor":0,"roughnessFactor":0.75'
+has "$d/parts.glb" '"baseColorFactor":[0.05,0.1,0.9,1],"metallicFactor":0.0875,"roughnessFactor":0.9125'
 has "$d/parts.glb" '"path":"translation"'
 has "$d/parts.glb" '"path":"rotation"'
 has "$d/parts.glb" '"COLOR_0":2'

@@ -36,6 +36,15 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 
 A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.
 
+## Film a model you already have
+
+```sh
+bowerbird open duck.glb duck.omscene size=2
+bowerbird shot duck.omscene duck.mp4 1080x1920 seconds=4 turn=30
+```
+
+`size=2` makes the longest side 2 metres, which suits the camera. [What is kept from a model](README.md#gltf-models).
+
 ## What makes a film easy to watch
 
 - Upright, 1080x1920, for a phone.

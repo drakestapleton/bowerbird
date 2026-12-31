@@ -51,7 +51,8 @@ text out_close_mesh "}]"
 text out_weights ",\"weights\":["
 text out_materials "],\"materials\":["
 text out_base "\"pbrMetallicRoughness\":{\"baseColorFactor\":["
-text out_metal ",1],\"metallicFactor\":0,\"roughnessFactor\":"
+text out_metal ",1],\"metallicFactor\":"
+text out_rough ",\"roughnessFactor\":"
 text out_skins "],\"skins\":["
 text out_back "{\"inverseBindMatrices\":"
 text out_joint_list ",\"joints\":["
@@ -1116,7 +1117,10 @@ for k ulong 3
 out_comma k
 out_float unit_clamp get mats add b k
 end
+note Metal is the shine and roughness is the rest: look_shine gives the same shine back.
 put_words out_metal
+out_float unit_clamp get mats add b 5
+put_words out_rough
 out_float unit_clamp sub 1.0f64 get mats add b 5
 out_byte 125
 out_byte 125

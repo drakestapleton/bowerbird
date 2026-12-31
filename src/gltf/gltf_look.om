@@ -269,15 +269,14 @@ b = add mul m 32 6
 ret gt add add get look b get look add b 1 get look add b 2 0.0f64
 end
 
-note The shine of a Bowerbird material: 1 is a mirror. Metal is shinier than its roughness says, because here only shine makes it look like metal.
+note The shine of a Bowerbird material: 1 is a mirror. The same rule as for .blend files. Clear parts shine like metal, because Bowerbird has no glass.
 fn look_shine m ulong to f64
 b = mul m 32
 if ne get look add b 12 0.0f64
 ret 0.0f64
 end
-smooth = sub 1.0f64 get look add b 5
-extra = mul 0.3f64 fmax get look add b 4 get look add b 9
-ret unit_clamp fma extra sub 1.0f64 smooth smooth
+bright = fmax get look add b 4 get look add b 9
+ret unit_clamp fma bright 0.65f64 mul sub 1.0f64 get look add b 5 0.35f64
 end
 
 note ---- one picture at a time ----

@@ -1,0 +1,84 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Writes examples/Glass.omscene on standard output: glass, polished metal and lamps, for the realistic look.
+note build.sh checks that the project in examples is still the one that this makes.
+text n_lens "Glass ball"
+text n_gold "Gold ball"
+text n_lamp "Warm lamp"
+text n_moon "Cool lamp"
+text n_ice "Frosted block"
+text n_shelf "Plinth"
+text n_chrome "Steel post"
+text n_pearl "Porcelain ball"
+
+fn named i ulong a view uchar * to void
+  for k ulong len a
+    put label_buf k get a k
+  end
+  set_label i len a
+end
+
+fn stretch i ulong x f64 y f64 z f64 to void
+  put axes mul i 5 x
+  put axes add mul i 5 1 y
+  put axes add mul i 5 2 z
+end
+
+fn main to int
+  reset_scene
+  r = reserve_slots 8
+  put art_mode 0 ulong 0
+  note Balls have a radius of 0.9 and stand on the stage at -1.
+  create_object 0 1 -0.55f64 -0.28f64 1.15f64 0.80f64 5
+  named 0 n_lens
+  set_surface 0 0.93f64 0.985f64 0.97f64 0.9f64
+  create_object 1 1 1.55f64 -0.10f64 0.15f64 1.0f64 2
+  named 1 n_gold
+  set_surface 1 1.0f64 0.77f64 0.34f64 0.9f64
+  create_object 2 1 -2.05f64 -0.64f64 0.95f64 0.40f64 0
+  named 2 n_lamp
+  set_surface 2 1.0f64 0.50f64 0.16f64 0.2f64
+  create_object 3 1 0.62f64 -0.73f64 1.75f64 0.30f64 0
+  named 3 n_moon
+  set_surface 3 0.35f64 0.62f64 1.0f64 0.2f64
+  create_object 4 0 -1.75f64 -0.24f64 -1.05f64 0.90f64 1
+  named 4 n_ice
+  set_surface 4 0.55f64 0.86f64 0.90f64 0.4f64
+  put tx 24 24.0f64
+  create_object 5 2 0.05f64 -0.61f64 -1.35f64 1.0f64 3
+  named 5 n_shelf
+  stretch 5 1.0f64 0.5f64 1.0f64
+  create_object 6 2 2.75f64 0.17f64 -1.35f64 0.45f64 4
+  named 6 n_chrome
+  stretch 6 1.0f64 3.3f64 1.0f64
+  create_object 7 1 0.05f64 0.41f64 -1.35f64 0.70f64 5
+  named 7 n_pearl
+  a = set_finish 0 FINISH_GLASS 1.0f64
+  b = set_finish 1 FINISH_METAL 0.93f64
+  c = set_finish 2 FINISH_GLOW 9.0f64
+  d = set_finish 3 FINISH_GLOW 7.0f64
+  e = set_finish 4 FINISH_GLASS 0.45f64
+  f = set_finish 6 FINISH_METAL 0.97f64
+  if not and and a and b c and d and e f
+    ret 1
+  end
+  put camera 0 -8.0f64
+  put camera 1 11.0f64
+  put camera 2 7.6f64
+  put camera 3 -0.22f64
+  put active 0 ulong 0
+  n = pack_scene
+  if eq n 0
+    ret 1
+  end
+  done = ulong 0
+  while lt done n bound 100000
+    r2 = write 1 project_bytes done sub n done
+    if le r2 0
+      ret 1
+    end
+    done = add done ulong r2
+  end
+  ret 0
+end

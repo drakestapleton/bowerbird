@@ -7,6 +7,7 @@ note V10 appends named groups and sparse memberships after each object's axis re
 note V11 adds spatial joints. V12 extends node and cloth modes. V13 adds interpolation.
 note V14 follows the graph count with the output socket, bend stiffness and mute flags.
 note V15 adds XYZ pose offsets after the first 251 words of each bone.
+note V16 ends each object with its finish, metal, glass or glow, and how much of it.
 text scene_magic "OMSCN015"
 global project_bytes uchar *
 global snapshot_words ulong *
@@ -217,6 +218,7 @@ advanced = false
 timing = false
 branches = false
 offsets = false
+put finish_used 0 0
 appearance = or ne get camera 4 0.0f64 or ne get camera 5 0.0f64 gt get camera 2 35.0f64
 if appearance
 extended = true
@@ -229,7 +231,10 @@ if custom_axes i
 spatial = true
 words = add words 610
 end
-if has_joint_offsets i
+if ne get finish i FINISH_NONE
+put finish_used 0 1
+end
+if or ne get finish_used 0 0 has_joint_offsets i
 offsets = true
 end
 if or offsets or ne get graph_output i 0 ne get cloth_bend i 0.0f64
@@ -315,6 +320,9 @@ end
 if branches
 words = add words add 2 get graph_size i
 end
+if ne get finish_used 0 0
+words = add words 2
+end
 if appearance
 words = add words add 2 add name_length i mul JOINT_WORDS get extensions i
 if eq get preset i CUSTOM_MAT
@@ -377,6 +385,9 @@ put project_version 0 ulong 14
 end
 if offsets
 put project_version 0 ulong 15
+end
+if ne get finish_used 0 0
+put project_version 0 ulong 16
 end
 if ne get snapshot_channel 0 0
 put snapshot_words sub get snapshot_channel 0 1 get project_version 0
@@ -449,6 +460,10 @@ end
 if timing
 write_word get tween_mode i
 end
+if ne get finish_used 0 0
+write_word get finish i
+write_word bitcast ulong get finish_amount i
+end
 end
 ret get project_cursor 0
 end
@@ -468,6 +483,7 @@ put nt i ulong 0
 put hidden i ulong 0
 clear_poses i
 clear_effects i
+clear_finish i
 put object_names mul i NAME_BYTES uchar 0
 end
 if eq typ EMPTY
@@ -581,6 +597,11 @@ if ne apply 0
 put tween_mode i mode
 end
 end
+if ge get project_version 0 16
+if eq read_finish i n apply 0
+ret 0
+end
+end
 if eq apply 0
 if eq reserve_slots add i 1 0
 ret 0
@@ -611,7 +632,7 @@ if or or lt tens uchar 48 gt tens uchar 49 or lt units uchar 48 gt units uchar 5
 ret 0
 end
 version = add mul sub ulong tens 48 10 sub ulong units 48
-if or eq version 0 gt version 15
+if or eq version 0 gt version 16
 ret 0
 end
 if and ge version 2 lt n 240

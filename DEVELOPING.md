@@ -22,6 +22,7 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 - `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep window calls in `studio_screen` and the files after it.
 - A film command calls `note_input` for every argument that names a file, `hash_inputs` once and `write_record` at the end. A new option that reads a file must call `note_input` too, or `check again` cannot find the file. Any other argument loses its folder in the record. The record's list of pictures and skies is `art_names`: keep it the same as what `load_art` reads.
 - `x264` gives other bytes with another number of threads. The record keeps the number, and `BOWERBIRD_THREADS` hands it to the second run.
+- The realistic look is in `src/path_*.om` and only `bowerbird-still` contains it. [docs/PATH.md](docs/PATH.md) explains it. `tools/look_words.om` reads its words for both programs. Tags 330 to 332 belong to its three materials in the Mesh menu.
 - `video_core.om` makes no host calls and compiles alone with `tests/test_video.om`. Keep the OpenCut notice with it.
 - `and` and `or` evaluate both operands. Guard an index with an outer `if` before reading.
 - A negative signed value converted to `ulong` traps. Use `bitcast ulong` to preserve bits.
@@ -45,6 +46,7 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 45 | No record beside the film, or it was changed or damaged |
 | 46 | The film, or a file it was made from, is not the one in the record |
 | 47 | Made again, the film is different |
+| 48 | A realistic picture could not be drawn: not enough memory |
 | 54 | Not a glTF model that can be read |
 | 55 | The model needs something Bowerbird does not have |
 | 70 to 72 | The system refused a program or a temporary file |
@@ -68,5 +70,6 @@ The writer picks the lowest version that preserves the scene. Older readers reje
 | 13 | Interpolation modes |
 | 14 | Graph output, muted nodes, cloth bending |
 | 15 | Bone offsets |
+| 16 | Metal, glass and glow |
 
 Build to a separate folder with `APP_OUT=/some/dir sh build.sh --app`. Never replace a running app.

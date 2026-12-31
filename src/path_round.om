@@ -1,0 +1,305 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Round things are stored as flat triangles. Before the realistic look draws them, every side that stands for a curve is split
+note and its middle moves out to the curve, until the corners are too small to see in the picture. Sharp edges stay sharp.
+note One entry for each side: which two corners, and where its middle goes.
+global er_key ulong *
+global er_out f32 *
+global er_size ulong 1
+note The new triangles of a round.
+global er_corner f32 *
+global er_move f32 *
+global er_facing f32 *
+global er_owner uint *
+global er_count ulong 1
+note The corners 0 to 2 and the middles 3 to 5 of the triangle at hand: place, movement, facing.
+global er_six f32 54
+global er_step f32 3
+
+fn corner_key p ulong to ulong
+  a = uint 7
+  for k ulong 3 unroll
+    x = bitcast uint int fma get pt_corner add p k 20000.0f32 0.5f32
+    a = mix_bits add x mul a uint 2654435761
+  end
+  b = mix_bits xor a uint 1779033703
+  ret or shl ulong a 32 ulong b
+end
+
+fn side_key t ulong s ulong to ulong
+  a = corner_key add mul t 9 mul s 3
+  b = corner_key add mul t 9 mul rem add s 1 3 3
+  k = add mul add a b ulong 11400714819323198485 xor a b
+  if eq k 0
+    ret 1
+  end
+  ret k
+end
+
+fn side_slot k ulong to ulong
+  h = and shr k 20 sub get er_size 0 1
+  while true bound 17179869184
+    v = get er_key h
+    if or eq v k eq v 0
+      ret h
+    end
+    h = and add h 1 sub get er_size 0 1
+  end
+  ret 0
+end
+
+note How far the middle of a side lies from the curve that its two ends stand for (the middle of Vlachos' curved triangle).
+fn side_step t ulong s ulong to void
+  a = add mul t 9 mul s 3
+  b = add mul t 9 mul rem add s 1 3 3
+  x = 0.0f32
+  y = 0.0f32
+  for k ulong 3 unroll
+    d = sub get pt_corner add b k get pt_corner add a k
+    x = fma d get pt_facing add a k x
+    y = fma neg d get pt_facing add b k y
+  end
+  for k ulong 3 unroll
+    put er_step k mul -0.125f32 fma x get pt_facing add a k mul y get pt_facing add b k
+  end
+end
+
+fn note_side t ulong s ulong to void
+  side_step t s
+  k = side_key t s
+  h = side_slot k
+  p = mul h 3
+  if eq get er_key h 0
+    put er_key h k
+    for j ulong 3 unroll
+      put er_out add p j get er_step j
+    end
+    ret
+  end
+  note The other side of the edge agrees on a smooth surface. At a sharp edge the middle has to lie on both curves.
+  far = 0.0f32
+  most = 0.0f32
+  for j ulong 3 unroll
+    a = get er_out add p j
+    b = get er_step j
+    d = sub a b
+    far = fma d d far
+    most = fma a a fma b b most
+  end
+  if gt far mul 0.1f32 most
+    for j ulong 3 unroll
+      put er_out add p j add get er_out add p j get er_step j
+    end
+  end
+end
+
+fn sides_of n ulong to bool
+  size = ulong 64
+  while lt size mul n 6 bound 40
+    size = mul size 2
+  end
+  a = enlarge er_key size
+  b = enlarge er_out mul size 3
+  if ne or a b 0
+    ret false
+  end
+  put er_size 0 size
+  for j ulong size bound 17179869184
+    put er_key j 0
+  end
+  for t ulong n bound 2147483647
+    for s ulong 3
+      note_side t s
+    end
+  end
+  ret true
+end
+
+note Does the side s bend enough to be seen? If so its middle goes into er_six.
+fn bent_side t ulong s ulong pixel f32 to bool
+  h = mul side_slot side_key t s 3
+  far = 0.0f32
+  bend = 0.0f32
+  for k ulong 3 unroll
+    a = mul 0.5f32 add get er_six add mul s 9 k get er_six add mul rem add s 1 3 9 k
+    d = get er_out add h k
+    put er_six add mul add s 3 9 k add a d
+    bend = fma d d bend
+    e = sub a get pc_view k
+    far = fma e e far
+  end
+  if le bend mul mul pixel pixel fmax far 0.01f32
+    ret false
+  end
+  l = 0.0f32
+  for k ulong 6 unroll
+    a = add get er_six add mul s 9 add k 3 get er_six add mul rem add s 1 3 9 add k 3
+    put er_six add mul add s 3 9 add k 3 mul 0.5f32 a
+    if ge k 3
+      l = fma a a l
+    end
+  end
+  l = div 1.0f32 fsqrt fmax l 1.0e-20f32
+  for k ulong 3 unroll
+    p = add mul add s 3 9 add k 6
+    put er_six p mul mul 2.0f32 l get er_six p
+  end
+  ret true
+end
+
+fn give_triangle owner uint a ulong b ulong c ulong to void
+  n = get er_count 0
+  put er_count 0 add n 1
+  put er_owner n owner
+  for j ulong 3 unroll
+    from = a
+    if eq j 1
+      from = b
+    end
+    if eq j 2
+      from = c
+    end
+    for k ulong 3 unroll
+      p = add mul n 9 add mul j 3 k
+      put er_corner p get er_six add mul from 9 k
+      put er_move p get er_six add mul from 9 add k 3
+      put er_facing p get er_six add mul from 9 add k 6
+    end
+  end
+end
+
+fn split_triangle t ulong pixel f32 to void
+  for c ulong 3 unroll
+    for k ulong 3 unroll
+      p = add mul t 9 add mul c 3 k
+      put er_six add mul c 9 k get pt_corner p
+      put er_six add mul c 9 add k 3 get pt_move p
+      put er_six add mul c 9 add k 6 get pt_facing p
+    end
+  end
+  a = bent_side t 0 pixel
+  b = bent_side t 1 pixel
+  c = bent_side t 2 pixel
+  o = get pt_owner t
+  if and a and b c
+    give_triangle o 0 3 5
+    give_triangle o 3 1 4
+    give_triangle o 5 4 2
+    give_triangle o 3 4 5
+    ret
+  end
+  if not or a or b c
+    give_triangle o 0 1 2
+    ret
+  end
+  note Turn the triangle so that one case serves three.
+  first = ulong 0
+  if and not a b
+    first = 1
+  end
+  if and c not and a b
+    first = 2
+    if and b c
+      first = 1
+    end
+  end
+  p = first
+  q = rem add first 1 3
+  r = rem add first 2 3
+  next = or or and eq q 0 a and eq q 1 b and eq q 2 c
+  if next
+    give_triangle o add p 3 q add q 3
+    give_triangle o add p 3 add q 3 r
+    give_triangle o p add p 3 r
+  else
+    give_triangle o p add p 3 r
+    give_triangle o add p 3 q r
+  end
+end
+
+fn round_room n ulong to bool
+  a = enlarge er_corner mul n 36
+  b = enlarge er_move mul n 36
+  c = enlarge er_facing mul n 36
+  d = enlarge er_owner mul n 4
+  ret eq or or a b or c d 0
+end
+
+fn take_back n ulong to bool
+  a = enlarge pt_corner mul n 9
+  b = enlarge pt_move mul n 9
+  c = enlarge pt_facing mul n 9
+  d = enlarge pt_owner n
+  if ne or or a b or c d 0
+    ret false
+  end
+  for j ulong mul n 9 bound 19327352832
+    put pt_corner j get er_corner j
+    put pt_move j get er_move j
+    put pt_facing j get er_facing j
+  end
+  for j ulong n bound 2147483647
+    put pt_owner j get er_owner j
+  end
+  ret true
+end
+
+note Give back how many triangles there are now, 0 when memory ran out. pixel is the size of a pixel at distance 1.
+fn round_scene n ulong pixel f32 to ulong
+  now = n
+  for round ulong 5
+    if or not round_room now not sides_of now
+      ret 0
+    end
+    put er_count 0 0
+    for t ulong now bound 2147483647
+      split_triangle t pixel
+    end
+    after = get er_count 0
+    if eq after now
+      break
+    end
+    if not take_back after
+      ret 0
+    end
+    now = after
+  end
+  ret now
+end
+
+note Take over the scene that rebuild made. pixel is the size of a pixel at distance 1. False when there is no memory for it.
+fn take_scene share f32 pixel f32 to bool
+  vc = get counts 0
+  tc = get counts 1
+  a = enlarge pt_corner mul fmax_count tc 1 9
+  b = enlarge pt_move mul fmax_count tc 1 9
+  c = enlarge pt_facing mul fmax_count tc 1 9
+  d = enlarge pt_owner fmax_count tc 1
+  e = enlarge pt_made mul slot_count PM
+  if ne or or or a b or c d e 0
+    ret false
+  end
+  put pt_glass 0 0
+  for i ulong slot_count bound 4294967295
+    if ne get kind i EMPTY
+      made_of i
+    end
+  end
+  for t ulong tc bound 2147483647
+    put pt_owner t uint get tri_owner t
+  end
+  moves = copy_corners tc share
+  if gt tc 0
+    if not face_corners vc tc
+      ret false
+    end
+    tc = round_scene tc mul 0.2f32 pixel
+    if eq tc 0
+      ret false
+    end
+  end
+  if not find_lamps tc
+    ret false
+  end
+  ret build_tree tc moves
+end

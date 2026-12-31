@@ -83,6 +83,18 @@ for name in push-in pull-out rise orbit slide reveal; do
 done
 [ "$(sort -u firsts.txt | wc -l | tr -d ' ')" = 6 ] || fail "two moves begin with the same picture"
 
+# In the realistic look a moving camera blurs, but never across a cut: the picture before it is as sharp as with a camera that stands still.
+real() { "$S" assets "$P" - 96 64 14 99 15 360 100 "$1" light=real samples=4 blur=100; }
+real '0 turn=0
+0.5 cut turn=120' > before-cut.rgb
+real '0 turn=0' > no-cut.rgb
+real '0 turn=0
+0.4 turn=0
+0.5 straight turn=20' > no-cut-moving.rgb
+[ "$(wc -c < before-cut.rgb | tr -d ' ')" = 18432 ] || fail "no realistic picture with a planned camera"
+cmp before-cut.rgb no-cut.rgb || fail "two views mix at a cut in the realistic look"
+! cmp -s no-cut-moving.rgb no-cut.rgb || fail "a planned camera does not move in the realistic look"
+
 # The record beside a film knows the camera file, by name only.
 want 0 "Yes" "$B" check all.mp4
 grep -q 'word camera=move.txt' all.mp4.record || fail "the camera file is not in the record"

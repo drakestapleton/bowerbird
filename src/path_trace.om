@@ -1,0 +1,721 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One path of light, followed backwards from the camera: what it meets, the light that reaches each place, and where it goes on.
+note What the noise filter needs from the first surface that is not a mirror: color 0, direction 3, distance 6, brightness of the sample 7.
+global pc_guide f32 8
+note 0 the longest path, 1 the brightest a sample may add after the first bounce (0 for no limit), 2 1 without the floor,
+note 3 1 once the path has met a matte place, 4 1 when anything moves while the shutter is open,
+note 5 where the stage begins to melt away, 6 one over the way until it is gone, 7 1 when it is the sea
+global pc_rule f32 8
+note The camera at the moment of the ray.
+global pc_now f32 12
+global pc_grain f32 1
+
+fn floor_solid x f32 z f32 to f32
+note The stage is a round floor that melts into what is behind it.
+  if ne get pc_rule 2 0.0f32
+    ret 0.0f32
+  end
+  t = hold32 mul sub fsqrt fma x x mul z z get pc_rule 5 get pc_rule 6 0.0f32 1.0f32
+  ret sub 1.0f32 mul mul t t sub 3.0f32 mul 2.0f32 t
+end
+
+fn camera_ray x ulong y ulong wide ulong high ulong to void
+  next_pair
+  note Each sample is spread over a little more than one pixel, more often near its middle.
+  a = tent_share get pr_pair 0
+  b = tent_share get pr_pair 1
+  u = sub mul 2.0f32 div add f32 x add 0.5f32 a f32 wide 1.0f32
+  v = sub 1.0f32 mul 2.0f32 div add f32 y add 0.5f32 b f32 high
+  u = mul u mul get pc_view 24 get pc_view 25
+  v = mul v get pc_view 24
+  lx = 0.0f32
+  ly = 0.0f32
+  if ne get pc_rule 4 0.0f32
+    next_pair
+    put pt_ray 6 get pr_pair 0
+    for k ulong 12
+      put pc_now k fma get pt_ray 6 get pc_view add k 12 get pc_view k
+    end
+  end
+  if gt get pc_view 26 0.0f32
+    next_pair
+    r = mul fsqrt get pr_pair 0 get pc_view 26
+    turn_of get pr_pair 1
+    lx = mul r get pr_turn 0
+    ly = mul r get pr_turn 1
+  end
+  far = get pc_view 27
+  u = sub mul u far lx
+  v = sub mul v far ly
+  l = 0.0f32
+  for k ulong 3 unroll
+    place = get pc_now k
+    ahead = get pc_now add k 3
+    right = get pc_now add k 6
+    up = get pc_now add k 9
+    d = fma ahead far fma right u mul up v
+    put pt_ray k fma right lx fma up ly place
+    put pt_ray add k 3 d
+    l = fma d d l
+  end
+  l = div 1.0f32 fsqrt l
+  for k ulong 3
+    put pt_ray add k 3 mul l get pt_ray add k 3
+  end
+end
+
+fn tent_share u f32 to f32
+  a = sub mul 2.0f32 u 1.0f32
+  if lt a 0.0f32
+    ret mul 0.9f32 sub fsqrt add 1.0f32 a 1.0f32
+  end
+  ret mul 0.9f32 sub 1.0f32 fsqrt sub 1.0f32 a
+end
+
+note ---- What was met ----
+note 0 a surface: 1 a triangle, 2 the floor. 1 the object. 2 1 when seen from inside
+global pc_met ulong 4
+global pc_corner f32 9
+
+fn corner_at t ulong to void
+note The corners of the triangle at the moment of the ray.
+  w = get pt_ray 6
+  if eq get pt_size 1 0
+    w = 0.0f32
+  end
+  for k ulong 9 unroll
+    put pc_corner k fma w get pt_move add mul t 9 k get pt_corner add mul t 9 k
+  end
+end
+
+fn meet_triangle to void
+  t = get pt_met 0
+  corner_at t
+  put pc_met 0 1
+  put pc_met 1 ulong get pt_owner t
+  u = get pt_hit 1
+  v = get pt_hit 2
+  w = sub 1.0f32 add u v
+  for k ulong 3 unroll
+    a = get pc_corner k
+    b = get pc_corner add k 3
+    c = get pc_corner add k 6
+    put ps add PS_P k fma w a fma u b mul v c
+    put ps add PS_X k sub b a
+    put ps add PS_Y k sub c a
+    p = add mul t 9 k
+    a = get pt_facing p
+    b = get pt_facing add p 3
+    c = get pt_facing add p 6
+    put ps add PS_N k fma w a fma u b mul v c
+  end
+  a = get ps PS_X
+  b = get ps add PS_X 1
+  c = get ps add PS_X 2
+  x = get ps PS_Y
+  y = get ps add PS_Y 1
+  z = get ps add PS_Y 2
+  set3 PS_G sub mul b z mul c y sub mul c x mul a z sub mul a y mul b x
+  unit3 PS_G
+  unit3 PS_N
+  if lt dot3 PS_G PS_N 0.0f32
+    note The corners know the outside better than the order of the corners does.
+    set3 PS_G neg get ps PS_G neg get ps add PS_G 1 neg get ps add PS_G 2
+  end
+  put pc_met 2 0
+  if lt dot3 PS_G PS_W 0.0f32
+    put pc_met 2 1
+    set3 PS_G neg get ps PS_G neg get ps add PS_G 1 neg get ps add PS_G 2
+    set3 PS_N neg get ps PS_N neg get ps add PS_N 1 neg get ps add PS_N 2
+  end
+  c = dot3 PS_N PS_W
+  if lt c 0.002f32
+    note A smooth direction must not face away from the viewer.
+    c = sub 0.002f32 c
+    set3 PS_N fma c get ps PS_W get ps PS_N fma c get ps add PS_W 1 get ps add PS_N 1 fma c get ps add PS_W 2 get ps add PS_N 2
+    unit3 PS_N
+  end
+end
+
+fn lift_place t ulong to void
+note Large triangles under a smooth shade would shade themselves in steps. Start from the round surface that they stand for (Hanika).
+  x = 0.0f32
+  y = 0.0f32
+  z = 0.0f32
+  for c ulong 3
+    w = get pt_hit c
+    if eq c 0
+      w = sub 1.0f32 add get pt_hit 1 get pt_hit 2
+    end
+    p = mul c 3
+    q = add mul t 9 p
+    dx = sub get ps PS_P get pc_corner p
+    dy = sub get ps add PS_P 1 get pc_corner add p 1
+    dz = sub get ps add PS_P 2 get pc_corner add p 2
+    d = fmin 0.0f32 fma dx get pt_facing q fma dy get pt_facing add q 1 mul dz get pt_facing add q 2
+    d = neg mul w d
+    x = fma d get pt_facing q x
+    y = fma d get pt_facing add q 1 y
+    z = fma d get pt_facing add q 2 z
+  end
+  set3 PS_P add x get ps PS_P add y get ps add PS_P 1 add z get ps add PS_P 2
+end
+
+fn step_off side f32 to void
+note Leave the surface by a hair, so that the next ray does not meet it again.
+  far = fmax fabs get ps PS_P fmax fabs get ps add PS_P 1 fabs get ps add PS_P 2
+  e = mul side mul 0.00004f32 add 1.0f32 far
+  for k ulong 3 unroll
+    put pt_ray k fma e get ps add PS_G k get ps add PS_P k
+  end
+end
+
+note ---- What it is made of ----
+note ---- The sea ----
+note Nine small waves that cross each other. Each: how fast it changes along x, along z and in time, and how steep it is.
+global pc_wave f32 36
+global pc_when f32 1
+
+fn ready_sea when f32 to void
+  put pc_when 0 when
+  for j ulong 9
+    size = mul 0.42f32 two_to mul 0.42f32 f32 j
+    note The wind blows them mostly one way.
+    turn_of add 0.02f32 mul 0.080f32 f32 rem mul j 5 9
+    p = mul j 4
+    put pc_wave p mul size get pr_turn 0
+    put pc_wave add p 1 mul size get pr_turn 1
+    put pc_wave add p 2 mul 0.42f32 fsqrt size
+    put pc_wave add p 3 mul 0.034f32 two_to mul -0.06f32 f32 j
+  end
+end
+
+fn load_sea to void
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  a = 0.0f32
+  b = 0.0f32
+  for j ulong 9
+    p = mul j 4
+    u = fma x get pc_wave p fma z get pc_wave add p 1 fma get pc_when 0 get pc_wave add p 2 mul 0.37f32 f32 j
+    turn_of sub u floor_of u
+    c = mul get pr_turn 0 get pc_wave add p 3
+    l = div 1.0f32 fmax 0.01f32 two_to mul 0.42f32 f32 j
+    a = fma mul c l mul 2.38f32 get pc_wave p a
+    b = fma mul c l mul 2.38f32 get pc_wave add p 1 b
+  end
+  set3 PS_N neg a 1.0f32 neg b
+  unit3 PS_N
+  put pf 0 0.010f32
+  put pf 1 0.030f32
+  put pf 2 0.042f32
+  put pf 3 0.0f32
+  put pf 4 0.006f32
+  put pf 5 0.0f32
+  put pf 17 0.02f32
+end
+
+fn load_floor to void
+  if ne get pc_rule 7 0.0f32
+    load_sea
+    ret
+  end
+  note The stage is brightest in its middle.
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  s = div 1.0f32 fma 0.022f32 fma x x mul z z 1.0f32
+  for k ulong 3
+    put pf k mul s get pk_stage add k 6
+  end
+  put pf 3 0.0f32
+  r = get pk_stage 11
+  put pf 4 mul r r
+  put pf 5 0.0f32
+  put pf 17 0.04f32
+end
+
+fn load_surface i ulong to void
+  p = mul i PM
+  for k ulong 7 unroll
+    put pf k get pt_made add p k
+  end
+  n = get pt_made add p PM_BEND
+  n = div sub n 1.0f32 add n 1.0f32
+  put pf 17 mul n n
+  if ne get pt_made add p PM_GRAIN 0.0f32
+    brush_metal i
+  end
+  if ne get pc_rule 3 0.0f32
+    note Seen from a matte place, a polished one is a little less polished. Without this, a lamp in a ball throws single bright specks.
+    put pf 4 fmax get pf 4 0.09f32
+    put pf 6 fmax get pf 6 0.09f32
+  end
+end
+
+note Brushed metal takes its fine lines from the same picture as the quick look.
+fn brush_metal i ulong to void
+  p = mul i 5
+  x = sub f64 get ps PS_P get tx p
+  y = sub f64 get ps add PS_P 1 get tx add p 1
+  z = sub f64 get ps add PS_P 2 get tx add p 2
+  p = mul i 9
+  a = texture_axis p x y z
+  b = texture_axis add p 3 x y z
+  c = texture_axis add p 6 x y z
+  q = mul 512 and ulong mul 290.0f64 fabs fma a 0.32f64 b 511
+  r = and ulong mul 290.0f64 fabs fma c 0.71f64 a 511
+  g = mul f32 get metal_grain add q r 0.00392156863f32
+  rough = mul get pf 4 fma g 0.9f32 0.55f32
+  put pf 4 rough
+  for k ulong 3
+    put pf k mul get pf k fma g 0.16f32 0.86f32
+  end
+end
+
+note ---- Light ----
+fn add_light share f32 bounce ulong to void
+note Add pk_rgb, times what is left of the path, times share. A single sample may not outshine the picture.
+  a = mul share mul get ps PS_T get pk_rgb 0
+  b = mul share mul get ps add PS_T 1 get pk_rgb 1
+  c = mul share mul get ps add PS_T 2 get pk_rgb 2
+  most = get pc_rule 1
+  if and gt most 0.0f32 gt bounce 0
+    l = fmax a fmax b c
+    if gt l most
+      s = div most l
+      a = mul a s
+      b = mul b s
+      c = mul c s
+    end
+  end
+  set3 PS_L add a get ps PS_L add b get ps add PS_L 1 add c get ps add PS_L 2
+end
+
+fn even_odds a f32 b f32 to f32
+note How far to trust the way that had chance a, when the other way had chance b (Veach).
+  s = mul a a
+  ret div s fmax 1.0e-20f32 fma b b s
+end
+
+fn chance_of_sky to f32
+  if eq get pl_count 0 0
+    ret 1.0f32
+  end
+  if le get pk_sum 1 0.0f32
+    ret 0.0f32
+  end
+  ret 0.5f32
+end
+
+global pc_lamp f32 8
+note Choose a place on something that glows. Its direction goes into pt_ray 3 to 5, distance into 7, color into pk_rgb. Gives the chance.
+fn pick_lamp which f32 u f32 v f32 to f32
+  lo = ulong 0
+  hi = get pl_count 0
+  while lt add lo 1 hi bound 40
+    mid = shr add lo hi 1
+    if le get pl_sum mid which
+      lo = mid
+    else
+      hi = mid
+    end
+  end
+  t = ulong get pl_tri lo
+  corner_at t
+  r = fsqrt u
+  b = mul r sub 1.0f32 v
+  c = mul r v
+  a = sub 1.0f32 r
+  s = 0.0f32
+  for k ulong 3 unroll
+    x = get pc_corner k
+    y = get pc_corner add k 3
+    z = get pc_corner add k 6
+    d = sub fma a x fma b y mul c z get pt_ray k
+    put pc_lamp k sub y x
+    put pc_lamp add k 3 sub z x
+    put pt_ray add k 3 d
+    s = fma d d s
+  end
+  far = fsqrt s
+  for k ulong 3 unroll
+    put pt_ray add k 3 div get pt_ray add k 3 far
+  end
+  put pt_ray 7 mul far 0.9995f32
+  p = add mul PM ulong get pt_owner t PM_GLOW
+  for k ulong 3 unroll
+    put pk_rgb k get pt_made add p k
+  end
+  ret lamp_chance s
+end
+
+note The chance, per part of the sphere, that pick_lamp takes a place at a distance whose square is s. pc_lamp holds two sides.
+fn lamp_chance s f32 to f32
+  x = sub mul get pc_lamp 1 get pc_lamp 5 mul get pc_lamp 2 get pc_lamp 4
+  y = sub mul get pc_lamp 2 get pc_lamp 3 mul get pc_lamp 0 get pc_lamp 5
+  z = sub mul get pc_lamp 0 get pc_lamp 4 mul get pc_lamp 1 get pc_lamp 3
+  c = fabs fma x get pt_ray 3 fma y get pt_ray 4 mul z get pt_ray 5
+  c = div c fsqrt fmax 1.0e-20f32 fma x x fma y y mul z z
+  l = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
+  ret div mul l s fmax 1.0e-20f32 mul c get pl_total 0
+end
+
+fn light_here bounce ulong to void
+note Light that comes straight from the sky or from something that glows.
+  sky = chance_of_sky
+  which = 0.0f32
+  if lt sky 1.0f32
+    next_pair
+    which = get pr_pair 0
+  end
+  next_pair
+  step_off 1.0f32
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+  end
+  chance = 0.0f32
+  if lt which sky
+    pick_sky get pr_pair 0 get pr_pair 1
+    for k ulong 3 unroll
+      put pt_ray add k 3 get pk_pick k
+      put pk_rgb k get pk_pick add k 3
+    end
+    put pt_ray 7 PT_BIG
+    chance = mul sky get pk_pick 6
+  else
+    chance = pick_lamp div sub which sky fmax 1.0e-6f32 sub 1.0f32 sky get pr_pair 0 get pr_pair 1
+    chance = mul chance sub 1.0f32 sky
+  end
+  if le chance 0.0f32
+    ret
+  end
+  light_arrives chance bounce
+end
+
+fn light_arrives chance f32 bounce ulong to void
+  set3 PS_H get pt_ray 3 get pt_ray 4 get pt_ray 5
+  if le dot3 PS_H PS_G 0.0f32
+    ret
+  end
+  to_surface PS_H PS_IN
+  weigh_surface
+  if le get ps PS_CHANCE 0.0f32
+    ret
+  end
+  if way_blocked
+    ret
+  end
+  s = div even_odds chance get ps PS_CHANCE chance
+  y = get pt_ray 4
+  if lt y 0.0f32
+    note A light below the horizon shines through the stage only where the stage has melted.
+    d = div add get pt_ray 1 1.0f32 neg y
+    if and gt d 0.0f32 lt d get pt_ray 7
+      s = mul s sub 1.0f32 floor_solid fma d get pt_ray 3 get pt_ray 0 fma d get pt_ray 5 get pt_ray 2
+    end
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul get pt_pass k mul get pk_rgb k get ps add PS_F k
+  end
+  add_light s bounce
+end
+
+note ---- Following the path ----
+note The path left the scene. last is the chance of its direction, 0 after a mirror or straight from the camera.
+fn leave_scene bounce ulong last f32 share f32 to void
+  x = get pt_ray 3
+  y = get pt_ray 4
+  z = get pt_ray 5
+  if eq last 0.0f32
+    if eq bounce 0
+      backdrop_seen x y z
+    else
+      sky_seen x y z
+    end
+    add_light share 0
+    ret
+  end
+  chance = mul chance_of_sky sky_cell x y z
+  if gt last 20.0f32
+    note Polished metal shows the sky itself, not the cells of the map.
+    sky_seen x y z
+  end
+  add_light mul share even_odds last chance bounce
+end
+
+fn meet_glow i ulong bounce ulong last f32 to void
+  p = add mul i PM PM_GLOW
+  for k ulong 3 unroll
+    put pk_rgb k get pt_made add p k
+  end
+  if eq last 0.0f32
+    add_light 1.0f32 0
+    ret
+  end
+  for k ulong 3 unroll
+    x = get pc_corner k
+    put pc_lamp k sub get pc_corner add k 3 x
+    put pc_lamp add k 3 sub get pc_corner add k 6 x
+  end
+  t = get pt_hit 0
+  chance = mul sub 1.0f32 chance_of_sky lamp_chance mul t t
+  add_light even_odds last chance bounce
+end
+
+fn weaken s f32 to void
+  set3 PS_T mul s get ps PS_T mul s get ps add PS_T 1 mul s get ps add PS_T 2
+end
+
+note Glass: some light turns back, the rest goes through and bends. Both are sharp, or a little spread when the glass is frosted.
+fn pass_glass i ulong bounce ulong u f32 which f32 v f32 to void
+  p = mul i PM
+  inside = ne get pc_met 2 0
+  if inside
+    t = get pt_hit 0
+    for k ulong 3 unroll
+      put ps add PS_T k mul get ps add PS_T k two_to mul -1.44269504f32 mul t get pt_made add add p PM_TAKES k
+    end
+  end
+  n = get pt_made add p PM_BEND
+  if inside
+    n = div 1.0f32 n
+  end
+  along_surface
+  to_surface PS_W PS_OUT
+  rough = get pt_made add p PM_ROUGH
+  set3 PS_H 0.0f32 0.0f32 1.0f32
+  if gt rough 0.001f32
+    pick_mirror rough u v
+  end
+  c = dot3 PS_OUT PS_H
+  back = glass_gives c n
+  s = 0.0f32
+  side = 1.0f32
+  turns = back
+  if and eq bounce 0 lt back 0.2f32
+    note Few rays would turn back at the first wall, and a lamp mirrored there would be a handful of dots. Send more, each worth less.
+    turns = 0.2f32
+  end
+  if lt which turns
+    c = mul 2.0f32 c
+    weaken div back turns
+    s = -1.0f32
+  else
+    weaken div sub 1.0f32 back fmax 1.0e-6f32 sub 1.0f32 turns
+    note Snell: the part along the surface shrinks by the same number by which the glass bends light.
+    s = div -1.0f32 n
+    c = sub mul div 1.0f32 n c get pr_far 0
+    side = -1.0f32
+  end
+  x = fma s get ps PS_OUT mul c get ps PS_H
+  y = fma s get ps add PS_OUT 1 mul c get ps add PS_H 1
+  z = fma s get ps add PS_OUT 2 mul c get ps add PS_H 2
+  if le mul z side 0.0f32
+    note A frosted corner sent the light into its neighbor. After more turns it leaves on the side it was going to: mirror it there.
+    z = neg z
+  end
+  z = mul side fmax 0.001f32 fabs z
+  set3 PS_IN x y z
+  step_off side
+  from_surface PS_IN PS_IN
+end
+
+fn keep_guide to void
+note Remember the first surface that is not a mirror, seen through the mirrors and glass before it.
+  for k ulong 3 unroll
+    c = fma sub 1.0f32 get pf 12 fma get pf k 0.96f32 0.04f32 get pf 12
+    put pc_guide k fmax 0.02f32 mul c get ps add PS_T k
+    put pc_guide add k 3 get ps add PS_N k
+  end
+end
+
+fn frosted_guide to void
+note What is behind frosted glass is a blur, so the filter should follow the glass itself.
+  for k ulong 3 unroll
+    put pc_guide k fmax 0.02f32 mul 0.8f32 get ps add PS_T k
+    put pc_guide add k 3 get ps add PS_N k
+  end
+  put pc_guide 7 1.0f32
+end
+
+fn guide_light to void
+note A place that glows, or the sky: its own color is its guide, so that the filter leaves it as it is.
+  for k ulong 3 unroll
+    put pc_guide k hold32 get ps add PS_L k 0.02f32 1000.0f32
+    put pc_guide add k 3 0.0f32
+  end
+end
+
+note Is the surface smooth enough that the filter should look at what is seen in it?
+fn like_mirror to bool
+  ret and gt get pf 3 0.5f32 lt get pf 4 0.012f32
+end
+
+fn next_ray to void
+  for k ulong 3 unroll
+    put pt_ray add k 3 get ps add PS_IN k
+  end
+  put pt_ray 7 PT_BIG
+end
+
+note Where the ray meets the stage before it meets a triangle: its distance, or 0.
+fn floor_ahead to f32
+  y = get pt_ray 4
+  if or ge y -0.00001f32 ne get pc_rule 2 0.0f32
+    ret 0.0f32
+  end
+  d = div add get pt_ray 1 1.0f32 neg y
+  if or le d 0.0f32 ge d get pt_hit 0
+    ret 0.0f32
+  end
+  ret d
+end
+
+note One bounce. last is the chance of the ray, 0 when it is sharp. Gives the next chance, or -1 at the end of the path.
+fn one_bounce bounce ulong last f32 guided bool to f32
+  met = cast_near
+  set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
+  d = floor_ahead
+  if gt d 0.0f32
+    x = fma d get pt_ray 3 get pt_ray 0
+    z = fma d get pt_ray 5 get pt_ray 2
+    solid = floor_solid x z
+    if gt solid 0.0f32
+      ret meet_floor bounce last guided d solid
+    end
+  end
+  if not met
+    leave_scene bounce last 1.0f32
+    if not guided
+      guide_light
+    end
+    ret -1.0f32
+  end
+  meet_triangle
+  i = get pc_met 1
+  if eq bounce 0
+    put pc_guide 6 get pt_hit 0
+  end
+  if gt get pt_made add mul i PM PM_GLOW 0.0f32
+    meet_glow i bounce last
+    if not guided
+      guide_light
+    end
+    ret -1.0f32
+  end
+  if ne get pt_made add mul i PM PM_GLASS 0.0f32
+    next_pair
+    a = get pr_pair 0
+    b = get pr_pair 1
+    next_pair
+    if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
+      frosted_guide
+    end
+    pass_glass i bounce a b get pr_pair 0
+    next_ray
+    note Glass keeps the chance that the ray came with. After a matte place light_here has looked straight through the same glass,
+    note and even_odds shares the light between the straight way and the bent one, so that none counts twice.
+    ret last
+  end
+  load_surface i
+  lift_place get pt_met 0
+  ret go_on bounce guided
+end
+
+note The light from behind the melting stage.
+global pc_back f32 3
+
+fn meet_floor bounce ulong last f32 guided bool d f32 solid f32 to f32
+  put pc_met 0 2
+  behind = lt solid 1.0f32
+  if behind
+    leave_scene bounce last sub 1.0f32 solid
+    for k ulong 3 unroll
+      put pc_back k get ps add PS_L k
+    end
+    set3 PS_T mul solid get ps PS_T mul solid get ps add PS_T 1 mul solid get ps add PS_T 2
+  end
+  set3 PS_P fma d get pt_ray 3 get pt_ray 0 -1.0f32 fma d get pt_ray 5 get pt_ray 2
+  set3 PS_N 0.0f32 1.0f32 0.0f32
+  set3 PS_G 0.0f32 1.0f32 0.0f32
+  if eq bounce 0
+    put pc_guide 6 d
+  end
+  load_floor
+  next = go_on bounce guided
+  if and not guided behind
+    for k ulong 3 unroll
+      put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+    end
+  end
+  ret next
+end
+
+fn go_on bounce ulong guided bool to f32
+  along_surface
+  to_surface PS_W PS_OUT
+  put ps add PS_OUT 2 fmax 0.01f32 get ps add PS_OUT 2
+  ready_surface
+  if not guided
+    if or not like_mirror ge bounce 3
+      keep_guide
+      put pc_guide 7 1.0f32
+    end
+  end
+  light_here bounce
+  next_pair
+  which = get pr_pair 0
+  luck = get pr_pair 1
+  next_pair
+  if not pick_way which get pr_pair 0 get pr_pair 1
+    ret -1.0f32
+  end
+  s = div 1.0f32 get ps PS_CHANCE
+  set3 PS_T mul mul s get ps PS_F get ps PS_T mul mul s get ps add PS_F 1 get ps add PS_T 1 mul mul s get ps add PS_F 2 get ps add PS_T 2
+  if ge bounce 2
+    note Paths that carry little light end early. The rest carry more, so that nothing is lost on the whole.
+    keep = fmin 0.96f32 fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
+    if ge luck keep
+      ret -1.0f32
+    end
+    s = div 1.0f32 keep
+    set3 PS_T mul s get ps PS_T mul s get ps add PS_T 1 mul s get ps add PS_T 2
+  end
+  chance = get ps PS_CHANCE
+  if lt chance 12.0f32
+    put pc_rule 3 1.0f32
+  end
+  from_surface PS_IN PS_IN
+  if and ne get pc_rule 7 0.0f32 eq get pc_met 0 2
+    note A wave that would send light into the water sends it on over the water.
+    put ps add PS_IN 1 fmax 0.0001f32 fabs get ps add PS_IN 1
+  end
+  if le dot3 PS_IN PS_G 0.0f32
+    ret -1.0f32
+  end
+  step_off 1.0f32
+  next_ray
+  ret chance
+end
+
+note Follow one path from pt_ray. Its light goes into ps PS_L, its guide into pc_guide.
+fn follow_path to void
+  set3 PS_T 1.0f32 1.0f32 1.0f32
+  set3 PS_L 0.0f32 0.0f32 0.0f32
+  put pc_guide 6 0.0f32
+  put pc_rule 3 0.0f32
+  for k ulong 6 unroll
+    put pc_guide k 0.02f32
+  end
+  put pc_guide 7 0.0f32
+  put pt_ray 7 PT_BIG
+  last = 0.0f32
+  most = ulong get pc_rule 0
+  for bounce ulong most bound 1000
+    last = one_bounce bounce last ne get pc_guide 7 0.0f32
+    if lt last 0.0f32
+      break
+    end
+  end
+end

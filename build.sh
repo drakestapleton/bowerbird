@@ -4,6 +4,7 @@
 # sh build.sh --engine     build the bowerbird command and its programs into build/
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
+# sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
 
@@ -49,7 +50,7 @@ LIB_UNITS="
 
 studio_units() {
   cat "$DIR/src/studio_scene.om" "$DIR/src/studio_example.om" "$DIR/src/studio_coast.om" \
-    "$DIR/src/studio_effects.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
+    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
@@ -63,6 +64,20 @@ RENDER_UNITS="
   $DIR/src/studio_art.om
   $DIR/src/studio_print.om
   $DIR/src/studio_view.om
+"
+
+# The realistic look, for bowerbird-still.
+PATH_UNITS="
+  $DIR/src/path_math.om
+  $DIR/src/path_tree.om
+  $DIR/src/path_sky.om
+  $DIR/src/path_scene.om
+  $DIR/src/path_round.om
+  $DIR/src/path_way.om
+  $DIR/src/path_surface.om
+  $DIR/src/path_trace.om
+  $DIR/src/path_clean.om
+  $DIR/src/path_frame.om
 "
 
 # The window app. src/mac or src/linux answers the messages that the shared files send.
@@ -153,6 +168,8 @@ compile_app() {
 
 # compile_render TARGET MAIN OUT [UNIT...]: a program over the shared renderer, with more units before MAIN
 compile_render() {
+  cores=linux
+  if [ "$1" = a64macos ]; then cores=mac; fi
   {
     printf 'target %s\nom2\n' "$1"
     # shellcheck disable=SC2086
@@ -160,6 +177,8 @@ compile_render() {
     studio_units
     # shellcheck disable=SC2086
     cat $RENDER_UNITS
+    # shellcheck disable=SC2086
+    cat $PATH_UNITS "$DIR/tools/look_words.om" "$DIR/tools/cores_$cores.om"
     cat "${4:-/dev/null}" "${5:-/dev/null}"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
@@ -264,18 +283,28 @@ build_linux_app() {
   ls -l "$2/Bowerbird"
 }
 
+# light_tests STILL: the realistic look against answers worked out by hand, then from the command line.
+light_tests() {
+  compile_render "$target" "$DIR/tests/make_glass.om" "$OUT_DIR/make_glass"
+  "$OUT_DIR/make_glass" | cmp - "$DIR/examples/Glass.omscene"
+  compile_render "$target" "$DIR/tests/test_path.om" "$OUT_DIR/test_path"
+  "$OUT_DIR/test_path"
+  sh "$DIR/tests/light.sh" "$1" "$DIR"
+}
+
 PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model"
 
 case "${1:-}" in
   "" | --app | --render) ;;
   --codegen)
     for arch in a64linux x86linux; do
-      for suite in foundation studio blend; do
+      for suite in foundation studio blend finish; do
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
       compile_sum "$arch" "$OUT_DIR/$arch-sum"
       compile_camera_test "$arch" "$OUT_DIR/$arch-camera"
+      compile_render "$arch" "$DIR/tests/test_path.om" "$OUT_DIR/$arch-path"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -290,6 +319,12 @@ case "${1:-}" in
     ;;
   --engine)
     build_programs "$target" "$DIR/build"
+    exit 0
+    ;;
+  --light)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
   --install)
@@ -318,6 +353,8 @@ for suite in foundation studio; do
 done
 compile_video_test "$target" "$OUT_DIR/test_video"
 "$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
+compile_test "$target" finish "$OUT_DIR/test_finish"
+"$OUT_DIR/test_finish" < "$DIR/examples/Rigged.omscene"
 compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 "$OUT_DIR/test_sky"
 compile_camera_test "$target" "$OUT_DIR/test_camera"
@@ -325,6 +362,7 @@ compile_camera_test "$target" "$OUT_DIR/test_camera"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
+light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
 compile_sum "$target" "$OUT_DIR/test_sum"

@@ -66,6 +66,20 @@ put lens_scale 0 div 12.0f64 get camera_now 6
 end
 end
 
+fn place_camera_later f ulong to void
+note The camera one picture later, for the blur of movement. Over a cut it is this picture's own camera, so that two views never mix.
+t = div f64 f 30.0f64
+u = div f64 add f 1 30.0f64
+for k ulong get camera_facts 0 bound CAMERA_LINES
+s = get camera_places mul k PLACE
+if and and gt s t le s u eq get camera_places add mul k PLACE HOW CUT
+place_camera f
+ret
+end
+end
+place_camera add f 1
+end
+
 fn msg_places v f64 to void
 note A number with up to two places, without zeros at the end.
 n = ulong fma fabs v 100.0f64 0.5f64

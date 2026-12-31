@@ -117,6 +117,9 @@ r = enlarge tween_mode cap
 if ne or r or or or a b or c d or or e f or g h 0
 ret 0
 end
+if eq reserve_finish cap 0
+ret 0
+end
 note The default span fits all built-in primitives and profile generators.
 new_end = add get pool_end 0 mul sub cap slot_count 3072
 if eq reserve_pool new_end 0
@@ -333,6 +336,7 @@ end
 for j ulong 7
 put mats add mul dst 7 j get mats add mul i 7 j
 end
+copy_finish i dst
 end
 
 fn store_mesh i ulong v view f64 * t view uint * to void
@@ -435,6 +439,7 @@ v = new f64 1683 0.0f64
 t = new uint 3072 uint 0
 clear_poses i
 clear_effects i
+clear_finish i
 put object_names mul i NAME_BYTES uchar 0
 if eq shape 0
 mesh_make_cube edit v edit t 0.84f64

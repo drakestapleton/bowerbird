@@ -1,5 +1,8 @@
 note SPDX-License-Identifier: MIT
 text menu_class "NSMenu"
+text metal_menu "Make it metal"
+text glass_menu "Make it clear glass"
+text glow_menu "Make it glow"
 text menu_item_class "NSMenuItem"
 text add_item "addItem:"
 text set_menu "setMainMenu:"
@@ -122,6 +125,9 @@ command_item meshes shape_button empty_label 164
 command_item meshes tool_title empty_label 103
 command_item meshes axes_title empty_label 184
 command_item meshes menu_clip empty_label 196
+command_item meshes metal_menu empty_label 330
+command_item meshes glass_menu empty_label 331
+command_item meshes glow_menu empty_label 332
 put ui 52 meshes
 movies = new_menu bar video_menu
 command_item movies video_open_menu shortcut_open_video 257

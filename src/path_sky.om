@@ -1,0 +1,344 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Light from all around, for the realistic look: the sky picture and soft lamps far away, in one map.
+note Every cell of the map covers the same part of the sphere: columns are the angle round, rows are equal steps of height.
+const PK_WIDE ulong 512
+const PK_HIGH ulong 256
+note Red, green, blue of every cell, in light and not in screen values.
+global pk_map f32 393216
+note How much of all the light lies above a row, and in a row left of a column. They choose where to look for light.
+global pk_rows f32 257
+global pk_cols f32 131328
+note 0 the chance for one cell with brightness 1, per part of the sphere; 1 the mean brightness
+global pk_sum f32 2
+note Lamps far away: direction, cosine of the edge, cosine where it is full, red, green, blue.
+const PK_LAMP ulong 8
+global pk_lamp f32 32
+global pk_lamps ulong 1
+note 0 the map is ready for this lighting, 1 for tests: 1 one even white light, 2 no light at all, 3 only a bright round patch overhead
+global pk_ready ulong 2
+global pk_rgb f32 3
+note Colors of the studio's backdrop: near the ground, high up. Then the floor's color, how rough it is, and how bright the picture comes out.
+global pk_stage f32 12
+
+fn set_lamp x f32 y f32 z f32 wide f32 r f32 g f32 b f32 to void
+note wide is the lamp's half width in degrees. The color is how much light it gives a white sheet that faces it.
+  n = get pk_lamps 0
+  p = mul n PK_LAMP
+  l = div 1.0f32 fsqrt fma x x fma y y mul z z
+  put pk_lamp p mul x l
+  put pk_lamp add p 1 mul y l
+  put pk_lamp add p 2 mul z l
+  turn_of div wide 360.0f32
+  edge = get pr_turn 0
+  put pk_lamp add p 3 edge
+  put pk_lamp add p 4 fma sub 1.0f32 edge 0.45f32 edge
+  around = mul mul TAU32 sub 1.0f32 edge 0.775f32
+  put pk_lamp add p 5 div r around
+  put pk_lamp add p 6 div g around
+  put pk_lamp add p 7 div b around
+  put pk_lamps 0 add n 1
+end
+
+fn add_lamps x f32 y f32 z f32 to void
+  for j ulong get pk_lamps 0 bound 4
+    p = mul j PK_LAMP
+    c = fma x get pk_lamp p fma y get pk_lamp add p 1 mul z get pk_lamp add p 2
+    edge = get pk_lamp add p 3
+    if gt c edge
+      t = fmin 1.0f32 div sub c edge sub get pk_lamp add p 4 edge
+      t = mul mul t t sub 3.0f32 mul 2.0f32 t
+      for k ulong 3 unroll
+        put pk_rgb k fma t get pk_lamp add add p 5 k get pk_rgb k
+      end
+    end
+  end
+end
+
+note A screen value as light. The picture was cut off at white, so its brightest parts are given back some of what they lost.
+fn picture_light c uint gain f32 lift f32 to void
+  r = mul f32 and shr c 16 255 0.00392156863f32
+  g = mul f32 and shr c 8 255 0.00392156863f32
+  b = mul f32 and c 255 0.00392156863f32
+  most = fmax r fmax g b
+  t = hold32 mul sub most 0.80f32 5.0f32 0.0f32 1.0f32
+  s = mul gain fma mul mul t t t lift 1.0f32
+  put pk_rgb 0 mul s mul r r
+  put pk_rgb 1 mul s mul g g
+  put pk_rgb 2 mul s mul b b
+end
+
+fn outdoors to bool
+  ret ge get art_mode 0 2
+end
+
+fn eq_one k ulong to ulong
+  if eq k 1
+    ret 1
+  end
+  ret 0
+end
+
+note What a sharp ray sees when it leaves the scene.
+fn sky_seen x f32 y f32 z f32 to void
+  if ne get pk_ready 1 0
+    even = f32 eq_one get pk_ready 1
+    if and eq get pk_ready 1 3 gt y 0.9765625f32
+      even = 10.0f32
+    end
+    for k ulong 3
+      put pk_rgb k even
+    end
+    ret
+  end
+  if and eq get art_mode 0 2 not own_sky_on
+    note The quick look hides the glow of the evening below the ground. Here the picture's horizon lies on the horizon.
+    v = fma f64 fmax 0.0f32 y -0.46f64 0.462f64
+    picture_light panorama view sky_dusk f64 add 0.32f32 turns_of x z v get pk_stage 9 get pk_stage 10
+    add_lamps x y z
+    ret
+  end
+  if outdoors
+    picture_light studio_sky f64 x f64 y f64 z get pk_stage 9 get pk_stage 10
+  else
+    picture_light studio_sample_env f64 x f64 y f64 z get pk_stage 9 get pk_stage 10
+  end
+  add_lamps x y z
+end
+
+note The backdrop that the camera itself sees in the studio, dark at the edges like a hung cloth.
+fn backdrop_seen x f32 y f32 z f32 to void
+  if or outdoors ne get pk_ready 1 0
+    sky_seen x y z
+    ret
+  end
+  t = hold32 fma y 1.35f32 0.12f32 0.0f32 1.0f32
+  t = mul mul t t sub 3.0f32 mul 2.0f32 t
+  for k ulong 3 unroll
+    a = get pk_stage k
+    put pk_rgb k fma t sub get pk_stage add k 3 a a
+  end
+end
+
+fn stage_colors r f32 g f32 b f32 up f32 to void
+  put pk_stage 0 r
+  put pk_stage 1 g
+  put pk_stage 2 b
+  put pk_stage 3 mul r up
+  put pk_stage 4 mul g up
+  put pk_stage 5 mul b up
+end
+
+fn floor_colors r f32 g f32 b f32 rough f32 to void
+  put pk_stage 6 r
+  put pk_stage 7 g
+  put pk_stage 8 b
+  put pk_stage 11 rough
+end
+
+fn choose_stage to void
+  put pk_lamps 0 0
+  m = get art_mode 0
+  put pk_stage 9 1.1f32
+  put pk_stage 10 6.0f32
+  if eq m 0
+    set_lamp -0.68f32 0.72f32 0.48f32 13.0f32 2.75f32 2.50f32 2.20f32
+    set_lamp 0.82f32 0.34f32 -0.46f32 11.0f32 0.75f32 1.10f32 1.65f32
+    set_lamp 0.15f32 0.95f32 0.30f32 24.0f32 0.36f32 0.40f32 0.48f32
+    note A wide, dim sheet behind the scene, so that lids and polished tops have something to show.
+    set_lamp -0.30f32 0.46f32 -0.84f32 24.0f32 0.62f32 0.60f32 0.58f32
+    stage_colors 0.050f32 0.057f32 0.072f32 0.35f32
+    floor_colors 0.130f32 0.145f32 0.175f32 0.34f32
+  end
+  if eq m 1
+    set_lamp -0.68f32 0.72f32 0.48f32 9.0f32 1.30f32 1.24f32 1.16f32
+    stage_colors 0.52f32 0.53f32 0.55f32 0.80f32
+    floor_colors 0.55f32 0.55f32 0.56f32 0.42f32
+  end
+  if eq m 2
+    set_lamp -0.78f32 0.34f32 0.42f32 3.0f32 3.00f32 1.55f32 0.70f32
+    floor_colors 0.17f32 0.15f32 0.16f32 0.30f32
+    put pk_stage 9 0.60f32
+    put pk_stage 10 2.5f32
+    if own_sky_on
+      put pk_lamps 0 0
+      put pk_stage 9 1.0f32
+      put pk_stage 10 30.0f32
+    end
+  end
+  if eq m 3
+    set_lamp -0.68f32 0.72f32 0.48f32 5.0f32 2.10f32 2.20f32 2.40f32
+    set_lamp 0.82f32 0.30f32 -0.48f32 9.0f32 0.55f32 0.85f32 1.45f32
+    floor_colors 0.085f32 0.10f32 0.14f32 0.60f32
+    put pk_stage 9 0.8f32
+  end
+end
+
+fn cell_light i ulong j ulong to void
+note The mean of four places in the cell.
+  p = mul add mul j PK_WIDE i 3
+  for k ulong 3
+    put pk_map add p k 0.0f32
+  end
+  for s ulong 4
+    u = div add f32 i fma f32 and s 1 0.5f32 0.25f32 512.0f32
+    y = sub 1.0f32 div add f32 j fma f32 shr s 1 0.5f32 0.25f32 128.0f32
+    r = fsqrt fmax 0.0f32 sub 1.0f32 mul y y
+    turn_of add u 0.5f32
+    sky_seen mul r get pr_turn 0 y mul r get pr_turn 1
+    for k ulong 3
+      put pk_map add p k fma 0.25f32 get pk_rgb k get pk_map add p k
+    end
+  end
+end
+
+fn bright32 r f32 g f32 b f32 to f32
+  ret fma 0.2126f32 r fma 0.7152f32 g mul 0.0722f32 b
+end
+
+fn cell_bright p ulong to f32
+  ret bright32 get pk_map p get pk_map add p 1 get pk_map add p 2
+end
+
+fn sum_cells to void
+note Running sums, first along each row and then down the rows, each from 0 to 1.
+  total = 0.0f64
+  put pk_rows 0 0.0f32
+  for j ulong PK_HIGH
+    row = 0.0f64
+    q = mul j 513
+    put pk_cols q 0.0f32
+    for i ulong PK_WIDE
+      row = add row f64 cell_bright mul add mul j PK_WIDE i 3
+      put pk_cols add add q i 1 f32 row
+    end
+    if gt row 0.0f64
+      for i ulong PK_WIDE
+        put pk_cols add add q i 1 f32 div f64 get pk_cols add add q i 1 row
+      end
+      put pk_cols add q PK_WIDE 1.0f32
+    end
+    total = add total row
+    put pk_rows add j 1 f32 total
+  end
+  put pk_sum 0 0.0f32
+  if gt total 0.0f64
+    for j ulong PK_HIGH
+      put pk_rows add j 1 f32 div f64 get pk_rows add j 1 total
+    end
+    put pk_rows PK_HIGH 1.0f32
+    put pk_sum 0 f32 div 10430.378350470453f64 total
+  end
+  put pk_sum 1 f32 div total 131072.0f64
+end
+
+fn scale_sky s f32 to void
+  for j ulong 393216
+    put pk_map j mul s get pk_map j
+  end
+  put pk_stage 9 mul s get pk_stage 9
+end
+
+note Where to begin the search in the running sums: for each 256th part of all rows, and for each 128th part of one row.
+global pk_row_from ushort 256
+global pk_col_from ushort 32768
+
+fn mark_starts to void
+  p = ulong 0
+  for k ulong 256
+    while and lt p 255 le get pk_rows add p 1 mul f32 k 0.00390625f32 bound 256
+      p = add p 1
+    end
+    put pk_row_from k ushort p
+  end
+  for j ulong PK_HIGH
+    p = 0
+    q = mul j 513
+    for k ulong 128
+      while and lt p 511 le get pk_cols add add q p 1 mul f32 k 0.0078125f32 bound 512
+        p = add p 1
+      end
+      put pk_col_from add mul j 128 k ushort p
+    end
+  end
+end
+
+note The row whose stretch of the running sum holds u, and the column.
+fn stretch_of_row u f32 to ulong
+  p = ulong get pk_row_from ulong mul 256.0f32 u
+  while and lt p 255 le get pk_rows add p 1 u bound 256
+    p = add p 1
+  end
+  ret p
+end
+
+fn stretch_of_col j ulong u f32 to ulong
+  p = ulong get pk_col_from add mul j 128 ulong mul 128.0f32 u
+  q = mul j 513
+  while and lt p 511 le get pk_cols add add q p 1 u bound 512
+    p = add p 1
+  end
+  ret p
+end
+
+note Make the map for the lighting that the project uses. The same map serves every picture of a film.
+fn ready_sky to void
+  key = add mul get art_mode 0 2 1
+  if own_sky_on
+    key = 100
+  end
+  if ne get pk_ready 1 0
+    key = add 200 get pk_ready 1
+  end
+  if eq key get pk_ready 0
+    ret
+  end
+  choose_stage
+  for j ulong PK_HIGH
+    for i ulong PK_WIDE
+      cell_light i j
+    end
+  end
+  sum_cells
+  if eq key 100
+    note Any picture may be the sky, light or dark. Bring its light to the same strength.
+    scale_sky hold32 div 0.62f32 fmax 0.001f32 get pk_sum 1 0.25f32 6.0f32
+    sum_cells
+  end
+  mark_starts
+  put pk_ready 0 key
+end
+
+note Which way to look for light: brighter parts more often. Gives direction, color and chance.
+global pk_pick f32 7
+fn pick_sky u f32 v f32 to void
+  j = stretch_of_row v
+  a = get pk_rows j
+  down = hold32 div sub v a fmax 1.0e-12f32 sub get pk_rows add j 1 a 0.0f32 0.9999f32
+  q = mul j 513
+  i = stretch_of_col j u
+  a = get pk_cols add q i
+  across = hold32 div sub u a fmax 1.0e-12f32 sub get pk_cols add add q i 1 a 0.0f32 0.9999f32
+  y = sub 1.0f32 div add f32 j down 128.0f32
+  r = fsqrt fmax 0.0f32 sub 1.0f32 mul y y
+  turn_of add div add f32 i across 512.0f32 0.5f32
+  put pk_pick 0 mul r get pr_turn 0
+  put pk_pick 1 y
+  put pk_pick 2 mul r get pr_turn 1
+  p = mul add mul j PK_WIDE i 3
+  for k ulong 3 unroll
+    put pk_pick add k 3 get pk_map add p k
+  end
+  put pk_pick 6 mul get pk_sum 0 cell_bright p
+end
+
+note The map's color in a direction goes into pk_rgb. Gives the chance that pick_sky takes this direction.
+fn sky_cell x f32 y f32 z f32 to f32
+  j = ulong hold32 mul sub 1.0f32 y 128.0f32 0.0f32 255.0f32
+  i = and ulong mul turns_of x z 512.0f32 511
+  p = mul add mul j PK_WIDE i 3
+  for k ulong 3 unroll
+    put pk_rgb k get pk_map add p k
+  end
+  ret mul get pk_sum 0 cell_bright p
+end

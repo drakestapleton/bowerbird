@@ -36,5 +36,5 @@ broken duck-too-little "not low enough" tools/sound_mix.om "aeval=1-0.7*val(0)|1
 broken duck-jumps "a jump of" tools/sound_mix.om "lowpass=f=1.0:" "lowpass=f=40:"
 broken duck-before-the-voice "not steady" tools/sound_mix.om ",aeval=val(0)+0.00001|val(1)+0.00001" ""
 broken recordings-too-early "a recording at 6 seconds" tools/sound_mix.om "    ret 450" "    ret 0"
-broken clips-end-too-early "the sound lasts" tools/sound_mix.om "[first]adelay=450:all=1[parts]" "[first]anull[parts]"
+broken clips-end-too-early "duck in clip: not steady at 10" tools/sound_mix.om "[first]adelay=450:all=1[parts]" "[first]anull[parts]"
 [ $bad = 0 ] && echo "PASS each of the $count broken versions was caught by its own test" || exit 1

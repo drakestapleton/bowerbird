@@ -51,6 +51,8 @@ text ask_music "What should the music feel like?"
 text ask_music_note "One of these: lonely, tender, warm, playful, wonder, calm, tense, bright. It gets as long as the open video, or 45 seconds."
 text ask_effect "Which sound?"
 text ask_effect_note "whoosh pop click chime ding bell sparkle thud boom riser knock heartbeat clock shutter typing footsteps drip bubbles stream rain thunder wind sea fire birdsong crickets applause robot"
+text check_mood "calm"
+text check_kind "pop"
 text make_playing "Making the sound, "
 text made_music "Saved it next to your films. Open a film, move the playhead, then Video > Add a voice or music."
 text make_no_mood "That is not one of the words in the list."
@@ -483,6 +485,13 @@ words_ns = ask_words ask_effect ask_effect_note
 else
 words_ns = ask_words ask_music ask_music_note
 end
+if eq get checks 0 1
+note The check of the window cannot type.
+words_ns = ns check_mood
+if effect
+words_ns = ns check_kind
+end
+end
 if eq words_ns 0
 create_note file_cancel
 ret
@@ -730,16 +739,16 @@ if or eq tag 305 eq tag 306
 film_scene eq tag 306
 ret
 end
+if or eq tag 345 eq tag 346
+film_music eq tag 346
+ret
+end
 if or and ge tag 307 le tag 309 ge tag 318
 film_change tag
 ret
 end
 if eq tag 310
 film_voice
-ret
-end
-if or eq tag 345 eq tag 346
-film_music eq tag 346
 ret
 end
 start_drawing eq tag 301

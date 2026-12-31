@@ -1,0 +1,70 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What an object is made of, for the realistic look: metal, clear glass, or something that glows. V16 of the project stores it.
+note The quick look draws all of them in their plain color.
+const FINISH_NONE ulong 0
+const FINISH_METAL ulong 1
+const FINISH_GLASS ulong 2
+const FINISH_GLOW ulong 3
+note Metal: how polished, 0 to 1. Glass: how clear, 0 to 1. Glow: how strong, 0 to 100.
+global finish ulong *
+global finish_amount f64 *
+global finish_used ulong 1
+
+fn reserve_finish cap ulong to int
+  a = enlarge finish cap
+  b = enlarge finish_amount cap
+  if ne or a b 0
+    ret 0
+  end
+  ret 1
+end
+
+fn clear_finish i ulong to void
+  put finish i FINISH_NONE
+  put finish_amount i 0.0f64
+end
+
+fn valid_finish k ulong amount f64 to bool
+  if gt k FINISH_GLOW
+    ret false
+  end
+  most = 1.0f64
+  if eq k FINISH_GLOW
+    most = 100.0f64
+  end
+  if eq k FINISH_NONE
+    most = 0.0f64
+  end
+  ret and ge amount 0.0f64 le amount most
+end
+
+fn set_finish i ulong k ulong amount f64 to bool
+  if not valid_finish k amount
+    ret false
+  end
+  put finish i k
+  put finish_amount i amount
+  ret true
+end
+
+fn copy_finish i ulong dst ulong to void
+  put finish dst get finish i
+  put finish_amount dst get finish_amount i
+end
+
+fn read_finish i ulong n ulong apply ulong to int
+  if gt add get project_cursor 0 16 n
+    ret 0
+  end
+  k = read_word
+  amount = bitcast f64 read_word
+  if not valid_finish k amount
+    ret 0
+  end
+  if ne apply 0
+    put finish i k
+    put finish_amount i amount
+  end
+  ret 1
+end

@@ -1,0 +1,583 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The triangle tree of the realistic look: flat arrays of 32-bit numbers, four boxes in a node and four triangles in a leaf.
+note docs/PATH.md describes the layout, so that the same arrays can be walked on a GPU.
+note Input: corners of every triangle at the opening of the shutter (9 numbers each) and how far each corner moves until it closes.
+global pt_corner f32 *
+global pt_move f32 *
+note 0 triangles, 1 something moves, 2 nodes, 3 leaf blocks, 4 memory ran out
+global pt_size ulong 8
+note Four boxes in a node: least x of the four, most x, least y, most y, least z, most z.
+global pt_node f32 *
+note Four children in a node: a node, or a leaf block with the top bit set, or PT_NONE.
+global pt_child uint *
+note A leaf block: corner x4 y4 z4, first side x4 y4 z4, second side x4 y4 z4. Block 0 is room to work in.
+global pt_block f32 *
+global pt_shift f32 *
+global pt_ids uint *
+const PT_NONE uint 4294967295
+const PT_LEAF uint 2147483648
+const PT_BIG f32 1.0e30
+note ---- Building ----
+global pt_box f32 *
+global pt_order uint *
+note The tree of two before it is folded: a box, then the left child or the first triangle, and how many triangles, 0 for a node.
+global pt_two f32 *
+global pt_twin uint *
+note 16 bins on each of three sides: 6 numbers of a box and a count.
+const PT_BINS ulong 16
+global pt_bin f32 288
+global pt_bin_n ulong 48
+global pt_side f32 96
+global pt_span f32 16
+global pt_todo ulong 1024
+global pt_split ulong 4
+
+fn tree_room n ulong to bool
+  a = enlarge pt_box mul n 6
+  b = enlarge pt_order n
+  c = enlarge pt_two mul n 12
+  d = enlarge pt_twin mul n 4
+  if ne or or a b or c d 0
+    ret false
+  end
+  a = enlarge pt_node mul n 24
+  b = enlarge pt_child mul n 4
+  c = enlarge pt_block mul add n 2 36
+  d = enlarge pt_ids mul add n 2 4
+  e = long 0
+  if ne get pt_size 1 0
+    e = enlarge pt_shift mul add n 2 36
+  end
+  ret eq or or or a b or c d e 0
+end
+
+fn triangle_boxes n ulong to void
+  moving = ne get pt_size 1 0
+  for i ulong n bound 2147483647
+    p = mul i 9
+    q = mul i 6
+    for k ulong 3
+      lo = PT_BIG
+      hi = neg PT_BIG
+      for c ulong 3
+        place = add p add mul c 3 k
+        v = get pt_corner place
+        lo = fmin lo v
+        hi = fmax hi v
+        if moving
+          v = add v get pt_move place
+          lo = fmin lo v
+          hi = fmax hi v
+        end
+      end
+      put pt_box add q k lo
+      put pt_box add add q k 3 hi
+    end
+    put pt_order i uint i
+  end
+end
+
+fn half_area a f32 b f32 c f32 to f32
+  if lt a 0.0f32
+    ret 0.0f32
+  end
+  ret fma a b fma b c mul c a
+end
+
+note The box of a stretch of triangles goes into the node, the box of their middles into pt_span 0 to 5.
+fn fit_two node ulong first ulong count ulong to void
+  o = mul node 6
+  for k ulong 3
+    lo = PT_BIG
+    hi = neg PT_BIG
+    low = PT_BIG
+    high = neg PT_BIG
+    for j ulong count bound 2147483647
+      q = add mul 6 ulong get pt_order add first j k
+      a = get pt_box q
+      b = get pt_box add q 3
+      lo = fmin lo a
+      hi = fmax hi b
+      low = fmin low add a b
+      high = fmax high add a b
+    end
+    put pt_two add o k lo
+    put pt_two add add o k 3 hi
+    put pt_span k low
+    put pt_span add k 3 high
+  end
+end
+
+fn bin_of q ulong k ulong to ulong
+  v = add get pt_box add q k get pt_box add add q k 3
+  ret ulong fmin 15.0f32 fmax 0.0f32 mul sub v get pt_span k get pt_span add k 6
+end
+
+fn grow_bin b ulong q ulong to void
+  for k ulong 3
+    put pt_bin add b k fmin get pt_bin add b k get pt_box add q k
+    put pt_bin add add b k 3 fmax get pt_bin add add b k 3 get pt_box add add q k 3
+  end
+end
+
+fn empty_bins to void
+  for j ulong 48
+    put pt_bin_n j 0
+    for k ulong 3
+      put pt_bin add mul j 6 k PT_BIG
+      put pt_bin add add mul j 6 k 3 neg PT_BIG
+    end
+  end
+  for k ulong 3
+    width = sub get pt_span add k 3 get pt_span k
+    scale = 0.0f32
+    if gt width 0.0f32
+      scale = div 15.999f32 width
+    end
+    put pt_span add k 6 scale
+  end
+end
+
+fn sweep_box b ulong first bool to f32
+note Grow the box in pt_span 9 to 14 by bin b and give half its surface.
+  for k ulong 3
+    if first
+      put pt_span add k 9 PT_BIG
+      put pt_span add k 12 neg PT_BIG
+    end
+    put pt_span add k 9 fmin get pt_span add k 9 get pt_bin add b k
+    put pt_span add k 12 fmax get pt_span add k 12 get pt_bin add add b k 3
+  end
+  ret half_area sub get pt_span 12 get pt_span 9 sub get pt_span 13 get pt_span 10 sub get pt_span 14 get pt_span 11
+end
+
+note Choose the side and the bin with the least expected work. False when all the middles are in one place.
+fn best_split first ulong count ulong to bool
+  empty_bins
+  for j ulong count bound 2147483647
+    q = mul 6 ulong get pt_order add first j
+    for k ulong 3
+      b = add mul k PT_BINS bin_of q k
+      put pt_bin_n b add get pt_bin_n b 1
+      grow_bin mul b 6 q
+    end
+  end
+  best = PT_BIG
+  for k ulong 3
+    if le get pt_span add k 6 0.0f32
+      continue
+    end
+    base = mul k PT_BINS
+    n = ulong 0
+    for j ulong 15
+      n = add n get pt_bin_n add base j
+      put pt_side add base j mul f32 n sweep_box mul add base j 6 eq j 0
+    end
+    n = 0
+    for step ulong 15
+      j = sub 15 step
+      n = add n get pt_bin_n add base j
+      cost = mul f32 n sweep_box mul add base j 6 eq step 0
+      cost = add cost get pt_side add base sub j 1
+      if and lt cost best and gt n 0 lt n count
+        best = cost
+        put pt_split 0 k
+        put pt_split 1 sub j 1
+      end
+    end
+  end
+  ret lt best PT_BIG
+end
+
+fn divide_order first ulong count ulong to ulong
+  k = get pt_split 0
+  cut = get pt_split 1
+  i = first
+  j = add first count
+  while lt i j bound 2147483647
+    t = get pt_order i
+    if le bin_of mul 6 ulong t k cut
+      i = add i 1
+    else
+      j = sub j 1
+      put pt_order i get pt_order j
+      put pt_order j t
+    end
+  end
+  ret sub i first
+end
+
+fn build_two n ulong to void
+note A stretch that is still to do is three numbers: its node, its first triangle, how many. The depth is in the top bits of the node.
+  put pt_todo 0 0
+  put pt_todo 1 0
+  put pt_todo 2 n
+  waiting = ulong 1
+  nodes = ulong 1
+  while gt waiting 0 bound 4294967295
+    waiting = sub waiting 1
+    s = mul waiting 3
+    node = and get pt_todo s 4294967295
+    deep = shr get pt_todo s 32
+    first = get pt_todo add s 1
+    count = get pt_todo add s 2
+    fit_two node first count
+    if le count 4
+      put pt_twin mul node 2 uint first
+      put pt_twin add mul node 2 1 uint count
+      continue
+    end
+    left = div count 2
+    note Past 40 levels halve the count, so the depth stays below 40 and the bits of the count.
+    if lt deep 40
+      if best_split first count
+        left = divide_order first count
+      end
+    end
+    put pt_twin mul node 2 uint nodes
+    put pt_twin add mul node 2 1 uint 0
+    deep = shl add deep 1 32
+    put pt_todo s or deep nodes
+    put pt_todo add s 1 first
+    put pt_todo add s 2 left
+    put pt_todo add s 3 or deep add nodes 1
+    put pt_todo add s 4 add first left
+    put pt_todo add s 5 sub count left
+    waiting = add waiting 2
+    nodes = add nodes 2
+  end
+end
+
+note ---- Folding pairs into fours ----
+global pt_four ulong 4
+
+fn two_area node ulong to f32
+  if ne get pt_twin add mul node 2 1 uint 0
+    ret -1.0f32
+  end
+  o = mul node 6
+  a = sub get pt_two add o 3 get pt_two o
+  b = sub get pt_two add o 4 get pt_two add o 1
+  ret half_area a b sub get pt_two add o 5 get pt_two add o 2
+end
+
+fn gather_four node ulong to ulong
+  put pt_four 0 ulong get pt_twin mul node 2
+  put pt_four 1 add 1 ulong get pt_twin mul node 2
+  n = ulong 2
+  for step ulong 2
+    largest = -0.5f32
+    which = ulong 4
+    for j ulong n bound 4
+      a = two_area get pt_four j
+      if gt a largest
+        largest = a
+        which = j
+      end
+    end
+    if eq which 4
+      break
+    end
+    kid = ulong get pt_twin mul get pt_four which 2
+    put pt_four which kid
+    put pt_four n add kid 1
+    n = add n 1
+  end
+  ret n
+end
+
+fn fill_block two ulong to uint
+  b = get pt_size 3
+  put pt_size 3 add b 1
+  first = ulong get pt_twin mul two 2
+  count = ulong get pt_twin add mul two 2 1
+  for j ulong 4
+    put pt_ids add mul b 4 j PT_NONE
+    for k ulong 9
+      place = add mul b 36 add mul k 4 j
+      put pt_block place 0.0f32
+      if ne get pt_size 1 0
+        put pt_shift place 0.0f32
+      end
+    end
+    if lt j count
+      t = get pt_order add first j
+      put pt_ids add mul b 4 j t
+      fill_corner add mul b 36 j mul ulong t 9
+    end
+  end
+  ret or PT_LEAF uint b
+end
+
+fn fill_corner place ulong p ulong to void
+  for k ulong 3
+    v = get pt_corner add p k
+    put pt_block add place mul k 4 v
+    put pt_block add place mul add k 3 4 sub get pt_corner add add p k 3 v
+    put pt_block add place mul add k 6 4 sub get pt_corner add add p k 6 v
+    if ne get pt_size 1 0
+      v = get pt_move add p k
+      put pt_shift add place mul k 4 v
+      put pt_shift add place mul add k 3 4 sub get pt_move add add p k 3 v
+      put pt_shift add place mul add k 6 4 sub get pt_move add add p k 6 v
+    end
+  end
+end
+
+fn fold_node node ulong n ulong waiting ulong to ulong
+note Write one node of four from pt_four. Its inner children join the list of what is still to do.
+  for j ulong 4
+    for k ulong 3
+      lo = PT_BIG
+      hi = neg PT_BIG
+      if lt j n
+        o = add mul get pt_four j 6 k
+        lo = get pt_two o
+        hi = get pt_two add o 3
+      end
+      put pt_node add mul node 24 add mul k 8 j lo
+      put pt_node add mul node 24 add mul k 8 add j 4 hi
+    end
+    code = PT_NONE
+    if lt j n
+      two = get pt_four j
+      if ne get pt_twin add mul two 2 1 uint 0
+        code = fill_block two
+      else
+        code = uint get pt_size 2
+        put pt_size 2 add ulong code 1
+        put pt_todo waiting or shl ulong code 32 two
+        waiting = add waiting 1
+      end
+    end
+    put pt_child add mul node 4 j code
+  end
+  ret waiting
+end
+
+note Build from pt_corner and pt_move. False when there is no memory for it.
+fn build_tree n ulong moving bool to bool
+  put pt_size 0 n
+  put pt_size 1 0
+  if moving
+    put pt_size 1 1
+  end
+  put pt_size 2 1
+  put pt_size 3 1
+  if not tree_room fmax_count n 1
+    ret false
+  end
+  if eq n 0
+    ret true
+  end
+  triangle_boxes n
+  build_two n
+  if ne get pt_twin 1 uint 0
+    note A handful of triangles: one node with one leaf.
+    put pt_four 0 0
+    waiting = fold_node 0 1 0
+    ret true
+  end
+  put pt_todo 0 0
+  waiting = ulong 1
+  while gt waiting 0 bound 4294967295
+    waiting = sub waiting 1
+    job = get pt_todo waiting
+    n4 = gather_four and job 4294967295
+    waiting = fold_node shr job 32 n4 waiting
+  end
+  ret true
+end
+
+fn fmax_count a ulong b ulong to ulong
+  if lt a b
+    ret b
+  end
+  ret a
+end
+
+note ---- Following a ray ----
+note 0 to 2 where it starts, 3 to 5 its direction, 6 when in the shutter it is, 7 how far it may go
+global pt_ray f32 8
+note The same six numbers four times each, then one over the direction.
+global pt_wide f32 40
+note What it met: distance, and the two weights of the place in the triangle.
+global pt_hit f32 4
+note 0 the triangle, 1 rays followed, 2 nodes opened, 3 leaves tried
+global pt_met ulong 4
+global pt_near f32 4
+global pt_stack uint 512
+global pt_far f32 512
+global pt_order_x ulong 3
+
+fn aim_ray to void
+  for k ulong 3 unroll
+    d = get pt_ray add k 3
+    vstore pt_wide mul k 4 vsplat v4f32 get pt_ray k
+    vstore pt_wide add 12 mul k 4 vsplat v4f32 d
+    if lt fabs d 0.000000000001f32
+      d = 0.000000000001f32
+    end
+    vstore pt_wide add 24 mul k 4 vsplat v4f32 div 1.0f32 d
+    turned = ulong 0
+    if lt d 0.0f32
+      turned = 4
+    end
+    put pt_order_x k turned
+  end
+end
+
+note Interpolate a leaf to the moment of the ray, into block 0.
+fn leaf_in_time b ulong to void
+  w = vsplat v4f32 get pt_ray 6
+  for k ulong 9 unroll
+    o = add mul b 36 mul k 4
+    vstore pt_block mul k 4 vadd vload v4f32 pt_block o vmul w vload v4f32 pt_shift o
+  end
+end
+
+note Room for vectors that do not fit in the registers: the way from the corner to the ray, then the distances and the weights of four.
+global pt_work f32 32
+
+note Four triangles at once. Gives one bit for each that is met nearer than what is known.
+fn four_hits b ulong to ulong
+  o = mul b 36
+  a = vload v4f32 pt_block add o 24
+  c = vload v4f32 pt_block add o 28
+  e = vload v4f32 pt_block add o 32
+  px = vsub vmul vload v4f32 pt_wide 16 e vmul vload v4f32 pt_wide 20 c
+  py = vsub vmul vload v4f32 pt_wide 20 a vmul vload v4f32 pt_wide 12 e
+  pz = vsub vmul vload v4f32 pt_wide 12 c vmul vload v4f32 pt_wide 16 a
+  a = vload v4f32 pt_block add o 12
+  c = vload v4f32 pt_block add o 16
+  e = vload v4f32 pt_block add o 20
+  inv = vdiv vsplat v4f32 1.0f32 vadd vmul a px vadd vmul c py vmul e pz
+  x = vsub vload v4f32 pt_wide 0 vload v4f32 pt_block o
+  y = vsub vload v4f32 pt_wide 4 vload v4f32 pt_block add o 4
+  z = vsub vload v4f32 pt_wide 8 vload v4f32 pt_block add o 8
+  u = vmul inv vadd vmul x px vadd vmul y py vmul z pz
+  px = vsub vmul y e vmul z c
+  py = vsub vmul z a vmul x e
+  pz = vsub vmul x c vmul y a
+  v = vmul vload v4f32 pt_wide 12 px
+  v = vadd v vmul vload v4f32 pt_wide 16 py
+  v = vmul inv vadd v vmul vload v4f32 pt_wide 20 pz
+  a = vmul vload v4f32 pt_block add o 24 px
+  a = vadd a vmul vload v4f32 pt_block add o 28 py
+  a = vmul inv vadd a vmul vload v4f32 pt_block add o 32 pz
+  vstore pt_work 0 a
+  vstore pt_work 4 u
+  vstore pt_work 8 v
+  c = vsplat v4f32 -0.000001f32
+  e = vcmpge vmin u v c
+  e = vbitcast v4f32 vand vbitcast v4u32 e vbitcast v4u32 vcmple vadd u v vsplat v4f32 1.000001f32
+  e = vbitcast v4f32 vand vbitcast v4u32 e vbitcast v4u32 vcmpgt a vsplat v4f32 0.0f32
+  e = vbitcast v4f32 vand vbitcast v4u32 e vbitcast v4u32 vcmplt a vsplat v4f32 get pt_hit 0
+  ret vmask vbitcast v4u32 e
+end
+
+fn nearest_in_leaf code uint to void
+  b = ulong xor code PT_LEAF
+  put pt_met 3 add get pt_met 3 1
+  place = b
+  if ne get pt_size 1 0
+    leaf_in_time b
+    place = 0
+  end
+  m = four_hits place
+  while ne m 0 bound 4
+    j = ctz m
+    m = and m sub m 1
+    t = get pt_work j
+    if lt t get pt_hit 0
+      put pt_hit 0 t
+      put pt_hit 1 get pt_work add j 4
+      put pt_hit 2 get pt_work add j 8
+      put pt_met 0 ulong get pt_ids add mul b 4 j
+    end
+  end
+end
+
+note Which of the four boxes of a node does the ray enter? Their distances go into pt_near.
+fn four_boxes node ulong to ulong inline
+  o = mul node 24
+  p = add o get pt_order_x 0
+  x = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 0 vload v4f32 pt_wide 24
+  p = add o add 8 get pt_order_x 1
+  y = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 4 vload v4f32 pt_wide 28
+  p = add o add 16 get pt_order_x 2
+  z = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 8 vload v4f32 pt_wide 32
+  low = vmax vmax x y vmax z vsplat v4f32 0.0f32
+  p = add o sub 4 get pt_order_x 0
+  x = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 0 vload v4f32 pt_wide 24
+  p = add o sub 12 get pt_order_x 1
+  y = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 4 vload v4f32 pt_wide 28
+  p = add o sub 20 get pt_order_x 2
+  z = vmul vsub vload v4f32 pt_node p vload v4f32 pt_wide 8 vload v4f32 pt_wide 32
+  x = vmul vmin vmin x y z vsplat v4f32 1.000001f32
+  vstore pt_near 0 low
+  ret vmask vbitcast v4u32 vcmple low vmin x vsplat v4f32 get pt_hit 0
+end
+
+note The nearest triangle along the ray, or false. pt_ray 7 is as far as it looks.
+fn cast_near to bool
+  aim_ray
+  put pt_hit 0 get pt_ray 7
+  put pt_met 0 NO_SLOT
+  put pt_met 1 add get pt_met 1 1
+  if eq get pt_size 0 0
+    ret false
+  end
+  sp = ulong 0
+  code = uint 0
+  opened = ulong 0
+  while true bound 4294967295
+    if ge code PT_LEAF
+      nearest_in_leaf code
+    else
+      opened = add opened 1
+      m = four_boxes ulong code
+      if ne m 0
+        base = mul ulong code 4
+        j = ctz m
+        m = and m sub m 1
+        code = get pt_child add base j
+        near_t = get pt_near j
+        note Go on with the nearest box and leave the others for later.
+        while ne m 0 bound 3
+          j = ctz m
+          m = and m sub m 1
+          other = get pt_child add base j
+          t = get pt_near j
+          if lt t near_t
+            put pt_stack sp code
+            put pt_far sp near_t
+            code = other
+            near_t = t
+          else
+            put pt_stack sp other
+            put pt_far sp t
+          end
+          sp = add sp 1
+        end
+        continue
+      end
+    end
+    note Back to the last box that still begins before what was met.
+    found = false
+    while gt sp 0 bound 512
+      sp = sub sp 1
+      if lt get pt_far sp get pt_hit 0
+        code = get pt_stack sp
+        found = true
+        break
+      end
+    end
+    if not found
+      break
+    end
+  end
+  put pt_met 2 add get pt_met 2 opened
+  ret ne get pt_met 0 NO_SLOT
+end

@@ -1,0 +1,358 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The scene for the realistic look, as flat arrays: corners, smooth directions, what each object is made of, and what glows.
+note The camera when the shutter opens, then how much it changes until it closes: place, ahead, right, up. Then
+note 24 half the height of the view, 25 its shape, 26 the opening of the lens, 27 the distance that is sharp.
+global pc_view f32 32
+note Nine numbers for every triangle: which way the surface faces at each corner.
+global pt_facing f32 *
+global pt_owner uint *
+note The corners a little later, for things that move while the shutter is open: 0 how many corners, 1 how many triangles
+global pt_later f32 *
+global pt_later_n ulong 2
+note What an object is made of, 16 numbers: color, metal, roughness squared, coat, its roughness squared, glass, bending of light,
+note light it gives, brushed, and how fast glass takes away red, green and blue.
+const PM ulong 16
+const PM_METAL ulong 3
+const PM_ROUGH ulong 4
+const PM_COAT ulong 5
+const PM_COAT_ROUGH ulong 6
+const PM_GLASS ulong 7
+const PM_BEND ulong 8
+const PM_GLOW ulong 9
+const PM_GRAIN ulong 12
+const PM_TAKES ulong 13
+global pt_made f32 *
+note Triangles that glow, and the running sum of the light they give, from 0 to 1.
+global pl_tri uint *
+global pl_sum f32 *
+global pl_count ulong 1
+note 0 all the light of the glowing triangles
+global pl_total f32 1
+global pt_glass ulong 1
+
+note ---- What it is made of ----
+fn surface_is i ulong metal f32 rough f32 coat f32 coat_rough f32 to void
+  p = mul i PM
+  put pt_made add p PM_METAL metal
+  put pt_made add p PM_ROUGH fmax 0.0004f32 mul rough rough
+  put pt_made add p PM_COAT coat
+  put pt_made add p PM_COAT_ROUGH fmax 0.0004f32 mul coat_rough coat_rough
+end
+
+fn made_color i ulong r f32 g f32 b f32 to void
+  p = mul i PM
+  put pt_made p r
+  put pt_made add p 1 g
+  put pt_made add p 2 b
+end
+
+note The six colors of the app as real surfaces: clay, lagoon lacquer, brushed brass, slate, chrome and porcelain.
+fn preset_surface i ulong to void
+  k = get preset i
+  m = mul i 7
+  note Real paint gives back at most about four fifths of the light.
+  made_color i mul 0.8f32 f32 get mats m mul 0.8f32 f32 get mats add m 1 mul 0.8f32 f32 get mats add m 2
+  surface_is i 0.0f32 0.62f32 0.0f32 0.1f32
+  if eq k 1
+    surface_is i 0.0f32 0.45f32 1.0f32 0.07f32
+  end
+  if eq k 2
+    made_color i 0.90f32 0.66f32 0.30f32
+    surface_is i 1.0f32 0.30f32 0.0f32 0.1f32
+    put pt_made add mul i PM PM_GRAIN 1.0f32
+  end
+  if eq k 3
+    surface_is i 0.0f32 0.55f32 0.25f32 0.30f32
+  end
+  if eq k 4
+    made_color i 0.88f32 0.90f32 0.93f32
+    surface_is i 1.0f32 0.06f32 0.0f32 0.1f32
+  end
+  if eq k 5
+    surface_is i 0.0f32 0.40f32 1.0f32 0.05f32
+  end
+  if eq k CUSTOM_MAT
+    note One number for the shine. Files from Blender keep their metal above 0.65 there.
+    shine = f32 get mats add m 5
+    rough = fmax 0.05f32 mul sub 1.0f32 shine fsqrt sub 1.0f32 shine
+    metal = hold32 div sub shine 0.62f32 0.12f32 0.0f32 1.0f32
+    surface_is i metal rough 0.0f32 0.1f32
+  end
+end
+
+fn finished_surface i ulong to void
+  k = get finish i
+  amount = f32 get finish_amount i
+  p = mul i PM
+  if eq k FINISH_METAL
+    rough = fmax 0.03f32 mul 0.7f32 sub 1.0f32 amount
+    surface_is i 1.0f32 rough 0.0f32 0.1f32
+  end
+  if eq k FINISH_GLASS
+    put pt_glass 0 1
+    rough = mul 0.6f32 sub 1.0f32 amount
+    surface_is i 0.0f32 rough 0.0f32 0.1f32
+    put pt_made add p PM_GRAIN 0.0f32
+    put pt_made add p PM_GLASS 1.0f32
+    for c ulong 3
+      note A unit of thick glass leaves the object's color.
+      tint = hold32 f32 get mats add mul i 7 c 0.02f32 1.0f32
+      put pt_made add add p PM_TAKES c mul -0.693147181f32 log_two tint
+    end
+  end
+  if eq k FINISH_GLOW
+    for c ulong 3
+      put pt_made add add p PM_GLOW c mul amount f32 get mats add mul i 7 c
+    end
+  end
+end
+
+fn made_of i ulong to void
+  p = mul i PM
+  for k ulong PM
+    put pt_made add p k 0.0f32
+  end
+  put pt_made add p PM_BEND 1.5f32
+  preset_surface i
+  if ne get finish i FINISH_NONE
+    finished_surface i
+  end
+end
+
+note ---- Smooth directions ----
+note Corners at one place belong together. A corner faces the mean of the faces around it that turn less than 37 degrees from its own.
+global weld_slot uint *
+global weld_first uint *
+global weld_next uint *
+global weld_of uint *
+
+fn weld_key v ulong to uint
+  a = uint 17
+  for k ulong 3
+    x = bitcast uint int add mul get world_v add mul v 3 k 20000.0f64 0.5f64
+    a = mix_bits add x mul a uint 2654435761
+  end
+  ret a
+end
+
+fn same_place a ulong b ulong to bool
+  for k ulong 3
+    if gt fabs sub get world_v add mul a 3 k get world_v add mul b 3 k 0.0001f64
+      ret false
+    end
+  end
+  ret true
+end
+
+fn weld_corners vc ulong to bool
+  size = ulong 16
+  while lt size mul vc 2 bound 34
+    size = mul size 2
+  end
+  a = enlarge weld_slot size
+  b = enlarge weld_first vc
+  c = enlarge weld_of vc
+  if ne or or a b c 0
+    ret false
+  end
+  for j ulong size bound 17179869184
+    put weld_slot j PT_NONE
+  end
+  for v ulong vc bound 4294967295
+    put weld_first v PT_NONE
+    h = and ulong weld_key v sub size 1
+    while true bound 17179869184
+      w = get weld_slot h
+      if eq w PT_NONE
+        put weld_slot h uint v
+        put weld_of v uint v
+        break
+      end
+      if same_place v ulong w
+        put weld_of v w
+        break
+      end
+      h = and add h 1 sub size 1
+    end
+  end
+  ret true
+end
+
+fn face_dot a ulong b ulong to f64
+  p = mul a 3
+  q = mul b 3
+  d = fma get face_normals p get face_normals q mul get face_normals add p 1 get face_normals add q 1
+  ret fma get face_normals add p 2 get face_normals add q 2 d
+end
+
+fn face_size t ulong to f64
+note Twice the area, along its own direction.
+  p = mul t 3
+  a = mul 3 ulong get world_t p
+  b = mul 3 ulong get world_t add p 1
+  c = mul 3 ulong get world_t add p 2
+  s = 0.0f64
+  for k ulong 3
+    i = rem add k 1 3
+    j = rem add k 2 3
+    x = mul sub get world_v add b i get world_v add a i sub get world_v add c j get world_v add a j
+    x = sub x mul sub get world_v add b j get world_v add a j sub get world_v add c i get world_v add a i
+    s = fma x get face_normals add p k s
+  end
+  ret s
+end
+
+fn smooth_corner t ulong c ulong to void
+  x = 0.0f64
+  y = 0.0f64
+  z = 0.0f64
+  e = get weld_first ulong get weld_of ulong get world_t add mul t 3 c
+  while ne e PT_NONE bound 6442450941
+    o = div ulong e 3
+    if and eq get tri_owner o get tri_owner t gt face_dot o t 0.80f64
+      s = face_size o
+      x = fma s get face_normals mul o 3 x
+      y = fma s get face_normals add mul o 3 1 y
+      z = fma s get face_normals add mul o 3 2 z
+    end
+    e = get weld_next ulong e
+  end
+  l = fsqrt fma x x fma y y mul z z
+  if le l 0.0f64
+    ret
+  end
+  p = add mul t 9 mul c 3
+  put pt_facing p f32 div x l
+  put pt_facing add p 1 f32 div y l
+  put pt_facing add p 2 f32 div z l
+end
+
+fn flat_corners t ulong to void
+  for k ulong 9
+    put pt_facing add mul t 9 k f32 get face_normals add mul t 3 rem k 3
+  end
+end
+
+fn face_corners vc ulong tc ulong to bool
+  a = enlarge weld_next mul tc 3
+  if or ne a 0 not weld_corners vc
+    ret false
+  end
+  for e ulong mul tc 3 bound 6442450941
+    w = ulong get weld_of ulong get world_t e
+    put weld_next e get weld_first w
+    put weld_first w uint e
+  end
+  for t ulong tc bound 2147483647
+    flat_corners t
+    i = get tri_owner t
+    note The rocks and roofs of the coast are cut flat on purpose.
+    if or lt get kind i 11 has_effects i
+      for c ulong 3
+        smooth_corner t c
+      end
+    end
+  end
+  ret true
+end
+
+note ---- Corners and movement ----
+note Keep where everything is now as the place where it will be when the shutter closes. Build the earlier moment after this.
+fn keep_later to bool
+  n = mul get counts 0 3
+  grown = enlarge pt_later n
+  if ne grown 0
+    ret false
+  end
+  for j ulong n bound 12884901885
+    put pt_later j f32 get world_v j
+  end
+  put pt_later_n 0 get counts 0
+  put pt_later_n 1 get counts 1
+  ret true
+end
+
+fn drop_later to void
+  put pt_later_n 0 0
+  put pt_later_n 1 0
+end
+
+note Copy the corners. Tells whether anything moves while the shutter is open. share is the part of the picture's time that it is.
+fn copy_corners tc ulong share f32 to bool
+  moving = and and gt share 0.0f32 gt tc 0 and eq get pt_later_n 0 get counts 0 eq get pt_later_n 1 tc
+  moves = false
+  for e ulong mul tc 3 bound 6442450941
+    q = mul 3 ulong get world_t e
+    note An object whose keys jump does not smear.
+    held = eq get tween_mode get tri_owner div e 3 1
+    for k ulong 3
+      a = f32 get world_v add q k
+      put pt_corner add mul e 3 k a
+      d = 0.0f32
+      if and moving not held
+        d = mul share sub get pt_later add q k a
+        if gt fabs d 0.00002f32
+          moves = true
+        end
+      end
+      put pt_move add mul e 3 k d
+    end
+  end
+  ret moves
+end
+
+fn corner_area t ulong to f32
+  p = mul t 9
+  s = 0.0f32
+  for k ulong 3
+    i = rem add k 1 3
+    j = rem add k 2 3
+    x = mul sub get pt_corner add add p 3 i get pt_corner add p i sub get pt_corner add add p 6 j get pt_corner add p j
+    x = sub x mul sub get pt_corner add add p 3 j get pt_corner add p j sub get pt_corner add add p 6 i get pt_corner add p i
+    s = fma x x s
+  end
+  ret mul 0.5f32 fsqrt s
+end
+
+fn find_lamps tc ulong to bool
+  put pl_count 0 0
+  put pl_total 0 0.0f32
+  n = ulong 0
+  for t ulong tc bound 2147483647
+    if eq get finish ulong get pt_owner t FINISH_GLOW
+      n = add n 1
+    end
+  end
+  a = enlarge pl_tri add n 1
+  b = enlarge pl_sum add n 1
+  if ne or a b 0
+    ret false
+  end
+  total = 0.0f64
+  n = 0
+  put pl_sum 0 0.0f32
+  for t ulong tc bound 2147483647
+    i = ulong get pt_owner t
+    if ne get finish i FINISH_GLOW
+      continue
+    end
+    p = add mul i PM PM_GLOW
+    gives = mul corner_area t bright32 get pt_made p get pt_made add p 1 get pt_made add p 2
+    if gt gives 0.0f32
+      put pl_tri n uint t
+      total = add total f64 gives
+      n = add n 1
+      put pl_sum n f32 total
+    end
+  end
+  put pl_total 0 f32 total
+  put pl_count 0 n
+  for j ulong n bound 2147483647
+    put pl_sum add j 1 f32 div f64 get pl_sum add j 1 total
+  end
+  if gt n 0
+    put pl_sum n 1.0f32
+  end
+  ret true
+end

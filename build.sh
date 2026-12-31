@@ -49,7 +49,7 @@ LIB_UNITS="
 
 studio_units() {
   cat "$DIR/src/studio_scene.om" "$DIR/src/studio_example.om" "$DIR/src/studio_coast.om" \
-    "$DIR/src/studio_effects.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
+    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
@@ -63,6 +63,20 @@ RENDER_UNITS="
   $DIR/src/studio_art.om
   $DIR/src/studio_print.om
   $DIR/src/studio_view.om
+"
+
+# The realistic look, for bowerbird-still.
+PATH_UNITS="
+  $DIR/src/path_math.om
+  $DIR/src/path_tree.om
+  $DIR/src/path_sky.om
+  $DIR/src/path_scene.om
+  $DIR/src/path_round.om
+  $DIR/src/path_way.om
+  $DIR/src/path_surface.om
+  $DIR/src/path_trace.om
+  $DIR/src/path_clean.om
+  $DIR/src/path_frame.om
 "
 
 # The window app. src/mac or src/linux answers the messages that the shared files send.
@@ -153,6 +167,8 @@ compile_app() {
 
 # compile_render TARGET MAIN OUT: a program over the shared renderer
 compile_render() {
+  cores=linux
+  if [ "$1" = a64macos ]; then cores=mac; fi
   {
     printf 'target %s\nom2\n' "$1"
     # shellcheck disable=SC2086
@@ -160,6 +176,8 @@ compile_render() {
     studio_units
     # shellcheck disable=SC2086
     cat $RENDER_UNITS
+    # shellcheck disable=SC2086
+    cat $PATH_UNITS "$DIR/tools/look_words.om" "$DIR/tools/cores_$cores.om"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then

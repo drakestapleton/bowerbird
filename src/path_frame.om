@@ -1,0 +1,317 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One picture in the realistic look, from the scene that rebuild made to finished pixels.
+note What was asked for: 0 1 for the realistic look, 1 samples for each pixel, 2 the opening of the lens, 3 where it is sharp,
+note 4 how long the shutter stays open, 5 1 to leave the noise in, 6 how many programs share one picture.
+global real_look ulong 8
+note The number of the picture in its film.
+global real_time ulong 1
+global real_later_view f32 12
+global real_has_later ulong 1
+global real_row uchar 98304
+global real_jobs uchar 8192
+global real_ends int 128
+global real_kid long 64
+global real_fds uchar 8
+global real_poll uchar 1024
+global real_fill ulong 64
+global real_mail uchar 6291456
+const REAL_MAIL ulong 98304
+
+fn plain_look to void
+  put real_look 0 0
+  put real_look 1 64
+  put real_look 2 0
+  put real_look 3 100
+  put real_look 4 50
+  put real_look 5 0
+  put real_look 6 1
+  put real_has_later 0 0
+  put real_time 0 0
+end
+
+fn view_now p ulong to void
+note The camera as it stands, into pc_view from p.
+  cam = new Camera 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64 0.0f64
+  make_camera div get viewport 0 get viewport 1 cam
+  put pc_view p f32 get cam pos_x
+  put pc_view add p 1 f32 get cam pos_y
+  put pc_view add p 2 f32 get cam pos_z
+  put pc_view add p 3 f32 get cam fwd_x
+  put pc_view add p 4 f32 get cam fwd_y
+  put pc_view add p 5 f32 get cam fwd_z
+  put pc_view add p 6 f32 get cam right_x
+  put pc_view add p 7 f32 get cam right_y
+  put pc_view add p 8 f32 get cam right_z
+  put pc_view add p 9 f32 get cam up_x
+  put pc_view add p 10 f32 get cam up_y
+  put pc_view add p 11 f32 get cam up_z
+  put pc_view 24 f32 get cam fov_scale
+  put pc_view 25 f32 get cam aspect
+end
+
+note Call this with the scene and the camera as they will be one picture later, then set the present moment and call real_picture.
+fn real_next_moment to bool
+  view_now 12
+  for k ulong 12
+    put real_later_view k get pc_view add 12 k
+  end
+  put real_has_later 0 1
+  ret keep_later
+end
+
+fn aim_view share f32 to void
+  view_now 0
+  for k ulong 12
+    d = 0.0f32
+    if ne get real_has_later 0 0
+      d = mul share sub get real_later_view k get pc_view k
+    end
+    put pc_view add 12 k d
+  end
+  note Sharp at the point that the camera turns around, or nearer or farther by hundredths of that distance.
+  far = mul f32 get camera 2 mul 0.01f32 f32 get real_look 3
+  put pc_view 27 far
+  put pc_view 26 mul f32 get camera 2 mul 0.001f32 f32 get real_look 2
+end
+
+fn draw_pixel x ulong y ulong to void
+  w = get pq_size 0
+  p = mul add mul y w x PQ_SUM
+  for k ulong PQ_SUM
+    put pq_sum add p k 0.0f32
+  end
+  seed_pixel x y get real_time 0
+  for s ulong get real_look 1 bound 65536
+    seed_sample s
+    camera_ray x y w get pq_size 1
+    follow_path
+    add_sample p
+  end
+end
+
+fn add_sample p ulong to void
+  l = bright32 get ps PS_L get ps add PS_L 1 get ps add PS_L 2
+  if not lt l 1.0e30f32
+    note A number that is no number would spoil its whole neighborhood. Leave the sample out.
+    ret
+  end
+  for k ulong 3 unroll
+    put pq_sum add p k add get ps add PS_L k get pq_sum add p k
+    put pq_sum add add p k 4 add get pc_guide k get pq_sum add add p k 4
+    put pq_sum add add p k 8 add get pc_guide add k 3 get pq_sum add add p k 8
+  end
+  l = div l bright32 get pc_guide 0 get pc_guide 1 get pc_guide 2
+  put pq_sum add p 3 fma l l get pq_sum add p 3
+  put pq_sum add p 7 add l get pq_sum add p 7
+  put pq_sum add p 11 add get pc_guide 6 get pq_sum add p 11
+end
+
+fn draw_real_row y ulong to void
+  for x ulong get pq_size 0 bound 4096
+    draw_pixel x y
+  end
+end
+
+note Everything that has to be ready before the first ray.
+fn real_ready w ulong h ulong to bool
+  choose_lighting
+  ready_mirrors
+  ready_sky
+  share = mul 0.01f32 f32 get real_look 4
+  aim_view share
+  if not take_scene share div mul 2.0f32 get pc_view 24 f32 h
+    ret false
+  end
+  if not reserve_picture w h
+    ret false
+  end
+  put pc_rule 0 14.0f32
+  put pc_rule 1 6.0f32
+  ret true
+end
+
+fn real_exposure to f32
+  ret 0.95f32
+end
+
+fn finish_picture to void
+  clean_picture get real_look 1 eq get real_look 5 0
+  for y ulong get pq_size 1 bound 4096
+    develop_row y real_exposure
+  end
+end
+
+note ---- One picture shared by several programs ----
+fn row_out fd int y ulong to bool
+note A row goes over as its number and its sums.
+  n = mul mul get pq_size 0 PQ_SUM 4
+  put uint real_row 0 uint y
+  p = mul mul y get pq_size 0 PQ_SUM
+  for k ulong div n 4 bound 65536
+    put uint real_row add 4 mul k 4 bitcast uint get pq_sum add p k
+  end
+  done = ulong 0
+  while lt done add n 4 bound 100000
+    r = write fd real_row done sub add n 4 done
+    if le r 0
+      ret false
+    end
+    done = add done ulong r
+  end
+  ret true
+end
+
+fn share_rows jobs int back int to void
+  while true bound 4097
+    r = read jobs real_jobs 0 2
+    if ne r 2
+      break
+    end
+    y = or ulong get real_jobs 0 shl ulong get real_jobs 1 8
+    draw_real_row y
+    if not row_out back y
+      exit 1
+    end
+  end
+  exit 0
+end
+
+fn end_at k ulong to int
+  ret bitcast int get uint real_fds mul k 4
+end
+
+fn start_helpers team ulong to bool
+  h = get pq_size 1
+  if lt pipefds real_fds 0 8 0 0
+    ret false
+  end
+  jobs = end_at 0
+  hand = end_at 1
+  for y ulong h bound 4096
+    put real_jobs mul y 2 uchar and y 255
+    put real_jobs add mul y 2 1 uchar shr y 8
+  end
+  note All the row numbers fit into the pipe at once. Whoever is free takes the next one.
+  r = write hand real_jobs 0 mul h 2
+  if ne r long mul h 2
+    ret false
+  end
+  for i ulong team bound 48
+    if lt pipefds real_fds 0 8 0 0
+      ret false
+    end
+    pid = fork
+    if lt pid 0
+      ret false
+    end
+    if eq pid 0
+      z = fclose hand
+      share_rows jobs end_at 1
+    end
+    put real_kid i pid
+    put real_ends i end_at 0
+    z = fclose end_at 1
+    put real_fill i 0
+  end
+  z = fclose hand
+  z = fclose jobs
+  ret true
+end
+
+fn row_in i ulong to bool
+note A whole row has come from helper i.
+  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  from = mul i REAL_MAIL
+  y = ulong get uint real_mail from
+  if ge y get pq_size 1
+    ret false
+  end
+  p = mul mul y get pq_size 0 PQ_SUM
+  for k ulong sub div size 4 1 bound 65536
+    put pq_sum add p k bitcast f32 get uint real_mail add from add 4 mul k 4
+  end
+  put real_fill i 0
+  ret true
+end
+
+fn wait_helpers team ulong to bool
+  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  open_ends = team
+  rows = ulong 0
+  while gt open_ends 0 bound 4294967295
+    n = ulong 0
+    for i ulong team bound 48
+      p = mul i 8
+      put uint real_poll p bitcast uint get real_ends i
+      put uint real_poll add p 4 uint 1
+    end
+    r = pollfds real_poll 0 mul team 8 -1
+    if lt r 0
+      ret false
+    end
+    for i ulong team bound 48
+      if or lt get real_ends i 0 eq shr get uint real_poll add mul i 8 4 16 uint 0
+        continue
+      end
+      r = read get real_ends i real_mail add mul i REAL_MAIL get real_fill i sub size get real_fill i
+      if le r 0
+        z = fclose get real_ends i
+        put real_ends i -1
+        open_ends = sub open_ends 1
+        continue
+      end
+      put real_fill i add get real_fill i ulong r
+      if eq get real_fill i size
+        if not row_in i
+          ret false
+        end
+        rows = add rows 1
+      end
+    end
+  end
+  ret eq rows get pq_size 1
+end
+
+fn end_helpers team ulong to bool
+  fine = true
+  for i ulong team bound 48
+    r = waitpid int get real_kid i real_fds 0 4 0
+    if or lt r 0 ne get uint real_fds 0 uint 0
+      fine = false
+    end
+  end
+  ret fine
+end
+
+note Draw the scene as it is now. False when there was no memory or a helper stopped.
+fn real_picture w ulong h ulong to bool
+  if not real_ready w h
+    ret false
+  end
+  team = get real_look 6
+  if gt team h
+    team = h
+  end
+  if gt team 48
+    team = 48
+  end
+  if le team 1
+    for y ulong h bound 4096
+      draw_real_row y
+    end
+  else
+    if not start_helpers team
+      ret false
+    end
+    fine = wait_helpers team
+    if not end_helpers team
+      ret false
+    end
+    if not fine
+      ret false
+    end
+  end
+  finish_picture
+  ret true
+end

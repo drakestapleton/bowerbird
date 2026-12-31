@@ -869,11 +869,13 @@ end
 if eq tag 75
 remember_scene
 set_material i 5
+clear_finish i
 status changed_material
 end
 if and ge tag 56 le tag 60
 remember_scene
 set_material i sub tag 56
+clear_finish i
 status changed_material
 end
 if and ge tag 9 le tag 11

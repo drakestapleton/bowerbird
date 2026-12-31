@@ -3,7 +3,9 @@ note SPDX-License-Identifier: MIT
 note Render one saved project to a PPM on standard output, with no window. Any picture can be the sky.
 note still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT
 note With five more numbers it draws the frames of a film, one after another as plain RGB, so that several can share the work:
-note FIRST EVERY COUNT TURN ZOOM. TURN is 360 plus the degrees the camera goes round in all, ZOOM the camera's distance in hundredths.
+note FIRST EVERY COUNT TURN ZOOM [CAMERA]. TURN is 360 plus the degrees the camera goes round in all, ZOOM the camera's distance in hundredths.
+note CAMERA is the text of a camera file or the name of a ready-made move, and then TURN is not used. See camera_path.om.
+note still - PROJECT.omscene writes down where the project's camera stands.
 global arg_path uchar 4096
 global arg_len ulong 1
 global head uchar 64
@@ -242,11 +244,21 @@ turned = sub f64 size_arg 9 360.0f64
 if or eq every 0 gt count 18000
 ret 2
 end
+planned = eq argcnt 12
+if planned
+if not plan_camera count div f64 size_arg 10 100.0f64 div f64 w f64 h
+ret 7
+end
+end
 yaw = get camera 0
 put camera 2 mul get camera 2 div f64 size_arg 10 100.0f64
 while lt f count bound 18001
 seek_frame rem f 120
+if planned
+place_camera f
+else
 put camera 0 add yaw mul turned sub div f64 f f64 count 0.5f64
+end
 rebuild
 bad = draw_one w h false
 if ne bad 0
@@ -258,7 +270,10 @@ ret 0
 end
 
 fn main to int
-as_film = eq argcnt 11
+if eq argcnt 3
+ret write_camera
+end
+as_film = or eq argcnt 11 eq argcnt 12
 if and ne argcnt 6 not as_film
 complain still_usage
 ret 2

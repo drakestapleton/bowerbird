@@ -74,7 +74,7 @@ app_main() {
   cat "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
     "$DIR/src/studio_print.om" "$DIR/src/studio_view.om" "$DIR/src/studio_screen.om" "$DIR/src/studio_ui.om" \
     "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" "$DIR/src/video_core.om" "$DIR/src/studio_files.om" \
-    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_menu.om" \
+    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_menu.om" "$DIR/src/studio_moves.om" \
     "$DIR/src/app.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
 }
 
@@ -151,7 +151,7 @@ compile_app() {
   app_source "$1" | "$OMC" $CHIP --out "$2"
 }
 
-# compile_render TARGET MAIN OUT: a program over the shared renderer
+# compile_render TARGET MAIN OUT [UNIT...]: a program over the shared renderer, with more units before MAIN
 compile_render() {
   {
     printf 'target %s\nom2\n' "$1"
@@ -160,6 +160,7 @@ compile_render() {
     studio_units
     # shellcheck disable=SC2086
     cat $RENDER_UNITS
+    cat "${4:-/dev/null}" "${5:-/dev/null}"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then
@@ -173,6 +174,14 @@ compile_video_test() {
     printf 'target %s\nom2\n' "$1"
     cat "$DIR/src/video_core.om" "$DIR/tests/test_video.om"
   } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = "a64macos" ]; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
+compile_camera_test() {
+  { printf 'target %s\nom2\n' "$1"; cat "$DIR/tools/camera_path.om" "$DIR/tests/test_camera.om"; } | "$OMC" $CHIP --out "$2"
   if [ "$1" = "a64macos" ]; then
     codesign -s - -f "$2"
   fi
@@ -217,7 +226,7 @@ compile_film() {
 
 build_programs() {
   sh "$DIR/engine/programs.sh" "$1" "$2"
-  compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still"
+  compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
   compile_film "$1" "$2/bowerbird-film"
 }
 
@@ -247,6 +256,7 @@ case "${1:-}" in
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
       compile_sum "$arch" "$OUT_DIR/$arch-sum"
+      compile_camera_test "$arch" "$OUT_DIR/$arch-camera"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -290,6 +300,8 @@ compile_video_test "$target" "$OUT_DIR/test_video"
 "$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
 compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 "$OUT_DIR/test_sky"
+compile_camera_test "$target" "$OUT_DIR/test_camera"
+"$OUT_DIR/test_camera"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
@@ -297,6 +309,7 @@ sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
 compile_sum "$target" "$OUT_DIR/test_sum"
 sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
+sh "$DIR/tests/camera.sh" "$OUT_DIR/programs" "$DIR"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"

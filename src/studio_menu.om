@@ -148,6 +148,7 @@ command_item made create_sky_menu empty_label 301
 command_item made open_sky_menu empty_label 304
 command_item made create_upright_menu empty_label 306
 command_item made create_wide_menu empty_label 305
+move_menu made
 command_item made create_voice_menu empty_label 310
 command_item made create_words_menu empty_label 302
 command_item made create_stop_menu empty_label 303

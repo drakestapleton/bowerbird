@@ -1,0 +1,1221 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 5: which step works on what, and which register holds each value.
+note An instruction of the chip takes plain numbers and numbers from the launch in one of its places only. So first every step gets
+note values that it can take. Then values that are never needed at the same time share a register.
+note The steps in their final order, and where each block begins and ends in it.
+global od_step uint *
+global od_from uint *
+global od_to uint *
+global od_blocks uint *
+note 0 steps in order, 1 blocks in order, 2 nodes, 3 words in a row of bits, 4 registers used, 5 the block in work, 6 tables, 7 uniform registers, 8 truths used, 9 groups
+global od_n ulong 16
+note For a step: what it is called now, its form as a number, the block and the step where a copy of it stands ready, 1 when other blocks use a truth.
+global nm_now uint *
+global nm_number uint *
+global nm_block uint *
+global nm_ready uint *
+global nm_cross uint *
+note Where each block begins among the steps.
+global bl_step uint *
+note Uniform registers: for each cell its register, and how often it is used. For each array its table number.
+global ur_cell uint *
+global ur_uses ulong *
+global tb_array uint *
+note Nodes: a value that needs a register. The node of a step, who stands for a node, its group and its place in the group, its register.
+global nd_step uint *
+global nd_rep uint *
+global nd_group uint *
+global nd_spot uint *
+global nd_kind uint *
+global nd_color uint *
+global nd_near ulong *
+note Which nodes are alive at the beginning and the end of a block.
+global lv_in ulong *
+global lv_out ulong *
+global lv_now ulong *
+note Groups: four nodes that lie side by side.
+global gp_node uint *
+global gp_size uint *
+const FIRST_CELL ulong 896
+const MOST_UNIFORM ulong 78
+const MOST_REGISTERS ulong 252
+text pl_full "the chip has too few registers for this program"
+text pl_truths "the chip has too few places for truths in this program"
+text pl_way "a merge does not know this way"
+
+fn add_order i ulong to void
+  n = get od_n 0
+  grown = enlarge od_step add n 1
+  need_room grown
+  put od_step n uint i
+  put od_n 0 add n 1
+end
+
+fn make o uint a ulong b ulong c ulong k uint array ulong to ulong
+note A new step in the final order.
+  put s_n 2 get od_n 5
+  i = add_step o a b c k array
+  add_order i
+  grow_names
+  ret i
+end
+
+note ---- What the launch brings ----
+fn count_cell i ulong weight ulong to void
+  if eq get so i OP_CELL
+    c = ulong get sk i
+    put ur_uses c add get ur_uses c weight
+  end
+end
+
+fn place_uniform to void
+note Tables get a pair of uniform registers each. The plain values that are used most get what is left.
+  cells = get ev_n 1
+  arrays = get kt_n 5
+  grown = enlarge ur_cell add cells 1
+  need_room grown
+  grown = enlarge ur_uses add cells 1
+  need_room grown
+  grown = enlarge tb_array add arrays 1
+  need_room grown
+  for c ulong cells bound 4294967295
+    put ur_cell c NONE
+    put ur_uses c 0
+  end
+  for a ulong arrays bound 4294967295
+    put tb_array a NONE
+  end
+  tables = ulong 0
+  for i ulong get s_n 0 bound 4294967295
+    if eq get us i 0
+      continue
+    end
+    o = get so i
+    weight = shl ulong 1 mul 3 ulong get bl_loop ulong get sb i
+    if eq o OP_MERGE
+      continue
+    end
+    u = uses_of o
+    if ge u 1
+      count_cell ulong get s1 i weight
+    end
+    if ge u 2
+      count_cell ulong get s2 i weight
+    end
+    if ge u 3
+      count_cell ulong get s3 i weight
+    end
+    if or or eq o OP_LOAD eq o OP_LOAD_OWN or eq o OP_STORE eq o OP_ATOM
+      a = ulong get sa i
+      if eq get tb_array a NONE
+        put tb_array a uint tables
+        tables = add tables 1
+      end
+    end
+  end
+  put od_n 6 tables
+  r = mul tables 2
+  while lt r MOST_UNIFORM bound 128
+    best = ulong 0
+    which = ulong 0
+    for c ulong cells bound 4294967295
+      if and gt get ur_uses c best eq get ur_cell c NONE
+        best = get ur_uses c
+        which = c
+      end
+    end
+    if eq best 0
+      break
+    end
+    put ur_cell which uint r
+    r = add r 1
+  end
+  put od_n 7 r
+end
+
+note ---- Values that a step can take ----
+fn is_special v ulong to bool
+note Does the value come from the instruction itself or from the launch?
+  ret or and eq get so v OP_CONST ne get sk v 0 eq get so v OP_CELL
+end
+
+fn is_loaded v ulong to bool
+note Does the value come from the launch and has no uniform register?
+  if ne get so v OP_CELL
+    ret false
+  end
+  ret eq get ur_cell ulong get sk v NONE
+end
+
+fn known_as v ulong to ulong
+  ret ulong get nm_now v
+end
+
+fn ready_here v ulong to ulong
+note A copy made before in this block, or NONE.
+  if eq ulong get nm_block v get od_n 5
+    ret ulong get nm_ready v
+  end
+  ret ulong NONE
+end
+
+fn keep_ready v ulong i ulong to ulong
+  put nm_block v uint get od_n 5
+  put nm_ready v uint i
+  ret i
+end
+
+fn need_register w ulong to ulong
+  v = known_as w
+  if not is_special v
+    ret v
+  end
+  r = ready_here v
+  if ne r ulong NONE
+    ret r
+  end
+  if is_loaded v
+    ret keep_ready v make OP_LOAD_CELL zero_step 0 0 get sk v 0
+  end
+  ret keep_ready v make OP_MOVE v 0 0 0 0
+end
+
+fn zero_step to ulong
+  ret plain_late 0
+end
+
+fn plain_late bits uint to ulong
+note A plain number that may be new.
+  i = plain bits
+  grow_names
+  ret i
+end
+
+fn need_any w ulong to ulong
+  v = known_as w
+  if is_loaded v
+    ret need_register v
+  end
+  ret v
+end
+
+fn grow_names to void
+note Steps that were made late get names too.
+  from = get od_n 10
+  most = get s_n 0
+  if le most from
+    ret
+  end
+  room = add most 4096
+  grown = enlarge nm_now room
+  need_room grown
+  grown = enlarge nm_number room
+  need_room grown
+  grown = enlarge nm_block room
+  need_room grown
+  grown = enlarge nm_ready room
+  need_room grown
+  grown = enlarge nm_cross room
+  need_room grown
+  for k ulong sub most from bound 4294967295
+    i = add from k
+    put nm_now i uint i
+    put nm_number i NONE
+    put nm_block i NONE
+    put nm_ready i NONE
+    put nm_cross i 0
+  end
+  put od_n 10 most
+end
+
+note The sign bits that need_plus took off.
+global ns_bits uint 1
+fn without_sign w ulong both bool to ulong
+note Look through steps that only change the sign. With both false only the turned sign may go.
+  v = w
+  neg_bit = uint 0
+  abs_bit = uint 0
+  while true bound 16
+    o = get so v
+    if eq o OP_FNEG
+      if eq abs_bit 0
+        neg_bit = xor neg_bit 1
+      end
+      v = ulong get s1 v
+      continue
+    end
+    if and eq o OP_FABS both
+      abs_bit = 2
+      v = ulong get s1 v
+      continue
+    end
+    break
+  end
+  if eq get so v OP_CONST
+    if ne abs_bit 0
+      v = plain_late and get sk v 2147483647
+    end
+    if ne neg_bit 0
+      v = plain_late xor get sk v 2147483648
+    end
+    neg_bit = 0
+    abs_bit = 0
+  end
+  put ns_bits 0 or neg_bit abs_bit
+  ret v
+end
+
+fn number_form v ulong to ulong
+note A truth as the number 0 or 1.
+  if eq get so v OP_CONST
+    ret v
+  end
+  if eq get so v OP_MERGE
+    ret known_as v
+  end
+  n = get nm_number v
+  if eq n NONE
+    give_up pl_way
+  end
+  ret ulong n
+end
+
+fn need_truth w ulong to ulong
+note A truth in this block. The sign bit says that it is the opposite.
+  v = w
+  minus = uint 0
+  while and eq get so v OP_TRUTH eq get sk v 15 bound 16
+    minus = xor minus 1
+    v = ulong get s1 v
+  end
+  put ns_bits 0 minus
+  if eq get so v OP_CONST
+    ret v
+  end
+  if and ne get so v OP_MERGE eq ulong get sb v get od_n 5
+    ret v
+  end
+  r = ready_here v
+  if ne r ulong NONE
+    ret r
+  end
+  t = make OP_TO_TRUTH number_form v 0 0 0 0
+  put ns_bits 0 minus
+  ret keep_ready v t
+end
+
+note ---- One step after the other ----
+fn set_step i ulong a ulong b ulong c ulong bits uint to void
+  put s1 i uint a
+  put s2 i uint b
+  put s3 i uint c
+  put sm i bits
+end
+
+fn settle_two i ulong signs bool swaps bool to void
+note Two values, the second may be special.
+  a = ulong get s1 i
+  b = ulong get s2 i
+  p = uint 0
+  q = uint 0
+  if signs
+    a = without_sign a true
+    p = get ns_bits 0
+    b = without_sign b true
+    q = get ns_bits 0
+  end
+  if and swaps and is_special known_as a not is_special known_as b
+    x = a
+    a = b
+    b = x
+    y = p
+    p = q
+    q = y
+    if eq get so i OP_FCMP
+      put sk i turned get sk i
+    end
+  end
+  a = need_register a
+  b = need_any b
+  set_step i a b 0 or p shl q 2
+end
+
+fn settle_fma i ulong to void
+  a = without_sign ulong get s1 i false
+  p = get ns_bits 0
+  b = without_sign ulong get s2 i false
+  p = xor p get ns_bits 0
+  c = without_sign ulong get s3 i false
+  q = get ns_bits 0
+  if and is_special known_as a not is_special known_as b
+    x = a
+    a = b
+    b = x
+  end
+  a = need_register a
+  if and is_special known_as b is_special known_as c
+    c = need_register c
+  end
+  b = need_any b
+  c = need_any c
+  if and eq get so b OP_CONST ne p 0
+    b = plain_late xor get sk b 2147483648
+    p = 0
+  end
+  set_step i a b c or shl p 2 shl q 4
+end
+
+fn settle_add i ulong to void
+note Whole numbers: one of the two may be taken away.
+  a = ulong get s1 i
+  b = ulong get s2 i
+  q = uint 0
+  if and eq get so a OP_NEG ne get so b OP_NEG
+    x = a
+    a = b
+    b = x
+  end
+  if eq get so b OP_NEG
+    b = ulong get s1 b
+    q = 1
+  else
+    if and is_special known_as a not is_special known_as b
+      x = a
+      a = b
+      b = x
+    end
+  end
+  a = need_register a
+  b = need_any b
+  set_step i a b 0 shl q 2
+end
+
+fn settle_muladd i ulong to void
+  a = ulong get s1 i
+  b = ulong get s2 i
+  c = ulong get s3 i
+  if and is_special known_as a not is_special known_as b
+    x = a
+    a = b
+    b = x
+  end
+  a = need_register a
+  if and is_special known_as b is_special known_as c
+    c = need_register c
+  end
+  b = need_any b
+  set_step i a b need_any c 0
+end
+
+fn settle_pick i ulong to void
+  c = need_truth ulong get s1 i
+  p = get ns_bits 0
+  a = ulong get s2 i
+  b = ulong get s3 i
+  if and is_special known_as a not is_special known_as b
+    x = a
+    a = b
+    b = x
+    p = xor p 1
+  end
+  a = need_register a
+  b = need_any b
+  set_step i c a b p
+end
+
+fn settle_truth i ulong to void
+  a = need_truth ulong get s1 i
+  p = get ns_bits 0
+  b = need_truth ulong get s2 i
+  q = get ns_bits 0
+  c = need_truth ulong get s3 i
+  r = get ns_bits 0
+  set_step i a b c or p or shl q 2 shl r 4
+end
+
+note ---- Loads side by side ----
+fn even_by v ulong to ulong
+note The number divides every value this step can have (a power of two, at most 64).
+  o = get so v
+  if eq o OP_CONST
+    k = ulong get sk v
+    if eq k 0
+      ret 64
+    end
+    ret min_count 64 and k sub 4294967296 k
+  end
+  if eq o OP_SHL
+    if is_plain ulong get s2 v
+      ret min_count 64 shl even_by ulong get s1 v ulong get sk ulong get s2 v
+    end
+  end
+  if eq o OP_MUL
+    ret min_count 64 mul even_by ulong get s1 v even_by ulong get s2 v
+  end
+  if eq o OP_ADD
+    ret min_count even_by ulong get s1 v even_by ulong get s2 v
+  end
+  if eq o OP_PICK
+    ret min_count even_by ulong get s2 v even_by ulong get s3 v
+  end
+  if eq o OP_MULADD
+    ret min_count even_by ulong get s3 v min_count 64 mul even_by ulong get s1 v even_by ulong get s2 v
+  end
+  ret 1
+end
+
+fn min_count a ulong b ulong to ulong
+  if lt a b
+    ret a
+  end
+  ret b
+end
+
+fn settle_load i ulong to void
+note Numbers that lie next to each other come with one instruction, two or four at a time.
+  a = ulong get sa i
+  base = ulong get s1 i
+  b = need_register base
+  wide = size_of_type get ka_type a
+  even = even_by base
+  k = get sk i
+  n = ulong 1
+  if and eq wide 4 ge even 8
+    found = uint 0
+    j = add i 1
+    most = get od_n 11
+    while lt j most bound 4294967295
+      if eq get so j OP_BLOCK
+        break
+      end
+      if and and eq get so j OP_LOAD ne get us j 0 and eq ulong get sa j a eq ulong get s1 j base
+        x = sub ulong get sk j ulong and k 4294967280
+        if and ge ulong get sk j ulong and k 4294967280 lt x 16
+          found = or found shl uint 1 shr x 2
+        end
+      end
+      j = add j 1
+    end
+    found = or found shl uint 1 ulong shr and k 15 2
+    half = shr and k 8 2
+    note Both numbers of a half, and nothing of the other half
+    if and ne and found 3 0 ne and found 12 0
+      if ge even 16
+        n = 4
+      end
+    end
+    if and eq n 1 eq and shr found ulong half 3 3
+      n = 2
+    end
+  end
+  if eq n 1
+    put s1 i uint b
+    add_order i
+    ret
+  end
+  start = and k 4294967280
+  if eq n 2
+    start = and k 4294967288
+  end
+  w = make OP_LOAD_MANY b n 0 start a
+  for q ulong n
+    p = make OP_PART w n 0 uint q a
+    j = i
+    while lt j get od_n 11 bound 4294967295
+      if eq get so j OP_BLOCK
+        break
+      end
+      if and and eq get so j OP_LOAD ne get us j 0 and eq ulong get sa j a eq ulong get s1 j base
+        if eq ulong get sk j add ulong start mul q 4
+          put nm_now j uint p
+          put us j 0
+        end
+      end
+      j = add j 1
+    end
+  end
+end
+
+note ---- Whole blocks ----
+fn mark_cross v ulong here uint to void
+note This truth is used in block here.
+  x = v
+  while and eq get so x OP_TRUTH eq get sk x 15 bound 16
+    x = ulong get s1 x
+  end
+  if and is_truth get so x ne get sb x here
+    put nm_cross x 1
+  end
+end
+
+fn find_cross n ulong to void
+  for i ulong n bound 4294967295
+    if eq get us i 0
+      continue
+    end
+    o = get so i
+    here = get sb i
+    if and eq o OP_MERGE eq ulong get sa i TY_B
+      for w ulong ulong get s1 i bound 4294967295
+        v = ulong get mg_value add ulong get s2 i w
+        if is_truth get so v
+          put nm_cross v 1
+        end
+      end
+    end
+    if or eq o OP_BRANCH eq o OP_PICK
+      mark_cross ulong get s1 i here
+    end
+    if eq o OP_TRUTH
+      mark_cross ulong get s1 i here
+      mark_cross ulong get s2 i here
+      mark_cross ulong get s3 i here
+    end
+  end
+end
+
+fn block_of_jump i ulong to ulong
+  if ne get s1 i 0
+    ret ulong get jn_block ulong get sk i
+  end
+  ret ulong get sk i
+end
+
+fn bring_merges i ulong to void
+note Before a way ends, put its values where the merges of the next block take them from.
+  here = uint get od_n 5
+  m = add 1 ulong get bl_step block_of_jump i
+  while eq get so m OP_MERGE bound 4294967295
+    if ne get us m 0
+      from = ulong get s2 m
+      found = false
+      for w ulong ulong get s1 m bound 4294967295
+        if ne get mg_block add from w here
+          continue
+        end
+        found = true
+        v = ulong get mg_value add from w
+        if eq ulong get sa m TY_B
+          v = number_form v
+        end
+        c = make OP_COPY need_any v 0 0 0 0
+        put s3 c uint m
+        put mg_value add from w uint c
+        break
+      end
+      if not found
+        give_up pl_way
+      end
+    end
+    m = add m 1
+  end
+end
+
+fn settle_step i ulong to void
+  o = get so i
+  if eq o OP_LOAD
+    settle_load i
+    ret
+  end
+  if or or eq o OP_FADD eq o OP_FMUL or eq o OP_FMIN eq o OP_FMAX
+    settle_two i true true
+  end
+  if eq o OP_FCMP
+    settle_two i true true
+  end
+  if eq o OP_FMA
+    settle_fma i
+  end
+  if or eq o OP_FNEG eq o OP_FABS
+    v = without_sign i true
+    p = get ns_bits 0
+    v = need_any v
+    put so i OP_FADD
+    set_step i zero_step v 0 or 1 shl p 2
+  end
+  if eq o OP_ADD
+    settle_add i
+  end
+  if eq o OP_NEG
+    put so i OP_ADD
+    set_step i zero_step need_any ulong get s1 i 0 4
+  end
+  if eq o OP_MULADD
+    settle_muladd i
+  end
+  if or eq o OP_MUL or eq o OP_AND or eq o OP_OR or eq o OP_XOR or eq o OP_MULHIGH or eq o OP_UMIN eq o OP_UMAX
+    settle_two i false true
+  end
+  if or eq o OP_SHL or eq o OP_SHR or eq o OP_SAR or eq o OP_UCMP eq o OP_ICMP
+    settle_two i false false
+  end
+  if eq o OP_PICK
+    settle_pick i
+  end
+  if eq o OP_TRUTH
+    settle_truth i
+  end
+  if or and ge o OP_RCP le o OP_FLOOR or eq o OP_F2U eq o OP_F2I
+    v = without_sign ulong get s1 i true
+    p = get ns_bits 0
+    set_step i need_any v 0 0 p
+  end
+  if or or eq o OP_U2F eq o OP_I2F and ge o OP_FLIP le o OP_HIGHEST
+    put s1 i uint need_any ulong get s1 i
+  end
+  if or or eq o OP_STORE eq o OP_PUSH eq o OP_ATOM
+    v = need_register ulong get s1 i
+    set_step i v need_register ulong get s2 i 0 0
+  end
+  if or or eq o OP_LOAD_OWN eq o OP_POP eq o OP_LOAD_CELL
+    put s1 i uint need_register ulong get s1 i
+  end
+  if eq o OP_BRANCH
+    v = need_truth ulong get s1 i
+    put sm i get ns_bits 0
+    put s1 i uint v
+  end
+  if and eq o OP_JUMP eq false false
+    bring_merges i
+  end
+  add_order i
+  if and is_truth o ne get nm_cross i 0
+    v = make OP_TO_NUMBER i 0 0 0 0
+    grow_names
+    put nm_number i uint v
+  end
+end
+
+fn settle_steps to void
+  for k ulong 16
+    put od_n k 0
+  end
+  place_uniform
+  n = get s_n 0
+  put od_n 11 n
+  k = plain_late 0
+  k = plain_late 1
+  find_cross n
+  blocks = get s_n 1
+  grown = enlarge bl_step add blocks 1
+  need_room grown
+  grown = enlarge od_from add blocks 1
+  need_room grown
+  grown = enlarge od_to add blocks 1
+  need_room grown
+  grown = enlarge od_blocks add blocks 1
+  need_room grown
+  for i ulong n bound 4294967295
+    if eq get so i OP_BLOCK
+      put bl_step ulong get sk i uint i
+    end
+  end
+  for i ulong n bound 4294967295
+    o = get so i
+    if eq o OP_BLOCK
+      b = ulong get sk i
+      if gt get od_n 1 0
+        put od_to get od_n 5 uint get od_n 0
+      end
+      put od_n 5 b
+      put od_from b uint get od_n 0
+      put od_blocks get od_n 1 uint b
+      put od_n 1 add get od_n 1 1
+      continue
+    end
+    if or eq get us i 0 or eq o OP_CONST eq o OP_CELL
+      continue
+    end
+    if eq o OP_MERGE
+      c = make OP_COPY i 0 0 0 0
+      put s3 c NONE
+      grow_names
+      put nm_now i uint c
+      continue
+    end
+    settle_step i
+    grow_names
+  end
+  put od_to get od_n 5 uint get od_n 0
+end
+
+note ---- What is really needed ----
+fn need_step i ulong to void
+note Put a step on the list of what is needed.
+  if ne get us i 0
+    ret
+  end
+  put us i 1
+  n = get s_n 6
+  put us_todo n uint i
+  put s_n 6 add n 1
+end
+
+fn drop_unused to void
+note Signs that went into other steps and spare copies are gone after this.
+  n = get s_n 0
+  grown = enlarge us add n 1
+  need_room grown
+  grown = enlarge us_todo add n 1
+  need_room grown
+  for i ulong n bound 4294967295
+    put us i 0
+  end
+  put s_n 6 0
+  for p ulong get od_n 0 bound 4294967295
+    i = ulong get od_step p
+    if has_effect get so i
+      need_step i
+    end
+  end
+  while gt get s_n 6 0 bound 4294967295
+    put s_n 6 sub get s_n 6 1
+    i = ulong get us_todo get s_n 6
+    o = get so i
+    if eq o OP_MERGE
+      for w ulong ulong get s1 i bound 4294967295
+        need_step ulong get mg_value add ulong get s2 i w
+      end
+      continue
+    end
+    u = uses_of o
+    if ge u 1
+      need_step ulong get s1 i
+    end
+    if ge u 2
+      need_step ulong get s2 i
+    end
+    if ge u 3
+      need_step ulong get s3 i
+    end
+    if eq o OP_LOAD_MANY
+      note Its parts always stand together.
+      put us i 1
+    end
+  end
+  k = ulong 0
+  for b ulong get od_n 1 bound 4294967295
+    x = ulong get od_blocks b
+    from = ulong get od_from x
+    most = ulong get od_to x
+    put od_from x uint k
+    for p ulong sub most from bound 4294967295
+      i = ulong get od_step add from p
+      if or ne get us i 0 and eq get so i OP_PART ne get us ulong get s1 i 0
+        put od_step k uint i
+        k = add k 1
+      end
+    end
+    put od_to x uint k
+  end
+  put od_n 0 k
+end
+
+note ---- Which values are alive together ----
+fn gives_kind o uint to uint
+note 0 nothing, 1 a number, 2 a truth
+  if is_truth o
+    ret 2
+  end
+  if or lt o OP_LANE eq o OP_EXIT
+    ret 0
+  end
+  if or or eq o OP_STORE eq o OP_PUSH or eq o OP_LOAD_MANY eq o OP_CLOSE
+    ret 0
+  end
+  ret 1
+end
+
+fn target_of i ulong to ulong
+note The step whose node gets the value: a merge for the copies before it.
+  if and eq get so i OP_COPY ne get s3 i NONE
+    ret ulong get s3 i
+  end
+  ret i
+end
+
+fn new_node i ulong kind uint to void
+  if ne get nd_step i NONE
+    ret
+  end
+  n = get od_n 2
+  put nd_step i uint n
+  put od_n 2 add n 1
+  grown = enlarge nd_rep add n 1
+  need_room grown
+  grown = enlarge nd_group add n 1
+  need_room grown
+  grown = enlarge nd_spot add n 1
+  need_room grown
+  grown = enlarge nd_kind add n 1
+  need_room grown
+  grown = enlarge nd_color add n 1
+  need_room grown
+  put nd_rep n uint n
+  put nd_group n NONE
+  put nd_spot n 0
+  put nd_kind n kind
+  put nd_color n NONE
+end
+
+fn number_nodes to void
+  n = get s_n 0
+  grown = enlarge nd_step add n 1
+  need_room grown
+  for i ulong n bound 4294967295
+    put nd_step i NONE
+  end
+  for p ulong get od_n 0 bound 4294967295
+    i = ulong get od_step p
+    kind = gives_kind get so i
+    if ne kind 0
+      new_node target_of i kind
+    end
+    if eq get so i OP_PART
+      if eq get sk i 0
+        g = get od_n 9
+        grown = enlarge gp_node mul add g 1 4
+        need_room grown
+        grown = enlarge gp_size add g 1
+        need_room grown
+        put gp_size g get s2 i
+        put od_n 9 add g 1
+      end
+      g = sub get od_n 9 1
+      x = ulong get nd_step i
+      put nd_group x uint g
+      put nd_spot x get sk i
+      put gp_node add mul g 4 ulong get sk i uint x
+    end
+  end
+end
+
+fn node_of v ulong to ulong
+note The node that holds a value, or NONE for a plain number and what comes with the launch.
+  n = get nd_step v
+  if eq n NONE
+    ret ulong NONE
+  end
+  x = ulong n
+  while ne ulong get nd_rep x x bound 4294967295
+    x = ulong get nd_rep x
+  end
+  ret x
+end
+
+fn set_near row ulong x ulong to void
+  p = add mul row get od_n 3 shr x 6
+  put nd_near p or get nd_near p shl ulong 1 and x 63
+end
+
+fn is_near row ulong x ulong to bool
+  ret ne and get nd_near add mul row get od_n 3 shr x 6 shl ulong 1 and x 63 0
+end
+
+fn now_alive x ulong to void
+  put lv_now shr x 6 or get lv_now shr x 6 shl ulong 1 and x 63
+end
+
+fn now_dead x ulong to void
+  put lv_now shr x 6 and get lv_now shr x 6 xor 18446744073709551615 shl ulong 1 and x 63
+end
+
+fn step_back i ulong notes bool to void
+note From after the step to before it. With notes, write down who was alive when its value was made.
+  o = get so i
+  if ne gives_kind o 0
+    x = node_of target_of i
+    now_dead x
+    if notes
+      s = ulong NONE
+      if or eq o OP_COPY eq o OP_MOVE
+        s = node_of ulong get s1 i
+      end
+      for w ulong get od_n 3 bound 4294967295
+        bits = get lv_now w
+        while ne bits 0 bound 64
+          y = add mul w 64 ctz bits
+          bits = and bits sub bits 1
+          if and ne y s eq get nd_kind y get nd_kind x
+            set_near x y
+            set_near y x
+          end
+        end
+      end
+    end
+  end
+  u = uses_of o
+  if eq o OP_PART
+    u = 0
+  end
+  if ge u 1
+    y = node_of ulong get s1 i
+    if ne y ulong NONE
+      now_alive y
+    end
+  end
+  if ge u 2
+    y = node_of ulong get s2 i
+    if ne y ulong NONE
+      now_alive y
+    end
+  end
+  if ge u 3
+    y = node_of ulong get s3 i
+    if ne y ulong NONE
+      now_alive y
+    end
+  end
+end
+
+fn take_after b ulong to void
+note What is alive at the end of the block is what its followers need.
+  p = ulong get od_to b
+  from = ulong get od_from b
+  while gt p from bound 4294967295
+    p = sub p 1
+    i = ulong get od_step p
+    o = get so i
+    if eq o OP_JUMP
+      take_block block_of_jump i
+    else
+      if eq o OP_BRANCH
+        take_block ulong get sk i
+        take_block ulong get s2 i
+      else
+        break
+      end
+    end
+  end
+end
+
+fn take_block b ulong to void
+  for w ulong get od_n 3 bound 4294967295
+    put lv_now w or get lv_now w get lv_in add mul b get od_n 3 w
+  end
+end
+
+fn walk_back b ulong notes bool to void
+  for w ulong get od_n 3 bound 4294967295
+    put lv_now w 0
+  end
+  take_after b
+  p = ulong get od_to b
+  from = ulong get od_from b
+  while gt p from bound 4294967295
+    p = sub p 1
+    step_back ulong get od_step p notes
+  end
+end
+
+fn find_alive to void
+  words = add shr get od_n 2 6 1
+  put od_n 3 words
+  blocks = get s_n 1
+  grown = enlarge lv_in mul blocks words
+  need_room grown
+  grown = enlarge lv_now words
+  need_room grown
+  for k ulong mul blocks words bound 4294967295
+    put lv_in k 0
+  end
+  again = true
+  while again bound 100000
+    again = false
+    q = get od_n 1
+    while gt q 0 bound 4294967295
+      q = sub q 1
+      b = ulong get od_blocks q
+      walk_back b false
+      for w ulong words bound 4294967295
+        if ne get lv_in add mul b words w get lv_now w
+          put lv_in add mul b words w get lv_now w
+          again = true
+        end
+      end
+    end
+  end
+  n = get od_n 2
+  grown = enlarge nd_near mul n words
+  need_room grown
+  for k ulong mul n words bound 4294967295
+    put nd_near k 0
+  end
+  for q ulong get od_n 1 bound 4294967295
+    walk_back ulong get od_blocks q true
+  end
+end
+
+note ---- Copies that need no work ----
+fn share_node a ulong b ulong to void
+note Node b goes into node a.
+  words = get od_n 3
+  for w ulong words bound 4294967295
+    bits = get nd_near add mul b words w
+    put nd_near add mul a words w or get nd_near add mul a words w bits
+    while ne bits 0 bound 64
+      set_near add mul w 64 ctz bits a
+      bits = and bits sub bits 1
+    end
+  end
+  if ne get nd_group b NONE
+    put nd_group a get nd_group b
+    put nd_spot a get nd_spot b
+    put gp_node add mul 4 ulong get nd_group b ulong get nd_spot b uint a
+  end
+  put nd_rep b uint a
+end
+
+fn share_copies to void
+note The deepest loops first.
+  deep = uint 12
+  while gt deep 0 bound 13
+    deep = sub deep 1
+    for q ulong get od_n 1 bound 4294967295
+      b = ulong get od_blocks q
+      if and ne get bl_loop b deep not and eq deep 11 gt get bl_loop b 11
+        continue
+      end
+      from = ulong get od_from b
+      for p ulong sub ulong get od_to b from bound 4294967295
+        i = ulong get od_step add from p
+        if ne get so i OP_COPY
+          continue
+        end
+        a = node_of target_of i
+        c = node_of ulong get s1 i
+        if or eq c ulong NONE eq a c
+          continue
+        end
+        if or is_near a c and ne get nd_group a NONE ne get nd_group c NONE
+          continue
+        end
+        share_node a c
+      end
+    end
+  end
+end
+
+note ---- Registers ----
+global rg_taken uint 256
+fn mark_taken x ulong mark uint to void
+note Every register that a neighbor of node x holds.
+  words = get od_n 3
+  for w ulong words bound 4294967295
+    bits = get nd_near add mul x words w
+    while ne bits 0 bound 64
+      y = add mul w 64 ctz bits
+      bits = and bits sub bits 1
+      c = get nd_color y
+      if ne c NONE
+        put rg_taken ulong c mark
+      end
+    end
+  end
+end
+
+fn color_group g ulong mark uint to void
+  n = ulong get gp_size g
+  base = ulong 0
+  while true bound 256
+    if ge base MOST_REGISTERS
+      give_up pl_full
+    end
+    fits = true
+    for k ulong n bound 4
+      x = ulong get gp_node add mul g 4 k
+      if has_color x add base k
+        fits = false
+      end
+    end
+    if fits
+      break
+    end
+    base = add base n
+  end
+  for k ulong n bound 4
+    put nd_color ulong get gp_node add mul g 4 k uint add base k
+  end
+  put od_n 4 max_count get od_n 4 add base n
+end
+
+fn max_count a ulong b ulong to ulong
+  if lt a b
+    ret b
+  end
+  ret a
+end
+
+fn has_color x ulong c ulong to bool
+note Does a neighbor of node x hold register c?
+  words = get od_n 3
+  for w ulong words bound 4294967295
+    bits = get nd_near add mul x words w
+    while ne bits 0 bound 64
+      y = add mul w 64 ctz bits
+      bits = and bits sub bits 1
+      if eq ulong get nd_color y c
+        ret true
+      end
+    end
+  end
+  ret false
+end
+
+fn color_nodes to void
+  for k ulong 256
+    put rg_taken k 0
+  end
+  mark = uint 0
+  for p ulong get od_n 0 bound 4294967295
+    i = ulong get od_step p
+    if eq gives_kind get so i 0
+      continue
+    end
+    x = node_of target_of i
+    if ne get nd_color x NONE
+      continue
+    end
+    mark = add mark 1
+    if ne get nd_group x NONE
+      color_group ulong get nd_group x mark
+      continue
+    end
+    mark_taken x mark
+    c = ulong 0
+    while eq get rg_taken c mark bound 256
+      c = add c 1
+    end
+    if eq get nd_kind x 2
+      if ge c 7
+        give_up pl_truths
+      end
+      put od_n 8 max_count get od_n 8 add c 1
+    else
+      if ge c MOST_REGISTERS
+        give_up pl_full
+      end
+      put od_n 4 max_count get od_n 4 add c 1
+    end
+    put nd_color x uint c
+  end
+end
+
+fn register_of v ulong to ulong
+note 255 is the register that is always 0.
+  x = node_of v
+  if eq x ulong NONE
+    ret 255
+  end
+  ret ulong get nd_color x
+end
+
+fn place_steps to void
+  settle_steps
+  drop_unused
+  number_nodes
+  find_alive
+  share_copies
+  color_nodes
+end

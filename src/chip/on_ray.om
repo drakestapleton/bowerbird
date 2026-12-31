@@ -1,0 +1,165 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip's own way through the triangle tree. It stands before the shared files, so these functions take the place of theirs.
+note The processor looks at four boxes with one instruction. Here 32 rays walk side by side, each with a stack in the memory next to the cores.
+note CHIP STACK cs_code cs_far
+global cs_code uint *
+global cs_far f32 *
+global cs_top uint 1
+note The four children at hand, nearest first: distance and what they are.
+global cn_far f32 4
+global cn_code uint 4
+global cn_bit uint 4
+note One over the direction, and which side of a box the ray meets first.
+global cn_over f32 3
+global cn_side uint 3
+note The place in the leaf blocks of the triangle that was met.
+global cn_slot uint 1
+
+fn aim_chip to void
+  for k ulong 3 unroll
+    d = get pt_ray add k 3
+    d = chip_pick lt fabs d 0.000000000001f32 0.000000000001f32 d
+    put cn_over k chip_rcp d
+    put cn_side k chip_pick lt d 0.0f32 uint 4 uint 0
+  end
+  put cs_top 0 uint 0
+end
+
+fn order_two a ulong b ulong to void
+note Change two children over when the second is nearer.
+  s = lt get cn_far b get cn_far a
+  x = fmin get cn_far a get cn_far b
+  y = fmax get cn_far a get cn_far b
+  p = chip_pick s get cn_code b get cn_code a
+  q = chip_pick s get cn_code a get cn_code b
+  put cn_far a x
+  put cn_far b y
+  put cn_code a p
+  put cn_code b q
+end
+
+fn open_node code uint to void
+note The children that the ray enters, nearest first. A child it misses gets the distance PT_BIG.
+  o = mul code 24
+  most = get pt_hit 0
+  for j ulong 4 unroll
+    lo = 0.0f32
+    hi = PT_BIG
+    for k ulong 3 unroll
+      p = add add o get cn_side k add mul k 8 j
+      lo = fmax lo mul sub get pt_node p get pt_ray k get cn_over k
+      p = sub add o add mul k 8 add 4 j get cn_side k
+      hi = fmin hi mul sub get pt_node p get pt_ray k get cn_over k
+    end
+    in = le lo fmin mul hi 1.000001f32 most
+    put cn_far j chip_pick in lo PT_BIG
+    put cn_code j get pt_child add mul code 4 j
+  end
+  order_two 0 1
+  order_two 2 3
+  order_two 0 2
+  order_two 1 3
+  order_two 1 2
+end
+
+fn push_far to void
+note Keep the farther children for later. A missed one is written too, but the next one takes its place.
+  s = get cs_top 0
+  for j ulong 3 unroll
+    put cs_code s get cn_code sub 3 j
+    put cs_far s get cn_far sub 3 j
+    s = add s chip_pick lt get cn_far sub 3 j PT_BIG uint 1 uint 0
+  end
+  put cs_top 0 s
+end
+
+fn pop_near to uint
+note Back to the last child that still begins before what was met.
+  while gt get cs_top 0 0
+    put cs_top 0 sub get cs_top 0 1
+    if lt get cs_far get cs_top 0 get pt_hit 0
+      ret get cs_code get cs_top 0
+    end
+  end
+  ret PT_NONE
+end
+
+fn leaf_number b uint k ulong to f32
+note One of the 36 numbers of a leaf block, at the moment of the ray.
+  v = get pt_block add mul b 36 k
+  if ne get pt_size 1 0
+    v = fma get pt_ray 6 get pt_shift add mul b 36 k v
+  end
+  ret v
+end
+
+fn try_leaf b uint near bool to void
+note Four triangles, one after the other. With near the nearest is kept, otherwise each one that is met leaves a bit in cn_bit.
+  dx = get pt_ray 3
+  dy = get pt_ray 4
+  dz = get pt_ray 5
+  for j ulong 4 unroll
+    ax = leaf_number b add j 24
+    ay = leaf_number b add j 28
+    az = leaf_number b add j 32
+    px = sub mul dy az mul dz ay
+    py = sub mul dz ax mul dx az
+    pz = sub mul dx ay mul dy ax
+    ex = leaf_number b add j 12
+    ey = leaf_number b add j 16
+    ez = leaf_number b add j 20
+    inv = chip_rcp add mul ex px add mul ey py mul ez pz
+    x = sub get pt_ray 0 leaf_number b add j 0
+    y = sub get pt_ray 1 leaf_number b add j 4
+    z = sub get pt_ray 2 leaf_number b add j 8
+    u = mul inv add mul x px add mul y py mul z pz
+    px = sub mul y ez mul z ey
+    py = sub mul z ex mul x ez
+    pz = sub mul x ey mul y ex
+    v = mul inv add add mul dx px mul dy py mul dz pz
+    t = mul inv add add mul ax px mul ay py mul az pz
+    met = and and ge u -0.000001f32 ge v -0.000001f32 and le add u v 1.000001f32 and gt t 0.0f32 lt t get pt_hit 0
+    if near
+      put pt_hit 0 chip_pick met t get pt_hit 0
+      put pt_hit 1 chip_pick met u get pt_hit 1
+      put pt_hit 2 chip_pick met v get pt_hit 2
+      put cn_slot 0 chip_pick met add mul b 4 uint j get cn_slot 0
+    else
+      put cn_bit j chip_pick met shl uint 1 j uint 0
+    end
+  end
+end
+
+fn cast_near to bool
+  aim_chip
+  put pt_hit 0 get pt_ray 7
+  put pt_hit 1 0.0f32
+  put pt_hit 2 0.0f32
+  put pt_met 0 ulong PT_NONE
+  put cn_slot 0 PT_NONE
+  if eq get pt_size 0 0
+    ret false
+  end
+  code = uint 0
+  while true
+    while lt code PT_LEAF
+      open_node code
+      push_far
+      code = get cn_code 0
+      if ge get cn_far 0 PT_BIG
+        code = pop_near
+      end
+    end
+    if eq code PT_NONE
+      break
+    end
+    try_leaf xor code PT_LEAF true
+    code = pop_near
+  end
+  if eq get cn_slot 0 PT_NONE
+    ret false
+  end
+  put pt_met 0 ulong get pt_ids get cn_slot 0
+  ret true
+end

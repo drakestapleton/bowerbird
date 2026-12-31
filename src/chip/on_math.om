@@ -1,0 +1,45 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip's own way to do some of the numbers in src/path_math.om. The random points are the same ones, bit for bit.
+note Angles, powers and roots come from the chip's own unit, which is good to about 1 in 4 million.
+fn turn_bits a uint to uint
+  ret chip_flip a
+end
+
+fn second_side_one a uint to uint
+  y = xor a and shr a 16 uint 65535
+  y = xor y and shr y 8 uint 16711935
+  y = xor y and shr y 4 uint 252645135
+  y = xor y and shr y 2 uint 858993459
+  ret xor y and shr y 1 uint 1431655765
+end
+
+fn next_pair to void
+note The processor works out two pairs at once. Here one at a time is as good.
+  k = add get pr_state 2 uint 1
+  put pr_state 2 k
+  s = mix_bits add get pr_state 0 mul k uint 2654435769
+  i = chip_flip owen_bits get pr_state 1 s
+  y = second_side_one i
+  a = chip_flip owen_bits i mix_bits xor s uint 1779033703
+  c = chip_flip owen_bits y mix_bits xor s uint 3144134277
+  put pr_pair 0 mul f32 shr a 8 0.000000059604645f32
+  put pr_pair 1 mul f32 shr c 8 0.000000059604645f32
+end
+
+fn turn_of u f32 to void
+  put pr_turn 0 chip_cosine u
+  put pr_turn 1 chip_sine u
+end
+
+fn floor_of x f32 to f32
+  ret chip_down x
+end
+
+fn two_to x f32 to f32
+  ret chip_power x
+end
+
+fn log_two x f32 to f32
+  ret chip_log x
+end

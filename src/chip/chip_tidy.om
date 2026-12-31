@@ -1,0 +1,348 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 4: it goes over the steps again, now that every loop is known to its end.
+note Merges that always pick the same value go away, and with them the steps that become plain. What nobody uses is left out.
+note For each step the step that stands for it.
+global rp uint *
+global old_o uint *
+global old_1 uint *
+global old_2 uint *
+global old_3 uint *
+global old_k uint *
+global old_a uint *
+global old_b uint *
+note How often a value is used. 0 means that the step is not needed.
+global us uint *
+global us_todo uint *
+
+fn stands_for i ulong to ulong
+  x = i
+  while ne ulong get rp x x bound 4294967295
+    x = ulong get rp x
+  end
+  ret x
+end
+
+fn drop_merges to void
+note A merge whose ways all bring one value is that value.
+  n = get s_n 0
+  grown = enlarge rp add n 1
+  need_room grown
+  for i ulong n bound 4294967295
+    put rp i uint i
+  end
+  again = true
+  while again bound 1000
+    again = false
+    for i ulong n bound 4294967295
+      if or ne get so i OP_MERGE ne ulong get rp i i
+        continue
+      end
+      only = ulong NONE
+      same = true
+      for w ulong ulong get s1 i bound 4294967295
+        v = get mg_value add ulong get s2 i w
+        if eq v NONE
+          same = false
+          break
+        end
+        x = stands_for ulong v
+        if eq x i
+          continue
+        end
+        if and ne only ulong NONE ne only x
+          same = false
+          break
+        end
+        only = x
+      end
+      if and same ne only ulong NONE
+        put rp i uint only
+        again = true
+      end
+    end
+  end
+end
+
+fn keep_old n ulong to void
+  grown = enlarge old_o add n 1
+  need_room grown
+  grown = enlarge old_1 add n 1
+  need_room grown
+  grown = enlarge old_2 add n 1
+  need_room grown
+  grown = enlarge old_3 add n 1
+  need_room grown
+  grown = enlarge old_k add n 1
+  need_room grown
+  grown = enlarge old_a add n 1
+  need_room grown
+  grown = enlarge old_b add n 1
+  need_room grown
+  for i ulong n bound 4294967295
+    put old_o i get so i
+    put old_1 i get s1 i
+    put old_2 i get s2 i
+    put old_3 i get s3 i
+    put old_k i get sk i
+    put old_a i get sa i
+    put old_b i get sb i
+  end
+end
+
+fn make_again o uint a ulong b ulong c ulong k uint array ulong to ulong
+note The same step once more, with what is now known about its values.
+  if eq o OP_FADD
+    ret f_add a b
+  end
+  if eq o OP_FMUL
+    ret f_mul a b
+  end
+  if eq o OP_FMA
+    ret f_fma a b c
+  end
+  if eq o OP_FNEG
+    ret f_neg a
+  end
+  if eq o OP_FABS
+    ret f_abs a
+  end
+  if or eq o OP_FMIN eq o OP_FMAX
+    ret f_least a b eq o OP_FMAX
+  end
+  if and ge o OP_RCP le o OP_FLOOR
+    ret f_one o a
+  end
+  if or eq o OP_F2U eq o OP_F2I
+    ret to_whole a eq o OP_F2I
+  end
+  if or eq o OP_U2F eq o OP_I2F
+    ret to_real a eq o OP_I2F
+  end
+  if eq o OP_ADD
+    ret i_add a b
+  end
+  if eq o OP_MUL
+    ret i_mul a b
+  end
+  if eq o OP_NEG
+    ret i_neg a
+  end
+  if or eq o OP_AND or eq o OP_OR eq o OP_XOR
+    ret i_bits o a b
+  end
+  if or eq o OP_SHL or eq o OP_SHR eq o OP_SAR
+    ret i_shift o a b
+  end
+  if or eq o OP_FCMP or eq o OP_UCMP eq o OP_ICMP
+    kind = ulong 1
+    if eq o OP_UCMP
+      kind = 2
+    end
+    if eq o OP_ICMP
+      kind = 3
+    end
+    ret compare k kind a b
+  end
+  if eq o OP_TRUTH
+    ret truth a b c k
+  end
+  if eq o OP_PICK
+    ret pick a b c false
+  end
+  ret pure o a b c k array
+end
+
+fn write_again to void
+  n = get s_n 0
+  blocks = get s_n 1
+  parts = get s_n 5
+  keep_old n
+  start_steps
+  put s_n 1 blocks
+  put s_n 5 parts
+  for i ulong n bound 4294967295
+    o = get old_o i
+    here = ulong get old_b i
+    put s_n 2 here
+    if eq o OP_BLOCK
+      here = ulong get old_k i
+      put s_n 2 here
+      if eq here 0
+        put rp i 0
+        continue
+      end
+    end
+    if or eq o OP_NOTHING ne ulong get rp i i
+      note A dropped merge: what stands for it was written before, or is a merge itself. Looked up when it is used.
+      continue
+    end
+    a = ulong get old_1 i
+    b = ulong get old_2 i
+    c = ulong get old_3 i
+    if ne o OP_MERGE
+      u = uses_of o
+      if ge u 1
+        a = new_name a
+      end
+      if ge u 2
+        b = new_name b
+      end
+      if ge u 3
+        c = new_name c
+      end
+    end
+    v = ulong 0
+    if or has_effect o or eq o OP_MERGE or eq o OP_LOAD_OWN or eq o OP_POP eq o OP_CLOCK
+      v = add_step o a b c get old_k i ulong get old_a i
+    else
+      v = make_again o a b c get old_k i ulong get old_a i
+    end
+    put old_o i uint v
+    put old_b i NONE
+  end
+  note The new names of what the merges pick.
+  for i ulong get s_n 0 bound 4294967295
+    if eq get so i OP_MERGE
+      for w ulong ulong get s1 i bound 4294967295
+        p = add ulong get s2 i w
+        put mg_value p uint new_name ulong get mg_value p
+      end
+    end
+  end
+end
+
+fn new_name i ulong to ulong
+note old_o holds the new number of every old step that was written again.
+  ret ulong get old_o stands_for i
+end
+
+fn count_use i ulong to void
+  if eq get us i 0
+    n = get s_n 6
+    put us_todo n uint i
+    put s_n 6 add n 1
+  end
+  put us i add get us i 1
+end
+
+fn count_uses to void
+note Start from the steps that must stay and mark what they need.
+  n = get s_n 0
+  grown = enlarge us add n 1
+  need_room grown
+  grown = enlarge us_todo add n 1
+  need_room grown
+  for i ulong n bound 4294967295
+    put us i 0
+  end
+  put s_n 6 0
+  for i ulong n bound 4294967295
+    if has_effect get so i
+      count_use i
+    end
+  end
+  while gt get s_n 6 0 bound 4294967295
+    put s_n 6 sub get s_n 6 1
+    i = ulong get us_todo get s_n 6
+    if eq get so i OP_MERGE
+      for w ulong ulong get s1 i bound 4294967295
+        count_use ulong get mg_value add ulong get s2 i w
+      end
+      continue
+    end
+    u = uses_of get so i
+    if ge u 1
+      count_use ulong get s1 i
+    end
+    if ge u 2
+      count_use ulong get s2 i
+    end
+    if ge u 3
+      count_use ulong get s3 i
+    end
+  end
+end
+
+fn single i ulong here uint to bool
+note Is this value used once only, in the block where it is made?
+  ret and eq get us i 1 eq get sb i here
+end
+
+fn join_steps to void
+note Multiply and add in one step, for both kinds of numbers.
+  for i ulong get s_n 0 bound 4294967295
+    if eq get us i 0
+      continue
+    end
+    o = get so i
+    here = get sb i
+    if eq o OP_FADD
+      for side ulong 2
+        a = ulong get s1 i
+        b = ulong get s2 i
+        if eq side 1
+          a = ulong get s2 i
+          b = ulong get s1 i
+        end
+        minus = false
+        m = a
+        if and eq get so a OP_FNEG single a here
+          m = ulong get s1 a
+          minus = true
+        end
+        if and eq get so m OP_FMUL single m here
+          x = ulong get s1 m
+          y = ulong get s2 m
+          if minus
+            put s1 a uint x
+            x = a
+            put us m 0
+          else
+            put us m 0
+          end
+          put so i OP_FMA
+          put s1 i uint x
+          put s2 i uint y
+          put s3 i uint b
+          break
+        end
+      end
+    end
+    if eq o OP_ADD
+      a = ulong get s1 i
+      b = ulong get s2 i
+      if not and eq get so a OP_MUL single a here
+        x = a
+        a = b
+        b = x
+      end
+      if and or eq get so a OP_MUL and eq get so a OP_SHL is_plain ulong get s2 a single a here
+        x = ulong get s1 a
+        y = ulong get s2 a
+        if eq get so a OP_SHL
+          here_block = get s_n 2
+          y = plain low_bits shl ulong 1 ulong get sk y
+          room = add get s_n 0 1
+          grown = enlarge us room
+          need_room grown
+          put us y 1
+        end
+        put us a 0
+        put so i OP_MULADD
+        put s1 i uint x
+        put s2 i uint y
+        put s3 i uint b
+      end
+    end
+  end
+end
+
+fn tidy_steps to void
+  drop_merges
+  write_again
+  drop_merges
+  write_again
+  count_uses
+  join_steps
+end

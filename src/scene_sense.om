@@ -1077,6 +1077,28 @@ end
 ret eq some 1
 end
 
+fn ms_key_deeds line ulong row ulong to void
+note do= belongs to the thing and not to one moment of it.
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+i = md_find get md_line k k_do
+if eq i NO_SLOT
+continue
+end
+if eq md_find line k_do NO_SLOT
+w = get md 1
+md_copy get md_at i get md_n i
+md_new w sub get md 1 w line
+end
+md_gone i
+end
+end
+
 fn ms_same_words line ulong other ulong to bool
 note Two lines that say the very same.
 i = md_first line
@@ -1408,6 +1430,7 @@ end
 for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT
+ms_key_deeds line row
 ms_home line row
 ms_rooted line row
 ms_same_spot line

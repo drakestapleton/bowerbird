@@ -617,11 +617,80 @@ end
 end
 end
 
+text md_kind_key "kind"
+text md_gold "gold"
+text md_ice "ice"
+text md_iceberg "iceberg"
+text md_floe "floe"
+text md_chest "chest"
+text md_island "island"
+
+fn md_long_names to void
+note name=happy robot becomes name=happy-robot, and so does every other place that says happy robot.
+for i ulong get md 0 bound 4096
+if or eq get md_line i NO_SLOT not md_key i k_name
+continue
+end
+for more ulong 3
+j = md_next i
+if eq j NO_SLOT
+break
+end
+p = get md_at j
+n = get md_n j
+if or ne md_equals j NO_SLOT not sc_good_name p n
+break
+end
+if or or md_is_relation j ne sc_colour p n NO_SLOT ne sc_pick_from sc_moods p n NO_SLOT
+break
+end
+md_join i j 45
+end
+end
+for i ulong get md 0 bound 4096
+if eq get md_line i NO_SLOT
+continue
+end
+for more ulong 3
+j = md_next i
+if eq j NO_SLOT
+break
+end
+if ne md_equals j NO_SLOT
+break
+end
+if eq md_equals i NO_SLOT
+put md 4 get md_at i
+put md 5 get md_n i
+else
+md_value i
+end
+w = get md 1
+md_copy get md 4 get md 5
+md_byte 45
+md_copy get md_at j get md_n j
+if ne md_name_line w sub get md 1 w NO_SLOT NO_SLOT
+md_join i j 45
+continue
+end
+break
+end
+end
+end
+
 fn md_mend_key f ulong to void
 note key NAME FRAME. The two may stand the other way round, or as name=pip frame=40.
 a = md_next f
 if eq a NO_SLOT
 ret
+end
+b = md_next a
+if ne b NO_SLOT
+if and and md_key b k_name eq md_equals a NO_SLOT not md_number_like get md_at a get md_n a
+note key robot name=happy 0: the name is enough.
+md_gone a
+a = b
+end
 end
 if and eq md_equals a NO_SLOT not md_number_like get md_at a get md_n a
 md_named_kind a
@@ -737,6 +806,25 @@ if ne other NO_SLOT
 md_pour line other
 ret
 end
+if or or md_is f md_ice md_is f md_iceberg or md_is f md_floe md_is f md_gold
+note Ice to stand on is an island of ice, and gold lies in a chest.
+row_gold = md_is f md_gold
+if eq md_find line k_name NO_SLOT
+w = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+end
+w = get md 1
+if row_gold
+md_write md_chest 0 len md_chest
+else
+md_write md_island 0 len md_island
+end
+md_become f w
+ret
+end
 m = n
 while gt m 1 bound 256
 c = get src_text add p sub m 1
@@ -747,13 +835,27 @@ end
 break
 end
 if or eq m n eq sc_find_row p m NO_SLOT
+i = md_find line md_kind_key
+if eq i NO_SLOT
 i = md_find line k_name
+end
 if eq i NO_SLOT
 ret
 end
 md_value i
 if ne sc_find_row get md 4 get md 5 NO_SLOT
 note stack name=books: the name says what it is.
+if md_key i md_kind_key
+note alien kind=pip: a pip with the name alien
+md_gone i
+if and sc_good_name p n eq md_find line k_name NO_SLOT
+w = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+end
+end
 put md_at f get md 4
 put md_n f get md 5
 end
@@ -823,6 +925,20 @@ ret
 end
 end
 if ne sc_find_row get md_at f get md_n f NO_SLOT
+i = md_find line md_kind_key
+if ne i NO_SLOT
+note bear kind=polar bear: the first word said it already.
+j = md_next i
+md_gone i
+while ne j NO_SLOT bound 16
+if ne md_equals j NO_SLOT
+break
+end
+i = j
+j = md_next j
+md_gone i
+end
+end
 if md_mend_bare f line
 ret
 end
@@ -1224,6 +1340,7 @@ lines = get md 2
 if gt lines 2000
 ret false
 end
+md_long_names
 for line ulong lines bound 2001
 f = md_first line
 if eq f NO_SLOT

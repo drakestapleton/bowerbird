@@ -439,7 +439,8 @@ end
 if not ok
 ret 1
 end
-if mend_and_build eq try 2
+note What cannot be read is left out, and holding the scene against the wish finds out what is missing. A changed scene is not held against anything, so there the model is asked first.
+if mend_and_build or eq try 2 not changed
 put pn 2 add try 1
 if changed
 ret 0
@@ -462,7 +463,7 @@ if lt get top_worth 0 0.97f64
 correct_question
 if ask_for_text with_setting
 put pn 2 add get pn 2 1
-if mend_and_build false
+if mend_and_build true
 if fx_all
 z = fx_offer 0.004f64
 end

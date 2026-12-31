@@ -614,6 +614,10 @@ fn learn_function l ulong to void
 end
 
 note How much of an array is in use: the words behind COUNT, 4 for each, and for an array the one that speaks of it.
+note "note CHIP HELD arrays" says that those stay on the chip: the processor neither sends nor owns their numbers.
+note "note CHIP NAME word" gives the word that the names in the finished unit begin with, so that a program can hold several.
+global ka_held uint *
+global kt_prefix ulong 2
 global kt_use uint 256
 global kt_uses ulong 1
 global ka_use uint *
@@ -645,10 +649,25 @@ fn follow_wish from ulong to void
     follow_count from
     ret
   end
+  if eq get kt_text from 78
+    p = add from 5
+    q = p
+    while not or eq get kt_text q 32 eq get kt_text q 10 bound 64
+      q = add q 1
+    end
+    put kt_prefix 0 p
+    put kt_prefix 1 sub q p
+    ret
+  end
   p = from
   place = uint 2
   if eq get kt_text p 83
     place = 3
+  end
+  if eq get kt_text p 72
+    place = 0
+    grown = enlarge ka_held add get kt_n 5 1
+    need_room grown
   end
   first = true
   while true bound 4096
@@ -667,7 +686,11 @@ fn follow_wish from ulong to void
       if ne get kn_kind w NK_ARRAY
         give_up kt_wish_bad
       end
-      put ka_place get kn_means w place
+      if eq place 0
+        put ka_held get kn_means w 1
+      else
+        put ka_place get kn_means w place
+      end
     end
     first = false
     p = q

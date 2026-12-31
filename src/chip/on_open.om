@@ -10,11 +10,12 @@ note 0 0 before the first try, 1 ready, 2 this machine has no such chip or it do
 global chip_state ulong 1
 note 0 bytes in the room for tables, 1 how many times it was filled, 2 bytes sent, 3 launches, 4 time of the launches in nanoseconds, 5 stack places for each ray
 global chip_count ulong 8
+note The mappings of the two programs and of the tables
 global chip_maps long 4
 global chip_code uchar 1048576
-note For each table: where it begins in the room, how many bytes it has space for.
-global chip_from ulong 64
-global chip_space ulong 64
+note For each table, 64 for each program: where it begins in the room, how many bytes it has space for.
+global chip_from ulong 128
+global chip_space ulong 128
 text chip_digits "0123456789abcdef"
 
 fn chip_take_code s view uchar * first ulong to void

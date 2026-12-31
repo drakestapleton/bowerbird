@@ -1,0 +1,61 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The two chip programs behind one set of names: 0 draws the samples, 1 makes a picture from them.
+fn prog_tables g ulong to ulong
+  if eq g 0
+    ret CHIP_TABLES
+  end
+  ret TIDY_TABLES
+end
+
+fn prog_words g ulong to ulong
+  if eq g 0
+    ret CHIP_WORDS
+  end
+  ret TIDY_WORDS
+end
+
+fn prog_cells g ulong to ulong
+  if eq g 0
+    ret CHIP_CELLS
+  end
+  ret TIDY_CELLS
+end
+
+fn prog_registers g ulong to ulong
+  if eq g 0
+    ret CHIP_REGISTERS
+  end
+  ret TIDY_REGISTERS
+end
+
+fn prog_code g ulong to void
+  if eq g 0
+    chip_code_all
+  else
+    tidy_code_all
+  end
+end
+
+fn prog_fill_cells g ulong to void
+  if eq g 0
+    chip_fill_cells
+  else
+    tidy_fill_cells
+  end
+end
+
+fn table_bytes g ulong t ulong to ulong
+  if eq g 0
+    ret mul chip_table_long t chip_table_wide t
+  end
+  ret mul tidy_table_long t tidy_table_wide t
+end
+
+fn table_stays g ulong t ulong to bool
+note Is this a table that only the chip fills?
+  if eq g 0
+    ret chip_table_own t
+  end
+  ret true
+end

@@ -9,9 +9,6 @@ note Reserve the chip once for this program.
     ret eq get chip_state 0 1
   end
   put chip_state 0 2
-  if gt mul CHIP_WORDS 4 len chip_code
-    ret false
-  end
   if not gbopen 1
     ret false
   end
@@ -19,23 +16,26 @@ note Reserve the chip once for this program.
     ret false
   end
   note The code and the constant bank need more room than the first launch of the driver files.
-  size = add mul CHIP_WORDS 4 4096
-  m = nvalloc size true
-  if le m 0
-    ret false
-  end
-  put chip_maps 0 m
-  put gbmem 4 m
-  chip_code_all
-  r = mapwrite m 0 chip_code 0 mul CHIP_WORDS 4
-  if ne r long mul CHIP_WORDS 4
-    ret false
+  for g ulong 2
+    n = mul prog_words g 4
+    if gt n len chip_code
+      ret false
+    end
+    m = nvalloc add n 4096 true
+    if le m 0
+      ret false
+    end
+    put chip_maps g m
+    prog_code g
+    r = mapwrite m 0 chip_code 0 n
+    if ne r long n
+      ret false
+    end
   end
   m = nvalloc 65536 false
   if le m 0
     ret false
   end
-  put chip_maps 1 m
   put gbmem 1 m
   put chip_count 0 0
   put chip_state 0 1
@@ -50,26 +50,32 @@ end
 fn chip_room to bool
 note Give every table its place. A little more than now needed, so that the next picture of a film fits as well.
   fits = ne get chip_count 0 0
-  for t ulong CHIP_TABLES
-    if gt mul chip_table_long t chip_table_wide t get chip_space t
-      fits = false
+  for k ulong 128
+    g = shr k 6
+    if lt and k 63 prog_tables g
+      if gt table_bytes g and k 63 get chip_space k
+        fits = false
+      end
     end
   end
   if fits
     ret true
   end
   total = ulong 0
-  for t ulong CHIP_TABLES
-    size = mul chip_table_long t chip_table_wide t
-    if chip_table_own t
-      size = add size 4096
-    else
-      size = add size add 4096 shr size 2
+  for k ulong 128
+    g = shr k 6
+    if lt and k 63 prog_tables g
+      size = table_bytes g and k 63
+      if table_stays g and k 63
+        size = add size 4096
+      else
+        size = add size add 4096 shr size 2
+      end
+      size = and add size 4095 1152921504606842880
+      put chip_from k total
+      put chip_space k size
+      total = add total size
     end
-    size = and add size 4095 1152921504606842880
-    put chip_from t total
-    put chip_space t size
-    total = add total size
   end
   if gt total 5368709120
     ret false
@@ -114,27 +120,6 @@ note One table goes over.
   ret true
 end
 
-fn chip_fetch t ulong to bool
-note One table that the chip has written comes back.
-  wide = chip_table_wide t
-  all = chip_table_long t
-  step = div CHIP_PACK_BYTES wide
-  done = ulong 0
-  while lt done all bound 4294967295
-    n = sub all done
-    if gt n step
-      n = step
-    end
-    r = mapread get chip_maps 2 add get chip_from t mul done wide chip_pack 0 mul n wide
-    if ne r long mul n wide
-      ret false
-    end
-    chip_take_table t done n
-    done = add done n
-  end
-  ret true
-end
-
 fn chip_send_all to bool
   if not chip_room
     ret false
@@ -150,44 +135,34 @@ fn chip_send_all to bool
   ret true
 end
 
-fn chip_fetch_all to bool
-  for t ulong CHIP_TABLES
-    if chip_table_own t
-      if not chip_fetch t
-        ret false
-      end
-    end
-  end
-  ret true
-end
-
 fn chip_begin_launches n ulong to bool
   ret gbbegin n
 end
 
-fn chip_add_launch wide ulong high ulong to bool
-note One launch of wide times high groups of 32 rays. The plain values are taken as they are now.
-  chip_fill_cells
+fn chip_add_launch g ulong wide ulong high ulong to bool
+note One launch of program g with wide times high teams of 32 rays. The plain values are taken as they are now.
+  prog_fill_cells g
+  tables = prog_tables g
   base = mapaddr get chip_maps 2
-  for t ulong CHIP_TABLES
-    put ulong chip_bank add 896 mul t 8 add base get chip_from t
+  for t ulong tables
+    put ulong chip_bank add 896 mul t 8 add base get chip_from add t mul g 64
   end
+  put gbmem 4 get chip_maps g
   gbqmd 1
   put gbq1 34 uint 65568
-  regs = and add CHIP_REGISTERS 10 504
+  regs = and add prog_registers g 10 504
   put gbq1 35 or uint 131073 shl uint regs 8
   beside = get chip_count 5
-  if lt beside 8
+  if or lt beside 8 ne g 0
     beside = 8
   end
-
-  put gbq1 36 or uint 78923776 uint beside
+  put gbq1 36 uint or 78923776 uint beside
   put gbq1 37 0
   put gbq1 39 uint wide
   put gbq1 40 uint high
   put gbq1 41 1
   cb = mapaddr get gbmem 1
-  words = add mul CHIP_TABLES 2 CHIP_CELLS
+  words = add mul tables 2 prog_cells g
   bytes = and add add 896 mul words 4 255 4294967040
   put gbq1 43 or uint and shr cb 38 524287 shl uint div bytes 16 19
   put gbcb 216 32
@@ -199,12 +174,14 @@ note One launch of wide times high groups of 32 rays. The plain values are taken
   put gbcb 213 gblo last
   put gbused 0 0
   gbsetup
-  note What the chip remembers of the processor's memory is old now.
-  gbmth 0 40 4
-  gbemit 0
-  gbemit 0
-  gbemit 0
-  gbemit 2281701376
+  if eq get gbst 1 0
+    note What the chip remembers of the processor's memory is old now.
+    gbmth 0 40 4
+    gbemit 0
+    gbemit 0
+    gbemit 0
+    gbemit 2281701376
+  end
   gbdma cb 224
   for j ulong 224
     gbemit get gbcb j
@@ -225,7 +202,7 @@ end
 fn chip_run to bool
 note Start what was added and wait until all of it is done.
   start = monons
-  if not gbbsubmit 4000000000
+  if not gbbsubmit 10000000000
     ret chip_lost
   end
   put chip_count 4 add get chip_count 4 ulong sub monons start

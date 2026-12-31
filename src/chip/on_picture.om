@@ -1,15 +1,18 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note A whole picture on the chip. Every ray of a team of 32 has one pixel and draws all its samples: as soon as one path ends, the next begins.
+note CHIP NAME chip
 note CHIP MEMORY pq_sum
+note CHIP HELD pq_sum
+note CHIP COUNT pq_sum 14 cp_size 0
 note CHIP COUNT pt_node 24 pt_size 2
 note CHIP COUNT pt_child 4 pt_size 2
 note CHIP COUNT pt_block 36 pt_size 3
 note CHIP COUNT pt_ids 4 pt_size 3
 note The sums of the pixel in work.
 global cp_sum f32 14
-note 0 the first row of this launch, 1 the row after its last
-global cp_rows ulong 2
+
+
 
 fn sum_sample to void
 note As add_sample in src/path_frame.om, but the sums stay with the ray.

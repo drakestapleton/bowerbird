@@ -7,10 +7,21 @@ global ot_n ulong 1
 text ot_kinds "f32 f64 uint ulong int long uchar ushort byte short "
 
 fn say s view uchar * to void
-note Write into the line. A percent sign stands for a line end.
+note Write into the line. A percent sign stands for a line end, @ for the program's word, and $ for the same word in capitals.
   n = get ot_n 0
   for k ulong len s
     c = get s k
+    if or eq c 64 eq c 36
+      for j ulong get kt_prefix 1 bound 64
+        x = get kt_text add get kt_prefix 0 j
+        if eq c 36
+          x = sub x 32
+        end
+        put ot_line n x
+        n = add n 1
+      end
+      continue
+    end
     if eq c 37
       put ot_line n 10
       r = write 1 ot_line 0 add n 1
@@ -51,36 +62,36 @@ fn say_name w ulong to void
 end
 
 text om_head "note Made by the chip compiler while Bowerbird is built. Do not change it by hand.%"
-text om_tables "const CHIP_TABLES ulong "
-text om_registers "%const CHIP_REGISTERS ulong "
-text om_words "%const CHIP_WORDS ulong "
-text om_cells "%const CHIP_CELLS ulong "
+text om_tables "const $_TABLES ulong "
+text om_registers "%const $_REGISTERS ulong "
+text om_words "%const $_WORDS ulong "
+text om_cells "%const $_CELLS ulong "
 text om_end "%"
-text om_code "text chip_code_"
+text om_code "text @_code_"
 text om_quote " \""
 text om_unquote "\"%"
-text om_load "fn chip_code_all to void%"
-text om_part "chip_take_code chip_code_"
+text om_load "fn @_code_all to void%"
+text om_part "chip_take_code @_code_"
 text om_space " "
 text om_fn_end "end%"
-text om_bank "fn chip_fill_cells to void%"
+text om_bank "fn @_fill_cells to void%"
 text om_put "put uint chip_bank "
 text om_uint " uint and ulong "
 text om_mask " 4294967295%"
 text om_real " bitcast uint f32 "
 text om_get "get "
-text om_size "fn chip_table_long t ulong to ulong%"
+text om_size "fn @_table_long t ulong to ulong%"
 text om_if "if eq t "
 text om_ret "%ret "
 text om_mul "mul "
 text om_len "len "
 text om_endif "%end%"
 text om_zero "ret 0%end%"
-text om_wide "fn chip_table_wide t ulong to ulong%"
-text om_own "fn chip_table_own t ulong to bool%"
+text om_wide "fn @_table_wide t ulong to ulong%"
+text om_own "fn @_table_own t ulong to bool%"
 text om_true "true"
 text om_false "ret false%end%"
-text om_fill "fn chip_fill_table t ulong from ulong n ulong to void%"
+text om_fill "fn @_fill_table t ulong from ulong n ulong to void%"
 text om_for "%for i ulong n bound 1048576%"
 text om_pack "put uint chip_pack mul i 4 "
 text om_pack2 "put ushort chip_pack mul i 2 "
@@ -92,13 +103,15 @@ text om_real_get "bitcast uint f32 get "
 text om_short_get "ushort get "
 text om_mask_from " add from i 4294967295%"
 text om_two_ends "end%ret%end%"
-text om_take "fn chip_take_table t ulong from ulong n ulong to void%"
+text om_take "fn @_take_table t ulong from ulong n ulong to void%"
 text om_put_only "put "
 text om_at " add from i "
 text om_bits_f32 "bitcast f32 "
 text om_got "get uint chip_pack mul i 4%"
 text om_name "note Table "
 text om_is " is "
+text om_const "const $_AT_"
+text om_ulong " ulong "
 
 fn say_kind w uint to void
 note The word of the language for a kind of number.
@@ -194,6 +207,13 @@ note Plain values of the processor go into the constant bank. That includes the 
   say om_fn_end
 end
 
+fn is_held a ulong to bool
+  if ge a len ka_held
+    ret false
+  end
+  ret ne get ka_held a 0
+end
+
 fn use_of a ulong to ulong
 note The line that says how much of an array is in use.
   for u ulong get kt_uses 0 bound 64
@@ -212,6 +232,11 @@ fn say_tables to void
       say_number ulong get tb_array a
       say om_is
       say_name ulong get ka_name a
+      say om_end
+      say om_const
+      say_name ulong get ka_name a
+      say om_ulong
+      say_number ulong get tb_array a
       say om_end
     end
   end
@@ -253,7 +278,7 @@ fn say_tables to void
   say om_own
   for a ulong arrays bound 4294967295
     if ne get tb_array a NONE
-      if ne get ka_written a 0
+      if or ne get ka_written a 0 is_held a
         say om_if
         say_number ulong get tb_array a
         say om_ret
@@ -270,7 +295,7 @@ fn say_fill arrays ulong to void
 note One loop for each table: from the processor's array into bytes, and back for the tables that the chip writes.
   say om_fill
   for a ulong arrays bound 4294967295
-    if or eq get tb_array a NONE ne get ka_written a 0
+    if or or eq get tb_array a NONE ne get ka_written a 0 is_held a
       continue
     end
     type = get ka_type a
@@ -308,7 +333,7 @@ note One loop for each table: from the processor's array into bytes, and back fo
     if eq get tb_array a NONE
       continue
     end
-    if eq get ka_written a 0
+    if or eq get ka_written a 0 is_held a
       continue
     end
     type = get ka_type a
@@ -338,6 +363,9 @@ fn main to int
   tidy_steps
   place_steps
   write_program
+  if eq get kt_prefix 1 0
+    give_up kt_wish_bad
+  end
   say om_head
   say om_tables
   say_number get od_n 6

@@ -1,0 +1,7 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What both chip programs and the processor know of a picture in work. The arrays marked HELD exist on the chip only.
+note 0 the first row of this launch, 1 the row after its last
+global cp_rows ulong 2
+note 0 pixels, 1 cells of the small picture for the halo
+global cp_size ulong 2

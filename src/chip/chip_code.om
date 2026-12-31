@@ -290,7 +290,12 @@ fn code_load i ulong wide ulong base ulong table ulong away uint to void
 note wide: the kind of number in memory, 256 a byte, 1280 two bytes, 2304 four, 2816 eight, 3328 sixteen
   put en 0 31105
   put_first base
-  put_dst register_of i
+  first = i
+  if eq get so i OP_LOAD_MANY
+    note The numbers belong to its parts, and the first part is the next step.
+    first = add i 1
+  end
+  put_dst register_of first
   put en 1 or mul table 2 shl and ulong away 16777215 8
   put en 2 or 136183808 wide
   put en 20 GO_SLOW

@@ -668,8 +668,9 @@ end
 put jp_box z mul f64 v f64 get jp_scale add scale k
 end
 if flat
+even_v = mul 0.125f64 get jp_box 0
 for k ulong 64
-put jp_box k mul 0.125f64 get jp_box 0
+put jp_box k even_v
 end
 else
 for k ulong 8

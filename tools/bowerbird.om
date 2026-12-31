@@ -94,7 +94,7 @@ global tmpd uchar 256
 global namep uchar 2048
 global envl uchar 8192
 global envb uchar 4096
-global cmd uchar 32768
+global cmd uchar 65536
 global io uchar 65536
 global ans uchar 16384
 global fds uchar 8
@@ -154,13 +154,20 @@ fn ends_with a view uchar * n ulong s view uchar * to bool
 end
 
 note ---- Child programs: an argument packet and a small environment. ----
+fn one_more to void
+note The packet begins with how many arguments it has, in two bytes. A film of 40 parts has more than 255.
+  c = add add ulong get cmd 0 shl ulong get cmd 1 8 1
+  put cmd 0 uchar and c 255
+  put cmd 1 uchar shr c 8
+end
+
 fn arg_start n ulong to void
   p = get cnt 11
   if gt add add p 2 n len cmd
     say e_args
     exit 2
   end
-  put cmd 0 uchar add get cmd 0 1
+  one_more
   put cmd p uchar and n 255
   put cmd add p 1 uchar shr n 8
   put cnt 11 add p 2

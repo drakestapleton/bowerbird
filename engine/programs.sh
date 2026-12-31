@@ -56,7 +56,7 @@ voice_units() {
 
 cores=linux
 if [ "$target" = a64macos ]; then cores=mac; fi
-cat "$here/../tools/bowerbird.om" "$here/../tools/film_jobs.om" "$here/../tools/cores_$cores.om" | build bowerbird
+cat "$here/../tools/bowerbird.om" "$here/../tools/film_jobs.om" "$here/../tools/film_fades.om" "$here/../tools/cores_$cores.om" | build bowerbird
 voice_units listen | build bowerbird-listen
 voice_units speak | build bowerbird-speak
 if [ "$target" = a64macos ]; then

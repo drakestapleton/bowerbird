@@ -130,8 +130,9 @@ text g_cut_sound ",atrim=duration="
 text g_sound_name "[s"
 text g_silence "aevalsrc=0:c=stereo:s=48000:d="
 text g_stereo ",aformat=sample_fmts=fltp:channel_layouts=stereo[s"
-global filmw ulong 8
+global filmw ulong 10
 note 0 width, 1 height, 2 tenths of a second, 3 turn, 4 zoom in hundredths, 5 the clip has sound, 6 its width, 7 its height
+note 8 its length in ticks of 1/120000 second, 9 how many pictures it has
 global rdfd int 64
 global kid long 64
 const PART ulong 7
@@ -241,7 +242,7 @@ fn arg_num v ulong to void
 note One number as an argument of its own. Its length goes in after the digits.
   p = get cnt 11
   put cnt 11 add p 2
-  put cmd 0 uchar add get cmd 0 1
+  one_more
   text_num v
   arg_close p
 end
@@ -250,9 +251,7 @@ note An argument put together from pieces: arg_open, then arg_bytes and text_num
 fn arg_open to ulong
   p = get cnt 11
   put cnt 11 add p 2
-  c = add add ulong get cmd 0 shl ulong get cmd 1 8 1
-  put cmd 0 uchar and c 255
-  put cmd 1 uchar shr c 8
+  one_more
   ret p
 end
 
@@ -559,7 +558,7 @@ note Size and sound of the clip named in a, into filmw 5 to 7.
   note video START LENGTH STEP SCALE WIDTH HEIGHT and the nine numbers of its turn
   p = ulong 6
   turned_by = ulong 0
-  for k ulong 15
+  for k ulong 16
     v = ulong 0
     while lt p m bound 32
       c = get io p
@@ -569,7 +568,11 @@ note Size and sound of the clip named in a, into filmw 5 to 7.
       end
       v = add mul v 10 ulong sub c 48
     end
+    if eq k 15
+      put filmw 9 v
+    end
     if eq k 1
+      put filmw 8 v
       note Its length in hundredths of a second, rounded up.
       put parts CLIP_LONG div add v 1199 1200
     end
@@ -607,7 +610,7 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   put tracks add row 1 0
   z = n
   for i ulong n bound 4096
-    if and eq get words i 64 gt i add len o_sound 5
+    if and eq get words i 64 gt i add len o_sound 4
       if or eq get words sub i 4 46 eq get words sub i 5 46
         put tracks add row 1 mul 10 tenths_at words add i 1 n
         z = i
@@ -678,7 +681,7 @@ note What stands after the @ of a part: 3, 3in or 3out for a picture, 3 or 1-3.5
 end
 
 fn film to int
-  if or lt argcnt 5 gt argcnt 52
+  if or lt argcnt 5 gt argcnt 93
     say e_args
     ret 2
   end
@@ -716,6 +719,13 @@ fn film to int
         ret 42
       end
       sounds = add sounds 1
+      continue
+    end
+    joined = take_join n count
+    if ne joined 0
+      if eq joined 2
+        ret 2
+      end
       continue
     end
     if ge count 40
@@ -778,10 +788,14 @@ fn film to int
         first_clip
       end
     end
+    count_pictures count
     count = add count 1
   end
   if eq count 0
     say e_part
+    ret 2
+  end
+  if not joins_fit count
     ret 2
   end
   pid = fork
@@ -834,6 +848,20 @@ note A film that begins with a picture is upright or wide, as the picture is.
     put filmw 0 1080
     put filmw 1 1920
   end
+end
+
+fn cut_words count ulong to void
+note One part straight after the other.
+  for i ulong count bound 40
+    piece g_v
+    text_num i
+    piece g_s
+    text_num i
+    piece g_mark_5
+  end
+  piece g_concat_n
+  text_num count
+  piece g_v_1_a_1_picture_clips
 end
 
 fn film_args count ulong sounds ulong to void
@@ -944,16 +972,11 @@ fn film_args count ulong sounds ulong to void
     text_num i
     piece g_mark_4
   end
-  for i ulong count bound 40
-    piece g_v
-    text_num i
-    piece g_s
-    text_num i
-    piece g_mark_5
+  if any_joins
+    fade_words count
+  else
+    cut_words count
   end
-  piece g_concat_n
-  text_num count
-  piece g_v_1_a_1_picture_clips
   if ne sounds 0
     for j ulong sounds bound MOST_SOUNDS
       piece g_mark_6

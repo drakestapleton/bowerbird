@@ -2,6 +2,12 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Light from all around, for the realistic look: the sky picture and soft lamps far away, in one map.
 note Every cell of the map covers the same part of the sphere: columns are the angle round, rows are equal steps of height.
+note What was asked for: 0 1 for the realistic look, 1 samples for each pixel, 2 the opening of the lens, 3 where it is sharp,
+note 4 how long the shutter stays open, 5 1 to leave the noise in, 6 how many programs share one picture,
+note 7 how strong the sky and the far lamps are and 8 how bright the picture comes out, both in hundredths.
+global real_look ulong 9
+note 1 for a written scene at night: its lamps have to be brighter than the moon.
+global night_scene ulong 1
 const PK_WIDE ulong 512
 const PK_HIGH ulong 256
 note Red, green, blue of every cell, in light and not in screen values.
@@ -79,8 +85,26 @@ fn eq_one k ulong to ulong
   ret 0
 end
 
-note What a sharp ray sees when it leaves the scene.
+note What a sharp ray sees when it leaves the scene, as strong as sky= asks.
 fn sky_seen x f32 y f32 z f32 to void
+  sky_plain x y z
+  sky_strength
+end
+
+fn sky_strength to void
+  s = mul 0.01f32 f32 get real_look 7
+  if ne get night_scene 0 0
+    s = mul 0.4f32 s
+  end
+  if eq s 1.0f32
+    ret
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul s get pk_rgb k
+  end
+end
+
+fn sky_plain x f32 y f32 z f32 to void
   if ne get pk_ready 1 0
     even = f32 eq_one get pk_ready 1
     if and eq get pk_ready 1 3 gt y 0.9765625f32
@@ -118,6 +142,7 @@ fn backdrop_seen x f32 y f32 z f32 to void
     a = get pk_stage k
     put pk_rgb k fma t sub get pk_stage add k 3 a a
   end
+  sky_strength
 end
 
 fn stage_colors r f32 g f32 b f32 up f32 to void

@@ -75,6 +75,7 @@ PATH_UNITS="
   $DIR/src/path_round.om
   $DIR/src/path_way.om
   $DIR/src/path_surface.om
+  $DIR/src/path_ground.om
   $DIR/src/path_trace.om
   $DIR/src/path_clean.om
   $DIR/src/path_frame.om
@@ -251,6 +252,7 @@ SCENE_UNITS="
   $DIR/src/scene_built.om
   $DIR/src/scene_living.om
   $DIR/src/scene_stars.om
+  $DIR/src/scene_lights.om
   $DIR/src/scene_words.om
   $DIR/src/scene_place.om
   $DIR/src/scene_feel.om
@@ -362,6 +364,7 @@ case "${1:-}" in
   --light)
     mkdir -p "$OUT_DIR/programs"
     compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_scene "$target" "$DIR/tools/scene.om" "$OUT_DIR/programs/bowerbird-scene"
     light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;

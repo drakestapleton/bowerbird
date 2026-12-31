@@ -687,6 +687,18 @@ if eq row 55
 thing_cake
 ret true
 end
+if eq row 57
+thing_candle
+ret true
+end
+if eq row 58
+thing_lights
+ret true
+end
+if eq row 59
+thing_globe
+ret true
+end
 ret false
 end
 

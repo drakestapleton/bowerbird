@@ -35,6 +35,19 @@ text t_sits "pip pose=sit\n"
 text t_star "pip facing=viewer look=star\nstar at=1.5,0.5,1.5\n"
 text t_still "pip do=still\n"
 text t_table "table\nrobot on=table\nkey robot 30 mood=excited pose=cheer\nkey robot 80 mood=sleepy pose=sit\n"
+text t_lamps "time night\nlamp\ncandle\nstar\nhouse\n"
+text t_noon "time day\nhouse\nlamp glow=0\ncandle made=plain\n"
+text t_stuff "ball made=glass\nbox made=metal colour=gold shine=0.5\ncat made=glow glow=0.5\n"
+text t_bright "lamp glow=2\n"
+text p_bulb "lamp: lamp"
+text p_flame "candle: flame"
+text p_wax "candle: wax"
+text p_windows "house: windows"
+text p_walls "house: walls"
+text n_star "star"
+text n_box "box"
+text p_cat "cat"
+text ok_lights "PASS scene lights: lamps, flames, stars and evening windows glow by themselves, glass, metal and glow by words, and off again\n"
 text p_smile "pip: smile"
 text p_frown "pip: frown"
 text p_nose "pip: nose"
@@ -639,6 +652,56 @@ end
 
 global failing ulong 1
 
+fn made_as name view uchar * how ulong amount f64 to bool
+note Is the first piece with this name of this stuff, and so much of it? How strong a light is stands in the project, so it is read there.
+for slot ulong slot_count bound 4294967295
+if is_named slot name 1
+ret and eq get finish slot how lt fabs sub get finish_amount slot amount 0.000001f64
+end
+end
+ret false
+end
+
+fn test_lights to int
+if not build_it t_lamps
+ret 80
+end
+if not and and made_as p_bulb FINISH_GLOW 26.0f64 made_as p_flame FINISH_GLOW 34.0f64 and made_as p_wax FINISH_NONE 0.0f64 made_as p_windows FINISH_GLOW 1.3f64
+ret 81
+end
+if not and made_as p_walls FINISH_NONE 0.0f64 made_as n_star FINISH_GLOW 2.2f64
+ret 82
+end
+if not build_it t_noon
+ret 83
+end
+if not and made_as p_windows FINISH_NONE 0.0f64 and made_as p_bulb FINISH_NONE 0.0f64 made_as p_flame FINISH_NONE 0.0f64
+ret 84
+end
+if not build_it t_stuff
+ret 85
+end
+if not and made_as n_ball FINISH_GLASS 1.0f64 made_as n_box FINISH_METAL 0.5f64
+ret 86
+end
+glows = false
+for slot ulong slot_count bound 4294967295
+if and is_named slot p_cat 1 eq get finish slot FINISH_GLOW
+glows = eq get finish_amount slot 3.0f64
+end
+end
+if not glows
+ret 87
+end
+if not build_it t_bright
+ret 88
+end
+if not made_as p_bulb FINISH_GLOW 52.0f64
+ret 89
+end
+ret 0
+end
+
 fn test_things to int
 note Every row of the table by itself.
 for row ulong sc_rows bound 128
@@ -806,6 +869,11 @@ if ne r 0
 ret report r
 end
 w = write 1 ok_feel 0 len ok_feel
+r = test_lights
+if ne r 0
+ret report r
+end
+w = write 1 ok_lights 0 len ok_lights
 r = test_things
 if ne r 0
 ret report r

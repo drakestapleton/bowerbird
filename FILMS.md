@@ -151,6 +151,8 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `aperture=0` | How wide the lens opens, 0 to 200. At 0 everything is sharp. 5 is gentle, 35 turns lights far away into soft discs. |
 | `focus=100` | Where it is sharp, in hundredths of the way to the middle of the scene. 80 is nearer, 150 is farther. |
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
+| `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
+| `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 
 To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. Choosing a color again takes it off. A project with one of these needs this version of Bowerbird. All others are saved as before.
@@ -181,6 +183,9 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - Places are words: `on=table`, `behind=house`, `beside=tree`, `around=campfire`. Things touch by themselves and do not overlap. `at=X,Z` gives an exact place.
 - `key NAME FRAME` says where a thing is, or how it feels, at that frame. The film has frames 0 to 120, which is four seconds.
 - **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
+- `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
+- `candle`, `lights` and `globe` are there for this. A globe is hollow glass with ground inside, and `at=X,HEIGHT,Z` puts things into it.
 - For a close shot write `camera look=pip zoom=2`. `turn=` and `height=` choose the side to look from.
 - A line that cannot be built is refused with its number and the reason, and no file is made.
 - The scene text is kept beside the project as `NAME.scene.txt`. Changes that you make by hand in the window are not written back to it.

@@ -1,9 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note One picture in the realistic look, from the scene that rebuild made to finished pixels.
-note What was asked for: 0 1 for the realistic look, 1 samples for each pixel, 2 the opening of the lens, 3 where it is sharp,
-note 4 how long the shutter stays open, 5 1 to leave the noise in, 6 how many programs share one picture.
-global real_look ulong 8
 note The number of the picture in its film.
 global real_time ulong 1
 global real_later_view f32 12
@@ -26,6 +23,8 @@ fn plain_look to void
   put real_look 4 50
   put real_look 5 0
   put real_look 6 1
+  put real_look 7 100
+  put real_look 8 100
   put real_has_later 0 0
   put real_time 0 0
 end
@@ -128,15 +127,16 @@ fn real_blurs to bool
   ret or gt get pc_view 26 0.0f32 ne get pc_rule 4 0.0f32
 end
 
-note The lighthouse, its rocks and trees stand in the sea.
-fn on_the_coast to bool
-  for i ulong slot_count bound 4294967295
-    k = get kind i
-    if and ge k 11 le k 17
-      ret true
-    end
+fn ready_ground to void
+  if eq get own_ground 0 0
+    ret
   end
-  ret false
+  put pc_rule 5 25.0f32
+  put pc_rule 6 0.008f32
+  if ne get own_ground 3 0
+    note The painted sky stands on it.
+    put pc_rule 5 60.0f32
+  end
 end
 
 note Everything that has to be ready before the first ray.
@@ -158,7 +158,8 @@ fn real_ready w ulong h ulong to bool
   put pc_rule 5 5.5f32
   put pc_rule 6 0.142857f32
   put pc_rule 7 0.0f32
-  if on_the_coast
+  ready_ground
+  if in_the_sea
     ready_sea div f32 get real_time 0 30.0f32
     put pc_rule 5 25.0f32
     put pc_rule 6 0.008f32
@@ -170,7 +171,7 @@ fn real_ready w ulong h ulong to bool
 end
 
 fn real_exposure to f32
-  ret 1.05f32
+  ret mul 1.05f32 mul 0.01f32 f32 get real_look 8
 end
 
 fn finish_picture to bool

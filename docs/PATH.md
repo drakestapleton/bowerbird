@@ -12,6 +12,7 @@
 | `src/path_sky.om` | Light from all around as one map, and how to choose a direction from it |
 | `src/path_scene.om` | Takes the corners, directions and materials from the editor's scene |
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
+| `src/path_ground.om` | The ground and the sea of a written scene |
 | `src/path_surface.om` | How a surface gives light back |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
@@ -33,6 +34,10 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 **Glass.** Light turns back or goes through by Fresnel's exact formula and bends by Snell's law. Inside, it loses color with distance. A fifth of the rays turn back at the first wall even where fewer should, each worth less, so that a lamp mirrored in glass is not a handful of dots.
 
 **What is left out.** A light seen through glass from a matte place is taken straight through, without the bend. So glass throws a tinted, lighter shadow, but not the bright curved lines that a real wine glass throws on a table. A matte place sees polished things a little less polished, and a single sample may add only so much light after the first bounce. Both keep single bright dots away and lose a little light. The tests run without the second one.
+
+## The ground of a written scene
+
+`bowerbird build` paints the ground as a plate just below the app's floor, and at night as low hills. Both suit the quick look only. `find_ground` finds them by name (`Ground: grass`, `Ground: band 2`, `Sea`) and by their height, hides them, and takes the plate's color back from the paint. The app's round floor then becomes the ground, with boards, slabs or tufts worked out from the place. `Sea` turns on the sea of the coast scenes. At night the sky and the moon of a written scene give four tenths of their light, so that lamps count.
 
 ## Random numbers
 
@@ -83,4 +88,4 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | No sample is negative or no number | none of 98,304 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks nine things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks eleven things, one at a time, and shows that the check for each one fails.

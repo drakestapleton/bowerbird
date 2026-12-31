@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note The words that ask for the realistic look: light=real samples=64 aperture=0 focus=100 blur=50. bowerbird and bowerbird-still both read them here.
+note The words that ask for the realistic look: light=real samples=64 aperture=0 focus=100 blur=50 sky=100 bright=100. bowerbird and bowerbird-still both read them here.
 text l_light "light="
 text l_real "light=real"
 text l_quick "light=quick"
@@ -8,9 +8,12 @@ text l_samples "samples="
 text l_aperture "aperture="
 text l_focus "focus="
 text l_blur "blur="
+text l_sky "sky="
+text l_bright "bright="
 text l_raw "filter=off"
-note 0 1 for the realistic look, 1 samples, 2 aperture, 3 focus, 4 blur, 5 1 when the noise stays in, 6 1 when any of these was asked for
-global look_ask ulong 7
+note 0 1 for the realistic look, 1 samples, 2 aperture, 3 focus, 4 blur, 5 1 when the noise stays in, 6 1 when any of these was asked for,
+note 7 how strong the sky is, 8 how bright the picture comes out
+global look_ask ulong 9
 
 fn look_defaults to void
   put look_ask 0 0
@@ -20,6 +23,8 @@ fn look_defaults to void
   put look_ask 4 50
   put look_ask 5 0
   put look_ask 6 0
+  put look_ask 7 100
+  put look_ask 8 100
 end
 
 fn look_begins a view uchar * n ulong s view uchar * to bool
@@ -83,6 +88,12 @@ fn look_word a view uchar * n ulong to ulong
   end
   if look_begins a n l_blur
     ret look_value 4 look_number a len l_blur n 0 100
+  end
+  if look_begins a n l_sky
+    ret look_value 7 look_number a len l_sky n 0 400
+  end
+  if look_begins a n l_bright
+    ret look_value 8 look_number a len l_bright n 10 1000
   end
   if and look_begins a n l_raw eq n len l_raw
     ret look_value 5 1 1 1

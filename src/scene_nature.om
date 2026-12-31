@@ -445,6 +445,7 @@ fn thing_sun to void
 sc_piece w_none 0xffc22e 0.05f64 MAIN
 mk_home 0.0f64 0.42f64 0.0f64
 mk_ball 0.30f64 0.30f64 0.30f64
+sc_shines 5.0f64
 sc_piece w_rays 0xff9d1f 0.05f64 TRIM
 for j ulong 12
 a = mul f64 j div TAU 12.0f64
@@ -463,6 +464,7 @@ sc_piece w_none 0xf1ecd6 0.05f64 MAIN
 first = get pen_n 0
 mk_home 0.0f64 0.34f64 0.0f64
 mk_ball 0.34f64 0.34f64 0.34f64
+sc_shines 1.5f64
 sc_piece w_craters 0xc9c3b0 0.03f64 TRIM
 sc_crater 0.10f64 0.13f64 0.085f64
 sc_crater -0.13f64 0.05f64 0.06f64
@@ -470,6 +472,7 @@ sc_crater 0.05f64 -0.12f64 0.07f64
 sc_crater -0.08f64 0.20f64 0.04f64
 sc_crater 0.20f64 -0.04f64 0.045f64
 sc_crater -0.17f64 -0.13f64 0.05f64
+sc_shines 0.9f64
 end
 
 fn sc_crater x f64 y f64 r f64 to void
@@ -489,9 +492,11 @@ fn thing_star to void
 sc_piece w_none 0xffcf3f 0.55f64 or MAIN FLAT
 mk_hinge 0.0f64 0.30f64 0.0f64 MOVE_TURN 1.0f64
 sc_five_points 1.0f64 0.09f64
+sc_shines 2.2f64
 sc_piece w_shine 0xfff0a8 0.55f64 or TRIM FLAT
 mk_hinge 0.0f64 0.30f64 0.0f64 MOVE_TURN 1.0f64
 sc_five_points 0.5f64 0.115f64
+sc_shines 3.2f64
 end
 
 fn sc_five_points size f64 thick f64 to void

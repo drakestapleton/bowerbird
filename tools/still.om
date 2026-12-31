@@ -319,6 +319,8 @@ end
 for k ulong 6
 put real_look k get look_ask k
 end
+put real_look 7 get look_ask 7
+put real_look 8 get look_ask 8
 ret first
 end
 
@@ -375,6 +377,7 @@ if ne get real_look 0 0
 note The realistic look is the Studio style, whatever style the project was saved with.
 put shading 0 ulong 1
 put art_mode 2 ulong 0
+find_ground
 end
 put viewport 0 f64 w
 put viewport 1 f64 h

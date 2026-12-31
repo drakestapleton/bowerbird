@@ -1,0 +1,200 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The ground of a written scene in the realistic look. The project holds it as a painted plate just below the app's own floor,
+note with low hills at night, both made for the quick look. Here the plate becomes a wide matte ground of its own color,
+note with planks, slabs or uneven growth on it, and water becomes the real sea.
+text own_ground_name "Ground"
+text own_sea_name "Sea"
+text own_sky_name "Sky"
+text own_band_name ": band "
+note 0 1 when the scene has its own ground, 1 the letter that says which, 2 1 for the sea, 3 1 when a painted sky stands behind it
+global own_ground ulong 4
+global ground_ink f32 3
+
+fn label_begins i ulong from ulong s view uchar * to bool
+  for j ulong len s bound 64
+    if ne get object_names add add mul i NAME_BYTES from j get s j
+      ret false
+    end
+  end
+  ret true
+end
+
+fn label_after i ulong n ulong to uchar
+  ret get object_names add mul i NAME_BYTES n
+end
+
+note Is this object scenery with that name? A written scene names it NAME, or NAME: and what it is.
+fn is_scenery i ulong s view uchar * to bool
+  if or eq get kind i EMPTY not label_begins i 0 s
+    ret false
+  end
+  c = label_after i len s
+  ret or eq c 0 eq c 58
+end
+
+note Call it once, before the scene is built for the first picture.
+fn find_ground to void
+  for k ulong 4
+    put own_ground k 0
+  end
+  put night_scene 0 0
+  for i ulong slot_count bound 4294967295
+    if is_scenery i own_sky_name
+      put own_ground 3 1
+    end
+    if is_scenery i own_sea_name
+      put own_ground 2 1
+      if eq get art_mode 0 3
+        put night_scene 0 1
+      end
+      put hidden i 1
+    end
+    if and is_scenery i own_ground_name lies_low i
+      put hidden i 1
+      if not label_begins i len own_ground_name own_band_name
+        put own_ground 0 1
+        if eq get art_mode 0 3
+          put night_scene 0 1
+        end
+        if eq label_after i len own_ground_name 58
+          put own_ground 1 ulong label_after i add len own_ground_name 2
+          put own_ground 1 add mul 256 get own_ground 1 ulong label_after i add len own_ground_name 3
+        end
+        ground_color i
+      end
+    end
+  end
+end
+
+fn lies_low i ulong to bool
+note The plate and the hills of a written scene begin below the app's floor, at -1. An object that a person named Ground does not.
+  low = 1.0f64
+  for v ulong get nv i bound 4294967295
+    low = fmin low get local_v add add get vertex_base i mul 3 v 1
+  end
+  ret and lt low -1.001f64 gt low -1.01f64
+end
+
+fn ground_color i ulong to void
+note The plate was painted so that the quick look's lamps make it the right color. Take that back, and the blue of the night with it.
+  dark = 1.0f64
+  if eq get art_mode 0 2
+    dark = 0.62f64
+  end
+  night = eq get art_mode 0 3
+  if night
+    dark = 0.48f64
+  end
+  for k ulong 3
+    gain = 0.8905f64
+    moon = 0.2078f64
+    if eq k 1
+      gain = 0.8781f64
+      moon = 0.3137f64
+    end
+    if eq k 2
+      gain = 0.8851f64
+      moon = 0.4980f64
+    end
+    s = div fsqrt mul gain get mats add mul i 7 k dark
+    if night
+      s = div sub s mul 0.45f64 moon 0.55f64
+    end
+    s = fclamp s 0.02f64 0.96f64
+    put ground_ink k f32 mul 0.8f64 mul s s
+  end
+end
+
+note The lighthouse, its rocks and trees stand in the sea, and so does a written scene on water.
+note Kind 14 is any shape with flat sides, such as the walls of a house, and says nothing about the sea.
+fn in_the_sea to bool
+  if ne get own_ground 2 0
+    ret true
+  end
+  if ne get own_ground 0 0
+    ret false
+  end
+  for i ulong slot_count bound 4294967295
+    k = get kind i
+    if and and ge k 11 le k 17 ne k 14
+      ret true
+    end
+  end
+  ret false
+end
+
+fn ground_dot i long k long to f32
+note A number from 0 to 1 for each crossing of a grid.
+  a = mix_bits add mul bitcast uint int i uint 2654435761 mul bitcast uint int k uint 1779033703
+  ret mul f32 shr mix_bits a 8 0.0000000596046448f32
+end
+
+fn ground_noise x f32 z f32 to f32
+note Soft bumps, one for each unit, from 0 to 1.
+  a = floor_of x
+  b = floor_of z
+  u = sub x a
+  v = sub z b
+  u = mul mul u u sub 3.0f32 mul 2.0f32 u
+  v = mul mul v v sub 3.0f32 mul 2.0f32 v
+  i = long a
+  k = long b
+  p = ground_dot i k
+  q = ground_dot add i 1 k
+  p = fma u sub q p p
+  q = ground_dot i add k 1
+  w = ground_dot add i 1 add k 1
+  q = fma u sub w q q
+  ret fma v sub q p p
+end
+
+note How bright the board or slab is at x z: they lie in rows, each wide and long, with a dark joint between them.
+fn ground_tiles x f32 z f32 wide f32 long_side f32 vary f32 to f32
+  row = floor_of div z wide
+  t = sub z mul row wide
+  shift = mul long_side ground_dot long row 77
+  cell = floor_of div add x shift long_side
+  s = sub add x shift mul cell long_side
+  tone = fma vary sub ground_dot long cell add 1000 long row 0.5f32 1.0f32
+  edge = fmin fmin t sub wide t fmin s sub long_side s
+  if lt edge 0.012f32
+    ret mul tone fma div edge 0.012f32 0.65f32 0.35f32
+  end
+  ret tone
+end
+
+fn load_ground to void
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  what = get own_ground 1
+  note What an unnamed ground gets: a gentle unevenness.
+  tone = fma 0.16f32 ground_noise mul x 0.9f32 mul z 0.9f32 fma 0.10f32 ground_noise mul x 5.3f32 mul z 5.3f32 0.87f32
+  warm = 0.0f32
+  rough = 1.0f32
+  if eq what 26482
+    note gr: grass, lighter and darker tufts, a little yellow here and there
+    tone = fma 0.42f32 ground_noise mul x 34.0f32 mul z 21.0f32 fma 0.7f32 tone 0.10f32
+    warm = fma 0.5f32 ground_noise mul x 1.7f32 mul z 1.7f32 -0.20f32
+  end
+  if eq what 30575
+    note wo: boards from left to right, with their grain
+    row = floor_of div z 0.30f32
+    grain = ground_noise fma x 1.6f32 mul row 7.3f32 mul z 48.0f32
+    tone = mul ground_tiles x z 0.30f32 2.6f32 0.42f32 fma 0.30f32 grain 0.84f32
+    warm = mul 0.10f32 grain
+    rough = 0.52f32
+  end
+  if eq what 29556
+    note st: stone slabs
+    tone = mul tone ground_tiles x z 0.62f32 0.93f32 0.26f32
+    rough = 0.8f32
+  end
+  put pf 0 fmin 0.9f32 mul mul tone fma warm 0.5f32 1.0f32 get ground_ink 0
+  put pf 1 fmin 0.9f32 mul mul tone fma warm 0.15f32 1.0f32 get ground_ink 1
+  put pf 2 fmin 0.9f32 mul mul tone fma warm -0.4f32 1.0f32 get ground_ink 2
+  put pf 3 0.0f32
+  put pf 4 mul rough rough
+  put pf 5 0.0f32
+  put pf 17 0.04f32
+end

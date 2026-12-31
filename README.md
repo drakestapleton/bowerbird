@@ -88,6 +88,7 @@ bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camer
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50] [sky=100] [bright=100]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS]...
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
+bowerbird write CLIP.mp4 WORDS.txt NEW.mp4
 bowerbird open MODEL.glb NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]
 bowerbird export PROJECT.omscene NEW.glb
 bowerbird check PICTURE.png

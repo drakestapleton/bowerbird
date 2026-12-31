@@ -34,6 +34,7 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 | `camera PROJECT` | Writes down where the project's camera stands, as the first line of a camera file. |
 | `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
 | `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
+| `write CLIP WORDS.txt NEW.mp4` | Words anywhere on the picture, for titles, or typed letter by letter. See below. |
 | `check FILM.mp4` | Reads the record beside the film and says whether the film is the one it describes. See below. |
 
 A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.
@@ -59,9 +60,33 @@ bowerbird film cut.mp4 1080x1920 black=1 card.png@3in fade=0.5 rocket.mp4 black=
 - The sound of the clips fades together with the picture. A recording from `sound=` does not fade, and its time is counted on the finished film. If you add a `fade=`, everything after it comes earlier, so check the times of your recordings.
 - A fade takes 0.1 to 60 seconds, in tenths. It cannot be longer than the part beside it, and a part between two fades must be long enough for both. Two fades need a part between them. `wipe=` and `slide=` need a part on each side.
 
+## Words on the picture
+
+`write` puts words where you want them. Each line of the text file says from which second to which, then how the words look, then a bar and the words:
+
+```
+0.5 6   at=6,14 size=4 typed=1.2   | tree at=-1,-0.5
+1.0 4   at=50,80 size=10 fade=0.5 bold middle | My film
+```
+
+```sh
+bowerbird write cut.mp4 words.txt titled.mp4
+```
+
+| Word | Meaning |
+| --- | --- |
+| `at=6,14` | Where the words begin: hundredths of the width from the left, and of the height from the top. |
+| `middle` | The place is the middle of the words, not their beginning. |
+| `size=4` | How tall the letters are, in hundredths of the height of the film. |
+| `typed=1.2` | The letters come one by one, in this many seconds. |
+| `fade=0.5` | The words come and go softly. |
+| `colour=#ffe0a0`, `bold`, `spread=10` | The colour, thick letters, and space between them. |
+
+Lines that begin with `#` are notes for you. A line with a mistake is named, and no film is made. Words cannot hold `{`, `}` or `\`.
+
 ## The record beside a film
 
-`shot`, `film` and `titles` write a small text file next to the new film, such as `cut.mp4.record`. It lists the words of the command, a fingerprint (SHA-256) of every file that went in, of the finished film and of the programs, the version of `ffmpeg`, the number of pictures and the size. It holds file names only, never your folders. You can read it in any text editor.
+`shot`, `film`, `titles` and `write` write a small text file next to the new film, such as `cut.mp4.record`. It lists the words of the command, a fingerprint (SHA-256) of every file that went in, of the finished film and of the programs, the version of `ffmpeg`, the number of pictures and the size. It holds file names only, never your folders. You can read it in any text editor.
 
 ```sh
 bowerbird check cut.mp4

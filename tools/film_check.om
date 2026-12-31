@@ -222,6 +222,9 @@ note Which word of the command is the new film. 0 when it is no film command.
   if and eq n len c_titles seen_is p c_titles
     ret 4
   end
+  if and eq n len c_write seen_is p c_write
+    ret 4
+  end
   ret 0
 end
 

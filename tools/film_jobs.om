@@ -7,6 +7,7 @@ text tmp_srt "/words.srt"
 text c_shot "shot"
 text c_film "film"
 text c_titles "titles"
+text c_write "write"
 text w_same "same"
 text w_still "bowerbird-still"
 text w_facts_tool "bowerbird-film"
@@ -1430,6 +1431,9 @@ note Do the job that the first word names. -1 when it is not one of these.
   end
   if same_word extra n c_titles
     ret titles
+  end
+  if same_word extra n c_write
+    ret write_words
   end
   ret -1
 end

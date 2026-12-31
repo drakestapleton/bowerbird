@@ -403,8 +403,8 @@ fn pass_look to void
   end
 end
 
-note Programs that share a film when the chip draws it. More would only wait for each other there.
-const CHIP_TEAM ulong 8
+note Programs that share a film when the chip draws it. They take turns on the chip, so more than this gain nothing.
+const CHIP_TEAM ulong 4
 note Where the realistic look is drawn: 0 not used, 1 the chip, 2 the processor. 1 when the choice was made here and not by the user. 2 why the processor had to help.
 global drawn_on ulong 3
 text ask_chip "chip"

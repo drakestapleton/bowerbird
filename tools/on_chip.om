@@ -60,6 +60,7 @@ note One picture of the realistic look. look_ask 9 says where: 0 the chip when t
         ret true
       end
     end
+    end_turn
     why = why_not
     if not and eq why 1 eq get look_ask 9 0
       put on_why 0 why

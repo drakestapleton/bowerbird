@@ -598,7 +598,7 @@ end
 fn fx_where i ulong to void
 note The place that the wish gives.
 rel = mr_at i 6
-if eq rel 0
+if or eq rel 0 eq mr_at i 20 8
 ret
 end
 t = ck_first mr_at i 7

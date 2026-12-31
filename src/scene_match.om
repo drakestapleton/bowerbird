@@ -9,7 +9,7 @@ note 0 letters in made, 1 things, 2 the bits of the settings seen, 3 the first t
 note 5 a place word that came before any thing, 6 leave the next thing out, 7 "the" came before the next thing
 note 8 the last word was a thing, 9 letters in missed
 note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
-global mt ulong 48
+global mt ulong 56
 note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof, 42 how many things there were at the deed of 31, 43 at the last deed, 44 somebody fishes
 note 22 the things before the last comma, 23 who the sentence is about, 24 a new part of the sentence began and nothing was named since,
 note 25 that one has done something already, 26 the first of several who do it together, 27 an unknown word came after a place word
@@ -117,6 +117,9 @@ text mw_rides "rides|ride|riding|"
 text mw_at "at|"
 text mw_steps "walks|walk|walking|hops|hop|hopping|struts|pecks|pecking|waddles|stands|standing|"
 text l_low " high=0"
+text mw_drinks "drinks|drink|drinking|"
+text mw_follow "after|"
+text l_house_small " size=0.2"
 text mw_cross "crosses|crossing|cross|"
 text mw_full "full|loaded|filled|"
 text mw_push "pushes|pushing|push|pulls|pulling|pull|drags|dragging|"
@@ -912,6 +915,9 @@ end
 if wish_has mw_cross p n
 put mt 45 get mt 23
 end
+if wish_has mw_drinks p n
+put mt 48 get mt 23
+end
 if and wish_has mw_steps p n eq get mt 4 0
 if sc_is mr_at get mt 1 0 KIND_HANGS
 note A bird that walks is on the ground.
@@ -935,6 +941,21 @@ ret
 end
 end
 if and and wish_has mw_body p n wish_has mw_whose get mt 28 get mt 29 and gt get mt 1 1 ne mr_at 0 6 0
+last = get mt 1
+carrier = get mt 23
+if and and ne last carrier ne carrier 0 and eq mr_at last 6 0 not sc_is mr_at last 0 KIND_FACE
+if or sc_is mr_at carrier 0 KIND_FACE sc_is mr_at carrier 0 KIND_AHEAD
+note A turtle carries a house on its back.
+mr_set last 6 REL_ON
+mr_set last 7 carrier
+mr_set 0 6 0
+put mt 4 0
+put mt 3 last
+put mt 31 carrier
+put mt 42 last
+ret
+end
+end
 note "On its head": on somebody who was named before
 i = get mt 23
 for k ulong get mt 1 bound 128
@@ -1008,6 +1029,11 @@ ret
 end
 if ne mr_at 0 6 0
 put mt 27 1
+end
+if and ne mr_at 0 24 0 eq src_low sub add p n 1 115
+note A pile of something that nobody knows is not a pile of the next thing.
+mr_set 0 24 0
+put mt 4 0
 end
 if and and ne get mt 24 0 gt n 3 and eq src_low sub add p n 1 115 eq get mt 4 0
 note "And hides behind": a deed that nobody knows is still a deed of that one.
@@ -1212,6 +1238,7 @@ put mt 43 0
 if ne get mt 27 0
 mr_set 0 6 0
 put mt 5 0
+put mt 47 0
 end
 put mt 27 0
 put mt 32 0
@@ -1565,6 +1592,12 @@ put mt 14 who
 end
 ret true
 end
+if and wish_has mw_follow p n and ne mr_at who 4 NO_SLOT ge mr_at who 4 4
+note A dog runs after it.
+put mt 13 3
+put mt 14 who
+ret true
+end
 if wish_has mw_verbs p n
 match_little p n
 ret true
@@ -1771,6 +1804,17 @@ mr_set who 20 8
 mr_set who 21 t
 end
 end
+who = get mt 48
+if ne who 0
+for k ulong get mt 1 bound 128
+i = add k 1
+if and and ne i who eq mr_at i 0 15 eq mr_at who 6 0
+note Who drinks from a lake stands at it.
+mr_set who 6 REL_BESIDE
+mr_set who 7 i
+end
+end
+end
 for k ulong get mt 1 bound 128
 i = add k 1
 t = mr_at i 7
@@ -1804,7 +1848,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 26
+for k ulong 29
 put mt add 21 k 0
 end
 put mt 24 1
@@ -1904,9 +1948,13 @@ end
 if eq mr_at i 5 1
 note_all l_big
 end
+if and and eq mr_at i 5 2 ms_built mr_at i 0 and eq mr_at i 6 REL_ON sc_is mr_at mr_at i 7 0 KIND_AHEAD
+note_all l_house_small
+else
 if and eq mr_at i 5 2 ne mr_at i 0 56
 note Pip is the little creature already.
 note_all l_small
+end
 end
 if and eq get mt 46 i or eq mr_at i 6 0 eq mr_at i 6 REL_FRONT
 note_all l_low

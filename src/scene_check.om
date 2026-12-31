@@ -659,7 +659,7 @@ lack ck_stop
 end
 end
 ck_acts i j
-if ne mr_at i 6 0
+if and ne mr_at i 6 0 ne mr_at i 20 8
 t = mr_at i 7
 if and ck_wished t ne ck_first t NO_SLOT
 if ck_fact 1.5f64 ck_related i

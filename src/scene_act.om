@@ -100,10 +100,20 @@ fn act_word p ulong n ulong to bool
 note True when the word said something about a character, or about going up.
 who = act_who
 watches_from = and wish_has mw_from p n eq match_next p n mw_new 1
+if and and watches_from eq get mt 11 0 ne get mt 47 0
+note "Watches a fox from a tree"
+mr_set 0 6 REL_ON
+put mt 31 get mt 47
+put mt 42 get mt 1
+put mt 47 0
+ret true
+end
 if and ne get mt 11 0 or watches_from ne match_relation p n 0
 if watches_from
 note "An owl watches from a tree": it sits there.
 mr_set 0 6 REL_ON
+put mt 31 get mt 11
+put mt 42 get mt 1
 end
 note "Watches from under the table": the table is the place. Who is watched was named before.
 looker = get mt 11
@@ -181,6 +191,7 @@ match_did
 end
 if wish_has ma_looks p n
 put mt 11 who
+put mt 47 who
 put mt 3 who
 match_did
 put mt 31 0

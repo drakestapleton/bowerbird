@@ -1,0 +1,837 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The plan of a piece: its moods, its moments, where every beat falls, and which chords stand under it.
+note Everything is written in C major, or in A minor for the two dark moods, and moved to its own key when it is played.
+const LONELY ulong 0
+const TENDER ulong 1
+const WARM ulong 2
+const PLAYFUL ulong 3
+const WONDER ulong 4
+const CALM ulong 5
+const TENSE ulong 6
+const BRIGHT ulong 7
+const MOODS ulong 8
+text mood_names "lonely tender warm playful wonder calm tense bright "
+note Three rows of four chords for each mood, then the two that lead home, and home itself.
+text songs "Am Fmaj7 Cadd9 Em7 Dm7 Am/C Fmaj7 Em7 Am Em/G Fmaj7 G Dm7 E7 Amadd9 Cadd9 Em7 Fmaj7 Gsus Am7 Em7/G Fmaj7 Cadd9/E Dm7 Em7 Fmaj7 Gsus Fmaj7 G7sus Cadd9 Cadd9 G/B Am7 Fmaj7 Fmaj7 C/E Dm7 G7sus Am7 Fmaj7 Cadd9 G Fmaj7 G7sus Cadd9 C Am Dm7 G7 F C/E D7 G C C7/E F Fm6 Dm7 G7 C6 "
+text songs_more "Cadd9 D/C Fmaj7 Cadd9/E Fmaj7 Em7 Abmaj7 Bbadd9 Cadd9 Ebmaj7 Fadd9 G7sus Fm6 G7sus Cadd9 Cmaj9 Fmaj9 Am9 Fmaj9 Dm9 G7sus Em7 Am9 Fmaj9 Em7 Dm9 G7sus Fmaj9 G7sus Cmaj9 Am Fmaj7 Dm6 E7 Am Bbmaj7 Dm6 E7 F Dm6 Bm7b5 E7 Dm6 E7 Am C G/B Am F F G Am7 C/E Dm7 C/E F G F G C "
+note Quarter notes in a minute that suit each mood, and how far its own key is above C.
+global mood_pace f64 8
+global mood_key long 8
+
+note What was asked for: 0 seconds, 1 tempo or 0, 2 where the last chord begins
+global ask_f f64 4
+note 0 mood, 1 seed, 2 the user named a tempo, 3 the user named a mood
+global ask_n ulong 4
+
+note Every moment: its second, and its words as bits.
+const M_BUILD ulong 256
+const M_HIT ulong 512
+const M_QUIET ulong 1024
+const M_FULL ulong 2048
+const M_HUSH ulong 4096
+const M_END ulong 8192
+const M_MOOD ulong 128
+global mark_t f64 *
+global mark_w ulong *
+global mark_n ulong 1
+
+note Every section: 0 first beat, 1 beats, 2 mood, 3 words, 4 slow tune (2) or not (1), 5 first bar of its mood
+const SEC ulong 6
+global sec ulong *
+note 0 when it begins, 1 its pace, 2 and 3 how full it is at its beginning and at its end, from 0 to 4
+global sec_f f64 *
+global sec_n ulong 1
+note The beats that have an accent.
+global hits ulong *
+global hit_n ulong 1
+note When every beat falls.
+global beat_t f64 *
+global beat_n ulong 1
+note 0 how far the key is above C, 1 whether it is written with flats, 2 whether home is A minor
+global key_of long 3
+
+fn set_moods to void
+  put mood_pace LONELY 60.0f64
+  put mood_pace TENDER 68.0f64
+  put mood_pace WARM 80.0f64
+  put mood_pace PLAYFUL 112.0f64
+  put mood_pace WONDER 66.0f64
+  put mood_pace CALM 58.0f64
+  put mood_pace TENSE 92.0f64
+  put mood_pace BRIGHT 104.0f64
+  put mood_key LONELY 0
+  put mood_key TENDER 3
+  put mood_key WARM 2
+  put mood_key PLAYFUL -5
+  put mood_key WONDER 4
+  put mood_key CALM 5
+  put mood_key TENSE 3
+  put mood_key BRIGHT -3
+end
+
+fn add_mark t f64 w ulong to void
+  n = get mark_n 0
+  a = enlarge mark_t add n 1
+  b = enlarge mark_w add n 1
+  put mark_t n t
+  put mark_w n w
+  put mark_n 0 add n 1
+end
+
+note ---- A plan of its own, when no moments were given ----
+fn bars_mark bars ulong w ulong length f64 to void
+  add_mark mul f64 bars length w
+end
+
+fn own_plan to void
+note A quiet beginning, the tune, a quieter middle when there is time, a build, the tune in full, and home.
+  s = get ask_f 0
+  pace = get ask_f 1
+  if eq pace 0.0f64
+    pace = get mood_pace get ask_n 0
+  end
+  ring = fmin fmax mul s 0.1f64 2.2f64 div 300.0f64 pace
+  length = div 240.0f64 pace
+  bars = ulong add div sub s ring length 0.5f64
+  if lt bars 2
+    bars = 2
+  end
+  length = div sub s ring f64 bars
+  w = or M_MOOD get ask_n 0
+  close = ulong 2
+  if lt bars 10
+    close = 1
+  end
+  if lt bars 5
+    bars_mark 0 w length
+    bars_mark bars M_END length
+    ret
+  end
+  intro = ulong 2
+  if lt bars 9
+    intro = 1
+  end
+  if gt bars 30
+    intro = 4
+  end
+  bars_mark 0 or w M_QUIET length
+  now = intro
+  last = sub bars close
+  for turn ulong 1024
+    left = sub last now
+    bars_mark now w length
+    if gt left 40
+      note One round: the tune for eight, quiet for eight, four that build, eight in full.
+      bars_mark add now 8 or w M_QUIET length
+      bars_mark add now 16 or w M_BUILD length
+      bars_mark add now 20 or w M_FULL length
+      now = add now 28
+      continue
+    end
+    a = div mul left 2 5
+    if ge left 8
+      a = mul div add a 2 4 4
+    end
+    if eq a 0
+      a = 1
+    end
+    c = ulong 0
+    if ge left 20
+      c = 4
+    end
+    b = ulong 0
+    if ge sub left add a c 3
+      b = add 1 div sub left add a c 8
+    end
+    now = add now a
+    if ne c 0
+      bars_mark now or w M_QUIET length
+      now = add now c
+    end
+    if ne b 0
+      bars_mark now or w M_BUILD length
+      now = add now b
+    end
+    if lt now last
+      bars_mark now or w M_FULL length
+    end
+    break
+  end
+  bars_mark last or w M_QUIET length
+  bars_mark bars M_END length
+end
+
+note ---- Beats ----
+fn misfit from ulong until ulong pace f64 to f64
+note How badly the moments from one to the other fall between the beats at that pace.
+  s = 0.0f64
+  for k ulong sub until from bound 1048576
+    i = add from k
+    d = div mul sub mark_time add i 1 get mark_t i pace 60.0f64
+    b = fmax 1.0f64 floor_f add d 0.5f64
+    e = div sub d b b
+    s = add s mul 400.0f64 mul e e
+    if eq and mark_word add i 1 M_HIT 0
+      note A bar with a beat too few or too many is possible, but it stumbles.
+      r = rem ulong b 4
+      if eq r 2
+        s = add s 0.05f64
+      end
+      if eq and r 1 1
+        s = add s 0.25f64
+      end
+    end
+  end
+  ret s
+end
+
+fn mark_time i ulong to f64
+  if ge i get mark_n 0
+    ret get ask_f 2
+  end
+  ret get mark_t i
+end
+
+fn mark_word i ulong to ulong
+  if ge i get mark_n 0
+    ret M_END
+  end
+  ret get mark_w i
+end
+
+fn best_pace from ulong until ulong mood ulong to f64
+  natural = get mood_pace mood
+  if ne get ask_f 1 0.0f64
+    natural = get ask_f 1
+    if eq get ask_n 2 1
+      ret natural
+    end
+  end
+  best = natural
+  least = 1000000.0f64
+  for k ulong 81
+    p = mul natural add 0.92f64 mul 0.002f64 f64 k
+    off = sub div p natural 1.0f64
+    m = add misfit from until p mul 8.0f64 mul off off
+    if lt m least
+      least = m
+      best = p
+    end
+  end
+  ret best
+end
+
+fn lay_beats to void
+note From moments to sections. Moments with a mood, build, quiet, full or hush begin a new section. A hit after a build does too.
+  n = get mark_n 0
+  i = ulong 0
+  mood = get ask_n 0
+  level = 2.0f64
+  while lt i n bound 1048576
+    if ne and mark_word i M_END 0
+      break
+    end
+    w = mark_word i
+    if ne and w M_MOOD 0
+      mood = and w 127
+    end
+    note How far this mood goes: its pace is chosen for all of it.
+    j = add i 1
+    while lt j n bound 1048576
+      v = mark_word j
+      if or ne and v M_END 0 and ne and v M_MOOD 0 ne and v 127 mood
+        break
+      end
+      j = add j 1
+    end
+    pace = best_pace i j mood
+    for k ulong sub j i bound 1048576
+      level = one_section add i k mood pace level
+    end
+    i = j
+  end
+  slow_end
+end
+
+fn one_section i ulong mood ulong pace f64 level f64 to f64
+note Moment i and the beats up to the next one. The level at its end comes back.
+  w = mark_word i
+  d = sub mark_time add i 1 get mark_t i
+  b = ulong fmax 1.0f64 floor_f add div mul d pace 60.0f64 0.5f64
+  n = get beat_n 0
+  r = enlarge beat_t add add n b 2
+  for k ulong add b 1 bound 1048576
+    put beat_t add n k add get mark_t i div mul d f64 k f64 b
+  end
+  put beat_n 0 add n b
+  k = get sec_n 0
+  before = ulong 0
+  if ne k 0
+    before = get sec add mul sub k 1 SEC 3
+  end
+  only_hit = and eq w M_HIT and eq and before M_BUILD 0 ne k 0
+  if only_hit
+    note A hit inside a section: one more instrument joins, and the section goes on.
+    p = mul sub k 1 SEC
+    put sec add p 1 add get sec add p 1 b
+    r = enlarge hits add get hit_n 0 1
+    put hits get hit_n 0 n
+    put hit_n 0 add get hit_n 0 1
+    ret add level 0.35f64
+  end
+  r = enlarge sec mul add k 1 SEC
+  r = enlarge sec_f mul add k 1 4
+  if ne and w M_HIT 0
+    r = enlarge hits add get hit_n 0 1
+    put hits get hit_n 0 n
+    put hit_n 0 add get hit_n 0 1
+  end
+  start = level_from w level before
+  stop = start
+  if ne and w M_BUILD 0
+    stop = 4.0f64
+  end
+  p = mul k SEC
+  put sec p n
+  put sec add p 1 b
+  put sec add p 2 mood
+  put sec add p 3 w
+  put sec add p 4 1
+  if gt div pace get mood_pace mood 1.4f64
+    put sec add p 4 2
+  end
+  put sec add p 5 k
+  if ne k 0
+    if eq get sec add mul sub k 1 SEC 2 mood
+      put sec add p 5 get sec add mul sub k 1 SEC 5
+    end
+  end
+  p = mul k 4
+  put sec_f p get mark_t i
+  put sec_f add p 1 div mul 60.0f64 f64 b d
+  put sec_f add p 2 start
+  put sec_f add p 3 stop
+  put sec_n 0 add k 1
+  ret stop
+end
+
+fn level_from w ulong level f64 before ulong to f64
+note How full the music is after the words of a moment.
+  v = level
+  if ne and w M_MOOD 0
+    v = 2.4f64
+  end
+  if and ne and w M_HIT 0 ne and before M_BUILD 0
+    v = 3.4f64
+  end
+  if ne and before M_BUILD 0
+    if eq and w add add M_QUIET M_HUSH M_BUILD 0
+      v = fmax v 3.2f64
+    end
+  end
+  if ne and w M_FULL 0
+    v = 3.6f64
+  end
+  if ne and w M_BUILD 0
+    if gt v 3.0f64
+      v = 2.6f64
+    end
+    if ne and w M_QUIET 0
+      v = 1.0f64
+    end
+    ret v
+  end
+  if ne and w M_QUIET 0
+    v = 1.0f64
+  end
+  if ne and w M_HUSH 0
+    v = 0.0f64
+  end
+  ret v
+end
+
+fn slow_end to void
+note The last four beats lean back a little before the last chord. The moments themselves stay where they are.
+  k = get sec_n 0
+  if eq k 0
+    ret
+  end
+  p = mul sub k 1 SEC
+  first = get sec p
+  b = get sec add p 1
+  if or lt b 8 eq get ask_n 2 1
+    ret
+  end
+  a = get beat_t first
+  z = get beat_t add first b
+  whole = add f64 b 0.7f64
+  one = div sub z a whole
+  t = a
+  for i ulong b bound 1048576
+    put beat_t add first i t
+    d = one
+    left = sub b i
+    if le left 4
+      d = mul one add 1.0f64 mul 0.07f64 f64 sub 5 left
+    end
+    t = add t d
+  end
+end
+
+fn time_of beat f64 to f64
+note The second of a beat, and of anything between two beats.
+  b = ulong floor_f fmax 0.0f64 beat
+  n = get beat_n 0
+  if ge b n
+    note After the last chord nothing counts any more, but a held note still needs a length.
+    ret add get beat_t n mul sub beat f64 n sub get beat_t n get beat_t sub n 1
+  end
+  a = get beat_t b
+  ret add a mul sub beat f64 b sub get beat_t add b 1 a
+end
+
+fn section_at beat ulong to ulong
+  k = get sec_n 0
+  while gt k 0 bound 1048576
+    k = sub k 1
+    if le get sec mul k SEC beat
+      break
+    end
+  end
+  ret k
+end
+
+fn level_at beat f64 to f64
+note How full it is at a beat. Every hit inside a section lets one more instrument in.
+  k = section_at ulong beat
+  p = mul k SEC
+  first = f64 get sec p
+  part_done = div sub beat first f64 get sec add p 1
+  a = get sec_f add mul k 4 2
+  v = add a mul part_done sub get sec_f add mul k 4 3 a
+  for i ulong get hit_n 0 bound 1048576
+    h = f64 get hits i
+    if and gt h first le h beat
+      v = add v 0.35f64
+    end
+  end
+  ret fmin 4.0f64 v
+end
+
+note ---- Chords ----
+note Every chord: 0 first beat, 1 beats, 2 root, 3 which tones as bits, 4 bass tone, 5 where its name begins, 6 the letters of its name,
+note 7 bass key, 8 to 11 the four voices, 12 the section, 13 the bar of the phrase, 14 the phrase, 15 which text
+const CH ulong 16
+global chords ulong *
+global chord_n ulong 1
+
+fn song_byte which ulong p ulong to ulong
+  if eq which 0
+    ret ulong get songs p
+  end
+  ret ulong get songs_more p
+end
+
+fn song_word which ulong word ulong to ulong
+note Where that word begins.
+  p = ulong 0
+  for k ulong word
+    while ne song_byte which p 32 bound 64
+      p = add p 1
+    end
+    p = add p 1
+  end
+  ret p
+end
+
+fn tone_letter c ulong to ulong
+  if eq c 67
+    ret 0
+  end
+  if eq c 68
+    ret 2
+  end
+  if eq c 69
+    ret 4
+  end
+  if eq c 70
+    ret 5
+  end
+  if eq c 71
+    ret 7
+  end
+  if eq c 65
+    ret 9
+  end
+  ret 11
+end
+
+fn quality_is which ulong p ulong n ulong s view uchar * to bool
+  if ne n len s
+    ret false
+  end
+  for i ulong n bound 64
+    if ne song_byte which add p i ulong get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+text q_m "m"
+text q_7 "7"
+text q_maj7 "maj7"
+text q_m7 "m7"
+text q_add9 "add9"
+text q_madd9 "madd9"
+text q_sus "sus"
+text q_7sus "7sus"
+text q_maj9 "maj9"
+text q_m9 "m9"
+text q_m6 "m6"
+text q_6 "6"
+text q_m7b5 "m7b5"
+
+fn four a ulong b ulong c ulong d ulong to ulong
+  ret or or shl ulong 1 a shl ulong 1 b or shl ulong 1 c shl ulong 1 d
+end
+
+fn quality which ulong p ulong n ulong to ulong
+note The tones above the root, as bits. In chords with a ninth the bass has the root alone.
+  if quality_is which p n q_m
+    ret four 0 3 7 7
+  end
+  if quality_is which p n q_7
+    ret four 0 4 7 10
+  end
+  if quality_is which p n q_maj7
+    ret four 0 4 7 11
+  end
+  if quality_is which p n q_m7
+    ret four 0 3 7 10
+  end
+  if quality_is which p n q_add9
+    ret four 0 2 4 7
+  end
+  if quality_is which p n q_madd9
+    ret four 0 2 3 7
+  end
+  if quality_is which p n q_sus
+    ret four 0 5 7 7
+  end
+  if quality_is which p n q_7sus
+    ret four 0 5 7 10
+  end
+  if quality_is which p n q_maj9
+    ret four 2 4 7 11
+  end
+  if quality_is which p n q_m9
+    ret four 2 3 7 10
+  end
+  if quality_is which p n q_m6
+    ret four 0 3 7 9
+  end
+  if quality_is which p n q_6
+    ret four 0 4 7 9
+  end
+  if quality_is which p n q_m7b5
+    ret four 0 3 6 10
+  end
+  ret four 0 4 7 7
+end
+
+fn turn_tones bits ulong by ulong to ulong
+note The same tones, counted from C.
+  v = ulong 0
+  for i ulong 12
+    if ne and shr bits i 1 0
+      v = or v shl ulong 1 rem add i by 12
+    end
+  end
+  ret v
+end
+
+fn read_chord row ulong mood ulong word ulong to void
+note Chord number word of a mood goes into a row of the list.
+  which = div mood 4
+  p = song_word which add mul rem mood 4 15 word
+  put chords add row 5 p
+  put chords add row 15 which
+  root = tone_letter song_byte which p
+  q = add p 1
+  if eq song_byte which q 98
+    root = rem add root 11 12
+    q = add q 1
+  end
+  e = q
+  while and ne song_byte which e 32 ne song_byte which e 47 bound 16
+    e = add e 1
+  end
+  put chords add row 2 root
+  put chords add row 3 turn_tones quality which q sub e q root
+  low = root
+  if eq song_byte which e 47
+    low = tone_letter song_byte which add e 1
+    e = add e 2
+  end
+  put chords add row 4 low
+  put chords add row 6 sub e p
+end
+
+fn new_chord beat ulong beats ulong mood ulong word ulong s ulong to ulong
+  n = get chord_n 0
+  r = enlarge chords mul add n 1 CH
+  row = mul n CH
+  put chords row beat
+  put chords add row 1 beats
+  put chords add row 12 s
+  read_chord row mood word
+  put chord_n 0 add n 1
+  ret row
+end
+
+fn dark mood ulong to bool
+  ret or eq mood LONELY eq mood TENSE
+end
+
+fn next_dark s ulong to bool
+note Whether what comes after this section is one of the two dark moods.
+  if ge add s 1 get sec_n 0
+    ret ne get key_of 2 0
+  end
+  ret dark get sec add mul add s 1 SEC 2
+end
+
+fn lead_word s ulong step ulong to ulong
+note The chord before home (12) or the one that leads there (13), from the right mood, packed with that mood.
+  mood = get sec add mul s SEC 2
+  if ne dark mood next_dark s
+    mood = LONELY
+    if not next_dark s
+      mood = TENDER
+    end
+  end
+  ret or shl mood 8 add 12 step
+end
+
+fn row_of phrase ulong to ulong
+note The order of the three rows of chords: the tune twice, something else, the tune again, and so on.
+  k = rem phrase 8
+  if eq k 2
+    ret 1
+  end
+  if eq k 4
+    ret 2
+  end
+  if eq k 6
+    ret 1
+  end
+  ret 0
+end
+
+fn section_chords s ulong phrase ulong to ulong
+note One chord for every bar. A beat or two too many go to the last one. The next phrase comes back.
+  p = mul s SEC
+  beat = get sec p
+  b = get sec add p 1
+  mood = get sec add p 2
+  bars = div add b 1 4
+  if eq bars 0
+    bars = 1
+  end
+  final = eq add s 1 get sec_n 0
+  hush = ne and get sec add p 3 M_HUSH 0
+  ph = phrase
+  for k ulong bars bound 1048576
+    m = ulong 4
+    if eq add k 1 bars
+      m = sub b mul k 4
+    end
+    word = add mul row_of ph 4 rem k 4
+    from = mood
+    last = eq add k 1 bars
+    if and and last not hush or final gt bars 1
+      if or final ne rem word 8 7
+        lead = lead_word s 1
+        from = shr lead 8
+        word = and lead 255
+      end
+    end
+    if or and final eq add k 2 bars hush
+      lead = lead_word s 0
+      from = shr lead 8
+      word = and lead 255
+    end
+    if and and and final last ge m 3 or hush eq bars 1
+      note One bar alone before the end: both leading chords go into it.
+      row = new_chord add beat mul k 4 sub m 2 from lead_word_of s 0 s
+      set_place row k ph
+      row = new_chord sub add add beat mul k 4 m 2 2 from lead_word_of s 1 s
+      set_place row k ph
+    else
+      row = new_chord add beat mul k 4 m from word s
+      set_place row k ph
+    end
+    if and eq rem k 4 3 not last
+      ph = add ph 1
+    end
+  end
+  ret add ph 1
+end
+
+fn lead_word_of s ulong step ulong to ulong
+  ret and lead_word s step 255
+end
+
+fn set_place row ulong bar ulong phrase ulong to void
+  put chords add row 13 rem bar 4
+  put chords add row 14 0
+end
+
+fn all_chords to void
+  phrase = ulong 0
+  for s ulong get sec_n 0 bound 1048576
+    if eq get sec add mul s SEC 5 s
+      phrase = 0
+    end
+    phrase = section_chords s phrase
+  end
+  note Home, from the last moment on.
+  mood = get sec add mul sub get sec_n 0 1 SEC 2
+  if and dark mood eq get key_of 2 0
+    mood = TENDER
+  end
+  row = new_chord get beat_n 0 4 mood 14 sub get sec_n 0 1
+  for k ulong get chord_n 0 bound 1048576
+    lead_voices k
+  end
+end
+
+note ---- Voices ----
+note Four singers and a bass. Each goes to the nearest place in the next chord, and the top one and the bass do not run side by side in fifths or octaves.
+global try_v ulong 4
+
+fn next_tone key ulong bits ulong to ulong
+note The next key above that belongs to the chord.
+  k = add key 1
+  while eq and shr bits rem k 12 1 0 bound 13
+    k = add k 1
+  end
+  ret k
+end
+
+fn gap a ulong b ulong to ulong
+  if gt a b
+    ret sub a b
+  end
+  ret sub b a
+end
+
+fn lead_voices k ulong to void
+  row = mul k CH
+  bits = get chords add row 3
+  low = add 36 get chords add row 4
+  if gt low 43
+    low = sub low 12
+  end
+  if ne k 0
+    was = get chords sub add row 7 CH
+    if and gt gap low was gap add low 12 was le add low 12 46
+      low = add low 12
+    end
+  end
+  put chords add row 7 low
+  best = ulong 1000000
+  for start ulong 15
+    key = add 52 start
+    if eq and shr bits rem key 12 1 0
+      continue
+    end
+    for wide ulong 2
+      cost = voicing_cost row k key bits wide low
+      if lt cost best
+        best = cost
+        for i ulong 4
+          put chords add add row 8 i get try_v i
+        end
+      end
+    end
+  end
+end
+
+fn voicing_cost row ulong k ulong key ulong bits ulong wide ulong low ulong to ulong
+note wide puts the second voice from the top an octave lower, as arrangers do.
+  a = next_tone key bits
+  b = next_tone a bits
+  c = next_tone b bits
+  put try_v 0 key
+  put try_v 1 a
+  put try_v 2 b
+  put try_v 3 c
+  if eq wide 1
+    d = sub b 12
+    if lt d 50
+      ret 1000001
+    end
+    put try_v 0 d
+    put try_v 1 key
+    put try_v 2 a
+  end
+  cost = mul 2 gap get try_v 3 71
+  if lt sub c get try_v 2 2
+    cost = add cost 6
+  end
+  if eq k 0
+    ret cost
+  end
+  cost = div cost 3
+  for i ulong 4
+    d = gap get try_v i get chords sub add add row 8 i CH
+    cost = add cost mul d d
+  end
+  note Side by side with the bass in fifths or octaves: empty.
+  was = sub get chords sub add row 11 CH get chords sub add row 7 CH
+  now = sub get try_v 3 low
+  if and eq was now or eq rem now 12 0 eq rem now 12 7
+    cost = add cost 40
+  end
+  ret cost
+end
+
+note ---- The key ----
+fn choose_key to void
+note The key of the mood that lasts longest. Another seed may move it by a step.
+  long_t = new f64 8 0.0f64
+  for s ulong get sec_n 0 bound 1048576
+    p = mul s SEC
+    m = get sec add p 2
+    put long_t m add get long_t m div f64 get sec add p 1 get sec_f add mul s 4 1
+  end
+  best = get ask_n 0
+  if eq get ask_n 3 0
+    for m ulong MOODS
+      if gt get long_t m get long_t best
+        best = m
+      end
+    end
+  end
+  k = get mood_key best
+  put key_of 2 0
+  if dark get sec add mul sub get sec_n 0 1 SEC 2
+    put key_of 2 1
+  end
+  turn = rem get ask_n 1 3
+  if eq turn 2
+    k = sub k 2
+  end
+  if eq turn 0
+    k = add k 1
+  end
+  put key_of 0 k
+  put key_of 1 0
+  c = rem add k 12 12
+  if or or eq c 5 eq c 10 or or eq c 3 eq c 8 eq c 1
+    put key_of 1 1
+  end
+end

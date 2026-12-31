@@ -1,0 +1,258 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The words after sound= in bowerbird film: volume=40 for how loud it is, and duck for music that steps back while somebody speaks.
+note How duck works: a level of 1 is let through only while the voice is heard, made slow, and seven tenths of it are taken from 1.
+note The music is multiplied by that. So it goes down to three tenths and never lower, and it slides there and back without a jump.
+text o_volume "volume="
+text w_duck "duck"
+text e_mix "bowerbird: volume=40 (1 to 400) and duck stand right after the sound they are for, like sound=music.wav volume=40 duck.\n"
+text e_duck "bowerbird: duck needs a voice to listen to: another sound= without duck, or a clip that has sound.\n"
+text g_all_only ":all=1"
+text g_volume ",volume="
+text g_key_split ",asplit=2[k"
+text g_then_track "][t"
+text g_then_said "][u"
+text g_said_line "];[u"
+text g_said_volume "]volume="
+text g_music_name "[m"
+text g_key_name "[k"
+text g_keys ";"
+text g_mix_keys "amix=inputs="
+text g_keys_done ":duration=longest:normalize=0,"
+text g_clips_key ";[clips]asplit=2[first][k0];[first]adelay=450:all=1[parts]"
+note The voice is heard almost half a second early, so that the music is out of the way when the first word comes.
+note The gate takes perfect silence for an open door, so silence gets a trace of something that nobody hears.
+text g_ahead "atrim=start=0.45,asetpts=PTS-STARTPTS,"
+text g_early "apad,aeval=val(0)+0.00001|val(1)+0.00001,asplit="
+text g_said_name "[said"
+text g_level ";aevalsrc=1|1:c=stereo:s=48000[one"
+text g_level_in "];[one"
+text g_said_two "][said"
+text g_gate "]sidechaingate=range=0:threshold=0.02:ratio=4:attack=20:release=900:knee=2:detection=rms,aformat=sample_fmts=dblp,lowpass=f=1.0:width_type=q:width=0.5:precision=f64,aeval=1-0.7*val(0)|1-0.7*val(1),aformat=sample_fmts=fltp[level"
+text g_music_two "];[m"
+text g_level_name "][level"
+text g_take "]amultiply[t"
+text g_mixed ":duration=first:normalize=0,alimiter=limit=0.95:level=0[heard]"
+note The sound of the clips cannot be heard before it is there. So everything else waits for it, and the wait is cut off at the end.
+text g_mixed_later ":duration=first:normalize=0,alimiter=limit=0.95:level=0,atrim=start=0.45,asetpts=PTS-STARTPTS[heard]"
+text g_mix_parts ";[parts]"
+note Who is listened to: 0 nobody, 1 the recordings with one channel, 2 every recording without duck, 3 the sound of the clips
+global voice_from ulong 1
+
+fn take_mix n ulong slot ulong sounds ulong to ulong
+note 0 when the word is something else, 1 when it was taken, 2 when it is wrong.
+  loud = false
+  if same_first words n o_volume
+    note A picture or a clip may have such a name too, like volume=40.png@3.
+    loud = true
+    for i ulong n bound 4096
+      if or ends_with words add i 1 mp4_end ends_with words add i 1 png_end
+        loud = false
+      end
+    end
+  end
+  steps = same_word words n w_duck
+  if not or loud steps
+    ret 0
+  end
+  good = ne sounds 0
+  if good
+    row = mul sub sounds 1 TRACK
+    said = get tracks add row 5
+    if ne get tracks add row 4 0
+      said = add said 1
+    end
+    good = eq slot add add get tracks row said 1
+    if steps
+      good = and good eq get tracks add row 5 0
+      put tracks add row 5 1
+    else
+      v = number_at words len o_volume n
+      good = and and good eq get tracks add row 4 0 and ge v 1 le v 400
+      put tracks add row 4 v
+    end
+  end
+  if not good
+    say e_mix
+    ret 2
+  end
+  ret 1
+end
+
+fn is_voice j ulong to bool
+  row = mul j TRACK
+  if ne get tracks add row 5 0
+    ret false
+  end
+  if eq get voice_from 0 1
+    ret ne get tracks add row 3 0
+  end
+  ret eq get voice_from 0 2
+end
+
+fn mix_fits count ulong sounds ulong to bool
+note Find the voice that the music listens to.
+  put voice_from 0 0
+  steps = false
+  from = ulong 0
+  for j ulong sounds bound MOST_SOUNDS
+    row = mul j TRACK
+    if ne get tracks add row 5 0
+      steps = true
+    else
+      if ne get tracks add row 3 0
+        from = 1
+      end
+      if eq from 0
+        from = 2
+      end
+    end
+  end
+  if not steps
+    ret true
+  end
+  for i ulong count bound 40
+    if and eq from 0 ne get parts add mul i PART 3 0
+      from = 3
+    end
+  end
+  if eq from 0
+    say e_duck
+    ret false
+  end
+  put voice_from 0 from
+  ret true
+end
+
+fn track_end j ulong to void
+note The end of one recording's line: its strength, and the name it goes on with. Without the new words it is the same as ever.
+  row = mul j TRACK
+  loud = get tracks add row 4
+  piece g_all_only
+  if is_voice j
+    note The music listens to the voice as it was recorded, whatever its volume is in the film.
+    piece g_key_split
+    text_num j
+    if eq loud 0
+      piece g_then_track
+    else
+      piece g_then_said
+      text_num j
+      piece g_said_line
+      text_num j
+      piece g_said_volume
+      hundredths loud
+      piece g_track_name
+    end
+    text_num j
+    piece g_mark_5
+    ret
+  end
+  if ne loud 0
+    piece g_volume
+    hundredths loud
+  end
+  if ne get tracks add row 5 0
+    piece g_music_name
+  else
+    piece g_track_name
+  end
+  text_num j
+  piece g_mark_5
+end
+
+fn voice_line sounds ulong to void
+note All voices together, a little early, once for every piece of music that listens.
+  voices = ulong 0
+  steps = ulong 0
+  for j ulong sounds bound MOST_SOUNDS
+    if is_voice j
+      voices = add voices 1
+    end
+    steps = add steps get tracks add mul j TRACK 5
+  end
+  if eq get voice_from 0 3
+    piece g_clips_key
+  end
+  piece g_keys
+  if eq get voice_from 0 3
+    piece g_key_name
+    text_num 0
+    piece g_mark_5
+  end
+  for j ulong sounds bound MOST_SOUNDS
+    if is_voice j
+      piece g_key_name
+      text_num j
+      piece g_mark_5
+    end
+  end
+  if gt voices 1
+    piece g_mix_keys
+    text_num voices
+    piece g_keys_done
+  end
+  if ne get voice_from 0 3
+    piece g_ahead
+  end
+  piece g_early
+  text_num steps
+  for j ulong sounds bound MOST_SOUNDS
+    if ne get tracks add mul j TRACK 5 0
+      piece g_said_name
+      text_num j
+      piece g_mark_5
+    end
+  end
+end
+
+fn steps_back sounds ulong to void
+  if eq get voice_from 0 0
+    ret
+  end
+  voice_line sounds
+  for j ulong sounds bound MOST_SOUNDS
+    if ne get tracks add mul j TRACK 5 0
+      piece g_level
+      text_num j
+      piece g_level_in
+      text_num j
+      piece g_said_two
+      text_num j
+      piece g_gate
+      text_num j
+      piece g_music_two
+      text_num j
+      piece g_level_name
+      text_num j
+      piece g_take
+      text_num j
+      piece g_mark_5
+    end
+  end
+end
+
+fn clips_name to void
+note The sound of the clips goes under another name when the music listens to it.
+  if eq get voice_from 0 3
+    piece g_mix_parts
+  else
+    piece g_mix_clips
+  end
+end
+
+fn all_wait to ulong
+note Thousandths of a second that every recording waits.
+  if eq get voice_from 0 3
+    ret 450
+  end
+  ret 0
+end
+
+fn mix_end to void
+  if eq get voice_from 0 3
+    piece g_mixed_later
+  else
+    piece g_mixed
+  end
+end

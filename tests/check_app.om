@@ -2277,6 +2277,7 @@ expect and gt get clicks 2 before eq get timer 1 0 81
 w = write 1 check_play 0 len check_play
 end
 
+text music_check_ok "PASS Create menu: new music and a new sound effect\n"
 fn check_create to void
 note Use a saved render as the sky, then drop it. No model is needed. The program inside the bundle must start and refuse an empty request.
 dispatch 303
@@ -2300,6 +2301,20 @@ end
 pump 0.1f64
 end
 expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 2 706
+note New music and a new sound effect, both from the menu, and both are WAV files when they are done.
+for k ulong 2
+dispatch add 345 k
+expect ne get making MAKE_TASK 0 730
+for j ulong 200
+if eq get making MAKE_TASK 0
+break
+end
+pump 0.1f64
+end
+expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 0 731
+expect ne send1 cls ns_data data_from get making MAKE_PATH 0 732
+end
+w = write 1 music_check_ok 0 len music_check_ok
 note The films of the scene turn slowly until another camera move is chosen, and the menu says which one it is.
 expect eq and send1 move_word equals ns shot_0 1 1 707
 for j ulong 7

@@ -513,7 +513,7 @@ if or eq tag 340 eq tag 341
 model_action tag
 ret
 end
-if and ge tag 300 le tag 319
+if or and ge tag 300 le tag 319 or eq tag 345 eq tag 346
 create_action tag
 ret
 end
@@ -529,11 +529,11 @@ if eq tag 14
 ret
 end
 end
-if or ge tag 280 ne get photo I_OPEN 0
+if or and ge tag 280 lt tag 330 ne get photo I_OPEN 0
 image_action tag
 ret
 end
-if or ge tag 256 ne get video V_OPEN 0
+if or and ge tag 256 lt tag 330 ne get video V_OPEN 0
 video_action tag
 ret
 end

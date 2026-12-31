@@ -1,0 +1,309 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The last steps: how loud it is, as broadcasters count it (ITU-R BS.1770), a limit for the peaks, and the WAV file.
+note The strength of every 400 milliseconds, four in a second overlap.
+global parts_of f64 *
+global gate_n ulong 1
+note 0 loudness, 1 highest peak, 2 most that the limiter took away in dB
+global told f64 4
+
+note The ear hears low notes as weaker and high ones as stronger. weigh_side has the two filters of the standard, for 48 kHz.
+fn weigh to bool
+note Both sides through the ear, squared, in steps of 100 milliseconds.
+  n = div get piece 0 4800
+  r = enlarge parts_of add mul n 2 8
+  if ne r 0
+    ret false
+  end
+  for i ulong mul n 2 bound 4294967296
+    put parts_of i 0.0f64
+  end
+  put gate_n 0 n
+  for side ulong 2
+    weigh_side side n
+  end
+  ret true
+end
+
+fn weigh_side side ulong n ulong to void
+note Both filters in one pass, written out, because this runs over every sample.
+  a = 0.0f64
+  b = 0.0f64
+  c = 0.0f64
+  d = 0.0f64
+  for k ulong n bound 4294967296
+    s = 0.0f64
+    for i ulong 4800
+      x = pool_at side add mul k 4800 i
+      y = add mul 1.53512485958697 x a
+      a = add sub mul -2.69169618940638 x mul -1.69065929318241 y b
+      b = sub mul 1.19839281085285 x mul 0.73248077421585 y
+      z = add y c
+      c = add sub mul -2.0f64 y mul -1.99004745483398 z d
+      d = sub y mul 0.99007225036621 z
+      s = add s mul z z
+    end
+    put parts_of k add get parts_of k div s 4800.0f64
+  end
+end
+
+fn window_at k ulong to f64
+  s = 0.0f64
+  for j ulong 4
+    s = add s get parts_of add k j
+  end
+  ret mul 0.25f64 s
+end
+
+fn loud_of v f64 to f64
+  ret sub to_db fsqrt v 0.691f64
+end
+
+fn mean_over floor_db f64 to f64
+note The average of the windows that are louder than that.
+  n = get gate_n 0
+  s = 0.0f64
+  c = 0.0f64
+  if lt n 4
+    ret 0.0f64
+  end
+  for k ulong sub n 3 bound 4294967296
+    v = window_at k
+    if gt loud_of v floor_db
+      s = add s v
+      c = add c 1.0f64
+    end
+  end
+  if eq c 0.0f64
+    ret 0.0f64
+  end
+  ret div s c
+end
+
+fn loudness to f64
+note In LUFS. Very quiet stretches do not count, as the standard says.
+  if not weigh
+    ret -70.0f64
+  end
+  v = mean_over -70.0f64
+  if eq v 0.0f64
+    ret -70.0f64
+  end
+  ret loud_of mean_over sub loud_of v 10.0f64
+end
+
+fn scale_all g f64 to void
+  h = f32 g
+  for i ulong get piece 0 bound 4294967296
+    put mix_l i mul h get mix_l i
+    put mix_r i mul h get mix_r i
+  end
+end
+
+fn peak_all to f64
+  m = 0.0f64
+  for i ulong get piece 0 bound 4294967296
+    m = fmax m fmax fabs f64 get mix_l i fabs f64 get mix_r i
+  end
+  ret m
+end
+
+note ---- The limiter ----
+note The highest point near a sample is also looked for between the samples, where a loudspeaker will draw the curve.
+fn half_way which ulong i ulong to f64
+note The curve between sample i and the next, from eight neighbours.
+  if or lt i 4 ge add i 5 get piece 0
+    ret 0.0f64
+  end
+  a = add pool_at which i pool_at which add i 1
+  b = add pool_at which sub i 1 pool_at which add i 2
+  c = add pool_at which sub i 2 pool_at which add i 3
+  d = add pool_at which sub i 3 pool_at which add i 4
+  ret sub add mul 0.6288f64 a mul 0.0800f64 c add mul 0.1908f64 b mul 0.0180f64 d
+end
+
+fn peak_near i ulong to f64
+  m = fmax fabs f64 get mix_l i fabs f64 get mix_r i
+  if gt m 0.35f64
+    m = fmax m fmax fabs half_way 0 i fabs half_way 1 i
+  end
+  ret m
+end
+
+const AHEAD ulong 256
+note Wanted strengths of the next samples, and the smooth ones.
+global hold_g f64 256
+global step_g f64 256
+
+fn limit top f64 to void
+note Look 5 milliseconds ahead, step back before a peak and come back slowly, so that no peak is cut off.
+  n = get piece 0
+  for i ulong AHEAD
+    put hold_g i 1.0f64
+    put step_g i 1.0f64
+  end
+  slow = 1.0f64
+  sum = f64 AHEAD
+  least = 1.0f64
+  back = two_up div -1.0f64 mul 0.12f64 RATE_F
+  for t ulong add n sub AHEAD 1 bound 4294967296
+    want_g = 1.0f64
+    if lt t n
+      p = peak_near t
+      if gt p top
+        want_g = div top p
+      end
+    end
+    j = and t 255
+    put hold_g j want_g
+    note The least wanted in the window ahead, then let it rise slowly.
+    if lt want_g slow
+      slow = want_g
+    else
+      if eq and t 15 0
+        slow = fmin lowest_ahead sub 1.0f64 mul sub 1.0f64 slow two_up div -16.0f64 mul 0.12f64 RATE_F
+      end
+    end
+    note The average over the window makes the step back smooth.
+    sum = add sum sub slow get step_g j
+    put step_g j slow
+    if ge t sub AHEAD 1
+      i = sub t sub AHEAD 1
+      g = fmin 1.0f64 div sum f64 AHEAD
+      least = fmin least g
+      put mix_l i mul f32 g get mix_l i
+      put mix_r i mul f32 g get mix_r i
+    end
+  end
+  put told 2 neg to_db least
+end
+
+fn lowest_ahead to f64
+  m = 1.0f64
+  for i ulong AHEAD
+    m = fmin m get hold_g i
+  end
+  ret m
+end
+
+note ---- The whole of it ----
+fn fade_ends first f64 last f64 to void
+note Seconds of a smooth rise at the beginning and of a smooth fall at the end. The very first and last samples are silent.
+  n = get piece 0
+  a = samples_of first
+  b = samples_of last
+  for i ulong a bound 4294967296
+    if ge i n
+      break
+    end
+    g = sub 0.5f64 mul 0.5f64 wave_cos div f64 i mul 2.0f64 f64 a
+    put mix_l i f32 mul g f64 get mix_l i
+    put mix_r i f32 mul g f64 get mix_r i
+  end
+  for i ulong b bound 4294967296
+    if ge i n
+      break
+    end
+    j = sub sub n 1 i
+    g = sub 0.5f64 mul 0.5f64 wave_cos div f64 i mul 2.0f64 f64 b
+    put mix_l j f32 mul g f64 get mix_l j
+    put mix_r j f32 mul g f64 get mix_r j
+  end
+end
+
+fn finish_sound want_loud f64 to void
+note Take away what no loudspeaker plays, bring it to the wanted loudness, and keep every peak under 1 dB below full.
+  high_pass 28.0f64 0.7071f64
+  filter_pool 0
+  filter_pool 1
+  for turn ulong 3
+    now = loudness
+    if le now -69.0f64
+      break
+    end
+    scale_all from_db sub want_loud now
+    limit 0.85f64
+  end
+  put told 0 loudness
+  put told 1 to_db peak_all
+end
+
+note ---- The file ----
+global wav_buf uchar 65536
+
+fn put_le p ulong v ulong n ulong to void
+  for i ulong n
+    put wav_buf add p i uchar and shr v mul i 8 255
+  end
+end
+
+fn put_name p ulong s view uchar * to void
+  for i ulong len s
+    put wav_buf add p i get s i
+  end
+end
+
+text riff_word "RIFF"
+text wave_word "WAVEfmt "
+text data_word "data"
+
+fn wav_head frames ulong to void
+  size = mul frames 4
+  put_name 0 riff_word
+  put_le 4 add 36 size 4
+  put_name 8 wave_word
+  put_le 16 16 4
+  put_le 20 1 2
+  put_le 22 2 2
+  put_le 24 RATE 4
+  put_le 28 mul RATE 4 4
+  put_le 32 4 2
+  put_le 34 16 2
+  put_name 36 data_word
+  put_le 40 size 4
+end
+
+fn sixteen x f32 to ulong
+note The nearest of the 65536 steps.
+  v = long floor_f add mul f64 x 32767.0f64 0.5f64
+  if gt v 32767
+    v = 32767
+  end
+  if lt v -32767
+    v = -32767
+  end
+  ret and bitcast ulong v 65535
+end
+
+fn write_bytes fd int n ulong to bool
+  p = ulong 0
+  while lt p n bound 65537
+    r = write fd wav_buf p sub n p
+    if le r 0
+      ret false
+    end
+    p = add p ulong r
+  end
+  ret true
+end
+
+fn write_wav fd int to bool
+  n = get piece 0
+  wav_head n
+  if not write_bytes fd 44
+    ret false
+  end
+  p = ulong 0
+  for i ulong n bound 4294967296
+    put_le p sixteen get mix_l i 2
+    put_le add p 2 sixteen get mix_r i 2
+    p = add p 4
+    if or eq p len wav_buf eq add i 1 n
+      if not write_bytes fd p
+        ret false
+      end
+      p = 0
+    end
+  end
+  ret true
+end

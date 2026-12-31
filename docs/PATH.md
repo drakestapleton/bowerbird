@@ -34,6 +34,8 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 
 **Glass.** Light turns back or goes through by Fresnel's exact formula and bends by Snell's law. Inside, it loses color with distance. A fifth of the rays turn back at the first wall even where fewer should, each worth less, so that a lamp mirrored in glass is not a handful of dots.
 
+**Sky out of focus.** A blurred star is a wide faint disc that few samples find. The first sample of a pixel that reaches the sky looks at it 16 more times, through other places on the lens and at other moments. If the brightest is more than twice the darkest, each later sample looks 12 more times. In one chess picture with 32 samples this took about 7 percent more time and turned ragged stars into round ones.
+
 **What is left out.** A light seen through glass from a matte place is taken straight through, without the bend. So glass throws a tinted, lighter shadow, but not the bright curved lines that a real wine glass throws on a table. A matte place sees polished things a little less polished, and a single sample may add only so much light after the first bounce. Both keep single bright dots away and lose a little light. The tests run without the second one.
 
 ## The ground of a written scene

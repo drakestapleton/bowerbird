@@ -1,0 +1,554 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What the user typed, and the file of moments.
+global arg_b uchar 4096
+global new_path uchar 4096
+global new_n ulong 1
+global note_path uchar 4096
+global note_path_n ulong 1
+global beat_path uchar 4096
+global beat_path_n ulong 1
+global beat_file uchar *
+global beat_file_n ulong 1
+note The line of the newest moment.
+global mark_line ulong 1
+text end_wav ".wav"
+text end_notes ".notes.txt"
+text o_seconds "seconds="
+text o_mood "mood="
+text o_tempo "tempo="
+text o_seed "seed="
+text o_beats "beats="
+text m_build "build"
+text m_hit "hit"
+text m_quiet "quiet"
+text m_full "full"
+text m_hush "hush"
+text m_end "end"
+text s_wav "bowerbird: name the new sound with .wav at the end.\n"
+text s_there "bowerbird: that file is already there, or its folder is missing. Choose a new name.\n"
+text s_notes_there "bowerbird: the written notes beside it are already there. Choose a new name.\n"
+text s_music "bowerbird: music takes seconds=45 (5 to 1800), mood=, tempo= (40 to 200), seed= and beats=FILE. The moods are lonely, tender, warm, playful, wonder, calm, tense and bright.\n"
+text s_no_beats "bowerbird: could not read that file of moments.\n"
+text s_line "bowerbird: line "
+text s_line_first " of the moments: begin with the second, like 12.5 build.\n"
+text s_line_word " of the moments has a word that is not known. Use a mood, build, hit, quiet, full, hush or end.\n"
+text s_line_none " of the moments has a second but no word after it.\n"
+text s_line_order " of the moments must come later than the line before, at least a quarter of a second.\n"
+text s_line_after " of the moments comes after the end.\n"
+text s_line_late " of the moments is too late: the last chord needs at least one second of the music after it.\n"
+text s_line_end_first " of the moments: there must be at least two seconds of music before the end.\n"
+text s_line_long " of the moments is later than 1800 seconds.\n"
+text s_empty "bowerbird: there are no moments in that file.\n"
+text s_disk "bowerbird: could not write the new file. Is the disk full?\n"
+text s_memory "bowerbird: there is not enough memory for a sound that long.\n"
+
+fn tell s view uchar * to void
+  r = write 2 s 0 len s
+end
+
+fn is_word a view uchar * from ulong until ulong s view uchar * to bool
+  if ne sub until from len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a add from i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn begins a view uchar * from ulong until ulong s view uchar * to bool
+  if lt sub until from len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a add from i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn number_of a view uchar * from ulong until ulong to f64
+note A number such as 12 or 12.5. Below 0 when it is something else.
+  v = 0.0f64
+  scale = 1.0f64
+  dot = false
+  digits = ulong 0
+  if or ge from until gt sub until from 12
+    ret -1.0f64
+  end
+  for i ulong sub until from bound 12
+    c = get a add from i
+    if and eq c 46 not dot
+      dot = true
+      continue
+    end
+    if or lt c 48 gt c 57
+      ret -1.0f64
+    end
+    v = add mul v 10.0f64 f64 sub c 48
+    digits = add digits 1
+    if dot
+      scale = mul scale 10.0f64
+    end
+  end
+  if eq digits 0
+    ret -1.0f64
+  end
+  ret div v scale
+end
+
+fn mood_of a view uchar * from ulong until ulong to ulong
+note The number of a mood, or MOODS.
+  p = ulong 0
+  for k ulong MOODS
+    n = ulong 0
+    same = true
+    while ne get mood_names add p n 32 bound 16
+      if ge add from n until
+        same = false
+      else
+        if ne get a add from n get mood_names add p n
+          same = false
+        end
+      end
+      n = add n 1
+    end
+    if and same eq n sub until from
+      ret k
+    end
+    p = add add p n 1
+  end
+  ret MOODS
+end
+
+note ---- The names of the new files ----
+fn take_name k ulong to int
+note The new file, claimed now, so that long work cannot end in a refusal.
+  r = argread k new_path 0 4000
+  if le r 4
+    tell s_wav
+    ret 2
+  end
+  n = ulong r
+  if not is_word new_path sub n 4 n end_wav
+    tell s_wav
+    ret 2
+  end
+  put new_n 0 n
+  fd = fopen new_path 0 n 193 420
+  if lt fd 0
+    tell s_there
+    ret 3
+  end
+  z = fclose int fd
+  r = unlink new_path 0 n
+  ret 0
+end
+
+fn take_note_name to int
+  n = sub get new_n 0 4
+  for i ulong n bound 4096
+    put note_path i get new_path i
+  end
+  for i ulong len end_notes
+    put note_path add n i get end_notes i
+  end
+  n = add n len end_notes
+  put note_path_n 0 n
+  fd = fopen note_path 0 n 193 420
+  if lt fd 0
+    tell s_notes_there
+    ret 3
+  end
+  z = fclose int fd
+  r = unlink note_path 0 n
+  ret 0
+end
+
+note ---- Words of the command ----
+fn take_word from ulong until ulong to bool
+note One word of the command. A mood and a number of seconds may stand alone.
+  if begins arg_b from until o_beats
+    n = sub sub until from len o_beats
+    if eq n 0
+      ret false
+    end
+    for i ulong n bound 4096
+      put beat_path i get arg_b add add from i len o_beats
+    end
+    put beat_path_n 0 n
+    ret true
+  end
+  a = from
+  if begins arg_b from until o_mood
+    a = add from len o_mood
+  end
+  m = mood_of arg_b a until
+  if lt m MOODS
+    put ask_n 0 m
+    put ask_n 3 1
+    ret true
+  end
+  if begins arg_b from until o_tempo
+    v = number_of arg_b add from len o_tempo until
+    put ask_f 1 v
+    put ask_n 2 1
+    ret and ge v 40.0f64 le v 200.0f64
+  end
+  if begins arg_b from until o_seed
+    v = number_of arg_b add from len o_seed until
+    if or lt v 0.0f64 ne v floor_f v
+      ret false
+    end
+    put ask_n 1 ulong v
+    ret true
+  end
+  a = from
+  if begins arg_b from until o_seconds
+    a = add from len o_seconds
+  end
+  v = number_of arg_b a until
+  put ask_f 0 v
+  ret and ge v 5.0f64 le v 1800.0f64
+end
+
+fn take_words from ulong to bool
+note Every argument, and every word in it: "warm 45" is the same as mood=warm seconds=45. The name of a file keeps its spaces.
+  for k ulong sub ulong argcnt from bound 4096
+    r = argread add from k arg_b 0 4095
+    if le r 0
+      ret false
+    end
+    n = ulong r
+    if begins arg_b 0 n o_beats
+      if not take_word 0 n
+        ret false
+      end
+      continue
+    end
+    p = ulong 0
+    seen = false
+    while lt p n bound 4096
+      if eq get arg_b p 32
+        p = add p 1
+        continue
+      end
+      q = p
+      while lt q n bound 4096
+        if eq get arg_b q 32
+          break
+        end
+        q = add q 1
+      end
+      if not take_word p q
+        ret false
+      end
+      seen = true
+      p = q
+    end
+    if not seen
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- The file of moments ----
+fn line_mistake line ulong s view uchar * to int
+  tell s_line
+  digits = new uchar 20 uchar 0
+  n = ulong 0
+  x = line
+  for i ulong 20
+    put digits sub 19 i uchar add 48 rem x 10
+    n = add n 1
+    x = div x 10
+    if eq x 0
+      break
+    end
+  end
+  r = write 2 digits sub 20 n n
+  tell s
+  ret 56
+end
+
+fn read_beats to bool
+  fd = fopen beat_path 0 get beat_path_n 0 0 0
+  if lt fd 0
+    ret false
+  end
+  n = ulong 0
+  while true bound 1048576
+    r = enlarge beat_file add n 65536
+    if ne r 0
+      ret false
+    end
+    r = read int fd beat_file n 65536
+    if lt r 0
+      z = fclose int fd
+      ret false
+    end
+    if eq r 0
+      break
+    end
+    n = add n ulong r
+  end
+  z = fclose int fd
+  put beat_file_n 0 n
+  ret true
+end
+
+fn moment_word from ulong until ulong to ulong
+note The bits of one word, or 0.
+  n = sub until from
+  if gt n 16
+    ret 0
+  end
+  w = new uchar 16 uchar 0
+  for i ulong n bound 16
+    c = get beat_file add from i
+    if and ge c 65 le c 90
+      c = add c 32
+    end
+    put w i c
+  end
+  if is_word w 0 n m_build
+    ret M_BUILD
+  end
+  if is_word w 0 n m_hit
+    ret M_HIT
+  end
+  if is_word w 0 n m_quiet
+    ret M_QUIET
+  end
+  if is_word w 0 n m_full
+    ret M_FULL
+  end
+  if is_word w 0 n m_hush
+    ret M_HUSH
+  end
+  if is_word w 0 n m_end
+    ret M_END
+  end
+  m = mood_of w 0 n
+  if lt m MOODS
+    ret or M_MOOD m
+  end
+  ret 0
+end
+
+fn blank c uchar to bool
+  ret or or eq c 32 eq c 9 eq c 13
+end
+
+fn moment_line from ulong until ulong line ulong to int
+  p = from
+  while and lt p until blank_at p bound 65536
+    p = add p 1
+  end
+  if ge p until
+    ret 0
+  end
+  if eq get beat_file p 35
+    ret 0
+  end
+  q = p
+  while and lt q until not blank_at q bound 1048576
+    q = add q 1
+  end
+  t = number_in p q
+  if lt t 0.0f64
+    ret line_mistake line s_line_first
+  end
+  if gt t 1800.0f64
+    ret line_mistake line s_line_long
+  end
+  n = get mark_n 0
+  if ne n 0
+    if ne and get mark_w sub n 1 M_END 0
+      ret line_mistake line s_line_after
+    end
+    if lt t add get mark_t sub n 1 0.25f64
+      ret line_mistake line s_line_order
+    end
+  end
+  bits = ulong 0
+  while lt q until bound 1048576
+    p = q
+    while and lt p until blank_at p bound 1048576
+      p = add p 1
+    end
+    if ge p until
+      break
+    end
+    if eq get beat_file p 35
+      break
+    end
+    q = p
+    while and lt q until not blank_at q bound 1048576
+      q = add q 1
+    end
+    w = moment_word p q
+    if eq w 0
+      ret line_mistake line s_line_word
+    end
+    if and ne and w M_MOOD 0 ne and bits M_MOOD 0
+      ret line_mistake line s_line_word
+    end
+    bits = or bits w
+  end
+  if eq bits 0
+    ret line_mistake line s_line_none
+  end
+  if and ne and bits M_END 0 lt t 2.0f64
+    ret line_mistake line s_line_end_first
+  end
+  put mark_line 0 line
+  add_mark t bits
+  ret 0
+end
+
+fn blank_at p ulong to bool
+  if ge p get beat_file_n 0
+    ret true
+  end
+  ret blank get beat_file p
+end
+
+fn number_in p ulong q ulong to f64
+  n = sub q p
+  if gt n 12
+    ret -1.0f64
+  end
+  w = new uchar 12 uchar 0
+  for i ulong n bound 12
+    put w i get beat_file add p i
+  end
+  ret number_of w 0 n
+end
+
+fn moments_from_file to int
+  if not read_beats
+    tell s_no_beats
+    ret 56
+  end
+  n = get beat_file_n 0
+  p = ulong 0
+  line = ulong 1
+  while lt p n bound 68719476736
+    q = p
+    while lt q n bound 68719476736
+      if eq get beat_file q 10
+        break
+      end
+      q = add q 1
+    end
+    code = moment_line p q line
+    if ne code 0
+      ret code
+    end
+    p = add q 1
+    line = add line 1
+  end
+  if eq get mark_n 0 0
+    tell s_empty
+    ret 56
+  end
+  ret settle_moments
+end
+
+fn settle_moments to int
+note The length, the last chord, and a beginning at 0.
+  n = get mark_n 0
+  last = get mark_t sub n 1
+  ended = ne and get mark_w sub n 1 M_END 0
+  if eq get ask_f 0 0.0f64
+    put ask_f 0 add last 8.0f64
+    if ended
+      put ask_f 0 add last 4.0f64
+    end
+    put ask_f 0 fmax 5.0f64 get ask_f 0
+  end
+  s = get ask_f 0
+  if ended
+    if gt last sub s 1.0f64
+      ret line_mistake get mark_line 0 s_line_late
+    end
+    put ask_f 2 last
+    put mark_n 0 sub n 1
+  else
+    ring = fmin fmax 2.0f64 mul 0.1f64 s 5.0f64
+    if gt last sub s add ring 0.25f64
+      ret line_mistake get mark_line 0 s_line_late
+    end
+    put ask_f 2 sub s ring
+  end
+  n = get mark_n 0
+  first_late = true
+  if ne n 0
+    first_late = gt get mark_t 0 0.0f64
+  end
+  if first_late
+    note Before the first moment the music is quiet.
+    add_mark 0.0f64 0
+    k = n
+    while gt k 0 bound 1048576
+      put mark_t k get mark_t sub k 1
+      put mark_w k get mark_w sub k 1
+      k = sub k 1
+    end
+    put mark_t 0 0.0f64
+    put mark_w 0 or M_MOOD or M_QUIET get ask_n 0
+    if and ne n 0 lt get mark_t 1 0.25f64
+      put mark_t 1 0.25f64
+    end
+  end
+  ret 0
+end
+
+
+note ---- Writing ----
+fn save_all to int
+note The sound first, then the notes. When one cannot be written, neither stays.
+  fd = fopen new_path 0 get new_n 0 193 420
+  if lt fd 0
+    tell s_there
+    ret 3
+  end
+  ok = write_wav int fd
+  z = fclose int fd
+  if and ok ne get note_path_n 0 0
+    fd = fopen note_path 0 get note_path_n 0 193 420
+    ok = ge fd 0
+    if ok
+      ok = write_page int fd
+      z = fclose int fd
+      if not ok
+        r = unlink note_path 0 get note_path_n 0
+      end
+    end
+  end
+  if not ok
+    r = unlink new_path 0 get new_n 0
+    tell s_disk
+    ret 3
+  end
+  ret 0
+end
+
+fn write_page fd int to bool
+  p = ulong 0
+  n = get page_n 0
+  while lt p n bound 4294967296
+    r = write fd page p sub n p
+    if le r 0
+      ret false
+    end
+    p = add p ulong r
+  end
+  ret true
+end

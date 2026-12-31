@@ -1,0 +1,573 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Listens to a finished WAV with nothing from the program that made it: test_music NEW.wav [NEW.notes.txt]
+note The WAV: 48000 a second, 16 bits, two sides, no clipping, silence at both ends, no jump, no offset.
+note The notes: every note of the tune is looked for in the sound, at its second and its pitch, and must be louder there than half a tone's half beside it.
+note The tune against the harmony: a note that begins together with a chord belongs to it, or it leans: the next one is a step away and belongs to it.
+global arg_b uchar 4096
+global bytes uchar 16777216
+global page uchar 1048576
+global name uchar 4096
+global facts long 8
+global song f64 8
+text c_sections "sections:"
+text c_chords "chords: "
+text c_tune "tune:"
+text t_wav "PASS WAV: peak "
+text t_step ", largest step "
+text t_offset ", offset "
+text t_part " (parts of 32768)\n"
+text t_tune "PASS notes: found "
+text t_of " of "
+text t_chord " notes of the tune at their pitch, "
+text t_chord_2 " of "
+text t_chord_3 " chord tones, "
+text t_chord_4 " chords, "
+text t_chord_5 " beginnings on a chord fit it\n"
+text f_file "FAIL music: cannot read that file\n"
+text f_head "FAIL music: the WAV header is wrong\n"
+text f_peak "FAIL music: it is too loud or silent\n"
+text f_ends "FAIL music: it does not begin and end in silence\n"
+text f_step "FAIL music: there is a jump in it\n"
+text f_offset "FAIL music: it leans to one side of zero\n"
+text f_found "FAIL music: written notes are missing in the sound\n"
+text f_harmony "FAIL music: the tune does not fit its chords\n"
+text f_order "FAIL music: the notes are not in order\n"
+note Chords: when each begins and its five notes. chord_n counts them.
+global chord_at f64 4096
+global chord_key long 20480
+global counts long 8
+global digits uchar 32
+
+fn put_text s view uchar * to void
+  r = write 1 s 0 len s
+end
+
+fn put_number v long to void
+  n = v
+  if lt n 0
+    n = neg n
+    put digits 0 45
+    r = write 1 digits 0 1
+  end
+  p = ulong 31
+  while true bound 25
+    put digits p uchar add 48 rem n 10
+    n = div n 10
+    if eq n 0
+      break
+    end
+    p = sub p 1
+  end
+  r = write 1 digits p sub 32 p
+end
+
+fn open_arg which ulong to int
+  r = argread which arg_b 0 4095
+  if le r 0
+    ret -1
+  end
+  ret int fopen arg_b 0 ulong r 0 0
+end
+
+fn load_wav to long
+  fd = open_arg 1
+  n = ulong 0
+  while and ge fd 0 lt n len bytes bound 1000000
+    g = read fd bytes n sub len bytes n
+    if le g 0
+      break
+    end
+    n = add n ulong g
+  end
+  z = fclose fd
+  ret long n
+end
+
+fn load_page to long
+  fd = open_arg 2
+  n = ulong 0
+  while and ge fd 0 lt n len page bound 1000000
+    g = read fd page n sub len page n
+    if le g 0
+      break
+    end
+    n = add n ulong g
+  end
+  z = fclose fd
+  ret long n
+end
+
+fn sample i ulong side ulong to long
+  p = add 44 add mul i 4 mul side 2
+  v = add long get bytes p mul 256 long get bytes add p 1
+  if ge v 32768
+    v = sub v 65536
+  end
+  ret v
+end
+
+fn four p ulong to ulong
+  v = ulong 0
+  for i ulong 4
+    v = add mul v 256 ulong get bytes add p sub 3 i
+  end
+  ret v
+end
+
+fn wav_good n ulong to bool
+  if lt n 48
+    put_text f_file
+    ret false
+  end
+  ok = and and eq get bytes 0 82 eq get bytes 8 87 and eq get bytes 22 2 eq get bytes 34 16
+  ok = and and ok eq four 24 48000 and eq four 40 sub n 44 eq four 4 sub n 8
+  if not ok
+    put_text f_head
+    ret false
+  end
+  m = div sub n 44 4
+  put facts 0 long m
+  top = long 0
+  step = long 0
+  worst = long 0
+  for side ulong 2
+    sum = long 0
+    before = long 0
+    for i ulong m bound 100000000
+      v = sample i side
+      sum = add sum v
+      a = v
+      if lt a 0
+        a = neg a
+      end
+      if gt a top
+        top = a
+      end
+      d = sub v before
+      if lt d 0
+        d = neg d
+      end
+      if gt d step
+        step = d
+      end
+      before = v
+    end
+    if lt sum 0
+      sum = neg sum
+    end
+    sum = div sum long m
+    if gt sum worst
+      worst = sum
+    end
+    if or gt sample 0 side 8 lt sample 0 side -8
+      put_text f_ends
+      ret false
+    end
+    if or gt sample sub m 1 side 8 lt sample sub m 1 side -8
+      put_text f_ends
+      ret false
+    end
+  end
+  note 29204 is one decibel below full.
+  if or gt top 29204 lt top 2000
+    put_text f_peak
+    ret false
+  end
+  if gt step get facts 6
+    put_text f_step
+    put_number step
+    ret false
+  end
+  if gt worst 33
+    put_text f_offset
+    ret false
+  end
+  put_text t_wav
+  put_number top
+  put_text t_step
+  put_number step
+  put_text t_offset
+  put_number worst
+  put_text t_part
+  ret true
+end
+
+fn pitch key long to f64
+note Twelve equal steps to an octave, A4 is 440.
+  f = 440.0f64
+  k = key
+  while gt k 69 bound 100
+    f = mul f 1.0594630943592953f64
+    k = sub k 1
+  end
+  while lt k 69 bound 100
+    f = div f 1.0594630943592953f64
+    k = add k 1
+  end
+  ret f
+end
+
+fn turn_cos x f64 to f64
+note The cosine for a small angle, from its series.
+  s = mul x x
+  t = 1.0f64
+  v = 1.0f64
+  for k ulong 9
+    q = f64 mul add mul 2 k 1 add mul 2 k 2
+    t = neg div mul t s q
+    v = add v t
+  end
+  ret v
+end
+
+fn strength from ulong n ulong hz f64 to f64
+note How much of one pitch there is, both sides together, with a window that is soft at its ends.
+  c = mul 2.0f64 turn_cos div mul 6.283185307179586f64 hz 48000.0f64
+  w = mul 2.0f64 turn_cos div 6.283185307179586f64 f64 n
+  all = 0.0f64
+  for side ulong 2
+    a = 0.0f64
+    b = 0.0f64
+    x = 1.0f64
+    y = mul 0.5f64 w
+    for i ulong n bound 100000
+      v = mul f64 sample add from i side sub 1.0f64 x
+      s = sub add v mul c a b
+      b = a
+      a = s
+      z = sub mul w x y
+      y = x
+      x = z
+    end
+    all = add all sub add mul a a mul b b mul c mul a b
+  end
+  ret all
+end
+
+fn is_here second f64 key long most f64 to bool
+note True when the pitch is stronger than the places a quarter tone to both sides.
+  from = add 1200 ulong mul 48000.0f64 second
+  n = ulong mul 48000.0f64 fmin most 0.5f64
+  if lt n 9600
+    n = 9600
+  end
+  if lt key 55
+    n = 24000
+  end
+  if gt add from n ulong get facts 0
+    ret true
+  end
+  hz = pitch key
+  a = strength from n hz
+  b = strength from n mul hz 1.0293022366434921f64
+  c = strength from n div hz 1.0293022366434921f64
+  ret and gt a b gt a c
+end
+
+note ---- Reading the notes ----
+global at_now ulong 1
+
+fn page_at n ulong to uchar
+  p = get at_now 0
+  if ge p n
+    ret 10
+  end
+  ret get page p
+end
+
+fn go_on to void
+  put at_now 0 add get at_now 0 1
+end
+
+fn skip_line n ulong to void
+  while ne page_at n 10 bound 4096
+    go_on
+  end
+  go_on
+end
+
+fn read_real n ulong to f64
+  v = 0.0f64
+  one = 0.0f64
+  while true bound 64
+    c = page_at n
+    if eq c 46
+      one = 1.0f64
+      go_on
+      continue
+    end
+    if or lt c 48 gt c 57
+      break
+    end
+    if eq one 0.0f64
+      v = add mul v 10.0f64 f64 sub c 48
+    else
+      one = mul one 0.1f64
+      v = add v mul one f64 sub c 48
+    end
+    go_on
+  end
+  if eq page_at n 32
+    go_on
+  end
+  ret v
+end
+
+fn read_key n ulong to long
+note D5, F#4 or Bb3. -1 for anything else.
+  c = page_at n
+  if or lt c 65 gt c 71
+    ret -1
+  end
+  k = long 9
+  if eq c 66
+    k = 11
+  end
+  if ge c 67
+    k = mul 2 long sub c 67
+    if ge c 70
+      k = sub k 1
+    end
+  end
+  go_on
+  if eq page_at n 35
+    k = add k 1
+    go_on
+  end
+  if eq page_at n 98
+    k = sub k 1
+    go_on
+  end
+  o = long page_at n
+  if or lt o 48 gt o 57
+    ret -1
+  end
+  go_on
+  if eq page_at n 32
+    go_on
+  end
+  ret add k mul 12 sub o 47
+end
+
+fn find s view uchar * n ulong to bool
+  for i ulong sub n len s bound 1048576
+    same = true
+    for j ulong len s
+      if ne get page add i j get s j
+        same = false
+        break
+      end
+    end
+    if same
+      put at_now 0 i
+      skip_line n
+      ret true
+    end
+  end
+  ret false
+end
+
+fn read_chords n ulong to bool
+  if not find c_chords n
+    ret false
+  end
+  k = ulong 0
+  before = -1.0f64
+  while ne page_at n 10 bound 4096
+    t = read_real n
+    if le t before
+      ret false
+    end
+    before = t
+    b = read_real n
+    note The name of the chord is for people.
+    while ne page_at n 32 bound 64
+      go_on
+    end
+    go_on
+    put chord_at k t
+    for v ulong 5
+      note Below zero stands for a voice that belongs to the chord and is silent.
+      silent = eq page_at n 40
+      if silent
+        go_on
+      end
+      key = read_key n
+      if lt key 0
+        ret false
+      end
+      if silent
+        key = neg key
+        go_on
+        if eq page_at n 32
+          go_on
+        end
+      end
+      put chord_key add mul k 5 v key
+    end
+    k = add k 1
+    skip_line n
+  end
+  put counts 0 long k
+  ret gt k 0
+end
+
+fn chord_of second f64 to ulong
+  c = ulong 0
+  for k ulong ulong get counts 0 bound 4096
+    if le get chord_at k add second 0.001f64
+      c = k
+    end
+  end
+  ret c
+end
+
+fn fits key long c ulong to bool
+  for v ulong 5
+    k = get chord_key add mul c 5 v
+    if lt k 0
+      k = neg k
+    end
+    if eq rem sub add key 120 k 12 0
+      ret true
+    end
+  end
+  ret false
+end
+
+fn check_tune n ulong to bool
+  if not find c_tune n
+    ret false
+  end
+  before = -1.0f64
+  note A leaning note waits for the one after it: that one has to be a step away and in the chord.
+  leans = long 0
+  under = ulong 0
+  while ne page_at n 10 bound 100000
+    t = read_real n
+    if lt t before
+      ret false
+    end
+    before = t
+    d = read_real n
+    key = read_key n
+    if lt key 0
+      ret false
+    end
+    skip_line n
+    put counts 1 add get counts 1 1
+    if is_here t key d
+      put counts 2 add get counts 2 1
+    end
+    if gt leans 0
+      way = sub leans key
+      if and and ge way -2 le way 2 and ne way 0 fits key under
+        put counts 4 add get counts 4 1
+      end
+      leans = 0
+    end
+    c = chord_of t
+    e = sub t get chord_at c
+    if and lt e 0.01f64 gt e -0.01f64
+      put counts 3 add get counts 3 1
+      if fits key c
+        put counts 4 add get counts 4 1
+      else
+        leans = key
+        under = c
+      end
+    end
+  end
+  ret gt get counts 1 4
+end
+
+fn sounds_in c ulong key long to bool
+note Some notes of a chord come one after the other, so it is listened to in four places before the next one begins.
+  long_is = 2.4f64
+  if lt add c 1 ulong get counts 0
+    long_is = sub get chord_at add c 1 get chord_at c
+  end
+  for k ulong 4
+    if is_here add get chord_at c mul mul 0.2f64 f64 k long_is key 0.5f64
+      ret true
+    end
+  end
+  ret false
+end
+
+fn check_chords to void
+note The four upper notes of every chord, and the bass under them.
+  for c ulong ulong get counts 0 bound 4096
+    until = add get chord_at c 0.6f64
+    if gt mul 48000.0f64 until f64 get facts 0
+      continue
+    end
+    for v ulong 5
+      if lt get chord_key add mul c 5 v 0
+        continue
+      end
+      put counts 5 add get counts 5 1
+      if sounds_in c get chord_key add mul c 5 v
+        put counts 6 add get counts 6 1
+      end
+    end
+  end
+end
+
+fn main to int
+  if lt argcnt 2
+    put_text f_file
+    ret 2
+  end
+  n = load_wav
+  note Music never moves half of the whole range in one sample. A dry snap may.
+  put facts 6 16384
+  if lt argcnt 3
+    put facts 6 65535
+  end
+  if not wav_good ulong n
+    ret 1
+  end
+  if lt argcnt 3
+    ret 0
+  end
+  m = load_page
+  if le m 0
+    put_text f_file
+    ret 2
+  end
+  if or not read_chords ulong m not check_tune ulong m
+    put_text f_order
+    ret 1
+  end
+  check_chords
+  put_text t_tune
+  put_number get counts 2
+  put_text t_of
+  put_number get counts 1
+  put_text t_chord
+  put_number get counts 6
+  put_text t_chord_2
+  put_number get counts 5
+  put_text t_chord_3
+  put_number get counts 0
+  put_text t_chord_4
+  put_number get counts 4
+  put_text t_of
+  put_number get counts 3
+  put_text t_chord_5
+  note Two notes close together can hide one another, so a few may be missed.
+  lost = sub get counts 1 get counts 2
+  gone = sub get counts 5 get counts 6
+  if or gt lost add 1 div get counts 1 50 gt gone add 1 div get counts 5 50
+    put_text f_found
+    ret 1
+  end
+  if lt mul 100 get counts 4 mul 90 get counts 3
+    put_text f_harmony
+    ret 1
+  end
+  ret 0
+end

@@ -287,9 +287,10 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - `bowerbird things` lists everything a scene can have: the things with their sizes, the places, the movements, the times of day and the colours.
 - Places are words: `on=table`, `behind=house`, `beside=tree`, `around=campfire`. Things touch by themselves and do not overlap. `at=X,Z` gives an exact place.
 - What drives, sails or walks goes round things, not through them: its whole way moves toward the viewer until it is free. Plants and buildings in the sea stand on the island when there is one.
-- `box`, then `box on=box`, then `box on=box` makes a stack of three. `light purple` colours the light. Colours may be `dark-green` or `lightblue`.
+- `box count=3 spread=0` makes a stack of three, and what you put on it stands on the top one. `light purple` colours the light. Colours may be `dark-green` or `lightblue`.
 - `key NAME FRAME` says where a thing is, or how it feels, at that frame. The film has frames 0 to 120, which is four seconds.
-- **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- `held=NAME` puts a thing in somebody's hands, such as `balloon held=girl`. It goes along with them. `high=0` keeps a bird on the ground.
+- Animals, people, **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
 - In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
 - `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
 - In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
@@ -310,8 +311,9 @@ bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves 
 ```
 
 - The first line makes a new scene. The second one changes a scene that was made with `build` or `scene`, and saves the result under a new name. The first scene stays as it is.
-- A language model on your own computer writes the scene text. Bowerbird checks every line of it. When a line cannot be built, the model gets the reason and tries again, up to three times.
-- Small slips of the model are understood, such as `colour=dark green`. What only decorates and cannot be built, such as a mood for a cat, is left out, and Bowerbird tells you so. The text that is saved is the tidied one.
+- A language model on your own computer writes the scene text. Bowerbird checks every line of it, builds the scene, and holds it against your words: is everyone there, in the right place, seen by the camera, and doing what you said? What is missing or wrong it puts right by itself.
+- For a new scene, lines that cannot be built are left out, and Bowerbird tells you which. When nothing can be used, the model gets the reason and tries again, up to three times. For a change it always asks again and leaves nothing out at first.
+- Small slips of the model are understood, such as `colour=dark green`. The text that is saved is the tidied one.
 - Bowerbird looks for the model at `http://127.0.0.1:18091`. For another address put it in the file `~/.config/bowerbird/writer`, on one line. Any server that speaks the OpenAI chat form over plain http works. For one command you can also set `BOWERBIRD_WRITER`.
 - Your words go to that address and nowhere else.
 - No model? Then Bowerbird places the things that it knows from your words by itself, says so, and tells you which words it did not understand. Simple sentences work best there: "a red car next to a house, a robot waves at us".

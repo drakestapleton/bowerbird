@@ -4,6 +4,7 @@ note From the read scene text to an ordinary project: objects, sky, ground, ligh
 text w_sky "Sky"
 text w_far "far"
 text w_ground "Ground"
+text w_ground_sea "Sea"
 text w_band "band "
 note Sky colours from the horizon to the top, three for each kind of sky
 text sc_sky_inks "e9f1ee a9d3ea 4f97d3|f3ead8 b9cfdf 6f9fcb|d9dfe2 b7c3cc 8b9cab|aeb6bb 7d8993 4b5763|ffd9b0 f5aeb0 8f8fc6|f9c58e d9809a 5a5596|2b3a5e 182444 0b1229|"
@@ -53,11 +54,27 @@ sc_set i add T_SIZE k mul grow sc_get i add T_SIZE k
 put making_size k sc_get i add T_SIZE k
 end
 put making_size 3 sc_get i T_SHINE
+put making_it 6 sc_num_of i T_MADE
+put making_glow 0 sc_get i T_GLOW
+put making_it 7 0
+hour = get sc_env ENV_TIME
+if or or eq hour 2 eq hour 3 or eq get sc_env ENV_SKY 5 gt get making_glow 0 0.0f64
+put making_it 7 1
+end
 sc_name_making i
 sc_set i T_PIECE f64 get piece_n 0
 made = sc_make sc_num_of i T_ROW
 sc_set i T_PIECES f64 sub get piece_n 0 sc_num_of i T_PIECE
 ret and made eq get making_it 5 0
+end
+
+fn sc_gives_light i ulong to bool
+for p ulong sc_num_of i T_PIECES bound 64
+if eq get finish ulong get piece mul PC add p sc_num_of i T_PIECE FINISH_GLOW
+ret true
+end
+end
+ret false
 end
 
 fn sc_empty_project to bool
@@ -255,7 +272,19 @@ if eq n sub SKY_BANDS 1
 high = add high 14.0f64
 end
 mk_reset
+start = v
 v = sc_strip low high v lean
+if eq n 0
+note Below the horizon the first strip goes on, so that no gap shows beside the round edge of the ground.
+q = get pen_n 0
+near_v = fma 5.0f64 ftan fdeg2rad 50.0f64 start
+sc_far_point -42.0f64 low start
+sc_far_point 42.0f64 low start
+sc_far_point -42.0f64 sub low 5.0f64 near_v
+sc_far_point 42.0f64 sub low 5.0f64 near_v
+mk_tri add q 2 add q 3 add q 1
+mk_tri add q 2 add q 1 q
+end
 i = sc_scenery w_sky add n 1 4
 if eq i NO_SLOT
 ret false
@@ -289,6 +318,46 @@ end
 ret back
 end
 
+fn sc_say_ground i ulong to void
+note Ground: grass. The realistic look draws each kind of ground in its own way.
+g = get sc_env ENV_GROUND
+if or eq g 4 eq g 0
+ret
+end
+n = len w_ground
+for j ulong n
+put label_buf j get w_ground j
+end
+put label_buf n 58
+put label_buf add n 1 32
+n = add n 2
+bars = ulong 0
+for j ulong len sc_grounds bound 256
+c = get sc_grounds j
+if eq c 124
+bars = add bars 1
+continue
+end
+if eq bars g
+put label_buf n c
+n = add n 1
+end
+end
+set_label i n
+end
+
+fn sc_night_sea to bool
+note At night the quick look keeps its own dark mirror. A hidden plate tells the realistic look that this is the sea.
+mk_reset
+mk_disk 1.0f64 -1.003f64 0.001f64 12
+i = sc_scenery w_ground_sea 0 14
+if eq i NO_SLOT
+ret false
+end
+put hidden i 1
+ret true
+end
+
 fn sc_field rgb ulong dark f64 to bool
 note The ground: from below the sky to just before the camera.
 mk_reset
@@ -307,10 +376,16 @@ for k ulong 34
 mk_tri 0 add k 2 add k 1
 end
 mk_tri 0 1 35
+i = NO_SLOT
+if eq get sc_env ENV_GROUND 4
+i = sc_scenery w_ground_sea 0 14
+else
 i = sc_scenery w_ground 0 14
+end
 if eq i NO_SLOT
 ret false
 end
+sc_say_ground i
 sc_set_scenery i rgb 0.0f64 1.0f64 0.0f64 dark
 ret true
 end
@@ -416,11 +491,19 @@ end
 if eq mood 3
 note Moonlight takes the warm colours away first.
 rgb = sc_blend rgb 0x35507f 0.45f64
+if eq k 3
+note Snow keeps more of the light, and it is blue.
+rgb = sc_blend rgb 0x5f86d6 0.50f64
+dark = mul dark 1.55f64
+end
 if not sc_night_hills rgb dark
 ret false
 end
 end
 ret sc_field rgb dark
+end
+if and eq mood 3 eq k 4
+ret sc_night_sea
 end
 ret true
 end
@@ -560,6 +643,10 @@ continue
 end
 if not sc_make_thing i
 sc_no sc_num_of i T_LINE no_memory
+ret false
+end
+if and gt sc_get i T_GLOW 0.0f64 not sc_gives_light i
+sc_no sc_num_of i T_LINE no_light
 ret false
 end
 end

@@ -28,6 +28,12 @@ text t_go "car do=forward\n"
 text t_wide "house at=-6,0\ntree at=6,0\n"
 text t_order "cat on=table\ntable\n"
 text t_mixed "time day\nground grass\nhouse\ntree behind=house count=3\ncar do=forward colour=blue\nbird count=2 do=circle\n"
+text t_cross "house\ntree\nisland\ncar do=forward\n"
+text c_car "car"
+text c_house "house"
+text c_tree "tree"
+text c_island "island"
+text ok_cross "PASS scene crossing: what drives across goes through nothing, at any frame\n"
 text t_glad "pip mood=happy\n"
 text t_glum "pip mood=sad\n"
 text t_turns "pip mood=calm look=left\nkey pip 40 mood=sad look=right\nball at=1.5,0\n"
@@ -35,6 +41,19 @@ text t_sits "pip pose=sit\n"
 text t_star "pip facing=viewer look=star\nstar at=1.5,0.5,1.5\n"
 text t_still "pip do=still\n"
 text t_table "table\nrobot on=table\nkey robot 30 mood=excited pose=cheer\nkey robot 80 mood=sleepy pose=sit\n"
+text t_lamps "time night\nlamp\ncandle\nstar\nhouse\n"
+text t_noon "time day\nhouse\nlamp glow=0\ncandle made=plain\n"
+text t_stuff "ball made=glass\nbox made=metal colour=gold shine=0.5\ncat made=glow glow=0.5\n"
+text t_bright "lamp glow=2\n"
+text p_bulb "lamp: lamp"
+text p_flame "candle: flame"
+text p_wax "candle: wax"
+text p_windows "house: windows"
+text p_walls "house: walls"
+text n_star "star"
+text n_box "box"
+text p_cat "cat"
+text ok_lights "PASS scene lights: lamps, flames, stars and evening windows glow by themselves, glass, metal and glow by words, and off again\n"
 text p_smile "pip: smile"
 text p_frown "pip: frown"
 text p_nose "pip: nose"
@@ -560,6 +579,37 @@ find_box p_nose 0
 ret sub centre_of 0 x
 end
 
+global car_box f64 6
+
+fn stays_clear what view uchar * to bool
+note Do the boxes of the car and of this thing stay clear of each other, seen from above?
+find_box what 0
+ret or or le get bounds 3 get car_box 0 ge get bounds 0 get car_box 3 or le get bounds 5 get car_box 2 ge get bounds 2 get car_box 5
+end
+
+fn test_crossing to int
+if not build_it t_cross
+ret 141
+end
+for f ulong 31
+at_frame mul 4 f
+find_box c_car 0
+for k ulong 6
+put car_box k get bounds k
+end
+if not stays_clear c_house
+ret 142
+end
+if not stays_clear c_tree
+ret 143
+end
+if not stays_clear c_island
+ret 144
+end
+end
+ret 0
+end
+
 fn test_feelings to int
 if not build_it t_glad
 ret 121
@@ -638,6 +688,56 @@ ret 0
 end
 
 global failing ulong 1
+
+fn made_as name view uchar * how ulong amount f64 to bool
+note Is the first piece with this name of this stuff, and so much of it? How strong a light is stands in the project, so it is read there.
+for slot ulong slot_count bound 4294967295
+if is_named slot name 1
+ret and eq get finish slot how lt fabs sub get finish_amount slot amount 0.000001f64
+end
+end
+ret false
+end
+
+fn test_lights to int
+if not build_it t_lamps
+ret 80
+end
+if not and and made_as p_bulb FINISH_GLOW 26.0f64 made_as p_flame FINISH_GLOW 34.0f64 and made_as p_wax FINISH_NONE 0.0f64 made_as p_windows FINISH_GLOW 1.3f64
+ret 81
+end
+if not and made_as p_walls FINISH_NONE 0.0f64 made_as n_star FINISH_GLOW 2.2f64
+ret 82
+end
+if not build_it t_noon
+ret 83
+end
+if not and made_as p_windows FINISH_NONE 0.0f64 and made_as p_bulb FINISH_NONE 0.0f64 made_as p_flame FINISH_NONE 0.0f64
+ret 84
+end
+if not build_it t_stuff
+ret 85
+end
+if not and made_as n_ball FINISH_GLASS 1.0f64 made_as n_box FINISH_METAL 0.5f64
+ret 86
+end
+glows = false
+for slot ulong slot_count bound 4294967295
+if and is_named slot p_cat 1 eq get finish slot FINISH_GLOW
+glows = eq get finish_amount slot 3.0f64
+end
+end
+if not glows
+ret 87
+end
+if not build_it t_bright
+ret 88
+end
+if not made_as p_bulb FINISH_GLOW 52.0f64
+ret 89
+end
+ret 0
+end
 
 fn test_things to int
 note Every row of the table by itself.
@@ -801,11 +901,21 @@ if ne r 0
 ret report r
 end
 w = write 1 ok_moves 0 len ok_moves
+r = test_crossing
+if ne r 0
+ret report r
+end
+w = write 1 ok_cross 0 len ok_cross
 r = test_feelings
 if ne r 0
 ret report r
 end
 w = write 1 ok_feel 0 len ok_feel
+r = test_lights
+if ne r 0
+ret report r
+end
+w = write 1 ok_lights 0 len ok_lights
 r = test_things
 if ne r 0
 ret report r

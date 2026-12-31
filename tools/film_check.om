@@ -2,7 +2,7 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note bowerbird check FILM.mp4 [again] [FOLDER]...: is this the film in its record, and does the record really make it?
 note Where each line about an input begins in seen.
-global in_line ulong 96
+global in_line ulong 192
 global in_n ulong 1
 
 fn film_to_check to bool
@@ -65,14 +65,14 @@ fn find_input k ulong again bool to bool
 note Look for input k. False when a file with its name is there but holds something else, and none that is right.
   p = get in_line k
   put found_in k 0
-  for j ulong k bound 96
+  for j ulong k bound 192
     if same_line p get in_line j
       put found_in k get found_in j
       ret true
     end
   end
   other = false
-  for d ulong 96
+  for d ulong 192
     n = put_folder add d 1 again
     if eq n NOT_FOUND
       break
@@ -97,13 +97,13 @@ fn list_inputs to bool
 note False when a name in the record is not a plain file name.
   put in_n 0 0
   p = ulong 0
-  for k ulong 97
+  for k ulong 193
     p = seen_find r_input p
     if eq p NOT_FOUND
       ret true
     end
     e = seen_end p
-    if or ge k 96 ge name_from p e
+    if or ge k 192 ge name_from p e
       ret false
     end
     for i ulong sub e name_from p bound LONGEST
@@ -132,10 +132,10 @@ fn tell_missing to void
 note One plain sentence with the names that are not here.
   tell y_some
   first = true
-  for k ulong get in_n 0 bound 96
+  for k ulong get in_n 0 bound 192
     if eq get found_in k 0
       again_named = false
-      for j ulong k bound 96
+      for j ulong k bound 192
         if same_line get in_line j get in_line k
           again_named = true
         end
@@ -180,7 +180,7 @@ fn check_film to int
     ret 46
   end
   missing = ulong 0
-  for k ulong get in_n 0 bound 96
+  for k ulong get in_n 0 bound 192
     if not find_input k again
       say e_other_input
       say_input 2 k
@@ -220,6 +220,9 @@ note Which word of the command is the new film. 0 when it is no film command.
     ret 3
   end
   if and eq n len c_titles seen_is p c_titles
+    ret 4
+  end
+  if and eq n len c_write seen_is p c_write
     ret 4
   end
   ret 0
@@ -265,7 +268,7 @@ note The words of the record as a new command, with a temporary film.
   program_at selfp get cnt 4 w_own
   p = ulong 0
   k = ulong 0
-  for w ulong 96
+  for w ulong 192
     p = seen_find r_word p
     if eq p NOT_FOUND
       break

@@ -228,6 +228,10 @@ fn load_floor to void
     load_sea
     ret
   end
+  if ne get own_ground 0 0
+    load_ground
+    ret
+  end
   note The stage is brightest in its middle.
   x = get ps PS_P
   z = get ps add PS_P 2
@@ -321,12 +325,28 @@ note How far to trust the way that had chance a, when the other way had chance b
   ret div s fmax 1.0e-20f32 fma b b s
 end
 
+note Written scenes, and pictures with sky= or bright=, came after the first films. Those keep their pictures as they were.
+fn newly_worded to bool
+  ret or ne get own_ground 0 0 or ne get real_look 7 100 ne get real_look 8 100
+end
+
+note How many times the first matte surface asks for light. A written scene at night, or one with sky=, lives from its small lamps:
+note there most questions go to the lamps, and more of them are asked.
+global pk_asks f32 1
+
+fn lamps_count to bool
+  ret and gt get pl_count 0 0 or ne get night_scene 0 0 lt get real_look 7 100
+end
+
 fn chance_of_sky to f32
   if eq get pl_count 0 0
     ret 1.0f32
   end
   if le get pk_sum 1 0.0f32
     ret 0.0f32
+  end
+  if lamps_count
+    ret 0.2f32
   end
   ret 0.5f32
 end
@@ -429,7 +449,7 @@ fn light_arrives chance f32 bounce ulong to void
   if way_blocked
     ret
   end
-  s = div even_odds chance get ps PS_CHANCE chance
+  s = div even_odds mul get pk_asks 0 chance get ps PS_CHANCE chance
   y = get pt_ray 4
   if lt y 0.0f32
     note A light below the horizon shines through the stage only where the stage has melted.
@@ -509,7 +529,7 @@ fn leave_scene bounce ulong last f32 share f32 to void
     note Polished metal shows the sky itself, not the cells of the map.
     sky_seen x y z
   end
-  add_light mul share even_odds last chance bounce
+  add_light mul share even_odds last mul get pk_asks 0 chance bounce
 end
 
 fn meet_glow i ulong bounce ulong last f32 to void
@@ -528,7 +548,7 @@ fn meet_glow i ulong bounce ulong last f32 to void
   end
   t = get pt_hit 0
   chance = mul sub 1.0f32 chance_of_sky lamp_chance mul t t
-  add_light even_odds last chance bounce
+  add_light even_odds last mul get pk_asks 0 chance bounce
 end
 
 fn weaken s f32 to void
@@ -536,6 +556,25 @@ fn weaken s f32 to void
 end
 
 note Glass: some light turns back, the rest goes through and bends. Both are sharp, or a little spread when the glass is frosted.
+note A few of a pixel's samples turn back at clear glass and see something else than the rest. Their guide would make the filter see edges
+note where there are none. They take the guide of the sample before: 0 to 5 what it was, 6 1 when there is one, 7 1 when this path turned back.
+global pc_before f32 8
+
+fn same_guide to void
+  if eq get pc_before 7 0.0f32
+    for k ulong 6 unroll
+      put pc_before k get pc_guide k
+    end
+    put pc_before 6 1.0f32
+    ret
+  end
+  if ne get pc_before 6 0.0f32
+    for k ulong 6 unroll
+      put pc_guide k get pc_before k
+    end
+  end
+end
+
 fn pass_glass i ulong bounce ulong u f32 which f32 v f32 to void
   p = mul i PM
   inside = ne get pc_met 2 0
@@ -568,6 +607,9 @@ fn pass_glass i ulong bounce ulong u f32 which f32 v f32 to void
   if lt which turns
     c = mul 2.0f32 c
     weaken div back turns
+    if and and lt back 0.2f32 eq get pc_guide 7 0.0f32 newly_worded
+      put pc_before 7 1.0f32
+    end
     s = -1.0f32
   else
     weaken div sub 1.0f32 back fmax 1.0e-6f32 sub 1.0f32 turns
@@ -720,6 +762,23 @@ fn meet_floor bounce ulong last f32 guided bool d f32 solid f32 to f32
   ret next
 end
 
+fn ask_for_light bounce ulong guided bool to void
+  put pk_asks 0 1.0f32
+  if or guided not lamps_count
+    light_here bounce
+    ret
+  end
+  a = get ps PS_T
+  b = get ps add PS_T 1
+  c = get ps add PS_T 2
+  put pk_asks 0 4.0f32
+  weaken 0.25f32
+  for k ulong 4
+    light_here bounce
+  end
+  set3 PS_T a b c
+end
+
 fn go_on bounce ulong guided bool to f32
   along_surface
   to_surface PS_W PS_OUT
@@ -731,7 +790,7 @@ fn go_on bounce ulong guided bool to f32
       put pc_guide 7 1.0f32
     end
   end
-  light_here bounce
+  ask_for_light bounce guided
   next_pair
   which = get pr_pair 0
   luck = get pr_pair 1
@@ -769,6 +828,7 @@ end
 
 note Follow one path from pt_ray. Its light goes into ps PS_L, its guide into pc_guide.
 fn follow_path to void
+  put pc_before 7 0.0f32
   set3 PS_T 1.0f32 1.0f32 1.0f32
   set3 PS_L 0.0f32 0.0f32 0.0f32
   put pc_guide 6 0.0f32
@@ -786,4 +846,5 @@ fn follow_path to void
       break
     end
   end
+  same_guide
 end

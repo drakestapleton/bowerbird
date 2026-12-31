@@ -6,9 +6,11 @@ global writer uchar 512
 note 0 letters in writer, 1 where the host begins, 2 its end, 3 the port, 4 where the path begins, 5 letters in it
 note 6 bytes in ask, 7 bytes in reply, 8 the first byte of its body, 9 the end of the answer, 10 the status
 note 11 seconds that all of it may take, 12 the time when it must be done, in nanoseconds, 13 why it failed
+note 14 the flag that keeps a closed connection from ending this program
 global net_at ulong 16
 global net_addr uchar 16
 global ask uchar *
+global mac_yes uchar 4
 global reply uchar 4260096
 note What goes over the wire passes through here.
 global wire uchar 65536
@@ -28,6 +30,7 @@ const NET_LATE ulong 3
 const NET_LONG ulong 4
 const NET_ODD ulong 5
 const NET_SAYS_NO ulong 6
+const NET_BUSY ulong 7
 text u_http "http://"
 text u_local "localhost"
 text u_v1 "/v1"
@@ -323,14 +326,19 @@ put net_addr 0 2
 put net_addr 1 0
 put net_addr 2 uchar shr get net_at 3 8
 put net_addr 3 uchar and get net_at 3 255
+put net_at 14 16384
 fd = socknew 2 526337 0
 if lt fd 0
 put net_addr 0 16
 put net_addr 1 2
+put net_at 14 0
 fd = socknew 2 1 0
-end
 if lt fd 0
 ret fd
+end
+note On a Mac the socket itself is told not to raise a signal.
+put mac_yes 0 1
+z = sockopt int fd 65535 4130 mac_yes 0 4
 end
 r = connect int fd net_addr 0 16
 if or eq r -115 eq r -36
@@ -365,7 +373,7 @@ end
 for i ulong m bound 65536
 put wire i get ask add p i
 end
-r = send fd wire 0 m 0
+r = send fd wire 0 m int get net_at 14
 if gt r 0
 p = add p ulong r
 continue
@@ -767,6 +775,24 @@ end
 put chat_at 0 n
 end
 
+fn call_in_turn ways view uchar * to bool
+note A server that is busy with others says 503 or 429. Ask again every three seconds while there is time.
+while true bound 100000
+if call ways
+ret true
+end
+busy = and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
+if not busy
+ret false
+end
+if le time_left 3000000000
+ret net_no NET_BUSY
+end
+r = sleepns 3000000000
+end
+ret false
+end
+
 fn ask_for_text with_setting bool to bool
 note Send the messages in chat. The text of the answer goes to answer.
 put net_at 6 0
@@ -791,7 +817,7 @@ ask_number body
 ask_text h_end
 ask_bytes reply 0 body
 start_clock
-if not call way_answer
+if not call_in_turn way_answer
 ret false
 end
 tidy_answer

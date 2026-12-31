@@ -21,7 +21,7 @@ Everything is written in [Omega](https://omegese.com). On Linux that includes th
 | **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Open and save glTF models. Export PNG, GIF, OBJ and USD. |
 | **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
-| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Have words read aloud. Get [music](FILMS.md#make-music) in eight moods and 28 small sounds, with no recordings in them. Get captions from the speech in a video. |
+| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Describe a 3D scene and get one that you can edit, with characters that show how they feel ([how](FILMS.md#write-a-3d-scene-down)). Have words read aloud. Get [music](FILMS.md#make-music) in eight moods and 28 small sounds, with no recordings in them. Get captions from the speech in a video. |
 
 ![A sunrise lake drawn from words, then the same lake behind and on a 3D rocket](docs/sky-scene.jpg)
 
@@ -86,13 +86,18 @@ bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camera=FILE | camera=MOVE] [zoom=100]
-bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50] [sky=100] [bright=100]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS [volume=100] [duck]]...
 bowerbird music NEW.wav [seconds=45] [mood=warm] [tempo=BEATS] [seed=1] [beats=FILE]
 bowerbird sound NEW.wav KIND [seconds=2]
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
+bowerbird write CLIP.mp4 WORDS.txt NEW.mp4
 bowerbird open MODEL.glb NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]
 bowerbird export PROJECT.omscene NEW.glb
+bowerbird scene NEW.omscene "what is in it"
+bowerbird scene OLD.omscene NEW.omscene "what to change"
+bowerbird build NEW.omscene SCENE.txt
+bowerbird things
 bowerbird check PICTURE.png
 bowerbird check FILM.mp4 [again] [FOLDER]...
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm

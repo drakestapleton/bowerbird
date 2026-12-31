@@ -13,6 +13,8 @@
 | `src/path_scene.om` | Takes the corners, directions and materials from the editor's scene |
 | `src/path_dye.om` | The colors that a model has at its points |
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
+| `src/path_land.om` | The far hills and the evening colors behind a written scene |
+| `src/path_ground.om` | The ground and the sea of a written scene |
 | `src/path_surface.om` | How a surface gives light back |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
@@ -36,6 +38,16 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 **Sky out of focus.** A blurred star is a wide faint disc that few samples find. The first sample of a pixel that reaches the sky looks at it 16 more times, through other places on the lens and at other moments. If the brightest is more than twice the darkest, each later sample looks 12 more times. In one chess picture with 32 samples this took about 7 percent more time and turned ragged stars into round ones.
 
 **What is left out.** A light seen through glass from a matte place is taken straight through, without the bend. So glass throws a tinted, lighter shadow, but not the bright curved lines that a real wine glass throws on a table. A matte place sees polished things a little less polished, and a single sample may add only so much light after the first bounce. Both keep single bright dots away and lose a little light. The tests run without the second one.
+
+## The ground of a written scene
+
+`bowerbird build` paints the ground as a plate just below the app's floor, and at night as low hills. Both suit the quick look only. `find_ground` finds them by name (`Ground: grass`, `Ground: band 2`, `Sea`) and by their height, hides them, and takes the plate's color back from the paint. The app's round floor then becomes the ground, with boards, slabs or tufts worked out from the place. `Sea` turns on the sea of the coast scenes. At night the sky and the moon of a written scene give four tenths of their light, so that lamps count.
+
+Behind the ground stand two rows of low hills, worked out from the angle alone, so they cost nothing. They take the color of the ground and the light of the sky behind them. Boards and slabs have no hills. In the evening the sky picture is tinted gold near the ground and violet high up. A sky that somebody made is left as it is.
+
+In a written scene at night, or in any picture with less than `sky=100`, most of the light comes from small lamps. There the first matte surface asks for light four times, and four of five questions go to the lamps. `even_odds` counts the four questions too, so the brightness stays the same.
+
+At clear glass a few samples of a pixel turn back and see something else than the rest. In written scenes, and with `sky=` or `bright=`, those samples take the filter's guide of the sample before. Otherwise the filter saw edges where there are none, and left grain on everything behind glass. Older projects keep their pictures to the byte.
 
 ## Random numbers
 
@@ -87,4 +99,4 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | No sample is negative or no number | none of 98,304 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks nine things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks eleven things, one at a time, and shows that the check for each one fails.

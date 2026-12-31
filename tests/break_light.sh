@@ -34,4 +34,8 @@ broken only-16-different-samples 41 src/path_trace.om "  u = mul u mul get pc_vi
   u = mul u mul get pc_view 24 get pc_view 25"
 broken light-below-nothing 51 src/path_trace.om "leave_scene bounce last sub 1.0f32 solid" "leave_scene bounce last sub 0.0f32 solid"
 broken chance-from-the-order-of-work 1 src/path_frame.om "seed_pixel x y get real_time 0" "seed_pixel x y get pt_met 1"
-[ $bad = 0 ] && echo "PASS each of the 9 broken versions was caught by its own test" || exit 1
+broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_ground 0 0"
+broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"
+broken mirrored-samples-are-edges 1 src/path_trace.om "put pc_before 7 1.0f32" "put pc_before 7 0.0f32"
+broken evening-without-gold 1 src/path_ground.om "put far_land 2 1" "put far_land 2 0"
+[ $bad = 0 ] && echo "PASS each of the 13 broken versions was caught by its own test" || exit 1

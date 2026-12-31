@@ -1,0 +1,563 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note bowerbird write CLIP.mp4 WORDS.txt NEW.mp4: words anywhere on the picture, for titles, or typed letter by letter.
+note A line of the text file is FROM TO, then how it looks, then | and the words:
+note   0.5 4 at=10,20 size=5 typed=1.5 fade=0.3 colour=#ffe0a0 bold middle spread=10 | time night
+text tmp_ass "/words.ass"
+text fw_at "at="
+text fw_size "size="
+text fw_typed "typed="
+text fw_fade "fade="
+text fw_colour "colour="
+text fw_color "color="
+text fw_spread "spread="
+text fw_bold "bold"
+text fw_middle "middle"
+text e_write_a "bowerbird: line "
+text e_write_b " cannot be written. A line looks like this: 0.5 4 at=10,20 size=5 typed=1.5 | your words\n"
+text e_write_none "bowerbird: there are no words in that file. A line looks like this: 0.5 4 at=10,20 size=5 typed=1.5 | your words\n"
+text s_head "[Script Info]\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\nPlayResX: "
+text s_high "\nPlayResY: "
+text s_styles "\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: W,Liberation Sans,40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,4,0,0,0,1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+text s_event "Dialogue: "
+text s_comma ","
+text s_style ",W,,0,0,0,,{\\an"
+text s_pos "\\pos("
+text s_close ")"
+text s_fs "\\fs"
+text s_fsp "\\fsp"
+text s_b "\\b1"
+text s_c "\\c&H"
+text s_fad "\\fad("
+text s_dark "&\\3c&H000000&\\alpha&H58&\\bord"
+text s_blur "\\blur"
+text s_light "&"
+text s_open_end "}"
+text s_cursor "{\\p1\\c&H7ad0ff&}m 0 0 l "
+text s_cursor_end "{\\p0}"
+text s_l " l "
+text s_l0 " 0 l "
+text s_nl "\n"
+text s_colon_of ":"
+text space_one " "
+note The line at hand: 0 from and 1 until in hundredths of a second, 2 and 3 its place in tenths of a percent, 4 its size in tenths of a percent,
+note 5 seconds of typing and 6 of fading in hundredths, 7 colour, 8 bold, 9 in the middle, 10 spread in hundredths of the size,
+note 11 where the words begin, 12 where they end, 13 the number of the line, 14 lines written
+global fw ulong 15
+
+fn out_num v ulong to void
+  put cnt 11 0
+  text_num v
+  out_text cmd get cnt 11
+end
+
+fn out_str s view uchar * to void
+  out_text s len s
+end
+
+fn out_clock v ulong to void
+note Hundredths of a second as h:mm:ss.cc
+  out_num div v 360000
+  out_str s_colon_of
+  for i ulong 3
+    x = rem div v 6000 60
+    if eq i 1
+      x = rem div v 100 60
+    end
+    if eq i 2
+      x = rem v 100
+    end
+    if lt x 10
+      out_text zero 1
+    end
+    out_num x
+    if eq i 0
+      out_str s_colon_of
+    end
+    if eq i 1
+      out_str g_mark
+    end
+  end
+end
+
+fn fw_word p ulong q ulong s view uchar * to bool
+note Do the letters from p to q begin with s?
+  if lt sub q p len s
+    ret false
+  end
+  for i ulong len s
+    if ne get words_in add p i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn fw_number p ulong q ulong ten ulong to ulong
+note A number such as 4 or 2.75, times ten or a hundred. NOT_FOUND when it is none.
+  v = ulong 0
+  unit = ulong 0
+  digits = ulong 0
+  if or ge p q gt sub q p 9
+    ret NOT_FOUND
+  end
+  for i ulong sub q p bound 9
+    c = get words_in add p i
+    if and eq c 46 eq unit 0
+      unit = ten
+      continue
+    end
+    if or lt c 48 gt c 57
+      ret NOT_FOUND
+    end
+    digits = add digits 1
+    if eq unit 0
+      v = add mul v 10 mul ten ulong sub c 48
+    else
+      unit = div unit 10
+      v = add v mul unit ulong sub c 48
+    end
+  end
+  if eq digits 0
+    ret NOT_FOUND
+  end
+  ret v
+end
+
+fn fw_colour_at p ulong q ulong to ulong
+  if or ne sub q p 7 ne get words_in p 35
+    ret NOT_FOUND
+  end
+  v = ulong 0
+  for i ulong 6
+    c = get words_in add add p 1 i
+    d = ulong 16
+    if and ge c 48 le c 57
+      d = ulong sub c 48
+    end
+    if and ge c 97 le c 102
+      d = ulong sub c 87
+    end
+    if and ge c 65 le c 70
+      d = ulong sub c 55
+    end
+    if gt d 15
+      ret NOT_FOUND
+    end
+    v = add mul v 16 d
+  end
+  ret v
+end
+
+fn fw_place p ulong q ulong to bool
+  comma_at = q
+  for i ulong sub q p bound 64
+    if eq get words_in add p i 44
+      comma_at = add p i
+      break
+    end
+  end
+  if ge comma_at q
+    ret false
+  end
+  x = fw_number p comma_at 10
+  y = fw_number add comma_at 1 q 10
+  put fw 2 x
+  put fw 3 y
+  ret and le x 1000 le y 1000
+end
+
+fn fw_set k ulong v ulong most ulong to bool
+  put fw k v
+  ret le v most
+end
+
+fn fw_option p ulong q ulong to bool
+note One word about how it looks.
+  if fw_word p q fw_at
+    ret fw_place add p len fw_at q
+  end
+  if fw_word p q fw_size
+    ret and fw_set 4 fw_number add p len fw_size q 10 500 ge get fw 4 5
+  end
+  if fw_word p q fw_typed
+    ret fw_set 5 fw_number add p len fw_typed q 100 60000
+  end
+  if fw_word p q fw_fade
+    ret fw_set 6 fw_number add p len fw_fade q 100 6000
+  end
+  if fw_word p q fw_colour
+    ret fw_set 7 fw_colour_at add p len fw_colour q 16777215
+  end
+  if fw_word p q fw_color
+    ret fw_set 7 fw_colour_at add p len fw_color q 16777215
+  end
+  if fw_word p q fw_spread
+    ret fw_set 10 fw_number add p len fw_spread q 1 200
+  end
+  if and fw_word p q fw_bold eq sub q p len fw_bold
+    ret fw_set 8 1 1
+  end
+  if and fw_word p q fw_middle eq sub q p len fw_middle
+    ret fw_set 9 1 1
+  end
+  ret false
+end
+
+fn fw_plain p ulong q ulong to bool
+note Curly brackets and backslashes are orders to the letter program, so they cannot be words. Nor can signs that do not print.
+  for i ulong sub q p bound 1048576
+    c = get words_in add p i
+    if or or eq c 92 or eq c 123 eq c 125 or lt c 32 eq c 127
+      ret false
+    end
+  end
+  ret true
+end
+
+fn fw_line p ulong e ulong to bool
+note Read one line into fw. The words are what stands after the bar.
+  for k ulong 11
+    put fw k 0
+  end
+  put fw 2 500
+  put fw 3 500
+  put fw 4 60
+  put fw 7 16777215
+  bar = e
+  for i ulong sub e p bound 1048576
+    if eq get words_in add p i 124
+      bar = add p i
+      break
+    end
+  end
+  if ge bar e
+    ret false
+  end
+  from = add bar 1
+  if and lt from e eq get words_in from 32
+    from = add from 1
+  end
+  put fw 11 from
+  put fw 12 e
+  if or ge from e not fw_plain from e
+    ret false
+  end
+  seen_words = ulong 0
+  q = p
+  while lt q bar bound 1048576
+    if le get words_in q 32
+      q = add q 1
+      continue
+    end
+    w = q
+    while and lt q bar gt get words_in q 32 bound 1048576
+      q = add q 1
+    end
+    good = true
+    if lt seen_words 2
+      good = fw_set seen_words fw_number w q 100 360000
+    else
+      good = fw_option w q
+    end
+    if not good
+      ret false
+    end
+    seen_words = add seen_words 1
+  end
+  ret and and ge seen_words 2 gt get fw 1 get fw 0 fw_times
+end
+
+fn fw_times to bool
+note The typing and both fades must fit between the two times.
+  ret and le get fw 5 sub get fw 1 get fw 0 le mul 2 get fw 6 sub get fw 1 get fw 0
+end
+
+fn fw_pixels k ulong of ulong to ulong
+  ret div add mul get fw k get filmw of 500 1000
+end
+
+fn fw_look dark bool fade_in bool fade_out bool to void
+note How the letters look. Under the letters lies the same line once more, black and soft, so that they can be read on anything.
+  size = fw_pixels 4 7
+  if ne get fw 9 0
+    out_num 5
+  else
+    out_num 4
+  end
+  out_str s_pos
+  out_num fw_pixels 2 6
+  out_str s_comma
+  out_num fw_pixels 3 7
+  out_str s_close
+  out_str s_fs
+  out_num size
+  out_str s_fsp
+  out_num div mul size get fw 10 100
+  if ne get fw 8 0
+    out_str s_b
+  end
+  if or fade_in fade_out
+    out_str s_fad
+    fw_fades fade_in
+    out_str s_comma
+    fw_fades fade_out
+    out_str s_close
+  end
+  out_str s_c
+  if dark
+    out_hex 0
+    out_str s_dark
+    out_num add 1 div size 24
+    out_str s_blur
+    out_num add 2 div size 9
+  else
+    out_hex get fw 7
+    out_str s_light
+  end
+  out_str s_open_end
+end
+
+fn fw_fades yes bool to void
+  v = ulong 0
+  if yes
+    v = mul 10 get fw 6
+  end
+  out_num v
+end
+
+fn out_hex rgb ulong to void
+note Blue, green, red: the order that the letter program wants.
+  bgr = or or shl and rgb 255 16 and rgb 65280 shr rgb 16
+  six = new uchar 6 48
+  for i ulong 6
+    d = and shr bgr mul 4 sub 5 i 15
+    if lt d 10
+      put six i uchar add 48 d
+    else
+      put six i uchar add 87 d
+    end
+  end
+  out_text six 6
+end
+
+fn fw_event from ulong until ulong last ulong fade_in bool fade_out bool typing bool to void
+note Show the letters up to last between two moments.
+  if ge from until
+    ret
+  end
+  for k ulong 2
+    out_str s_event
+    out_num k
+    out_str s_comma
+    out_clock from
+    out_str s_comma
+    out_clock until
+    out_str s_style
+    fw_look eq k 0 fade_in fade_out
+    out_words get fw 11 last
+    if and typing eq k 1
+      fw_cursor
+    end
+    out_str s_nl
+  end
+end
+
+fn fw_cursor to void
+note A small upright bar where the next letter will stand.
+  size = fw_pixels 4 7
+  wide = add 2 div size 16
+  high = div mul size 3 4
+  out_str s_cursor
+  out_num wide
+  out_str s_l0
+  out_num wide
+  out_text space_one 1
+  out_num high
+  out_str s_l
+  out_num 0
+  out_text space_one 1
+  out_num high
+  out_str s_cursor_end
+end
+
+fn fw_write to void
+  from = get fw 0
+  until = get fw 1
+  p = get fw 11
+  e = get fw 12
+  typed = get fw 5
+  if eq typed 0
+    fw_event from until e ne get fw 6 0 ne get fw 6 0 false
+    ret
+  end
+  note Whole letters only: the later bytes of a letter begin with the bits 10.
+  letters = ulong 0
+  for i ulong sub e p bound 1048576
+    if ne and get words_in add p i 192 128
+      letters = add letters 1
+    end
+  end
+  k = ulong 0
+  start = from
+  for i ulong sub e p bound 1048576
+    q = add add p i 1
+    if lt q e
+      if eq and get words_in q 192 128
+        continue
+      end
+    end
+    k = add k 1
+    if eq k letters
+      break
+    end
+    stop = add from div mul typed k letters
+    fw_event start stop q false false true
+    start = stop
+  end
+  fw_event start until e false ne get fw 6 0 false
+end
+
+fn fw_all n ulong to int
+note Every line of the file. 0, or 49 with a sentence that names the line.
+  put srt_n 0 0
+  out_str s_head
+  out_num get filmw 6
+  out_str s_high
+  out_num get filmw 7
+  out_str s_styles
+  p = ulong 0
+  while lt p n bound 1048577
+    put fw 13 add get fw 13 1
+    e = p
+    while and lt e n ne get words_in e 10 bound 1048577
+      e = add e 1
+      if ge e n
+        break
+      end
+    end
+    next = add e 1
+    if and gt e p eq get words_in sub e 1 13
+      e = sub e 1
+    end
+    if and gt e p ne get words_in p 35
+      if fw_line p e
+        fw_write
+        put fw 14 add get fw 14 1
+      else
+        say e_write_a
+        put cnt 11 0
+        text_num get fw 13
+        r = write 2 cmd 0 get cnt 11
+        say e_write_b
+        ret 49
+      end
+    end
+    p = next
+  end
+  if eq get fw 14 0
+    say e_write_none
+    ret 49
+  end
+  ret 0
+end
+
+fn read_words to ulong
+note The text file that is named in words, into words_in.
+  fd = fopen words 0 get cnt 6 0 0
+  n = ulong 0
+  if ge fd 0
+    while lt n sub len words_in 1 bound 1048577
+      r = read int fd words_in n sub sub len words_in 1 n
+      if le r 0
+        break
+      end
+      n = add n ulong r
+    end
+    z = fclose int fd
+  end
+  put words_in n 10
+  ret n
+end
+
+fn write_words to int
+  if ne argcnt 5
+    say e_args
+    ret 2
+  end
+  bad = mp4_name 4
+  if ne bad 0
+    ret bad
+  end
+  if not read_arg 2 6
+    say e_args
+    ret 2
+  end
+  note_input 2 0 get cnt 6
+  if not clip_facts words get cnt 6
+    say e_facts
+    ret 42
+  end
+  if not read_arg 3 6
+    say e_args
+    ret 2
+  end
+  note_input 3 0 get cnt 6
+  bad = fw_all read_words
+  if ne bad 0
+    ret bad
+  end
+  if not make_temp
+    ret 70
+  end
+  temp_name tmp_ass
+  dst = fopen namep 0 get cnt 9 193 384
+  code = int 41
+  if ge dst 0
+    ok = write_all int dst srt_out get srt_n 0
+    z = fclose int dst
+    if ok
+      pid = fork
+      if eq pid 0
+        write_args
+        become
+      end
+      hash_inputs
+      code = finished pid
+    end
+  end
+  temp_name tmp_ass
+  r = unlink namep 0 get cnt 9
+  r = rmdir tmpd 0 get cnt 8
+  if ne code 0
+    say e_ffmpeg
+    ret drop_new 41
+  end
+  write_record 3
+  ret 0
+end
+
+fn write_args to void
+  ffmpeg_start
+  r = read_arg 2 6
+  arg ff_in
+  arg_start get cnt 6
+  arg_bytes words get cnt 6
+  arg a_map
+  arg a_0_v_0
+  arg a_map
+  arg a_0_a
+  arg a_vf
+  g = arg_open
+  piece g_subtitles
+  arg_bytes namep get cnt 9
+  if plain_path selfp get cnt 4
+    piece g_fontsdir
+    arg_bytes selfp get cnt 4
+    piece assets_near
+  end
+  arg_close g
+  arg a_c_a
+  arg a_copy
+  pack_args
+end

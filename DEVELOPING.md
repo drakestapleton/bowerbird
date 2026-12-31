@@ -51,7 +51,10 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 46 | The film, or a file it was made from, is not the one in the record |
 | 47 | Made again, the film is different |
 | 48 | A realistic picture could not be drawn: not enough memory |
+| 49 | A line in the file of words for `write` has a mistake. The message names it |
 | 50 | The scene text cannot be built. The message names the line |
+| 51 | No language model gave a scene that can be used, and the words name nothing that Bowerbird knows |
+| 52 | There is no scene text beside that project, so it cannot be changed with words |
 | 54 | Not a glTF model that can be read |
 | 55 | The model needs something Bowerbird does not have |
 | 56 | The file of moments for the music has a mistake. The message names the line |

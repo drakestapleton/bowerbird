@@ -32,8 +32,9 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 | --- | --- |
 | `shot PROJECT NEW.mp4 SIZE` | `seconds=` from 0.5 to 600. The timeline takes four seconds and then repeats. `turn=` is how many degrees the camera goes round in all, `turn=-30` the other way. `zoom=100` is the camera's own distance. An upright film steps back by itself, `zoom=61`, so that the subject fits. `camera=` plans the camera instead of `turn=`, see below. |
 | `camera PROJECT` | Writes down where the project's camera stands, as the first line of a camera file. |
-| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. `volume=` and `duck` after a recording set how loud it is, [see below](#put-voices-music-and-sounds-together). The film ends with its picture, so check that the picture is long enough. |
+| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to 32 of them, over the sound that the clips have. `volume=` and `duck` after a recording set how loud it is, [see below](#put-voices-music-and-sounds-together). The film ends with its picture, so check that the picture is long enough. |
 | `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
+| `write CLIP WORDS.txt NEW.mp4` | Words anywhere on the picture, for titles, or typed letter by letter. See below. |
 | `check FILM.mp4` | Reads the record beside the film and says whether the film is the one it describes. See below. |
 
 A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.
@@ -59,9 +60,33 @@ bowerbird film cut.mp4 1080x1920 black=1 card.png@3in fade=0.5 rocket.mp4 black=
 - The sound of the clips fades together with the picture. A recording from `sound=` does not fade, and its time is counted on the finished film. If you add a `fade=`, everything after it comes earlier, so check the times of your recordings.
 - A fade takes 0.1 to 60 seconds, in tenths. It cannot be longer than the part beside it, and a part between two fades must be long enough for both. Two fades need a part between them. `wipe=` and `slide=` need a part on each side.
 
+## Words on the picture
+
+`write` puts words where you want them. Each line of the text file says from which second to which, then how the words look, then a bar and the words:
+
+```
+0.5 6   at=6,14 size=4 typed=1.2   | tree at=-1,-0.5
+1.0 4   at=50,80 size=10 fade=0.5 bold middle | My film
+```
+
+```sh
+bowerbird write cut.mp4 words.txt titled.mp4
+```
+
+| Word | Meaning |
+| --- | --- |
+| `at=6,14` | Where the words begin: hundredths of the width from the left, and of the height from the top. |
+| `middle` | The place is the middle of the words, not their beginning. |
+| `size=4` | How tall the letters are, in hundredths of the height of the film. |
+| `typed=1.2` | The letters come one by one, in this many seconds. |
+| `fade=0.5` | The words come and go softly. |
+| `colour=#ffe0a0`, `bold`, `spread=10` | The colour, thick letters, and space between them. |
+
+Lines that begin with `#` are notes for you. A line with a mistake is named, and no film is made. Words cannot hold `{`, `}` or `\`.
+
 ## The record beside a film
 
-`shot`, `film` and `titles` write a small text file next to the new film, such as `cut.mp4.record`. It lists the words of the command, a fingerprint (SHA-256) of every file that went in, of the finished film and of the programs, the version of `ffmpeg`, the number of pictures and the size. It holds file names only, never your folders. You can read it in any text editor.
+`shot`, `film`, `titles` and `write` write a small text file next to the new film, such as `cut.mp4.record`. It lists the words of the command, a fingerprint (SHA-256) of every file that went in, of the finished film and of the programs, the version of `ffmpeg`, the number of pictures and the size. It holds file names only, never your folders. You can read it in any text editor.
 
 ```sh
 bowerbird check cut.mp4
@@ -231,6 +256,8 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `aperture=0` | How wide the lens opens, 0 to 200. At 0 everything is sharp. 5 is gentle, 35 turns lights far away into soft discs. |
 | `focus=100` | Where it is sharp, in hundredths of the way to the middle of the scene. 80 is nearer, 150 is farther. |
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
+| `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
+| `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 
 To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. A project with one of these needs this version of Bowerbird. All others are saved as before.
@@ -261,11 +288,33 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - Places are words: `on=table`, `behind=house`, `beside=tree`, `around=campfire`. Things touch by themselves and do not overlap. `at=X,Z` gives an exact place.
 - `key NAME FRAME` says where a thing is, or how it feels, at that frame. The film has frames 0 to 120, which is four seconds.
 - **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
+- `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
+- In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
+- `candle`, `lights` and `globe` are there for this. A globe is hollow glass with ground inside, and `at=X,HEIGHT,Z` puts things into it.
 - For a close shot write `camera look=pip zoom=2`. `turn=` and `height=` choose the side to look from.
 - A line that cannot be built is refused with its number and the reason, and no file is made.
 - The scene text is kept beside the project as `NAME.scene.txt`. Changes that you make by hand in the window are not written back to it.
 - A scene that is more than about three units wide is made smaller as a whole, because the soft shadows reach only about four units from the middle.
 - The painted sky stands behind the scene. Keep `turn=` in a shot under about 60 degrees, or its edge comes into view.
+
+## Or say it in your own words
+
+Bowerbird can write that text for you. In the window choose Create > New 3D scene from words, or run:
+
+```sh
+bowerbird scene snow.omscene "a shy creature stands in the snow at night and looks up at a star, then gets excited and waves at us"
+bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves back"
+```
+
+- The first line makes a new scene. The second one changes a scene that was made with `build` or `scene`, and saves the result under a new name. The first scene stays as it is.
+- A language model on your own computer writes the scene text. Bowerbird checks every line of it. When a line cannot be built, the model gets the reason and tries again, up to three times.
+- Bowerbird looks for the model at `http://127.0.0.1:18091`. For another address put it in the file `~/.config/bowerbird/writer`, on one line. Any server that speaks the OpenAI chat form over plain http works. For one command you can also set `BOWERBIRD_WRITER`.
+- Your words go to that address and nowhere else.
+- No model? Then Bowerbird places the things that it knows from your words by itself, says so, and tells you which words it did not understand. Simple sentences work best there: "a red car next to a house, a robot waves at us".
+- When the model is busy, Bowerbird waits for its turn, up to five minutes in all.
+- The result is a start, not a finished film. Open `NAME.scene.txt`, change a number or a mood, and build it again under a new name.
+- In the window, move one part of a thing and the whole thing moves with it. Undo brings the earlier scene back.
 
 ## What makes a film easy to watch
 

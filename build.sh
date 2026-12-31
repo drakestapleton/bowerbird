@@ -72,12 +72,14 @@ RENDER_UNITS="
 PATH_UNITS="
   $DIR/src/path_math.om
   $DIR/src/path_tree.om
+  $DIR/src/path_land.om
   $DIR/src/path_sky.om
   $DIR/src/path_scene.om
   $DIR/src/path_dye.om
   $DIR/src/path_round.om
   $DIR/src/path_way.om
   $DIR/src/path_surface.om
+  $DIR/src/path_ground.om
   $DIR/src/path_trace.om
   $DIR/src/path_clean.om
   $DIR/src/path_frame.om
@@ -92,7 +94,7 @@ app_main() {
   cat "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
     "$DIR/src/studio_print.om" "$DIR/src/studio_view.om" "$DIR/src/studio_screen.om" "$DIR/src/studio_ui.om" \
     "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" "$DIR/src/video_core.om" "$DIR/src/studio_files.om" \
-    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_model.om" "$DIR/src/studio_menu.om" "$DIR/src/studio_moves.om" \
+    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_family.om" "$DIR/src/studio_model.om" "$DIR/src/studio_menu.om" "$DIR/src/studio_moves.om" \
     "$DIR/src/app.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
 }
 
@@ -254,6 +256,7 @@ SCENE_UNITS="
   $DIR/src/scene_built.om
   $DIR/src/scene_living.om
   $DIR/src/scene_stars.om
+  $DIR/src/scene_lights.om
   $DIR/src/scene_words.om
   $DIR/src/scene_place.om
   $DIR/src/scene_feel.om
@@ -263,6 +266,7 @@ SCENE_UNITS="
   $DIR/src/scene_model.om
   $DIR/src/scene_guide.om
   $DIR/src/scene_match.om
+  $DIR/src/scene_act.om
 "
 
 # compile_scene TARGET MAIN OUT: a program over the scene language, with no window and no renderer
@@ -401,6 +405,7 @@ case "${1:-}" in
   --light)
     mkdir -p "$OUT_DIR/programs"
     compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_scene "$target" "$DIR/tools/scene.om" "$OUT_DIR/programs/bowerbird-scene"
     light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
@@ -449,6 +454,7 @@ sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
+sh "$DIR/tests/film_write.sh" "$OUT_DIR/programs" "$DIR"
 music_tests "$OUT_DIR/programs"
 compile_sum "$target" "$OUT_DIR/test_sum"
 sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
@@ -458,6 +464,10 @@ sh "$DIR/tests/materials.sh" "$OUT_DIR/programs" "$DIR"
 compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
 "$OUT_DIR/test_scene"
 sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"
+{ printf 'target %s\n' "$target"; cat "$DIR/tests/fake_writer.om"; } | "$OMC" $CHIP --out "$OUT_DIR/fake_writer"
+if [ "$target" = "a64macos" ] && command -v codesign >/dev/null 2>&1; then codesign -s - -f "$OUT_DIR/fake_writer"; fi
+chmod +x "$OUT_DIR/fake_writer"
+sh "$DIR/tests/scene.sh" "$OUT_DIR/programs" "$OUT_DIR/fake_writer"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"

@@ -34,6 +34,11 @@ refuse 'cat\nkey cat 200 at=1,1\n' 'line 2: "200" is outside'
 refuse 'cat\nkey cat x at=1,1\n' 'line 2: A key line is'
 refuse 'time noon\ncat\n' 'line 1: "noon" needs a value from this list: day'
 refuse 'cat do=explode\n' 'line 1: "explode" needs a value from this list: still'
+refuse 'ball made=wood\n' 'line 1: "wood" needs a value from this list: plain, metal, glass, glow.'
+refuse 'ball made\n' 'line 1: "made" is not understood'
+refuse 'lamp glow=11\n' 'line 1: "glow=11" is outside'
+refuse 'lamp glow=-1\n' 'line 1: "glow=-1" is outside'
+refuse 'cat\nball made=glass glow=2\n' 'line 2: This thing gives no light. Write made=glow'
 refuse 'cat at=1\n' 'line 1: "at" needs numbers'
 refuse 'cat name=x\ndog name=x\n' 'line 2: "x" is already the name'
 refuse 'cat facing=nobody\n' 'line 1: "nobody" is not in this scene'
@@ -72,6 +77,7 @@ grep -q '^  cat: ' said.txt || fail "the list of things has no cat"
 # A count is limited by memory only: a large one is built, or refused in one sentence.
 printf 'flower count=400\n' > many.txt
 want 0 build many.omscene many.txt
+refuse 'flower count=100000\n' 'line 1: The scene is too large for the memory'
 if "$1/bowerbird-still" "$2/assets" new.omscene - 64 64 > a.ppm 2>/dev/null; then
   [ "$(wc -c < a.ppm | tr -d ' ')" = 12301 ] || fail "the picture of a built scene has the wrong size"
 else fail "a built scene cannot be drawn"; fi

@@ -9,12 +9,14 @@ note 0 letters in made, 1 things, 2 the bits of the settings seen, 3 the first t
 note 5 a place word that came before any thing, 6 leave the next thing out, 7 "the" came before the next thing
 note 8 the last word was a thing, 9 letters in missed
 global mt ulong 16
+note 10 to 12 are for characters
 note Words that nothing was made of
 global missed uchar 1024
 note What waits for the next thing, and then one row for each thing: 0 kind, 1 count, 2 where the colour starts, 3 its letters,
 note 4 movement or NO_SLOT, 5 size, 6 relation, 7 the thing it belongs to, 8 it is in the old text already, 9 take it out
-const MR ulong 10
-global mr ulong 1280
+note 10 to 18 are for characters, see scene_act.om
+const MR ulong 19
+global mr ulong 2432
 const MOST_THINGS ulong 127
 text mw_numbers "a|one|two|three|four|five|six|seven|eight|nine|ten|"
 text mw_also "an|single|pair|few|both|several|half|many|dozen|dozens|twelve|"
@@ -68,7 +70,7 @@ text word_do "do"
 text word_count "count"
 text mw_of "of|"
 text mw_it "it|them|him|her|"
-text mw_link "and|is|are|be|sits|stands|sit|stand|parked|lying|lies|with|there|was|perched|lands|landing|land|of|to|its|his|her|their|it|them|top|side|middle|center|centre|at|from|past|through|across|towards|roof|scene|picture|show|make|some|very|while|then|up|down|out|off|for|per|which|who|has|have|put|add|please|want|like|change|turn|it|he|she|they|also|as|so|but|or|all|each|every|other|another|close|far|away|along|between|against|slowly|quickly|small|nice|colour|color|coloured|colored|wooden|old|new|night|"
+text mw_link "and|is|are|be|sits|stands|sit|stand|parked|lying|lies|with|there|was|perched|lands|landing|land|of|to|its|his|her|their|it|them|top|side|middle|center|centre|at|from|past|through|across|towards|roof|scene|picture|show|make|some|very|while|then|up|down|out|off|for|per|which|who|has|have|put|add|please|want|like|change|turn|it|he|she|they|also|as|so|but|or|all|each|every|other|another|close|far|away|along|between|against|slowly|quickly|small|nice|bright|hot|air|goodbye|hello|goes|go|get|gets|getting|feels|feeling|candles|whole|colour|color|coloured|colored|wooden|old|new|night|"
 text mw_remove "remove|delete|without|no|"
 text mw_the "the|this|that|my|"
 text mw_open "a|an|the|and|"
@@ -299,6 +301,7 @@ for j ulong get mt 1 bound 128
 if eq mr_at add j 1 0 row
 note "The pond" that was named before
 match_target rel row add j 1
+act_seen add j 1
 match_forget
 ret
 end
@@ -341,6 +344,7 @@ mr_set i 6 match_mirror rel
 mr_set i 7 sub i 1
 end
 end
+act_seen i
 match_forget
 end
 
@@ -427,6 +431,9 @@ end
 mr_set 0 6 0
 ret
 end
+if act_word p n
+ret
+end
 if wish_has mw_the p n
 put mt 7 1
 put mt 4 1
@@ -506,7 +513,8 @@ end
 ret
 end
 if match_setting p n
-note In the snow, at night: the place word belonged to this.
+note In the snow, at night: the place word and the article belonged to this.
+put mt 4 0
 mr_set 0 6 0
 put mt 5 0
 ret
@@ -523,6 +531,9 @@ put mt 3 1
 put mt 5 0
 put mt 8 0
 put mt 9 0
+put mt 10 0
+put mt 11 0
+put mt 12 0
 match_forget
 n = get src_n 0
 start = ulong 0
@@ -594,7 +605,8 @@ end
 if eq mr_at i 5 1
 note_all l_big
 end
-if eq mr_at i 5 2
+if and eq mr_at i 5 2 ne mr_at i 0 56
+note Pip is the little creature already.
 note_all l_small
 end
 if ne mr_at i 4 NO_SLOT
@@ -626,7 +638,9 @@ note_all l_is
 note_name mr_at i 7
 end
 end
+note_act i
 note_all g_nl
+note_act_later i
 end
 end
 
@@ -737,6 +751,7 @@ gone = and gt mr_at hit 3 0 or old_word from q word_colour old_word from q word_
 gone = or gone and ne mr_at hit 5 0 old_word from q word_size
 gone = or gone and ne mr_at hit 4 NO_SLOT old_word from q word_do
 gone = or gone and gt mr_at hit 1 1 old_word from q word_count
+gone = or gone act_replaces hit from q
 if and not gone gt here from
 if gt from p
 note_all l_space
@@ -782,8 +797,12 @@ else
 old_line p e hit
 mr_set hit 8 2
 note_looks hit
+note_act hit
 end
 note_all g_nl
+if ne hit 0
+note_act_later hit
+end
 end
 if ne hit 0
 some = true

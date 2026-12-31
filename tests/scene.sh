@@ -15,7 +15,7 @@ cd "$d/out"
 fail() { echo "FAIL bowerbird scene: $*"; exit 1; }
 count=0
 port=$((20000 + $$ % 20000))
-export BOWERBIRD_WRITER_SECONDS=4
+export BOWERBIRD_WRITER_SECONDS=5
 unset BOWERBIRD_WRITER || true
 
 # The replies of the server, one after the other.
@@ -119,9 +119,13 @@ begin; raw '@endless'; odd 'a head without end'
 begin; model; raw 'HTTP/1.1 200 OK\r\n\r\n{"choices":"@endless'; raw 'x'; odd 'half a reply'
 begin; model; raw 'HTTP/1.1 200 OK\r\n\r\n\n@endless'; odd 'a reply without end'
 started=$(date +%s)
+begin; model; body '503 Service Unavailable' '{"error":"busy"}'; says 'cat\n'
+with scene a.omscene 'a cat'; expect 0 'a server that was busy once'; said 'Tries: 1.'; clean
+begin; model; body '429 Too Many Requests' '{}'
+with scene a.omscene 'a cat'; stepped_in 'a server that stays busy' 'was busy with other work'
 begin; model; raw '@hang'
 with scene a.omscene 'a cat'; stepped_in 'no reply' 'took too long'
-[ $(($(date +%s) - started)) -lt 15 ] || fail 'waiting for a silent server took too long'
+[ $(($(date +%s) - started)) -lt 30 ] || fail 'waiting for a silent server took too long'
 
 # Scene texts that try something
 bad() { begin; model; says "$1"; with scene a.omscene 'a cat'; stepped_in "$2" 'three times'; [ ! -e ../evil ] || fail "$2 made a file"; }
@@ -160,6 +164,20 @@ only 'old.omscene '; clean
 want() { code=$1; shift; got=0; "$@" > ../said 2>&1 || got=$?; expect "$code" "$*"; count=$((count + 1)); }
 nobody=http://127.0.0.1:1
 want 0 env BOWERBIRD_WRITER=$nobody "$bird" scene a.omscene 'a small cat on a table'; stepped_in 'nobody there' 'No language model answered'
+# words TEXT LINE...: the plain word matcher makes exactly these lines
+words() {
+  text=$1; shift
+  want 0 "$scene" scene $nobody a.omscene "$text"
+  for line in "$@"; do printf '%s\n' "$line"; done | cmp -s - a.scene.txt || fail "the plain words '$text' became: $(cat a.scene.txt)"
+  clean
+}
+words 'a shy creature stands in the snow at night and looks up at a star, then gets excited and waves at us' \
+  'ground snow' 'time night' 'pip mood=shy look=star' 'key pip 60 mood=excited pose=wave look=viewer' 'star'
+words 'a ball beside a robot that waves' 'ball beside=robot' 'robot pose=wave'
+words 'a robot and a creature talk to each other' 'robot look=pip talk=yes' 'pip look=robot talk=yes'
+words 'a cake on a round table' 'cake on=table' 'table'
+words 'a rocket takes off from a hill' 'rocket do=rise' 'hill'
+words 'a sleepy cat' 'cat'
 want 51 env BOWERBIRD_WRITER=$nobody "$bird" scene a.omscene 'justice and freedom'; only ''
 want 2 env BOWERBIRD_WRITER=https://127.0.0.1:1 "$bird" scene a.omscene 'a cat'; said 'https is not supported'; only ''
 want 2 env BOWERBIRD_WRITER=$nobody "$bird" scene a.txt 'a cat'; only ''

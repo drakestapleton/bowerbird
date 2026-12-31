@@ -30,6 +30,7 @@ const NET_LATE ulong 3
 const NET_LONG ulong 4
 const NET_ODD ulong 5
 const NET_SAYS_NO ulong 6
+const NET_BUSY ulong 7
 text u_http "http://"
 text u_local "localhost"
 text u_v1 "/v1"
@@ -774,6 +775,24 @@ end
 put chat_at 0 n
 end
 
+fn call_in_turn ways view uchar * to bool
+note A server that is busy with others says 503 or 429. Ask again every three seconds while there is time.
+while true bound 100000
+if call ways
+ret true
+end
+busy = and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
+if not busy
+ret false
+end
+if le time_left 3000000000
+ret net_no NET_BUSY
+end
+r = sleepns 3000000000
+end
+ret false
+end
+
 fn ask_for_text with_setting bool to bool
 note Send the messages in chat. The text of the answer goes to answer.
 put net_at 6 0
@@ -798,7 +817,7 @@ ask_number body
 ask_text h_end
 ask_bytes reply 0 body
 start_clock
-if not call way_answer
+if not call_in_turn way_answer
 ret false
 end
 tidy_answer

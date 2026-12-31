@@ -104,6 +104,9 @@ const T_LOOKS ulong 111
 const T_LOOK ulong 112
 const T_LOOK_AT ulong 113
 const T_LOOK_N ulong 114
+note 1 more than the place of made= in its list, 0 when it was not given, and how many times its usual light it gives, -1 for not given
+const T_MADE ulong 115
+const T_GLOW ulong 116
 const REL_ON ulong 1
 const REL_UNDER ulong 2
 const REL_ABOVE ulong 3
@@ -152,6 +155,7 @@ text sc_palettes "sea|ember|indigo|"
 text sc_lights "auto|soft|dusk|stars|bright|"
 text sc_grounds "auto|grass|sand|snow|water|stone|wood|earth|moon|none|"
 text sc_ground_inks "000000|6fa64a|e6cc91|eef4fa|2f86ad|a39c92|b07a48|8a6242|a9a7a5|000000|"
+text sc_mades "plain|metal|glass|glow|"
 text sc_relations "-|on|under|above|beside|left|right|behind|front|-|around|in|"
 text sc_colours "red d8382e|orange ee7f2d|yellow f6c832|gold e3ac35|green 4b9a3f|lime 9ccc3c|teal 2b9a94|blue 2f78c4|navy 26406f|purple 7d4bb0|pink f08fb0|brown 7d5230|beige e6d3b0|white faf8f3|grey 9a9da1|gray 9a9da1|silver c9ced4|black 24262b|cream f7ecd2|cyan 45c3d8|violet 9a63c9|turquoise 3fbfb2|maroon 7c2431|olive 7f8636|tan cda777|"
 note Names that are understood but not listed in the guide
@@ -212,6 +216,10 @@ text k_color "color"
 text k_trim "trim"
 text k_shine "shine"
 text k_count "count"
+text k_made "made"
+text k_glow "glow"
+text span_glow "a glow goes from 0 to 10, 1 is usual"
+text no_light "This thing gives no light. Write made=glow to make it a lamp, or leave glow= out."
 text k_spread "spread"
 text k_do "do"
 text k_high "high"
@@ -861,6 +869,7 @@ sc_set i T_COUNT 1.0f64
 sc_set i T_COLOUR f64 NO_SLOT
 sc_set i T_TRIM f64 NO_SLOT
 sc_set i T_SHINE -1.0f64
+sc_set i T_GLOW -1.0f64
 sc_set i T_PARENT -1.0f64
 sc_set i T_GROUP -1.0f64
 sc_set i T_TARGET -1.0f64
@@ -1047,6 +1056,21 @@ end
 if word_is k_shine
 if sc_one 0.0f64 1.0f64 span_shine
 sc_set i T_SHINE get sc_num 0
+end
+ret true
+end
+if word_is k_made
+if eq get word_at 4 0
+sc_no_key no_pair
+ret true
+end
+k = sc_choice sc_mades get word_at 2 get word_at 3
+sc_set i T_MADE f64 add 1 k
+ret true
+end
+if word_is k_glow
+if sc_one 0.0f64 10.0f64 span_glow
+sc_set i T_GLOW get sc_num 0
 end
 ret true
 end

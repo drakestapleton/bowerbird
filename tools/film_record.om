@@ -1,0 +1,629 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The record beside a film, cut.mp4.record: the command, the SHA-256 of every file that went in, of the programs and of the film.
+note bowerbird check FILM.mp4 reads it back. bowerbird check FILM.mp4 again makes the film once more and compares.
+note SHA-256 itself is engine/support/gpu/tile/sha256_dyn.om. It holds file names only, never a folder.
+text r_first "bowerbird record 1\nnote This says what made the film beside it. Ask about it with: bowerbird check "
+text r_word "word "
+text r_input "input "
+text r_film "film "
+text r_frames "frames "
+text r_size "size "
+text r_program "program "
+text r_art "art "
+text r_packer "packer "
+text r_threads "threads "
+text r_seal "seal "
+text r_end ".record"
+text r_space " "
+text w_own "bowerbird"
+text w_again "again"
+text own_path "/proc/self/exe"
+text slash "/"
+text dot_mp4 "/again.mp4"
+text a_version "-version"
+text a_map_v "0:v:0"
+text a_map_a "0:a:0"
+text a_s16le "s16le"
+text a_ac "-ac"
+text a_2 "2"
+text x_core "x264 - core "
+text x_name "x264 core "
+text x_threads " threads="
+text x_copyright " Copyright"
+note What bowerbird-still reads to draw a scene, and the letters of the captions.
+text art_names "env_sky.ppm softbox.rgb dusk_light.rgb stars_light.rgb dusk.rgb night.rgb metal049a.gray clay.rgb paint.rgb "
+text font_names "LiberationSans-Regular.ttf LiberationSans-Bold.ttf "
+text e_record "bowerbird: the film is done, but its record could not be written beside it.\n"
+text e_no_film "bowerbird: there is no film with that name.\n"
+text e_no_record "bowerbird: there is no record beside that film. Its name is the film's name with .record after it.\n"
+text e_bad_record "bowerbird: the record was changed or damaged after it was written, so it says nothing about the film.\n"
+text e_other_film "bowerbird: No. This is not the film in the record. It was changed or replaced.\n"
+text e_other_input "bowerbird: No. The film is the one in the record, but this file is not the one it was made from: "
+text e_need_input "bowerbird: to make the film again this file is needed: "
+text e_need_end ". Put it beside the film, or give its folder as the last word.\n"
+text e_no_again "bowerbird: the film could not be made again.\n"
+text e_differs "bowerbird: No. Made again from the same files, the film is different.\n"
+text e_tools "The programs or the ffmpeg here are not the ones in the record.\n"
+text y_yes "Yes. This is the film in the record, and the files it was made from are unchanged.\n"
+text y_some "Yes. This is the film in the record. Files it was made from that are not here, so not checked: "
+text y_working "Making the film again. That takes as long as the first time.\n"
+text y_same "Yes. Made again from the same files, the film is the same, byte for byte.\n"
+text y_close "Yes. Made again from the same files, picture and sound match. A few bytes differ, too little to see or hear.\n"
+const LONGEST ulong 131072
+note How far apart a picture and a sound may be and still be called the same, in the units of apart.
+note Measured with 1, 6, 30 and 60 threads: pure noise, the worst case, gives 85 and 199, a film 72 and 65. A cross-fade made a wipe gives 1132 and 2751.
+const EYE ulong 100
+const EAR ulong 100
+const ALL_OVER ulong 250
+global rec uchar 131072
+global rec_n ulong 1
+global seen uchar 131072
+global seen_n ulong 1
+global pathb uchar 8192
+global pathc uchar 8192
+note For every argument: where the path in it begins and ends, and 1 when it names a file that went in.
+global paths ulong 576
+global path_sum uchar 6144
+global path_ok ulong 1
+global tool_sum uchar 32
+global scan uchar 1048576
+note Where check found each input: 0 not here, 1 beside the film, 2 in this folder, 3 and on the folders that were named.
+global found_in ulong 192
+global frame_a uchar 3110400
+global frame_b uchar 3110400
+global blocks ulong 128
+note The largest average difference: of a block of 16 by 16 pixels, in tenths, of 1024 samples of sound, and of a whole picture, in hundredths.
+global apart ulong 3
+
+note ---- Writing the record ----
+fn rec_from a view uchar * from ulong until ulong to void
+  p = get rec_n 0
+  if gt add p sub until from len rec
+    put path_ok 0 0
+    ret
+  end
+  for i ulong sub until from bound LONGEST
+    put rec add p i get a add from i
+  end
+  put rec_n 0 add p sub until from
+end
+
+fn rec_text s view uchar * to void
+  rec_from s 0 len s
+end
+
+fn rec_line to void
+  rec_text nl
+end
+
+fn rec_number v ulong to void
+  put cnt 11 0
+  text_num v
+  rec_from cmd 0 get cnt 11
+end
+
+fn rec_sum to void
+note The 64 letters of sh_dig.
+  two = new uchar 2 0
+  for i ulong 32
+    v = uint get sh_dig i
+    put two 0 sh_hexd shr v 4
+    put two 1 sh_hexd and v 15
+    rec_from two 0 2
+  end
+end
+
+fn note_input k ulong from ulong until ulong to void
+note Argument k names a file that goes into the film. Its path is the letters from up to until.
+  put paths mul k 3 from
+  put paths add mul k 3 1 until
+  put paths add mul k 3 2 1
+end
+
+fn path_arg k ulong to ulong
+  r = argread k pathb 0 len pathb
+  if lt r 0
+    ret 0
+  end
+  ret ulong r
+end
+
+fn same_path_before k ulong to ulong
+note An earlier argument that names the same file, or k. A film often takes many stretches of one long clip.
+  a0 = get paths mul k 3
+  n = sub get paths add mul k 3 1 a0
+  for j ulong k bound 192
+    if eq get paths add mul j 3 2 1
+      b0 = get paths mul j 3
+      if eq n sub get paths add mul j 3 1 b0
+        r = argread j pathc 0 len pathc
+        same = true
+        for i ulong n bound 8192
+          if ne get pathb add a0 i get pathc add b0 i
+            same = false
+            break
+          end
+        end
+        if same
+          ret j
+        end
+      end
+    end
+  end
+  ret k
+end
+
+fn hash_inputs to void
+note Done while ffmpeg works, so it costs no time of its own.
+  put path_ok 0 1
+  for k ulong ulong argcnt bound 192
+    if eq get paths add mul k 3 2 1
+      n = path_arg k
+      j = same_path_before k
+      if eq j k
+        from = get paths mul k 3
+        m = sub get paths add mul k 3 1 from
+        for i ulong m bound 8192
+          put pathb i get pathb add from i
+        end
+        if not hash_file pathb m
+          put path_ok 0 0
+        end
+        for i ulong 32
+          put path_sum add mul k 32 i get sh_dig i
+        end
+      else
+        for i ulong 32
+          put path_sum add mul k 32 i get path_sum add mul j 32 i
+        end
+      end
+    end
+  end
+end
+
+fn rec_word k ulong to void
+note One argument, with the folder left out of the path in it.
+  n = path_arg k
+  from = ulong 0
+  until = n
+  taken = eq get paths add mul k 3 2 1
+  if taken
+    from = get paths mul k 3
+    until = get paths add mul k 3 1
+  else
+    for i ulong n bound 8192
+      if eq get pathb i 61
+        from = add i 1
+      end
+      if or eq get pathb i 61 eq get pathb i 47
+        break
+      end
+    end
+  end
+  base = from
+  for i ulong n bound 8192
+    if and and ge i from lt i until eq get pathb i 47
+      base = add i 1
+    end
+    if or lt get pathb i 32 eq get pathb i 127
+      put path_ok 0 0
+    end
+  end
+  if gt from base
+    from = base
+  end
+  rec_text r_word
+  rec_from pathb 0 from
+  rec_from pathb base n
+  rec_line
+  if taken
+    for i ulong 32
+      put sh_dig i get path_sum add mul k 32 i
+    end
+    rec_text r_input
+    rec_sum
+    rec_text r_space
+    rec_from pathb base until
+    rec_line
+  end
+end
+
+fn rec_file kind view uchar * m ulong name view uchar * from ulong until ulong to void
+note One line for a program or a picture that was used. pathb holds its path, m letters.
+  if not hash_file pathb m
+    put path_ok 0 0
+    ret
+  end
+  rec_text kind
+  rec_sum
+  rec_text r_space
+  rec_from name from until
+  rec_line
+end
+
+fn rec_program name view uchar * to void
+  n = get cnt 4
+  for i ulong n bound 4096
+    put pathb i get selfp i
+  end
+  for i ulong len name
+    put pathb add n i get name i
+  end
+  m = add n len name
+  if and eq len name len w_own here own_path len own_path
+    note The very file that is running, wherever it was found.
+    for i ulong len own_path
+      put pathb i get own_path i
+    end
+    m = len own_path
+  end
+  rec_file r_program m name 0 len name
+end
+
+fn rec_arts names view uchar * to void
+note Every name in the list, from the folder that arg_assets chooses.
+  put cmd 0 0
+  put cmd 1 0
+  put cnt 11 2
+  arg_assets
+  n = sub get cnt 11 4
+  for i ulong n bound 8000
+    put pathb i get cmd add 4 i
+  end
+  put pathb n 47
+  from = ulong 0
+  for i ulong len names
+    if eq get names i 32
+      for j ulong sub i from bound 64
+        put pathb add add n 1 j get names add from j
+      end
+      rec_file r_art add add n 1 sub i from names from i
+      from = add i 1
+    end
+  end
+end
+
+fn find_in_scan n ulong s view uchar * to ulong
+  if lt n len s
+    ret NOT_FOUND
+  end
+  c = get s 0
+  for i ulong sub n len s bound WINDOW
+    if eq get scan i c
+      same = true
+      for j ulong len s
+        if ne get scan add i j get s j
+          same = false
+          break
+        end
+      end
+      if same
+        ret add i len s
+      end
+    end
+  end
+  ret NOT_FOUND
+end
+
+fn rec_packer to void
+note x264 writes its version and its number of threads into the film. Another number of threads gives other bytes, so it is kept.
+  fd = fopen destp 0 get cnt 5 0 0
+  if lt fd 0
+    ret
+  end
+  for k ulong 1048576
+    s = fseek int fd long mul k sub WINDOW 2048 0
+    n = ulong 0
+    while lt n WINDOW bound 1048577
+      r = read int fd scan n sub WINDOW n
+      if le r 0
+        break
+      end
+      n = add n ulong r
+    end
+    a = find_in_scan n x_core
+    b = find_in_scan n x_threads
+    if and ne a NOT_FOUND ne b NOT_FOUND
+      rec_text r_packer
+      rec_text x_name
+      rec_from scan a scan_end a n 45
+      rec_line
+      rec_text r_threads
+      rec_from scan b scan_end b n 32
+      rec_line
+      break
+    end
+    if lt n WINDOW
+      break
+    end
+  end
+  z = fclose int fd
+end
+
+fn scan_end from ulong n ulong c uchar to ulong
+note Up to the letter c, and no spaces at the end.
+  e = from
+  while lt e n bound 200
+    if or eq get scan e c lt get scan e 32
+      break
+    end
+    e = add e 1
+    if gt sub e from 80
+      break
+    end
+  end
+  while gt e from bound 200
+    if ne get scan sub e 1 32
+      break
+    end
+    e = sub e 1
+  end
+  ret e
+end
+
+fn rec_ffmpeg to void
+note The first line of ffmpeg -version, up to its copyright.
+  if lt pipefds fds 0 8 524288 0
+    put path_ok 0 0
+    ret
+  end
+  pid = fork
+  if eq pid 0
+    move_fd pair 1 1
+    put cmd 0 0
+    put cmd 1 0
+    put cnt 11 2
+    if here mac_ffmpeg len mac_ffmpeg
+      arg mac_ffmpeg
+    else
+      arg any_sound
+    end
+    arg a_version
+    become
+  end
+  z = fclose pair 1
+  n = ulong 0
+  while lt n 65536 bound 65537
+    r = read pair 0 scan n sub 65536 n
+    if le r 0
+      break
+    end
+    n = add n ulong r
+  end
+  z = fclose pair 0
+  code = finished pid
+  e = scan_end 0 n 10
+  c = find_in_scan n x_copyright
+  if and ne c NOT_FOUND lt c 200
+    e = sub c len x_copyright
+  end
+  rec_from scan 0 e
+  rec_line
+end
+
+fn put_record_path to ulong
+  n = get cnt 5
+  for i ulong n bound 2048
+    put pathb i get destp i
+  end
+  for i ulong len r_end
+    put pathb add n i get r_end i
+  end
+  ret add n len r_end
+end
+
+fn base_name to ulong
+note Where the film's own name begins in destp.
+  b = ulong 0
+  for i ulong get cnt 5 bound 2048
+    if eq get destp i 47
+      b = add i 1
+    end
+  end
+  ret b
+end
+
+fn write_record programs ulong to void
+note What the record says about the film comes from the finished file: its pictures, its size and its bytes.
+  put rec_n 0 0
+  rec_text r_first
+  rec_from destp base_name get cnt 5
+  rec_line
+  for k ulong sub ulong argcnt 1 bound 192
+    rec_word add k 1
+  end
+  if not hash_file destp get cnt 5
+    put path_ok 0 0
+  end
+  rec_text r_film
+  rec_sum
+  rec_text r_space
+  rec_from destp base_name get cnt 5
+  rec_line
+  if not clip_facts destp get cnt 5
+    put path_ok 0 0
+  end
+  rec_text r_frames
+  rec_number get filmw 9
+  rec_line
+  rec_text r_size
+  rec_number get filmw 6
+  rec_text g_x
+  rec_number get filmw 7
+  rec_line
+  rec_program w_own
+  if eq programs 1
+    rec_program w_still
+    rec_arts art_names
+  else
+    rec_program w_facts_tool
+  end
+  if and eq programs 3 plain_path selfp get cnt 4
+    rec_arts font_names
+  end
+  rec_ffmpeg
+  rec_packer
+  rec_close
+end
+
+fn rec_close to void
+note The seal is the SHA-256 of every letter above it.
+  hash_rec get rec_n 0
+  rec_text r_seal
+  rec_sum
+  rec_line
+  n = put_record_path
+  ok = ne get path_ok 0 0
+  if ok
+    clear_old_record n
+    ok = save_rec n
+  end
+  if not ok
+    say e_record
+  end
+end
+
+fn hash_rec n ulong to void
+  shEnsure WINDOW
+  for i ulong n bound LONGEST
+    put sh_dat i get rec i
+  end
+  sh_all n
+end
+
+fn save_rec n ulong to bool
+  fd = fopen pathb 0 n 193 420
+  if lt fd 0
+    ret false
+  end
+  p = ulong 0
+  m = get rec_n 0
+  while lt p m bound 131073
+    r = write int fd rec p sub m p
+    if le r 0
+      break
+    end
+    p = add p ulong r
+  end
+  z = fclose int fd
+  if lt p m
+    r = unlink pathb 0 n
+    ret false
+  end
+  ret true
+end
+
+fn clear_old_record n ulong to void
+note The film with this name was gone when we began, so an unchanged record of it speaks of nothing. Any other file stays.
+  if not load_record n
+    ret
+  end
+  if ne record_state 0
+    ret
+  end
+  r = unlink pathb 0 n
+end
+
+note ---- Reading a record ----
+fn load_record n ulong to bool
+note The file named in pathb goes into seen.
+  put seen_n 0 0
+  fd = fopen pathb 0 n 0 0
+  if lt fd 0
+    ret false
+  end
+  m = ulong 0
+  while lt m LONGEST bound 131073
+    r = read int fd seen m sub LONGEST m
+    if le r 0
+      break
+    end
+    m = add m ulong r
+  end
+  z = fclose int fd
+  put seen_n 0 m
+  ret true
+end
+
+fn seen_is p ulong s view uchar * to bool
+  if gt add p len s get seen_n 0
+    ret false
+  end
+  for i ulong len s
+    if ne get seen add p i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn seen_end p ulong to ulong
+note Where the line that begins at p ends.
+  n = get seen_n 0
+  q = p
+  while lt q n bound 131073
+    if eq get seen q 10
+      break
+    end
+    q = add q 1
+  end
+  ret q
+end
+
+fn seen_find s view uchar * p ulong to ulong
+note The next line at p or after it that begins with s.
+  n = get seen_n 0
+  q = p
+  while lt q n bound 131073
+    if seen_is q s
+      ret q
+    end
+    q = add seen_end q 1
+  end
+  ret NOT_FOUND
+end
+
+fn sum_is p ulong to bool
+note True when the 64 letters at p in seen are the sum in sh_dig.
+  if gt add p 64 get seen_n 0
+    ret false
+  end
+  same = true
+  for i ulong 32
+    v = uint get sh_dig i
+    if ne get seen add p mul i 2 sh_hexd shr v 4
+      same = false
+    end
+    if ne get seen add add p mul i 2 1 sh_hexd and v 15
+      same = false
+    end
+  end
+  ret same
+end
+
+fn record_state to int
+note 0 when seen is a whole record that nobody changed.
+  if not seen_is 0 r_first
+    ret 45
+  end
+  s = seen_find r_seal 0
+  if eq s NOT_FOUND
+    ret 45
+  end
+  if ne add s add len r_seal 65 get seen_n 0
+    ret 45
+  end
+  shEnsure WINDOW
+  for i ulong s bound LONGEST
+    put sh_dat i get seen i
+  end
+  sh_all s
+  if not sum_is add s len r_seal
+    ret 45
+  end
+  if eq seen_find r_film 0 NOT_FOUND
+    ret 45
+  end
+  ret 0
+end

@@ -1,0 +1,91 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The colours that a model has at its points, for the realistic look. Without such an object nothing here is stored or read.
+note Nine numbers for every triangle: red, green and blue at each corner. They multiply the colour of the object.
+global pdye_corner f32 *
+global pdye_on ulong 1
+note The next round of split triangles, and the three corners and three middles of the one at hand.
+global pdye_next f32 *
+global pdye_six f32 18
+
+fn pdye_take tc ulong to bool
+  put pdye_on 0 0
+  find_looks
+  for i ulong slot_count bound 4294967295
+    if and ne get kind i EMPTY ne and get looks mul i 2 2 0
+      put pdye_on 0 1
+    end
+  end
+  if eq get pdye_on 0 0
+    ret true
+  end
+  r = enlarge pdye_corner mul fmax_count tc 1 9
+  if ne r 0
+    ret false
+  end
+  for t ulong tc bound 2147483647
+    i = get tri_owner t
+    dyed = ne and get looks mul i 2 2 0
+    for c ulong 3
+      w = get world_t add mul t 3 c
+      for k ulong 3
+        v = 1.0f32
+        if dyed
+          v = f32 point_color i ulong w k
+        end
+        put pdye_corner add add mul t 9 mul c 3 k v
+      end
+    end
+  end
+  ret true
+end
+
+fn pdye_room n ulong to bool
+  if eq get pdye_on 0 0
+    ret true
+  end
+  r = enlarge pdye_next mul n 36
+  ret eq r 0
+end
+
+fn pdye_split t ulong to void
+note A middle has the colour halfway between its two corners.
+  if eq get pdye_on 0 0
+    ret
+  end
+  for k ulong 9
+    put pdye_six k get pdye_corner add mul t 9 k
+  end
+  for s ulong 3
+    for k ulong 3
+      a = get pdye_six add mul s 3 k
+      b = get pdye_six add mul rem add s 1 3 3 k
+      put pdye_six add mul add s 3 3 k mul 0.5f32 add a b
+    end
+  end
+end
+
+fn pdye_give n ulong a ulong b ulong c ulong to void
+  if eq get pdye_on 0 0
+    ret
+  end
+  for k ulong 3
+    put pdye_next add mul n 9 k get pdye_six add mul a 3 k
+    put pdye_next add mul n 9 add k 3 get pdye_six add mul b 3 k
+    put pdye_next add mul n 9 add k 6 get pdye_six add mul c 3 k
+  end
+end
+
+fn pdye_back n ulong to bool
+  if eq get pdye_on 0 0
+    ret true
+  end
+  r = enlarge pdye_corner mul n 9
+  if ne r 0
+    ret false
+  end
+  for j ulong mul n 9 bound 19327352832
+    put pdye_corner j get pdye_next j
+  end
+  ret true
+end

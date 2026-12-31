@@ -1,0 +1,748 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The players: who plays what in each mood. The fuller the music, the more of them join in.
+const PIANO ulong 0
+const MALLET ulong 1
+const BELL ulong 2
+const PLUCK ulong 3
+const BASS ulong 4
+const WARM_PAD ulong 5
+const STRINGS ulong 6
+const SHORT_BOW ulong 7
+const BREATH ulong 8
+note What the players listen to: 0 how full it is now, 1 share for the room, 2 where they sit from -1 to 1, 3 how strong, 4 the least and 5 the most unevenness in time
+global stage f64 8
+
+fn sit where f64 strong f64 room_share f64 to void
+  put stage 2 where
+  put stage 3 strong
+  put stage 1 room_share
+end
+
+fn play who ulong beat f64 key ulong hard f64 beats f64 to void
+note One note. The key is written in C. A player is never exact: a few thousandths of a second early or late, and never twice as hard.
+  t = time_of beat
+  held = sub time_of add beat beats t
+  if ne beat floor_f beat
+    t = add t between 2 -0.004f64 0.007f64
+  else
+    t = add t between 2 0.0f64 0.004f64
+  end
+  begin = samples_of t
+  k = add get key_of 0 long key
+  hz = key_hz f64 k
+  force = fmin 1.0f64 mul hard between 2 0.92f64 1.06f64
+  v = get stage 0
+  put desk 0 mul get stage 3 from_db mul -1.5f64 sub 4.0f64 v
+  put desk 1 get stage 2
+  put desk 2 get stage 1
+  if eq who PIANO
+    note Low keys stand left and high ones right, as before a piano.
+    put desk 1 add get stage 2 div sub f64 k 64.0f64 70.0f64
+    piano begin hz force held
+  end
+  if eq who MALLET
+    mallet begin hz force
+  end
+  if eq who BELL
+    bell begin hz force
+  end
+  if eq who PLUCK
+    pluck begin hz force held
+  end
+  if eq who BASS
+    bass begin hz force held
+  end
+  if ge who WARM_PAD
+    play_long who begin hz force held
+  end
+end
+
+fn play_long who ulong begin ulong hz f64 force f64 held f64 to void
+  v = get stage 0
+  if eq who WARM_PAD
+    rise = fmin 1.1f64 mul 0.4f64 held
+    pad begin 0 hz force held rise 1.0f64 add 900.0f64 mul 450.0f64 v
+  end
+  if eq who STRINGS
+    rise = fmin 0.9f64 mul 0.4f64 held
+    pad begin 1 hz force held rise 0.8f64 add 1300.0f64 mul 700.0f64 v
+  end
+  if eq who SHORT_BOW
+    pad begin 1 hz force held 0.018f64 0.16f64 add 1000.0f64 mul 700.0f64 v
+  end
+  if eq who BREATH
+    pad begin 2 hz force held 0.12f64 0.35f64 add 1500.0f64 mul 400.0f64 v
+  end
+end
+
+note ---- Drums and noises, each with its own strength ----
+fn drum_now beat f64 strong f64 room_share f64 where f64 to ulong
+  put desk 0 mul strong from_db mul -1.5f64 sub 4.0f64 get stage 0
+  put desk 1 where
+  put desk 2 room_share
+  ret samples_of add time_of beat between 2 0.0f64 0.003f64
+end
+
+fn kick beat f64 strong f64 to void
+  t = drum_now beat mul 0.7f64 strong 0.05f64 0.0f64
+  drum t 120.0f64 50.0f64 0.022f64 0.34f64 strong
+end
+
+fn deep_drum beat f64 strong f64 to void
+  t = drum_now beat mul 0.7f64 strong 0.5f64 0.0f64
+  drum t 92.0f64 46.0f64 0.05f64 1.5f64 strong
+end
+
+fn hand_drum beat f64 hz f64 strong f64 to void
+  t = drum_now beat strong 0.2f64 -0.25f64
+  drum t mul 1.5f64 hz hz 0.018f64 0.28f64 strong
+end
+
+fn shaker beat f64 strong f64 to void
+  t = drum_now beat mul 0.8f64 strong 0.08f64 0.35f64
+  put desk 4 0.5f64
+  burst t 6800.0f64 7600.0f64 1.1f64 1 0.012f64 0.07f64
+end
+
+fn brush beat f64 strong f64 to void
+  t = drum_now beat mul 0.6f64 strong 0.15f64 -0.2f64
+  put desk 4 0.7f64
+  burst t 2600.0f64 3400.0f64 0.6f64 1 0.006f64 0.17f64
+end
+
+fn snap beat f64 strong f64 to void
+note Two or three hands that do not quite meet.
+  for i ulong 3
+    t = drum_now beat mul 0.62f64 strong 0.25f64 mul 0.4f64 sub f64 i 1.0f64
+    put desk 4 0.6f64
+    burst add t mul i 420 1500.0f64 1250.0f64 1.6f64 1 0.001f64 0.09f64
+  end
+end
+
+fn tick beat f64 hz f64 strong f64 where f64 to void
+  t = drum_now beat strong 0.2f64 where
+  wood t hz 0.6f64
+end
+
+fn swell beat f64 beats f64 strong f64 to void
+note A stroked cymbal that grows until a beat. It begins that many beats before.
+  from = fmax 0.0f64 sub beat beats
+  t0 = time_of from
+  put desk 0 mul 0.16f64 mul strong from_db mul -2.0f64 sub 4.0f64 get stage 0
+  put desk 1 0.0f64
+  put desk 2 0.4f64
+  cymbal samples_of t0 sub time_of beat t0 1.1f64
+end
+
+note ---- What the players do on one chord ----
+fn voice row ulong i ulong to ulong
+note The four voices from low to high, and on upwards an octave higher.
+  if lt i 4
+    heard row shl 1 i
+  end
+  ret add get chords add add row 8 rem i 4 mul 12 div i 4
+end
+
+fn bass_key row ulong to ulong
+  heard row 16
+  ret get chords add row 7
+end
+
+fn bass_up row ulong to ulong
+note The bass an octave higher, for the left hand.
+  heard row 32
+  ret add 12 get chords add row 7
+end
+
+fn heard row ulong what ulong to void
+note Which notes of the harmony really sounded, so that the list of notes is true: 1 to 8 the voices, 16 the bass, 32 the bass an octave higher.
+  put chords add row 14 or get chords add row 14 what
+end
+
+fn long_chord row ulong who ulong hard f64 from ulong until ulong to void
+note Held voices. They overlap the next chord a little, so that the sound never opens.
+  b = f64 get chords row
+  n = f64 get chords add row 1
+  for i ulong sub until from
+    side = sub mul 0.5f64 f64 rem i 3 0.5f64
+    put stage 2 mul 0.6f64 side
+    play who b voice row add from i hard add n 0.1f64
+  end
+end
+
+fn broken row ulong who ulong hard f64 step f64 order ulong to void
+note The chord one voice after another. The digits of order are the voices, read from the last one on. f is a rest.
+  b = f64 get chords row
+  n = f64 get chords add row 1
+  count = ulong div add n 0.01f64 step
+  for i ulong count bound 64
+    v = and shr order mul 4 rem i 8 15
+    where = mul step f64 i
+    force = hard
+    if eq rem i 2 1
+      force = mul 0.82f64 hard
+    end
+    if eq v 15
+      continue
+    end
+    left = fmin sub n where mul 3.0f64 step
+    play who add b where voice row v force left
+  end
+end
+
+fn chord_together row ulong who ulong beat f64 hard f64 beats f64 from ulong until ulong rolled f64 to void
+note Several voices at once. rolled is how much later each one comes, in beats.
+  b = add f64 get chords row beat
+  for i ulong sub until from
+    play who add b mul rolled f64 i voice row add from i mul hard add 0.9f64 mul 0.05f64 f64 i beats
+  end
+end
+
+fn swing_time x f64 to f64
+note The second half of every beat a little late, so that it hops.
+  whole = floor_f x
+  if gt sub x whole 0.4f64
+    ret add add whole 0.58f64 mul 0.84f64 sub sub x whole 0.5f64
+  end
+  ret x
+end
+
+fn beats_in row ulong to f64
+  ret f64 get chords add row 1
+end
+
+fn first_of row ulong to f64
+  ret f64 get chords row
+end
+
+fn play_lonely row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  sit 0.0f64 0.5f64 0.6f64
+  if ge v 0.5f64
+    sit -0.1f64 0.42f64 0.55f64
+    play PIANO b bass_up row 0.32f64 n
+    play PIANO add b fmin 2.0f64 mul 0.5f64 n voice row 1 0.26f64 mul 0.5f64 n
+  end
+  sit 0.0f64 0.32f64 0.7f64
+  long_chord row BREATH 0.3f64 2 4
+  if ge v 1.6f64
+    sit 0.0f64 0.5f64 0.5f64
+    long_chord row WARM_PAD 0.45f64 0 3
+  end
+  if ge v 2.5f64
+    sit 0.0f64 0.55f64 0.2f64
+    play BASS b bass_key row 0.45f64 n
+    sit 0.1f64 0.35f64 0.5f64
+    broken row PIANO 0.35f64 1.0f64 0x321f321f
+  end
+  if ge v 3.2f64
+    sit 0.0f64 0.5f64 0.5f64
+    long_chord row STRINGS 0.5f64 1 4
+  end
+end
+
+fn play_tender row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  sit 0.0f64 0.62f64 0.5f64
+  long_chord row WARM_PAD 0.45f64 0 4
+  sit -0.15f64 0.42f64 0.4f64
+  play PIANO b bass_up row 0.38f64 n
+  step = 1.0f64
+  if ge v 1.8f64
+    step = 0.5f64
+  end
+  broken row PIANO 0.3f64 step 0x21232120
+  if ge v 1.5f64
+    sit 0.0f64 0.6f64 0.15f64
+    play BASS b bass_key row 0.45f64 n
+  end
+  if ge v 2.2f64
+    sit 0.0f64 0.5f64 0.5f64
+    long_chord row STRINGS 0.45f64 1 4
+  end
+  if ge v 3.0f64
+    sit 0.45f64 0.3f64 0.5f64
+    broken row PLUCK 0.35f64 0.5f64 0x3f4f5f4f
+  end
+end
+
+fn play_warm row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  sit 0.0f64 0.55f64 0.4f64
+  long_chord row WARM_PAD 0.45f64 0 4
+  sit 0.4f64 0.5f64 0.25f64
+  broken row PLUCK 0.42f64 0.5f64 0x13241320
+  if ge v 1.2f64
+    sit 0.0f64 0.72f64 0.12f64
+    play BASS b bass_key row 0.55f64 1.4f64
+    if ge n 4.0f64
+      play BASS add b 2.0f64 bass_key row 0.45f64 1.0f64
+      play BASS add b 3.5f64 add bass_key row 7 0.3f64 0.5f64
+    end
+  end
+  if ge v 1.5f64
+    sit -0.3f64 0.42f64 0.3f64
+    chord_together row PIANO 0.0f64 0.42f64 1.6f64 0 4 0.015f64
+    if ge n 3.0f64
+      chord_together row PIANO 2.5f64 0.32f64 1.2f64 1 4 0.01f64
+    end
+  end
+  if ge v 2.5f64
+    sit 0.0f64 0.42f64 0.5f64
+    long_chord row STRINGS 0.45f64 1 4
+  end
+  if ge v 1.9f64
+    warm_drums b n v
+  end
+end
+
+fn warm_drums b f64 n f64 v f64 to void
+  for i ulong ulong mul 2.0f64 n bound 16
+    x = add b mul 0.5f64 f64 i
+    s = 0.26f64
+    if eq and i 1 1
+      s = 0.4f64
+    end
+    shaker x s
+    if and eq rem i 4 2 ge v 2.3f64
+      brush x 0.5f64
+    end
+    if and eq rem i 4 0 ge v 2.2f64
+      kick x 0.42f64
+    end
+  end
+end
+
+fn play_playful row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  for i ulong ulong n bound 8
+    x = add b f64 i
+    if eq and i 1 0
+      sit -0.1f64 0.62f64 0.15f64
+      low = get chords add row 7
+      heard row 32
+      if eq and i 2 2
+        low = fifth_below row
+      end
+      if ge v 1.6f64
+        heard row 16
+      end
+      play PLUCK x add 12 low 0.6f64 0.5f64
+      if ge v 1.6f64
+        sit 0.0f64 0.55f64 0.08f64
+        play BASS x low 0.5f64 0.55f64
+      end
+    end
+    sit 0.35f64 0.40f64 0.25f64
+    play MALLET swing_time add x 0.5f64 voice row 1 0.42f64 0.4f64
+    play MALLET swing_time add x 0.5f64 voice row 2 0.42f64 0.4f64
+    if and ge v 2.0f64 eq and i 1 1
+      play MALLET x voice row 3 0.4f64 0.4f64
+    end
+  end
+  if ge v 2.8f64
+    sit 0.0f64 0.30f64 0.4f64
+    long_chord row WARM_PAD 0.4f64 0 4
+  end
+  playful_drums b n v
+end
+
+fn fifth_below row ulong to ulong
+note The other foot of the bass: a fourth under its root, when that tone is in the chord.
+  low = get chords add row 7
+  k = sub low 5
+  if and ge k 31 in_chord long k get chords add row 3
+    ret k
+  end
+  if in_chord long add low 7 get chords add row 3
+    ret add low 7
+  end
+  ret low
+end
+
+fn playful_drums b f64 n f64 v f64 to void
+  for i ulong ulong mul 2.0f64 n bound 16
+    x = swing_time add b mul 0.5f64 f64 i
+    if ge v 1.3f64
+      s = 0.42f64
+      if eq and i 1 0
+        s = 0.25f64
+      end
+      shaker x s
+    end
+    if and ge v 2.0f64 eq rem i 4 2
+      snap x 0.5f64
+    end
+    if and ge v 2.3f64 eq rem i 4 0
+      kick x 0.5f64
+    end
+    if and ge v 1.7f64 or eq i 3 eq i 6
+      tick x 1150.0f64 0.3f64 -0.45f64
+    end
+    if and ge v 1.7f64 eq i 7
+      tick x 860.0f64 0.3f64 -0.45f64
+    end
+  end
+end
+
+fn play_wonder row ulong v f64 to void
+note One instrument after the other: bells that climb, a plucked string, deep notes, a wide pad, strings, soft drums.
+  b = first_of row
+  n = beats_in row
+  sit 0.3f64 0.24f64 0.8f64
+  broken row BELL 0.4f64 0.5f64 0x56543210
+  if ge v 1.3f64
+    sit -0.4f64 0.42f64 0.5f64
+    chord_together row PLUCK 0.0f64 0.45f64 2.0f64 0 5 0.08f64
+  end
+  if ge v 1.6f64
+    sit 0.0f64 0.6f64 0.25f64
+    play BASS b bass_key row 0.45f64 n
+    sit -0.1f64 0.4f64 0.5f64
+    play PIANO b bass_up row 0.4f64 n
+  end
+  if ge v 1.9f64
+    sit 0.0f64 0.62f64 0.6f64
+    long_chord row WARM_PAD 0.5f64 0 4
+  end
+  if ge v 2.3f64
+    sit 0.0f64 0.5f64 0.6f64
+    long_chord row STRINGS 0.5f64 1 4
+  end
+  if ge v 2.7f64
+    deep_drum b 0.55f64
+    for i ulong ulong n bound 8
+      shaker add b f64 i 0.22f64
+      shaker add add b f64 i 0.5f64 0.32f64
+    end
+  end
+end
+
+fn play_calm row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  sit 0.0f64 0.72f64 0.6f64
+  long_chord row WARM_PAD 0.5f64 0 4
+  sit 0.0f64 0.6f64 0.25f64
+  play BASS b bass_key row 0.38f64 n
+  if ge v 0.6f64
+    sit -0.15f64 0.36f64 0.55f64
+    chord_together row PIANO 0.0f64 0.3f64 n 1 4 0.12f64
+  end
+  if ge v 1.8f64
+    sit 0.45f64 0.2f64 0.9f64
+    if ge n 4.0f64
+      play BELL add b 2.5f64 voice row 5 0.32f64 1.0f64
+      play BELL add b 3.5f64 voice row 6 0.26f64 1.0f64
+    end
+  end
+  if ge v 2.6f64
+    sit 0.0f64 0.42f64 0.6f64
+    long_chord row STRINGS 0.4f64 1 4
+    sit 0.3f64 0.3f64 0.5f64
+    broken row PLUCK 0.3f64 0.5f64 0x4f5f4f3f
+  end
+end
+
+fn play_tense row ulong v f64 to void
+note A pulse that does not stop, close to the ground.
+  b = first_of row
+  n = beats_in row
+  low = bass_up row
+  for i ulong ulong mul 2.0f64 n bound 16
+    x = add b mul 0.5f64 f64 i
+    key = low
+    if eq rem i 4 3
+      key = next_tone low get chords add row 3
+    end
+    hard = 0.42f64
+    if eq rem i 4 0
+      hard = 0.62f64
+    end
+    sit -0.25f64 0.62f64 0.25f64
+    play SHORT_BOW x key hard 0.22f64
+    if ge v 2.4f64
+      sit 0.3f64 0.45f64 0.3f64
+      play SHORT_BOW add x 0.25f64 add key 12 mul 0.7f64 hard 0.12f64
+    end
+  end
+  sit 0.0f64 0.55f64 0.2f64
+  play BASS b bass_key row 0.6f64 n
+  if ge v 1.4f64
+    sit 0.0f64 0.42f64 0.6f64
+    long_chord row STRINGS 0.42f64 1 3
+  end
+  if ge v 1.0f64
+    kick b 0.6f64
+    kick add b 0.35f64 0.42f64
+  end
+  for i ulong ulong n bound 8
+    if ge v 0.8f64
+      tick add b f64 i 1900.0f64 0.16f64 0.5f64
+    end
+  end
+  if ge v 2.8f64
+    deep_drum add b 2.0f64 0.6f64
+  end
+end
+
+fn play_bright row ulong v f64 to void
+  b = first_of row
+  n = beats_in row
+  sit 0.4f64 0.36f64 0.2f64
+  for i ulong ulong mul 2.0f64 n bound 16
+    x = add b mul 0.5f64 f64 i
+    note Down, down, up, up, down, up: the hand of somebody with a small guitar.
+    if and and ne i 1 ne i 4 or ge v 1.0f64 eq rem i 4 0
+      if eq and i 1 0
+        chord_together row PLUCK mul 0.5f64 f64 i 0.5f64 0.45f64 0 4 0.02f64
+      else
+        chord_together row PLUCK mul 0.5f64 f64 i 0.36f64 0.35f64 2 5 0.015f64
+      end
+    end
+  end
+  if ge v 1.4f64
+    sit 0.0f64 0.62f64 0.1f64
+    for i ulong ulong n bound 8
+      play BASS add b f64 i bass_key row 0.5f64 0.7f64
+    end
+  end
+  if ge v 1.8f64
+    sit -0.35f64 0.45f64 0.3f64
+    chord_together row PIANO 0.0f64 0.5f64 1.8f64 0 4 0.01f64
+    if ge n 4.0f64
+      chord_together row PIANO 2.0f64 0.45f64 1.8f64 0 4 0.01f64
+    end
+  end
+  if ge v 2.6f64
+    sit 0.0f64 0.42f64 0.5f64
+    long_chord row STRINGS 0.5f64 1 5
+  end
+  for i ulong ulong mul 2.0f64 n bound 16
+    x = add b mul 0.5f64 f64 i
+    if ge v 1.6f64
+      shaker x add 0.22f64 mul 0.14f64 f64 and i 1
+    end
+    if and ge v 2.0f64 eq rem i 4 2
+      snap x 0.55f64
+      brush x 0.4f64
+    end
+    if and ge v 1.8f64 or eq rem i 4 0 and ge v 3.0f64 eq and i 1 0
+      kick x 0.6f64
+    end
+  end
+end
+
+fn hush_chord row ulong to void
+note Nearly nothing: one soft chord, and one bell.
+  sit 0.0f64 0.6f64 0.8f64
+  put stage 0 0.8f64
+  long_chord row BREATH 0.3f64 1 4
+  sit 0.2f64 0.3f64 0.9f64
+  play BELL add first_of row 1.0f64 voice row 6 0.3f64 1.0f64
+end
+
+fn band_chord k ulong to void
+  row = mul k CH
+  s = get chords add row 12
+  mood = get sec add mul s SEC 2
+  v = level_at add first_of row 0.01f64
+  if ne and get sec add mul s SEC 3 M_BUILD 0
+    v = level_at add first_of row mul 0.5f64 beats_in row
+  end
+  put stage 0 v
+  if ne and get sec add mul s SEC 3 M_HUSH 0
+    hush_chord row
+    ret
+  end
+  if eq mood LONELY
+    play_lonely row v
+  end
+  if eq mood TENDER
+    play_tender row v
+  end
+  if eq mood WARM
+    play_warm row v
+  end
+  if eq mood PLAYFUL
+    play_playful row v
+  end
+  if eq mood WONDER
+    play_wonder row v
+  end
+  if eq mood CALM
+    play_calm row v
+  end
+  if eq mood TENSE
+    play_tense row v
+  end
+  if eq mood BRIGHT
+    play_bright row v
+  end
+end
+
+note ---- The tune, and who plays it ----
+fn play_tune to void
+  n = get tune_n 0
+  for i ulong n bound 1048576
+    beat = get tune_f mul 2 i
+    long_b = get tune_f add mul 2 i 1
+    key = get tune_k i
+    s = section_at ulong beat
+    mood = get sec add mul s SEC 2
+    v = level_at beat
+    put stage 0 v
+    if eq add i 1 n
+      note The very last note.
+      last_note beat key mood
+      break
+    end
+    hard = 0.60f64
+    if eq rem ulong mul 2.0f64 beat 4 0
+      hard = 0.68f64
+    end
+    tune_note mood v beat key hard long_b
+  end
+end
+
+fn tune_note mood ulong v f64 beat f64 key ulong hard f64 long_b f64 to void
+  if or eq mood LONELY eq mood CALM
+    sit 0.1f64 0.9f64 0.7f64
+    play PIANO beat add key 12 mul 0.75f64 hard mul 1.1f64 long_b
+    if ge v 2.0f64
+      sit 0.3f64 0.3f64 0.8f64
+      play BELL beat add key 12 mul 0.5f64 hard long_b
+    end
+  end
+  if or eq mood TENDER eq mood WARM
+    sit 0.05f64 1.15f64 0.4f64
+    play PIANO beat key hard mul 1.05f64 long_b
+    if ge v 2.3f64
+      sit 0.25f64 0.62f64 0.35f64
+      play PLUCK beat add key 12 mul 0.8f64 hard long_b
+    end
+    if ge v 3.2f64
+      sit -0.3f64 0.42f64 0.6f64
+      play BELL beat add key 12 mul 0.7f64 hard long_b
+    end
+  end
+  if eq mood PLAYFUL
+    b = swing_time beat
+    sit -0.1f64 1.0f64 0.3f64
+    play MALLET b add key 12 mul 1.1f64 hard fmin 0.5f64 long_b
+    sit 0.15f64 0.75f64 0.3f64
+    play PLUCK b key hard fmin 0.6f64 long_b
+    if ge v 3.0f64
+      sit 0.35f64 0.3f64 0.5f64
+      play BELL b add key 12 mul 0.7f64 hard long_b
+    end
+  end
+  if eq mood WONDER
+    sit -0.05f64 0.9f64 0.6f64
+    play PIANO beat add key 12 mul 0.9f64 hard mul 1.1f64 long_b
+    sit 0.1f64 0.5f64 0.8f64
+    play BELL beat add key 12 mul 0.8f64 hard long_b
+  end
+  if eq mood TENSE
+    sit 0.0f64 0.8f64 0.5f64
+    play PIANO beat sub key 12 hard mul 1.1f64 long_b
+    if ge v 2.4f64
+      play PIANO beat key mul 0.8f64 hard mul 1.1f64 long_b
+    end
+  end
+  if eq mood BRIGHT
+    sit 0.0f64 0.95f64 0.35f64
+    play PIANO beat add key 12 mul 1.05f64 hard long_b
+    sit 0.3f64 0.42f64 0.45f64
+    play BELL beat add key 12 mul 0.8f64 hard long_b
+  end
+end
+
+fn last_note beat f64 key ulong mood ulong to void
+note Home: the last chord is spread from low to high, and everything rings out.
+  row = mul sub get chord_n 0 1 CH
+  put stage 0 fmax 1.0f64 get stage 0
+  sit 0.0f64 0.45f64 0.6f64
+  held = 16.0f64
+  play PIANO beat bass_up row 0.45f64 held
+  for i ulong 4
+    play PIANO add beat mul 0.09f64 f64 add i 1 voice row i 0.38f64 held
+  end
+  sit 0.0f64 0.42f64 0.2f64
+  play BASS beat bass_key row 0.45f64 held
+  for i ulong 4
+    sit mul 0.3f64 sub f64 i 1.5f64 0.42f64 0.7f64
+    play WARM_PAD beat voice row i 0.45f64 held
+  end
+  sit 0.05f64 0.72f64 0.6f64
+  play PIANO add beat 0.05f64 key 0.52f64 held
+  sit 0.25f64 0.3f64 0.8f64
+  play BELL add beat 0.05f64 add key 12 0.42f64 held
+  if ne mood TENSE
+    play BELL add beat 1.5f64 voice row 5 0.3f64 held
+    play BELL add beat 2.5f64 voice row 7 0.26f64 held
+  end
+end
+
+note ---- Moments ----
+fn play_hit beat f64 to void
+note An accent on the moment itself: small and bright in thin music, large in full music.
+  row = chord_at beat
+  v = level_at beat
+  put stage 0 fmax 1.5f64 v
+  sit 0.15f64 0.42f64 0.8f64
+  play BELL beat voice row 7 0.7f64 1.0f64
+  play BELL add beat 0.06f64 voice row 9 0.5f64 1.0f64
+  sit -0.3f64 0.6f64 0.5f64
+  chord_together row PLUCK sub beat first_of row 0.6f64 1.5f64 2 6 0.03f64
+  if ge v 2.6f64
+    deep_drum beat 0.8f64
+    t = drum_now beat 0.13f64 0.5f64 0.0f64
+    cymbal t 0.003f64 2.2f64
+  end
+end
+
+fn play_moments to void
+  for i ulong get hit_n 0 bound 1048576
+    play_hit f64 get hits i
+  end
+  for s ulong get sec_n 0 bound 1048576
+    p = mul s SEC
+    words = get sec add p 3
+    b = get sec add p 1
+    end_b = f64 add get sec p b
+    if and ne and words M_BUILD 0 ge b 2
+      put stage 0 3.6f64
+      mood = get sec add p 2
+      soft = or or eq mood LONELY eq mood TENDER eq mood CALM
+      if soft
+        note Tender music grows without drums.
+        swell end_b fmin 4.0f64 f64 b 0.35f64
+      else
+        swell end_b fmin 6.0f64 f64 b 1.0f64
+        roll_drums end_b fmin 2.0f64 f64 b
+      end
+    end
+    if and ne and words M_FULL 0 gt s 0
+      put stage 0 3.4f64
+      t = drum_now f64 get sec p 0.10f64 0.5f64 0.0f64
+      cymbal t 0.003f64 2.0f64
+      deep_drum f64 get sec p 0.6f64
+    end
+  end
+end
+
+fn roll_drums end_b f64 beats f64 to void
+note Soft drum strokes that grow into the next section.
+  n = ulong mul 4.0f64 beats
+  for i ulong n bound 32
+    part_f = div f64 i f64 n
+    put stage 0 add 1.4f64 mul 2.4f64 part_f
+    hand_drum add sub end_b beats mul 0.25f64 f64 i 88.0f64 0.42f64
+  end
+end

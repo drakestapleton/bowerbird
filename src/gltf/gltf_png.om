@@ -1,0 +1,735 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note PNG pictures inside a model, unpacked at the end of model_bytes. The DEFLATE and row code is that of src/linux/kit_files.om.
+const NOT_GOOD ulong 18446744073709551615
+note The picture at hand: 0 where its red, green, blue and alpha bytes begin, 1 width, 2 height.
+global shown ulong 3
+
+note Codes for letters and lengths, then distances: how many of each length, and the letters in order. A quick table for short codes.
+global hf_count uint 32
+global hf_sym ushort 640
+global hf_quick ushort 2048
+global hf_len uchar 640
+global hf_first uint 16
+global df_base ushort 64
+global df_more uchar 64
+
+fn df_start to void
+if ne get df_base 0 0
+ret
+end
+b = ulong 3
+for i ulong 28
+e = ulong 0
+if ge i 8
+e = sub div i 4 1
+end
+put df_base i ushort b
+put df_more i uchar e
+b = add b shl ulong 1 e
+end
+put df_base 28 258
+b = 1
+for i ulong 30
+e = ulong 0
+if ge i 4
+e = sub div i 2 1
+end
+put df_base add 32 i ushort b
+put df_more add 32 i uchar e
+b = add b shl ulong 1 e
+end
+end
+
+note Build code t (0 letters, 1 distances) from n lengths at hf_len lo.
+fn hf_build t ulong lo ulong n ulong to bool
+c = mul t 16
+for i ulong 16
+put hf_count add c i 0
+end
+for i ulong n bound 640
+k = add c ulong get hf_len add lo i
+put hf_count k add get hf_count k 1
+end
+left = long 1
+at_sym = uint 0
+code = uint 0
+starts = new uint 16 0
+firsts = new uint 16 0
+for l ulong 15
+k = add l 1
+m = get hf_count add c k
+left = sub shl left 1 long m
+if lt left 0
+ret false
+end
+put starts k at_sym
+put firsts k code
+at_sym = add at_sym m
+code = shl add code m 1
+end
+for i ulong n bound 640
+k = ulong get hf_len add lo i
+if ne k 0
+s = get starts k
+put hf_sym add mul t 320 ulong s ushort i
+put starts k add s 1
+end
+end
+note Codes of up to 10 bits: length and place in one look.
+for i ulong 1024
+put hf_quick add mul t 1024 i 0
+end
+for i ulong n bound 640
+k = ulong get hf_len add lo i
+if and ne k 0 le k 10
+v = get firsts k
+put firsts k add v 1
+back = ulong 0
+for j ulong k
+back = or back shl and shr ulong v j 1 sub sub k 1 j
+end
+while lt back 1024 bound 1024
+put hf_quick add mul t 1024 back ushort add mul i 16 k
+back = add back shl ulong 1 k
+end
+end
+end
+ret true
+end
+note Bits waiting, their number, the read place and the end.
+global df ulong 4
+
+fn df_need n ulong to void
+while lt get df 1 n bound 8
+b = ulong 0
+if lt get df 2 get df 3
+b = ulong get model_bytes get df 2
+end
+put df 2 add get df 2 1
+put df 0 or get df 0 shl b get df 1
+put df 1 add get df 1 8
+end
+end
+
+fn df_bits n ulong to ulong
+if eq n 0
+ret 0
+end
+df_need n
+v = and get df 0 sub shl ulong 1 n 1
+put df 0 shr get df 0 n
+put df 1 sub get df 1 n
+ret v
+end
+
+fn hf_read t ulong to ulong
+df_need 15
+b = get df 0
+q = ulong get hf_quick add mul t 1024 and b 1023
+if ne q 0
+n = and q 15
+put df 0 shr b n
+put df 1 sub get df 1 n
+ret shr q 4
+end
+c = mul t 16
+code = long 0
+first = long 0
+index = long 0
+for l ulong 15
+code = or code long and shr b l 1
+m = long get hf_count add add c l 1
+if lt code add first m
+put df 0 shr b add l 1
+put df 1 sub get df 1 add l 1
+ret ulong get hf_sym add mul t 320 ulong add index sub code first
+end
+index = add index m
+first = shl add first m 1
+code = shl code 1
+end
+ret 999
+end
+
+fn hf_plain to void
+for i ulong 288
+v = uchar 8
+if and ge i 144 lt i 256
+v = 9
+end
+if and ge i 256 lt i 280
+v = 7
+end
+put hf_len i v
+end
+ok = hf_build 0 0 288
+for i ulong 32
+put hf_len i 5
+end
+ok = hf_build 1 0 32
+end
+
+fn order_at i ulong to ulong
+note 16 17 18 0 8 7 9 6 10 5 11 4 12 3 13 2 14 1 15
+if lt i 3
+ret add 16 i
+end
+if eq i 3
+ret 0
+end
+if eq rem i 2 0
+ret add 6 div i 2
+end
+ret sub 9 div sub i 1 2
+end
+
+fn hf_given to bool
+nl = add df_bits 5 257
+nd = add df_bits 5 1
+nc = add df_bits 4 4
+if or gt nl 286 gt nd 30
+ret false
+end
+for i ulong 19
+put hf_len i 0
+end
+for i ulong nc bound 19
+put hf_len order_at i uchar df_bits 3
+end
+if not hf_build 0 0 19
+ret false
+end
+got = new uchar 330 0
+i = ulong 0
+total = add nl nd
+while lt i total bound 330
+s = hf_read 0
+if gt s 18
+ret false
+end
+if lt s 16
+put got i uchar s
+i = add i 1
+continue
+end
+v = uchar 0
+n = ulong 0
+if eq s 16
+if eq i 0
+ret false
+end
+v = get got sub i 1
+n = add 3 df_bits 2
+end
+if eq s 17
+n = add 3 df_bits 3
+end
+if eq s 18
+n = add 11 df_bits 7
+end
+if gt add i n total
+ret false
+end
+for j ulong n bound 138
+put got i v
+i = add i 1
+end
+end
+for j ulong nl bound 286
+put hf_len j get got j
+end
+if not hf_build 0 0 nl
+ret false
+end
+for j ulong nd bound 30
+put hf_len j get got add nl j
+end
+ret hf_build 1 0 nd
+end
+
+note Unpack from place a to last into place b with room for most bytes. The bytes made, or NOT_GOOD.
+fn unpack a ulong last ulong b ulong most ulong to ulong
+df_start
+put df 0 0
+put df 1 0
+put df 2 a
+put df 3 last
+q = b
+stop_at = add b most
+while true bound 100000000
+final = df_bits 1
+sort = df_bits 2
+if eq sort 3
+ret NOT_GOOD
+end
+if eq sort 0
+put df 2 sub get df 2 div get df 1 8
+put df 0 0
+put df 1 0
+n = df_bits 16
+m = df_bits 16
+if or ne add n m 65535 or gt add get df 2 n last gt add q n stop_at
+ret NOT_GOOD
+end
+s = get df 2
+for i ulong n bound 65536
+put model_bytes q get model_bytes add s i
+q = add q 1
+end
+put df 2 add s n
+else
+if eq sort 1
+hf_plain
+else
+if not hf_given
+ret NOT_GOOD
+end
+end
+while true bound 9223372036854775807
+s = hf_read 0
+if lt s 256
+if ge q stop_at
+ret NOT_GOOD
+end
+put model_bytes q uchar s
+q = add q 1
+continue
+end
+if eq s 256
+break
+end
+if gt s 285
+ret NOT_GOOD
+end
+s = sub s 257
+n = add ulong get df_base s df_bits ulong get df_more s
+t = hf_read 1
+if gt t 29
+ret NOT_GOOD
+end
+d = add ulong get df_base add 32 t df_bits ulong get df_more add 32 t
+if or gt d sub q b gt add q n stop_at
+ret NOT_GOOD
+end
+from = sub q d
+for i ulong n bound 258
+put model_bytes q get model_bytes from
+q = add q 1
+from = add from 1
+end
+end
+if gt get df 2 add last 8
+ret NOT_GOOD
+end
+end
+if ne final 0
+ret sub q b
+end
+end
+ret NOT_GOOD
+end
+
+fn be32 a ulong to ulong
+v = ulong 0
+for i ulong 4
+v = or shl v 8 ulong get model_bytes add a i
+end
+ret v
+end
+note What the picture says of itself: 0 width, 1 height, 2 bits, 3 colour kind, 4 woven rows, 5 colours listed, 6 a clear colour is named, 7 to 9 that colour
+global png_info ulong 10
+global png_colors uchar 1024
+
+fn sample_at a ulong i ulong bits ulong to ulong
+note Sample i of a row at a, as stored.
+if eq bits 8
+ret ulong get model_bytes add a i
+end
+if eq bits 16
+ret or shl ulong get model_bytes add a mul i 2 8 ulong get model_bytes add add a mul i 2 1
+end
+v = ulong get model_bytes add a div mul i bits 8
+ret and shr v sub sub 8 bits rem mul i bits 8 sub shl ulong 1 bits 1
+end
+
+fn to_byte v ulong bits ulong to uchar
+if eq bits 8
+ret uchar v
+end
+if eq bits 16
+note The nearest of 256 steps.
+ret uchar div add mul v 255 32767 65535
+end
+ret uchar div mul v 255 sub shl ulong 1 bits 1
+end
+
+fn png_ways sort ulong to ulong
+if eq sort 2
+ret 3
+end
+if eq sort 4
+ret 2
+end
+if eq sort 6
+ret 4
+end
+ret 1
+end
+
+note Undo the row filters of h rows of n bytes at a. False when a filter is unknown.
+fn unfilter a ulong n ulong h ulong bpp ulong to bool
+p = a
+for j ulong h bound 65536
+sort = get model_bytes p
+row = add p 1
+above = sub row add n 1
+if gt sort 4
+ret false
+end
+for i ulong n bound 1048576
+x = add row i
+l = uchar 0
+if ge i bpp
+l = get model_bytes sub x bpp
+end
+u = uchar 0
+if gt j 0
+u = get model_bytes add above i
+end
+if eq sort 1
+put model_bytes x add get model_bytes x l
+end
+if eq sort 2
+put model_bytes x add get model_bytes x u
+end
+if eq sort 3
+put model_bytes x add get model_bytes x uchar div add uint l uint u 2
+end
+if eq sort 4
+ul = uchar 0
+if and gt j 0 ge i bpp
+ul = get model_bytes sub add above i bpp
+end
+put model_bytes x add get model_bytes x paeth l u ul
+end
+end
+p = add row n
+end
+ret true
+end
+
+fn paeth a uchar b uchar c uchar to uchar
+base = sub add int a int b int c
+pa = sub base int a
+p_b = sub base int b
+pc = sub base int c
+if lt pa 0
+pa = neg pa
+end
+if lt p_b 0
+p_b = neg p_b
+end
+if lt pc 0
+pc = neg pc
+end
+if and le pa p_b le pa pc
+ret a
+end
+if le p_b pc
+ret b
+end
+ret c
+end
+
+note Put one row of w pixels at a into the picture, from x0 in steps of dx on row y.
+fn png_row a ulong w ulong x0 ulong dx ulong y ulong to void
+bits = get png_info 2
+sort = get png_info 3
+wide = get shown 1
+ways = png_ways sort
+note The usual kinds take the short way.
+q = add get shown 0 mul add mul y wide x0 4
+for i ulong w bound 65536
+if eq sort 3
+c = mul sample_at a i bits 4
+for k ulong 4
+put model_bytes add q k get png_colors and add c k 1023
+end
+else
+clear = uchar 255
+if ge sort 4
+clear = to_byte sample_at a sub mul add i 1 ways 1 bits bits
+end
+if or eq sort 0 eq sort 4
+v = sample_at a mul i ways bits
+g = to_byte v bits
+put model_bytes q g
+put model_bytes add q 1 g
+put model_bytes add q 2 g
+if and ne get png_info 6 0 eq v get png_info 7
+clear = 0
+end
+else
+same = ne get png_info 6 0
+for k ulong 3
+v = sample_at a add mul i ways k bits
+if ne v get png_info add 7 k
+same = false
+end
+put model_bytes add q k to_byte v bits
+end
+if same
+clear = 0
+end
+end
+put model_bytes add q 3 clear
+end
+q = add q mul dx 4
+end
+end
+
+fn pass_x p ulong to ulong
+if eq p 1
+ret 4
+end
+if eq p 3
+ret 2
+end
+if eq p 5
+ret 1
+end
+ret 0
+end
+
+fn pass_y p ulong to ulong
+if eq p 2
+ret 4
+end
+if eq p 4
+ret 2
+end
+if eq p 6
+ret 1
+end
+ret 0
+end
+
+fn pass_dx p ulong to ulong
+if le p 1
+ret 8
+end
+if le p 3
+ret 4
+end
+if le p 5
+ret 2
+end
+ret 1
+end
+
+fn pass_dy p ulong to ulong
+if le p 2
+ret 8
+end
+if le p 4
+ret 4
+end
+ret 2
+end
+
+fn pass_wide p ulong w ulong woven ulong to ulong
+if eq woven 0
+if eq p 0
+ret w
+end
+ret 0
+end
+x = pass_x p
+if le w x
+ret 0
+end
+ret div add sub w x sub pass_dx p 1 pass_dx p
+end
+
+fn pass_high p ulong h ulong woven ulong to ulong
+if eq woven 0
+if eq p 0
+ret h
+end
+ret 0
+end
+y = pass_y p
+if le h y
+ret 0
+end
+ret div add sub h y sub pass_dy p 1 pass_dy p
+end
+
+note A place for n bytes at the end of model_bytes.
+fn take_bytes n ulong to ulong
+from = get model_size 0
+need_bytes add from n
+put model_size 0 add from n
+ret from
+end
+
+fn png_fits sort ulong bits ulong to bool
+if eq sort 0
+ret or or eq bits 1 eq bits 2 or eq bits 4 or eq bits 8 eq bits 16
+end
+if eq sort 3
+ret or or eq bits 1 eq bits 2 or eq bits 4 eq bits 8
+end
+if or eq sort 2 or eq sort 4 eq sort 6
+ret or eq bits 8 eq bits 16
+end
+ret false
+end
+
+fn png_clear body ulong size ulong to void
+note The tRNS chunk: how clear each listed colour is, or one colour that is clear.
+sort = get png_info 3
+if eq sort 3
+for i ulong size bound 256
+put png_colors add mul i 4 3 get model_bytes add body i
+end
+ret
+end
+if or and eq sort 0 ge size 2 and eq sort 2 ge size 6
+put png_info 6 1
+for k ulong 3
+if lt mul k 2 size
+put png_info add 7 k sample_at body k 16
+end
+end
+end
+end
+
+fn png_rows raw ulong w ulong h ulong woven ulong to bool
+bits = get png_info 2
+ways = png_ways get png_info 3
+bpp = div add mul ways bits 7 8
+q = raw
+for pass ulong 7
+pw = pass_wide pass w woven
+ph = pass_high pass h woven
+if or eq pw 0 eq ph 0
+continue
+end
+stride = div add mul mul pw ways bits 7 8
+if not unfilter q stride ph bpp
+ret false
+end
+for j ulong ph bound 65536
+if eq woven 0
+png_row add q 1 pw 0 1 j
+else
+png_row add q 1 pw pass_x pass pass_dx pass add pass_y pass mul j pass_dy pass
+end
+q = add q add stride 1
+end
+end
+ret true
+end
+
+fn png_total w ulong h ulong woven ulong to ulong
+bits = mul get png_info 2 png_ways get png_info 3
+total = ulong 0
+for pass ulong 7
+pw = pass_wide pass w woven
+ph = pass_high pass h woven
+if and gt pw 0 gt ph 0
+total = add total mul ph add 1 div add mul pw bits 7 8
+end
+end
+ret total
+end
+
+fn png_pack from ulong last ulong to ulong
+note Join the picture's data chunks at the end of model_bytes and keep what the others say. How many bytes, or 0.
+start = get model_size 0
+p = add from 8
+while le add p 12 last bound 1000000
+size = be32 p
+tag = be32 add p 4
+body = add p 8
+if gt add add body size 4 last
+ret 0
+end
+if eq tag 1229209940
+q = take_bytes size
+for i ulong size bound 4294967296
+put model_bytes add q i get model_bytes add body i
+end
+end
+if and eq tag 1347179589 le size 768
+for i ulong div size 3 bound 256
+for k ulong 3
+put png_colors add mul i 4 k get model_bytes add body add mul i 3 k
+end
+end
+put png_info 5 div size 3
+end
+if and eq tag 1951551059 le size 256
+png_clear body size
+end
+if eq tag 1229278788
+ret sub get model_size 0 start
+end
+p = add add body size 4
+end
+ret 0
+end
+
+fn open_png from ulong n ulong to bool
+if lt n 57
+ret false
+end
+if or ne be32 add from 8 13 ne be32 add from 12 1229472850
+ret false
+end
+w = be32 add from 16
+h = be32 add from 20
+bits = ulong get model_bytes add from 24
+sort = ulong get model_bytes add from 25
+woven = ulong get model_bytes add from 28
+if or or eq w 0 eq h 0 or gt w 65535 or gt h 65535 gt woven 1
+ret false
+end
+if not png_fits sort bits
+ret false
+end
+for i ulong 10
+put png_info i 0
+end
+put png_info 2 bits
+put png_info 3 sort
+for i ulong 1024
+put png_colors i 0
+if eq rem i 4 3
+put png_colors i 255
+end
+end
+total = png_total w h woven
+note DEFLATE makes at most 1032 bytes of one.
+if gt div total 1032 n
+ret false
+end
+start = get model_size 0
+size = png_pack from add from n
+if or lt size 6 and eq sort 3 eq get png_info 5 0
+ret false
+end
+raw = take_bytes total
+if ne and get model_bytes start 15 8
+ret false
+end
+if ne unpack add start 2 add start size raw total total
+ret false
+end
+put shown 0 take_bytes mul mul w h 4
+put shown 1 w
+put shown 2 h
+ret png_rows raw w h woven
+end

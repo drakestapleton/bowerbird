@@ -1,0 +1,103 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Metal, glass and glow in a project: they come back as they were saved, a project without them is written as before,
+note and damaged or wrongly numbered files are refused. Reads examples/Rigged.omscene from standard input.
+text finish_ok "PASS metal, glass and glow: saved and opened, undone, copied, a project without them unchanged, 6 refusals\n"
+global saved uchar 1048576
+
+fn read_input to ulong
+  n = ulong 0
+  while lt n 1048576 bound 100000
+    r = read 0 saved n sub 1048576 n
+    if le r 0
+      break
+    end
+    n = add n ulong r
+  end
+  bad = enlarge project_bytes n
+  for j ulong n
+    put project_bytes j get saved j
+  end
+  ret n
+end
+
+note Store v at place p of the packed project, try to open it, put the old byte back. True when it was refused.
+fn refused n ulong p ulong v uchar to bool
+  old = get project_bytes p
+  put project_bytes p v
+  r = restore_project n
+  put project_bytes p old
+  ret eq r 0
+end
+
+fn main to int
+  reset_scene
+  n = read_input
+  if eq restore_project n 0
+    ret 1
+  end
+  m = pack_scene
+  if ne m n
+    ret 2
+  end
+  for j ulong n
+    if ne get project_bytes j get saved j
+      ret 3
+    end
+  end
+  a = set_finish 0 FINISH_GLASS 0.75f64
+  b = set_finish 1 FINISH_METAL 0.5f64
+  c = set_finish 2 FINISH_GLOW 12.0f64
+  if not and a and b c
+    ret 4
+  end
+  if or set_finish 0 4 0.5f64 or set_finish 0 FINISH_GLASS 1.5f64 set_finish 0 FINISH_GLOW -1.0f64
+    ret 5
+  end
+  n = pack_scene
+  if or ne get project_version 0 16 ne get project_bytes 7 uchar 54
+    ret 6
+  end
+  for i ulong 3
+    clear_finish i
+  end
+  if eq restore_project n 0
+    ret 7
+  end
+  if or or ne get finish 0 FINISH_GLASS ne get finish 1 FINISH_METAL ne get finish 2 FINISH_GLOW
+    ret 8
+  end
+  if or or ne get finish_amount 0 0.75f64 ne get finish_amount 1 0.5f64 ne get finish_amount 2 12.0f64
+    ret 9
+  end
+  note An older reader takes 15 for the newest number, so it says no to 16. A 16 that calls itself 15 does not fit either.
+  if not refused n 7 uchar 53
+    ret 10
+  end
+  if or not refused n 7 uchar 55 not refused n 7 uchar 52
+    ret 11
+  end
+  if ne restore_project sub n 1 0
+    ret 12
+  end
+  note Find the lamp's two words: the kind of finish, and 12 as how much.
+  last = sub n 16
+  while or ne get project_bytes add last 15 uchar 64 or ne get project_bytes add last 14 uchar 40 ne get project_bytes last uchar 3 bound 1048576
+    last = sub last 8
+  end
+  if or not refused n last uchar 9 not refused n add last 15 uchar 127
+    ret 13
+  end
+  remember_scene
+  usual_finish 0 FINISH_GLOW
+  undo_scene 0
+  if ne get finish 0 FINISH_GLASS
+    ret 14
+  end
+  copy_appearance 0 3
+  if ne get finish 3 FINISH_GLASS
+    ret 15
+  end
+  z = write 1 finish_ok 0 len finish_ok
+  ret 0
+end

@@ -1,0 +1,18 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The SHA-256 of standard input, as sha256sum writes it. tests/film_record.sh compares the two.
+fn main to int
+  if not hash_open 0
+    ret 1
+  end
+  line = new uchar 65 10
+  for i ulong 32
+    v = uint get sh_dig i
+    put line mul i 2 sh_hexd shr v 4
+    put line add mul i 2 1 sh_hexd and v 15
+  end
+  if ne write 1 line 0 65 65
+    ret 1
+  end
+  ret 0
+end

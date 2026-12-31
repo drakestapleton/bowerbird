@@ -1,0 +1,200 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Numbers for the realistic look, all in 32 bits: random points that depend on pixel, sample and picture only, angles and powers.
+const PI32 f32 3.14159265
+const TAU32 f32 6.28318531
+const OVER_PI f32 0.31830989
+
+fn hold32 x f32 low f32 high f32 to f32
+  ret fmin high fmax low x
+end
+
+note ---- Random points ----
+note 0 the seed of the pixel in this picture, 1 the number of the sample with its bits turned round, 2 how many pairs were taken
+global pr_state uint 4
+global pr_pair f32 2
+
+fn mix_bits a uint to uint
+  x = xor a shr a 16
+  x = mul x uint 2146121005
+  x = xor x shr x 15
+  x = mul x uint 2189072023
+  ret xor x shr x 15
+end
+
+fn turn_bits a uint to uint
+  x = or shr a 16 shl a 16
+  x = or and shr x 8 uint 16711935 shl and x uint 16711935 8
+  x = or and shr x 4 uint 252645135 shl and x uint 252645135 4
+  x = or and shr x 2 uint 858993459 shl and x uint 858993459 2
+  ret or and shr x 1 uint 1431655765 shl and x uint 1431655765 1
+end
+
+note Shuffle so that every even share of the numbers stays an even share (Laine and Karras).
+fn owen_bits a uint seed uint to uint
+  x = add a seed
+  x = xor x mul x uint 1817228412
+  x = xor x mul x uint 3090095698
+  x = xor x mul x uint 3350193720
+  ret xor x mul x uint 2367878886
+end
+
+fn seed_pixel x ulong y ulong picture ulong to void
+  put pr_state 0 mix_bits add uint x mix_bits add uint y mix_bits add uint picture uint 2654435769
+end
+
+fn seed_sample s ulong to void
+  put pr_state 1 turn_bits uint s
+  put pr_state 2 uint 0
+end
+
+note Four numbers that wait to be taken.
+global pr_ahead f32 4
+
+fn turn_two a ulong to ulong
+note turn_bits for two numbers in one word.
+  x = or and shr a 16 ulong 281470681808895 shl and a ulong 281470681808895 16
+  x = or and shr x 8 ulong 71777214294589695 shl and x ulong 71777214294589695 8
+  x = or and shr x 4 ulong 1085102592571150095 shl and x ulong 1085102592571150095 4
+  x = or and shr x 2 ulong 3689348814741910323 shl and x ulong 3689348814741910323 2
+  ret or and shr x 1 ulong 6148914691236517205 shl and x ulong 6148914691236517205 1
+end
+
+note The second side of Sobol's sequence, for two numbers in one word.
+fn second_side a ulong to ulong
+  y = xor a and shr a 16 ulong 281470681808895
+  y = xor y and shr y 8 ulong 71777214294589695
+  y = xor y and shr y 4 ulong 1085102592571150095
+  y = xor y and shr y 2 ulong 3689348814741910323
+  ret xor y and shr y 1 ulong 6148914691236517205
+end
+
+fn two_in_one a uint b uint to ulong
+  ret or ulong a shl ulong b 32
+end
+
+fn pairs_ahead k uint to void
+note Work out pair k and the one after it. Most steps wait for the one before, so two at once cost little more than one.
+  base = get pr_state 0
+  s = mix_bits add base mul add k uint 1 uint 2654435769
+  t = mix_bits add base mul add k uint 2 uint 2654435769
+  a = get pr_state 1
+  i = turn_two two_in_one owen_bits a s owen_bits a t
+  y = second_side i
+  a = owen_bits uint and i ulong 4294967295 mix_bits xor s uint 1779033703
+  b = owen_bits uint shr i 32 mix_bits xor t uint 1779033703
+  c = owen_bits uint and y ulong 4294967295 mix_bits xor s uint 3144134277
+  d = owen_bits uint shr y 32 mix_bits xor t uint 3144134277
+  i = turn_two two_in_one a b
+  y = turn_two two_in_one c d
+  put pr_ahead 0 mul f32 and shr i 8 16777215 0.000000059604645f32
+  put pr_ahead 2 mul f32 shr i 40 0.000000059604645f32
+  put pr_ahead 1 mul f32 and shr y 8 16777215 0.000000059604645f32
+  put pr_ahead 3 mul f32 shr y 40 0.000000059604645f32
+end
+
+note The next two numbers from 0 to 1. Over the samples of one pixel each pair fills its square evenly:
+note a shuffled (0,2) sequence, the first two sides of Sobol's. pr_pair holds them.
+fn next_pair to void
+  k = get pr_state 2
+  put pr_state 2 add k uint 1
+  odd = and k uint 1
+  if eq odd uint 0
+    pairs_ahead k
+  end
+  p = mul 2 ulong odd
+  put pr_pair 0 get pr_ahead p
+  put pr_pair 1 get pr_ahead add p 1
+end
+
+note ---- Angles and powers ----
+global pr_turn f32 2
+note Cosine and sine of u whole turns, into pr_turn. Good to about 1 in a million.
+fn turn_of u f32 to void
+  q = floor_of add mul u 4.0f32 0.5f32
+  a = mul sub mul u 4.0f32 q 1.57079633f32
+  b = mul a a
+  s = mul a fma b fma b fma b -0.000195152959f32 0.00833216087f32 -0.166666546f32 1.0f32
+  c = fma b fma b fma b fma b 0.0000244331571f32 -0.00138873162f32 0.0416666456f32 -0.5f32 1.0f32
+  k = and long q 3
+  if eq and k 1 1
+    t = s
+    s = c
+    c = neg t
+  end
+  if ge k 2
+    s = neg s
+    c = neg c
+  end
+  put pr_turn 0 c
+  put pr_turn 1 s
+end
+
+fn floor_of x f32 to f32
+  t = f32 long x
+  if gt t x
+    ret sub t 1.0f32
+  end
+  ret t
+end
+
+note Two to the power x.
+fn two_to x f32 to f32
+  if lt x -120.0f32
+    ret 0.0f32
+  end
+  n = floor_of fmin x 120.0f32
+  a = sub fmin x 120.0f32 n
+  p = fma a fma a 0.00187757667f32 0.00898934f32 0.0558263180f32
+  p = fma a fma a p 0.240153617f32 0.693153073f32
+  p = fma a p 1.0f32
+  ret mul p bitcast f32 shl uint add int n 127 23
+end
+
+note The logarithm of x to the base of two. x is more than 0.
+fn log_two x f32 to f32
+  b = bitcast uint x
+  e = f32 sub int shr b 23 127
+  m = bitcast f32 or and b uint 8388607 uint 1065353216
+  note The middle of the range is 1, so that small numbers keep their places.
+  if gt m 1.41421356f32
+    m = mul m 0.5f32
+    e = add e 1.0f32
+  end
+  s = div sub m 1.0f32 add m 1.0f32
+  z = mul s s
+  p = fma z fma z fma z 0.412198583f32 0.577078016f32 0.961796694f32 2.88539128f32
+  ret fma s p e
+end
+
+fn raise_to x f32 y f32 to f32
+  if le x 0.0f32
+    ret 0.0f32
+  end
+  ret two_to mul y log_two x
+end
+
+note The angle of a direction on the level, in turns from 0 to 1, as studio_sky counts it.
+fn turns_of x f32 z f32 to f32
+  a = fabs x
+  b = fabs z
+  most = fmax a b
+  if le most 0.0f32
+    ret 0.5f32
+  end
+  r = div fmin a b most
+  s = mul r r
+  p = fma s fma s -0.0117212f32 0.05265332f32 -0.11643287f32
+  p = fma s fma s p 0.19354346f32 -0.33262347f32
+  t = mul r fma s p 0.99997726f32
+  if gt b a
+    t = sub 1.57079633f32 t
+  end
+  if lt x 0.0f32
+    t = sub PI32 t
+  end
+  if lt z 0.0f32
+    t = neg t
+  end
+  ret fma t 0.159154943f32 0.5f32
+end

@@ -1,0 +1,140 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The planned camera of a film: from the text in camera_path.om to the camera of the renderer.
+note 0 the zoom of the whole film, which moves every place closer or farther
+global camera_zoom f64 1
+note The camera stays this high, a little above the floor at -1.
+const CAMERA_LOWEST f64 -0.9
+text way_note_a "# One line for each place of the camera: the second, then where it is. What a line leaves out stays as it was.\n# turn= degrees around, tilt= degrees up, distance= how far, look= the point it looks at (right, up, front), lens= bigger is closer.\n# straight goes there at an even speed, cut jumps there. This is how the project was saved:\n"
+text way_first "0 turn="
+
+fn own_lens to f64
+note The app's own lens in the millimeters of a photo camera, whose picture is 24 millimeters high.
+ret div 12.0f64 ftan mul fdeg2rad 43.0f64 0.5f64
+end
+
+fn take_own_camera to void
+for c ulong 3
+put camera_own c get camera c
+end
+put camera_own 3 get camera 4
+put camera_own 4 get camera 3
+put camera_own 5 get camera 5
+put camera_own 6 own_lens
+end
+
+fn plan_camera count ulong zoom f64 aspect f64 to bool
+note Read the last argument. False when it is neither a move nor a camera file.
+r = argread 11 camera_text 0 CAMERA_LETTERS
+if le r 0
+ret false
+end
+take_own_camera
+put camera_zoom 0 zoom
+which = move_named ulong r
+if eq which 0
+ret read_places ulong r
+end
+note A slide goes two fifths of the way from the middle to the edge of the picture, on each side.
+step = mul mul 0.4f64 aspect mul div 12.0f64 get camera_own 6 mul zoom get camera_own 2
+a = fdeg2rad get camera_own 0
+ready_move which div f64 sub count 1 30.0f64 mul step fcos a neg mul step fsin a
+ret true
+end
+
+fn above_floor tilt f64 high f64 far f64 to f64
+note The tilt that keeps the camera above the floor, or the same tilt when it is.
+if ge fma far fsin fdeg2rad tilt high CAMERA_LOWEST
+ret tilt
+end
+s = fmin 0.99f64 div sub CAMERA_LOWEST high far
+ret frad2deg fatan2 s fsqrt sub 1.0f64 mul s s
+end
+
+fn place_camera f ulong to void
+note The camera of picture f, from its number alone.
+camera_at div f64 f 30.0f64
+far = mul get camera_now 2 get camera_zoom 0
+put camera 0 get camera_now 0
+put camera 1 above_floor get camera_now 1 get camera_now 4 far
+put camera 2 far
+put camera 3 get camera_now 4
+put camera 4 get camera_now 3
+put camera 5 get camera_now 5
+if ne get camera_facts 3 0
+put lens_scale 0 div 12.0f64 get camera_now 6
+end
+end
+
+fn place_camera_later f ulong to void
+note The camera one picture later, for the blur of movement. Over a cut it is this picture's own camera, so that two views never mix.
+t = div f64 f 30.0f64
+u = div f64 add f 1 30.0f64
+for k ulong get camera_facts 0 bound CAMERA_LINES
+s = get camera_places mul k PLACE
+if and and gt s t le s u eq get camera_places add mul k PLACE HOW CUT
+place_camera f
+ret
+end
+end
+place_camera add f 1
+end
+
+fn msg_places v f64 to void
+note A number with up to two places, without zeros at the end.
+n = ulong fma fabs v 100.0f64 0.5f64
+if and lt v 0.0f64 ne n 0
+msg_byte uchar 45
+end
+msg_num div n 100
+n = rem n 100
+if ne n 0
+msg_byte uchar 46
+msg_byte uchar add 48 div n 10
+if ne rem n 10 0
+msg_byte uchar add 48 rem n 10
+end
+end
+end
+
+text way_project "still: could not open that project.\n"
+text say_tilt " tilt="
+text say_distance " distance="
+text say_look " look="
+text say_lens " lens="
+fn write_camera to int
+reset_scene
+if not take_arg 2
+ret 2
+end
+if not load_project_file
+complain way_project
+ret 4
+end
+take_own_camera
+r = write 1 way_note_a 0 len way_note_a
+if ne r long len way_note_a
+ret 6
+end
+msg_start
+msg_str way_first
+msg_places get camera_own 0
+msg_str say_tilt
+msg_places get camera_own 1
+msg_str say_distance
+msg_places get camera_own 2
+msg_str say_look
+msg_places get camera_own 3
+msg_byte uchar 44
+msg_places fmax -1.0f64 get camera_own 4
+msg_byte uchar 44
+msg_places get camera_own 5
+msg_str say_lens
+msg_places get camera_own 6
+msg_byte uchar 10
+r = write 1 message 0 get mpos 0
+if ne r long get mpos 0
+ret 6
+end
+ret 0
+end

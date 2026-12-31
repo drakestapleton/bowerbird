@@ -1,0 +1,122 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Things that give light, and things of glass: a candle, a string of small lights and a glass globe.
+text w_wax "wax"
+text w_wick "wick"
+text w_dish "dish"
+text w_cord "cord"
+text w_bulbs "bulbs"
+text w_shell "glass"
+text w_soil "ground"
+
+fn thing_candle to void
+sc_piece w_wax 0xf6ead2 0.25f64 MAIN
+mk_ring 0.0f64 0.022f64
+mk_edge 0.066f64 0.022f64
+mk_ring 0.064f64 0.10f64
+mk_ring 0.063f64 0.255f64
+mk_ring 0.056f64 0.268f64
+mk_ring 0.044f64 0.262f64
+mk_ring 0.0f64 0.254f64
+mk_spin 32
+mk_home 0.050f64 0.235f64 0.036f64
+mk_ball 0.013f64 0.034f64 0.013f64
+mk_home -0.058f64 0.205f64 0.022f64
+mk_ball 0.011f64 0.046f64 0.011f64
+sc_piece w_wick 0x2b2320 0.05f64 0
+mk_rod 0.0f64 0.25f64 0.0f64 0.004f64 0.288f64 0.0f64 0.0045f64 0.004f64
+sc_piece w_flame 0xffb347 0.1f64 0
+mk_hinge 0.0f64 0.272f64 0.0f64 MOVE_FLAME 0.6f64
+mk_ring 0.0f64 0.272f64
+mk_ring 0.014f64 0.284f64
+mk_ring 0.0185f64 0.302f64
+mk_ring 0.012f64 0.335f64
+mk_ring 0.0045f64 0.362f64
+mk_ring 0.0f64 0.376f64
+mk_soft
+mk_spin 20
+sc_shines 34.0f64
+sc_piece w_dish 0xc79a4a 0.7f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.082f64 0.0f64
+mk_ring 0.118f64 0.018f64
+mk_edge 0.126f64 0.036f64
+mk_ring 0.120f64 0.036f64
+mk_ring 0.105f64 0.024f64
+mk_ring 0.0f64 0.022f64
+mk_spin 40
+end
+
+note How low the string of lights hangs at x
+fn sc_sag x f64 to f64
+ret fma 0.26f64 mul x x 0.90f64
+end
+
+fn thing_lights to void
+note Two posts, a cord between them, and thirteen small bulbs.
+sc_piece w_posts 0x5b4636 0.2f64 MAIN
+for j ulong 2
+x = mul 1.12f64 sc_side_of j
+mk_rod x 0.0f64 0.0f64 x 1.26f64 0.0f64 0.022f64 0.016f64
+mk_home x 1.265f64 0.0f64
+mk_ball 0.028f64 0.028f64 0.028f64
+end
+sc_piece w_cord 0x2c2a2a 0.1f64 0
+for j ulong 24
+x = mul 1.12f64 sub div f64 j 12.0f64 1.0f64
+u = mul 1.12f64 sub div f64 add j 1 12.0f64 1.0f64
+mk_rod x sc_sag x 0.0f64 u sc_sag u 0.0f64 0.0055f64 0.0055f64
+end
+sc_piece w_bulbs 0xffcf7d 0.3f64 TRIM
+for j ulong 13
+x = mul 1.03f64 sub div f64 j 6.0f64 1.0f64
+mk_home x sub sc_sag x 0.034f64 0.0f64
+mk_ball 0.020f64 0.027f64 0.020f64
+end
+sc_shines 14.0f64
+end
+
+fn thing_globe to void
+note A hollow ball of thin glass on a turned foot, with a round piece of ground inside. Its inner wall is the same turned skin, going back down.
+sc_piece w_shell 0xf4fafa 0.6f64 0
+for k ulong 31
+a = fma f64 k 0.0776667f64 0.76f64
+mk_ring mul 1.0f64 fsin a sub 1.05f64 fcos a
+end
+mk_ring 0.0f64 2.05f64
+mk_spin 72
+for k ulong 31
+a = sub 3.09f64 mul f64 k 0.0776667f64
+if eq k 0
+mk_ring 0.0f64 2.022f64
+end
+mk_ring mul 0.972f64 fsin a sub 1.05f64 mul 0.972f64 fcos a
+end
+mk_spin 72
+sc_made FINISH_GLASS 1.0f64
+sc_piece w_base 0x6b4327 0.35f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.80f64 0.0f64
+mk_edge 0.82f64 0.03f64
+mk_edge 0.82f64 0.10f64
+mk_ring 0.77f64 0.13f64
+mk_ring 0.72f64 0.18f64
+mk_ring 0.72f64 0.25f64
+mk_ring 0.76f64 0.29f64
+mk_edge 0.76f64 0.325f64
+mk_ring 0.0f64 0.325f64
+mk_spin 72
+sc_piece w_rim 0xc79a4a 0.8f64 0
+mk_home 0.0f64 0.335f64 0.0f64
+mk_hoop 0.722f64 0.022f64
+sc_piece w_soil 0x7aa84f 0.05f64 TRIM
+mk_ring 0.0f64 0.33f64
+mk_edge 0.62f64 0.33f64
+mk_ring 0.70f64 0.41f64
+mk_ring 0.785f64 0.51f64
+mk_edge 0.812f64 0.545f64
+mk_ring 0.55f64 0.585f64
+mk_ring 0.25f64 0.600f64
+mk_ring 0.0f64 0.600f64
+mk_spin 64
+end

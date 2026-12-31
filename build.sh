@@ -4,6 +4,9 @@
 # sh build.sh --engine     build the bowerbird command and its programs into build/
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
+# sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --materials  run only the tests of metal, glass and lamps in glTF models. tests/break_materials.sh shows that they can fail
+# sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
 
@@ -49,11 +52,11 @@ LIB_UNITS="
 
 studio_units() {
   cat "$DIR/src/studio_scene.om" "$DIR/src/studio_example.om" "$DIR/src/studio_coast.om" \
-    "$DIR/src/studio_effects.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
+    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
-    "$DIR/src/studio_topology.om" "$DIR/src/studio_branches.om"
+    "$DIR/src/studio_topology.om" "$DIR/src/studio_branches.om" "$DIR/src/studio_look.om"
 }
 
 # The shared renderer: no window, so it also builds on Linux.
@@ -65,6 +68,23 @@ RENDER_UNITS="
   $DIR/src/studio_view.om
 "
 
+# The realistic look, for bowerbird-still.
+PATH_UNITS="
+  $DIR/src/path_math.om
+  $DIR/src/path_tree.om
+  $DIR/src/path_land.om
+  $DIR/src/path_sky.om
+  $DIR/src/path_scene.om
+  $DIR/src/path_dye.om
+  $DIR/src/path_round.om
+  $DIR/src/path_way.om
+  $DIR/src/path_surface.om
+  $DIR/src/path_ground.om
+  $DIR/src/path_trace.om
+  $DIR/src/path_clean.om
+  $DIR/src/path_frame.om
+"
+
 # The window app. src/mac or src/linux answers the messages that the shared files send.
 app_shared() {
   cat "$DIR/src/studio_text.om" "$DIR/src/bridge.om"
@@ -74,7 +94,7 @@ app_main() {
   cat "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
     "$DIR/src/studio_print.om" "$DIR/src/studio_view.om" "$DIR/src/studio_screen.om" "$DIR/src/studio_ui.om" \
     "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" "$DIR/src/video_core.om" "$DIR/src/studio_files.om" \
-    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_family.om" "$DIR/src/studio_menu.om" \
+    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_family.om" "$DIR/src/studio_model.om" "$DIR/src/studio_menu.om" "$DIR/src/studio_moves.om" \
     "$DIR/src/app.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
 }
 
@@ -151,8 +171,10 @@ compile_app() {
   app_source "$1" | "$OMC" $CHIP --out "$2"
 }
 
-# compile_render TARGET MAIN OUT: a program over the shared renderer
+# compile_render TARGET MAIN OUT [UNIT...]: a program over the shared renderer, with more units before MAIN
 compile_render() {
+  cores=linux
+  if [ "$1" = a64macos ]; then cores=mac; fi
   {
     printf 'target %s\nom2\n' "$1"
     # shellcheck disable=SC2086
@@ -160,6 +182,9 @@ compile_render() {
     studio_units
     # shellcheck disable=SC2086
     cat $RENDER_UNITS
+    # shellcheck disable=SC2086
+    cat $PATH_UNITS "$DIR/tools/look_words.om" "$DIR/tools/cores_$cores.om"
+    cat "${4:-/dev/null}" "${5:-/dev/null}"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then
@@ -173,6 +198,14 @@ compile_video_test() {
     printf 'target %s\nom2\n' "$1"
     cat "$DIR/src/video_core.om" "$DIR/tests/test_video.om"
   } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = "a64macos" ]; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
+compile_camera_test() {
+  { printf 'target %s\nom2\n' "$1"; cat "$DIR/tools/camera_path.om" "$DIR/tests/test_camera.om"; } | "$OMC" $CHIP --out "$2"
   if [ "$1" = "a64macos" ]; then
     codesign -s - -f "$2"
   fi
@@ -195,6 +228,18 @@ compile_test() {
   chmod +x "$3"
 }
 
+# compile_sum TARGET OUT: SHA-256 of standard input, for the test of the film record.
+compile_sum() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    cat "$DIR/engine/support/gpu/tile/sha256_dyn.om" "$DIR/tools/sum.om" "$DIR/tests/test_sum.om"
+  } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = "a64macos" ]; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
 # compile_film TARGET OUT: joins and trims films without encoding them again.
 compile_film() {
   {
@@ -211,6 +256,7 @@ SCENE_UNITS="
   $DIR/src/scene_built.om
   $DIR/src/scene_living.om
   $DIR/src/scene_stars.om
+  $DIR/src/scene_lights.om
   $DIR/src/scene_words.om
   $DIR/src/scene_place.om
   $DIR/src/scene_feel.om
@@ -241,17 +287,56 @@ compile_scene() {
   chmod +x "$3"
 }
 
+# compile_model TARGET OUT: opens glTF models as projects and saves projects as .glb.
+compile_model() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    # shellcheck disable=SC2086
+    cat $LIB_UNITS
+    studio_units
+    for part in json file png jpeg look finish mesh nodes build open save; do
+      cat "$DIR/src/gltf/gltf_$part.om"
+    done
+    grep -v '^om2$' "$DIR/tools/model.om"
+  } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = a64macos ] && command -v codesign >/dev/null 2>&1; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
+# The music and the small sounds: desk, instruments, plan, tune, band, notes and effects.
+MUSIC_UNITS="$DIR/src/music/music_math.om $DIR/src/music/music_bus.om $DIR/src/music/music_master.om $DIR/src/music/music_voices.om
+  $DIR/src/music/music_plan.om $DIR/src/music/music_tune.om $DIR/src/music/music_band.om $DIR/src/music/music_notes.om
+  $DIR/src/music/music_words.om $DIR/src/music/sound_tools.om $DIR/src/music/sound_kinds.om"
+
+# compile_music TARGET OUT: makes music and small sounds.
+compile_music() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    # shellcheck disable=SC2086
+    cat $MUSIC_UNITS
+    grep -v '^om2$' "$DIR/tools/music.om"
+  } | "$OMC" $CHIP --out "$2"
+  if [ "$1" = a64macos ] && command -v codesign >/dev/null 2>&1; then
+    codesign -s - -f "$2"
+  fi
+  chmod +x "$2"
+}
+
 build_programs() {
   sh "$DIR/engine/programs.sh" "$1" "$2"
-  compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still"
+  compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
   compile_film "$1" "$2/bowerbird-film"
+  compile_model "$1" "$2/bowerbird-model"
+  compile_music "$1" "$2/bowerbird-music"
   compile_scene "$1" "$DIR/tools/scene.om" "$2/bowerbird-scene"
 }
 
 # build_linux_app TARGET FOLDER PROGRAMS: a folder that runs from anywhere.
 build_linux_app() {
   mkdir -p "$2/assets" "$2/programs"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-music bowerbird-scene; do
     cp "$3/$name" "$2/programs/$name.new"
     mv "$2/programs/$name.new" "$2/programs/$name"
   done
@@ -263,16 +348,43 @@ build_linux_app() {
   ls -l "$2/Bowerbird"
 }
 
-PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene"
+# light_tests STILL: the realistic look against answers worked out by hand, then from the command line.
+light_tests() {
+  compile_render "$target" "$DIR/tests/make_glass.om" "$OUT_DIR/make_glass"
+  "$OUT_DIR/make_glass" | cmp - "$DIR/examples/Glass.omscene"
+  compile_render "$target" "$DIR/tests/test_path.om" "$OUT_DIR/test_path"
+  "$OUT_DIR/test_path"
+  sh "$DIR/tests/light.sh" "$1" "$DIR"
+}
+
+# music_tests PROGRAMS: music and small sounds, measured by a program that shares nothing with the one that made them.
+music_tests() {
+  # shellcheck disable=SC2086
+  { printf 'target %s\nom2\n' "$target"; grep -v '^om2$' "$DIR/tests/test_music.om"; } | "$OMC" $CHIP --out "$OUT_DIR/test_music"
+  chmod +x "$OUT_DIR/test_music"
+  sh "$DIR/tests/music.sh" "$1" "$OUT_DIR/test_music"
+}
+
+PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-music bowerbird-scene"
 
 case "${1:-}" in
   "" | --app | --render) ;;
+  --music)
+    sh "$DIR/engine/programs.sh" "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
+    compile_film "$target" "$OUT_DIR/programs/bowerbird-film"
+    compile_music "$target" "$OUT_DIR/programs/bowerbird-music"
+    music_tests "$OUT_DIR/programs"
+    exit 0
+    ;;
   --codegen)
     for arch in a64linux x86linux; do
-      for suite in foundation studio blend; do
+      for suite in foundation studio blend finish; do
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
+      compile_sum "$arch" "$OUT_DIR/$arch-sum"
+      compile_camera_test "$arch" "$OUT_DIR/$arch-camera"
+      compile_render "$arch" "$DIR/tests/test_path.om" "$OUT_DIR/$arch-path"
       compile_scene "$arch" "$DIR/tests/test_scene.om" "$OUT_DIR/$arch-scene"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
@@ -281,13 +393,28 @@ case "${1:-}" in
     sh "$DIR/engine/programs.sh" a64macos "$OUT_DIR/a64macos"
     { printf 'target a64macos\nom2\n'; cat "$DIR/src/film/mp4_io.om" "$DIR/src/film/mp4_box.om" "$DIR/src/film/mp4_plan.om" "$DIR/src/film/mp4_write.om" "$DIR/tools/film.om"; } |
       "$OMC" --out "$OUT_DIR/a64macos/bowerbird-film"
-    compile_scene a64macos "$DIR/tools/scene.om" "$OUT_DIR/a64macos/bowerbird-scene"
+    compile_model a64macos "$OUT_DIR/a64macos/bowerbird-model"
+    compile_music a64macos "$OUT_DIR/a64macos/bowerbird-music"
     compile_app a64macos "$OUT_DIR/a64macos/Bowerbird"
     ls -l "$OUT_DIR"/a64linux* "$OUT_DIR"/x86linux* "$OUT_DIR/a64macos"
     exit 0
     ;;
   --engine)
     build_programs "$target" "$DIR/build"
+    exit 0
+    ;;
+  --light)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_scene "$target" "$DIR/tools/scene.om" "$OUT_DIR/programs/bowerbird-scene"
+    light_tests "$OUT_DIR/programs/bowerbird-still"
+    exit 0
+    ;;
+  --materials)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_model "$target" "$OUT_DIR/programs/bowerbird-model"
+    sh "$DIR/tests/materials.sh" "$OUT_DIR/programs" "$DIR"
     exit 0
     ;;
   --install)
@@ -316,12 +443,25 @@ for suite in foundation studio; do
 done
 compile_video_test "$target" "$OUT_DIR/test_video"
 "$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
+compile_test "$target" finish "$OUT_DIR/test_finish"
+"$OUT_DIR/test_finish" < "$DIR/examples/Rigged.omscene"
 compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 "$OUT_DIR/test_sky"
+compile_camera_test "$target" "$OUT_DIR/test_camera"
+"$OUT_DIR/test_camera"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
+light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
+sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
+sh "$DIR/tests/film_write.sh" "$OUT_DIR/programs" "$DIR"
+music_tests "$OUT_DIR/programs"
+compile_sum "$target" "$OUT_DIR/test_sum"
+sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
+sh "$DIR/tests/camera.sh" "$OUT_DIR/programs" "$DIR"
+sh "$DIR/tests/model.sh" "$OUT_DIR/programs" "$DIR"
+sh "$DIR/tests/materials.sh" "$OUT_DIR/programs" "$DIR"
 compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
 "$OUT_DIR/test_scene"
 sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"
@@ -365,7 +505,7 @@ if [ "${1:-}" = "--app" ]; then
     exit 0
   fi
   mkdir -p "$APP_OUT/Bowerbird.app/Contents/MacOS" "$APP_OUT/Bowerbird.app/Contents/Resources" "$APP_OUT/Bowerbird.app/Contents/Helpers"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-music bowerbird-scene; do
     cp "$OUT_DIR/programs/$name" "$APP_OUT/Bowerbird.app/Contents/Helpers/$name"
   done
   cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/Rocket.icns" \

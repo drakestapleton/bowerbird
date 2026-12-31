@@ -1,0 +1,41 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# Shows that the tests of the realistic look can fail. Breaks one thing at a time in a copy, and wants the test for it to say so.
+# usage: sh tests/break_light.sh [LOG_FOLDER]
+set -eu
+repo="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/bowerbird-break.XXXXXX")"
+trap 'rm -rf "$work"' EXIT INT TERM
+logs="${1:-$work/logs}"
+mkdir -p "$logs"
+bad=0
+# broken NAME CODE FILE OLD NEW: CODE is what the test must end with
+broken() {
+  rm -rf "$work/copy"; mkdir "$work/copy"
+  cp -R "$repo/src" "$repo/tools" "$repo/tests" "$repo/build.sh" "$work/copy/"
+  ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
+  f="$work/copy/$3"
+  [ "$(grep -cF -- "$4" "$f")" = 1 ] || { echo "FAIL $1: the line to break is not there once"; bad=1; return; }
+  OLD="$4" NEW="$5" awk '{ i = index($0, ENVIRON["OLD"]); if (i) $0 = substr($0, 1, i - 1) ENVIRON["NEW"] substr($0, i + length(ENVIRON["OLD"])); print }' "$f" > "$f.new"
+  mv "$f.new" "$f"
+  got=0; TMPDIR="$work" sh "$work/copy/build.sh" --light > "$logs/$1.log" 2>&1 || got=$?
+  echo "exit $got" >> "$logs/$1.log"
+  if [ "$got" = "$2" ]; then echo "caught $1, exit $got"; else echo "FAIL $1: wanted $2, got $got"; bad=1; fi
+}
+broken metal-loses-light 14 src/path_surface.om "put pf 10 lost" "put pf 10 0.0f32"
+broken lamp-too-strong 21 src/path_trace.om "c = div c fsqrt fmax" "c = div mul 0.9f32 c fsqrt fmax"
+broken dark-ball-gives-light 23 src/path_trace.om "if gt get pt_made add mul i PM PM_GLOW 0.0f32" "if gt get pt_made add mul i PM PM_GLOW 0.001f32"
+broken no-shadow-from-the-sky 27 src/path_trace.om "    chance = mul sky get pk_pick 6" "    put pt_ray 7 0.01f32
+    chance = mul sky get pk_pick 6"
+broken glass-does-not-bend 32 src/path_trace.om "    s = div -1.0f32 n" "    s = -1.0f32"
+broken glass-gives-back-too-much 34 src/path_surface.om "  ret mul 0.5f32 fma a a mul b b" "  ret mul 0.5f32 fma a a mul a a"
+broken only-16-different-samples 41 src/path_trace.om "  u = mul u mul get pc_view 24 get pc_view 25" "  put pr_state 1 and get pr_state 1 uint 4026531840
+  u = mul u mul get pc_view 24 get pc_view 25"
+broken light-below-nothing 51 src/path_trace.om "leave_scene bounce last sub 1.0f32 solid" "leave_scene bounce last sub 0.0f32 solid"
+broken chance-from-the-order-of-work 1 src/path_frame.om "seed_pixel x y get real_time 0" "seed_pixel x y get pt_met 1"
+broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_ground 0 0"
+broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"
+broken mirrored-samples-are-edges 1 src/path_trace.om "put pc_before 7 1.0f32" "put pc_before 7 0.0f32"
+broken evening-without-gold 1 src/path_ground.om "put far_land 2 1" "put far_land 2 0"
+[ $bad = 0 ] && echo "PASS each of the 13 broken versions was caught by its own test" || exit 1

@@ -1,0 +1,72 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note SHA-256 of a whole file of any length, over the blocks of engine/support/gpu/tile/sha256_dyn.om. The result is in sh_dig.
+const WINDOW ulong 1048576
+
+fn hash_open fd int to bool
+note A piece at a time, so a film may be of any length. The result is in sh_dig.
+  shEnsure WINDOW
+  sh_init
+  for j ulong 8
+    put sh_h j get sh_k add j 64
+  end
+  total = ulong 0
+  have = ulong 0
+  while true bound 1099511627776
+    r = read fd sh_dat have sub WINDOW have
+    if lt r 0
+      ret false
+    end
+    if eq r 0
+      break
+    end
+    have = add have ulong r
+    total = add total ulong r
+    if eq have WINDOW
+      for b ulong 16384
+        sh_blk 0 mul b 64
+      end
+      have = 0
+    end
+  end
+  whole = div have 64
+  for b ulong whole bound 16384
+    sh_blk 0 mul b 64
+  end
+  hash_end mul whole 64 rem have 64 total
+  ret true
+end
+
+fn hash_end from ulong left ulong total ulong to void
+note The last block or two: what is left, a one, zeros, and the length in bits.
+  for j ulong 128
+    put sh_pad j 0
+  end
+  for j ulong left bound 64
+    put sh_pad j get sh_dat add from j
+  end
+  put sh_pad left 128
+  e = ulong 64
+  if ge left 56
+    e = 128
+  end
+  bits = mul total 8
+  for j ulong 8
+    put sh_pad sub sub e 1 j uchar and shr bits mul j 8 255
+  end
+  sh_blk 1 0
+  if eq e 128
+    sh_blk 1 64
+  end
+  sh_out
+end
+
+fn hash_file a view uchar * n ulong to bool
+  fd = fopen a 0 n 0 0
+  if lt fd 0
+    ret false
+  end
+  ok = hash_open int fd
+  z = fclose int fd
+  ret ok
+end

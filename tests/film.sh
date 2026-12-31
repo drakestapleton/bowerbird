@@ -78,5 +78,17 @@ want 43 "$B" titles film.mp4 card.png new.mp4
 want 40 "$B" shot words.srt new.mp4 128x224 seconds=0.5
 want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 seconds=0
 want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 turn=400
-[ ! -e new.mp4 ] || fail "a refused film left a file"
-echo "PASS film commands: shot, join, voice, captions, slow moves, stretches of clips, exact lengths, 19 refusals, no file left behind"
+want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 light=sun
+want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 light=real samples=0
+want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 samples=8
+want 0 "$B" shot "$here/examples/Glass.omscene" real.mp4 128x128 seconds=0.5 light=real samples=2 aperture=20
+[ "$(count real.mp4)" = 15 ] || fail "half a second in the realistic look is not 15 frames"
+[ ! -e new.mp4 ] && [ ! -e new.mp4.record ] || fail "a refused film left a file"
+# Beside every finished film stands its record, and nothing else is left.
+for made in shot same film moved voiced placed titled real; do
+  [ -s "$made.mp4.record" ] || fail "$made.mp4 has no record"
+  rm "$made.mp4" "$made.mp4.record"
+done
+rm assets && rm -r programs
+[ "$(LC_ALL=C ls | tr '\n' ' ')" = "card.png clip.mp4 voice.wav words.srt " ] || fail "another file was left: $(ls)"
+echo "PASS film commands: shot, join, voice, captions, slow moves, stretches of clips, exact lengths, the realistic look, 22 refusals, only the records left behind"

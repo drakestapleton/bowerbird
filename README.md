@@ -18,10 +18,10 @@ Everything is written in [Omega](https://omegese.com). On Linux that includes th
 
 | Part | What you can do |
 | --- | --- |
-| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Export PNG, GIF, OBJ and USD. |
+| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Open and save glTF models. Export PNG, GIF, OBJ and USD. |
 | **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
-| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Describe a 3D scene and get one that you can edit, with characters that show how they feel ([how](FILMS.md#write-a-3d-scene-down)). Have words read aloud. Get captions from the speech in a video. |
+| **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Describe a 3D scene and get one that you can edit, with characters that show how they feel ([how](FILMS.md#write-a-3d-scene-down)). Have words read aloud. Get [music](FILMS.md#make-music) in eight moods and 28 small sounds, with no recordings in them. Get captions from the speech in a video. |
 
 ![A sunrise lake drawn from words, then the same lake behind and on a 3D rocket](docs/sky-scene.jpg)
 
@@ -40,6 +40,7 @@ These are six of the [example projects](examples), rendered by `bowerbird-still`
 | The app on Linux x86-64, window and menus | Passed its full window check on December 30, 2026, on a virtual screen, and I used the menus with a mouse there |
 | The app on Linux ARM64 | Every check in a real window passed on a DGX Spark on December 30, 2026. The window is the same picture there and on x86-64, pixel for pixel |
 | Film commands | Tests pass on Linux x86-64 and on a DGX Spark, where I made a finished film with them |
+| Music and small sounds | Measured on a DGX Spark on December 31, 2026: every written note is in the sound. **Nobody has listened to them yet** |
 | The Mac app with the Create menu | **Compiled, not run yet** |
 | Drawing on a CPU, skies, speech, listening, captions | Run on a DGX Spark (Linux ARM64) on December 30, 2026 |
 | The same programs on a Mac and on Linux x86-64 | Compiled, not run yet |
@@ -84,18 +85,32 @@ bowerbird picture NEW.png "what to draw" [WIDTHxHEIGHT] [SEED]
 bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
-bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
-bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camera=FILE | camera=MOVE] [zoom=100]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50] [sky=100] [bright=100]
+bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS [volume=100] [duck]]...
+bowerbird music NEW.wav [seconds=45] [mood=warm] [tempo=BEATS] [seed=1] [beats=FILE]
+bowerbird sound NEW.wav KIND [seconds=2]
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
+bowerbird write CLIP.mp4 WORDS.txt NEW.mp4
+bowerbird open MODEL.glb NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]
+bowerbird export PROJECT.omscene NEW.glb
 bowerbird scene NEW.omscene "what is in it"
 bowerbird scene OLD.omscene NEW.omscene "what to change"
 bowerbird build NEW.omscene SCENE.txt
 bowerbird things
 bowerbird check PICTURE.png
+bowerbird check FILM.mp4 [again] [FOLDER]...
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
+bowerbird-still assets PROJECT.omscene - 1280 800 light=real > NEW.ppm
 ```
 
-It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
+It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. For a film it reads the record beside it, and `again` makes the film once more and compares. [Fades and records](FILMS.md) On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
+
+## The realistic look
+
+![Chess pieces of glass and brass around a glowing pawn, and a table with a candle, fruit and wine at dusk](docs/light.jpg)
+
+Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. It takes much longer than the quick look. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
 
 ## Try the 3D editor
 
@@ -103,8 +118,9 @@ It never writes over a file. The same words, size and seed give the same picture
 2. Switch between **Studio**, **Ink**, **Neon** and **Blueprint**. Each style renders the current meshes.
 3. Open **Deform** and add **Twist**, **Array** or **Helix** nodes. **Graph** edits their connections, mutes a node or picks the output.
 4. Choose **Bind** for a rig, **Bones** to edit the chain and **Make 3D** for branching bones with three-axis rotation and offsets. **Pose IK** drags a bone tip in the viewport.
-5. Choose **Mesh > Add cloth grid** and press **Space**. **Physics** sets self-contact, bend stiffness, mass and damping.
-6. Choose **Create > New sky for the 3D scene**, or **Use a PNG as the sky** if you have one.
+5. Choose **Mesh > Make it clear glass**, **Make it metal** or **Make it glow** for the selected object. A shot with `light=real` shows it. The window draws it in its plain color.
+6. Choose **Mesh > Add cloth grid** and press **Space**. **Physics** sets self-contact, bend stiffness, mass and damping.
+7. Choose **Create > New sky for the 3D scene**, or **Use a PNG as the sky** if you have one.
 
 ![Bones, graph, cloth and key editing](evidence/expanded/editors.jpg)
 
@@ -140,10 +156,38 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 
 ## Files
 
-- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN015`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
+- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN016`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
 - **Meshes**: import OBJ or binary STL, up to 16 MiB. Export the selected mesh, or the visible scene as OBJ.
+- **glTF**: open `.glb` and `.gltf`, and save the visible scene as `.glb`. See [glTF models](#gltf-models).
 - **USD**: export the visible scene as `.usda`, static or with 121 animated samples.
 - **Images**: PNG with a 1,440-pixel long edge, with an optional transparent background. GIF exports 24 frames.
+
+## glTF models
+
+**File > Open glTF model** and `bowerbird open` make a project from a `.glb` or `.gltf` file. **File > Export visible scene as glTF** and `bowerbird export` go the other way. Opening a model replaces the scene, and Undo brings it back.
+
+| Area | Opened | Not kept |
+| --- | --- | --- |
+| Shapes | All triangle kinds, quantized and sparse data, normals, morph targets | Points and lines. Parts over 40,000 triangles are made simpler unless you add `detail=0` |
+| Color | Base color and vertex colors. A picture on a model becomes one color at each corner, so small print on a large flat side blurs | The pictures themselves, normal maps |
+| Surface | Metal, clear glass and lamps, for [the realistic look](FILMS.md#the-realistic-look). For the quick look, metal and roughness together become the one Reflection number | How much glass bends light and how thick it is, lacquer, cloth sheen. Which places of a part are metal, clear or bright, when a picture says so. Cut-out parts lose their clear triangles |
+| Movement | Moving parts, bones and shapes, in steps, straight lines or curves | Bowerbird has 4 seconds. A longer animation plays faster to fit, and `bowerbird open` says so. `start=2` takes 4 seconds from there at the real speed |
+| Other | | Cameras, lights, `EXT_mesh_gpu_instancing`. Files packed with Draco or Meshopt are refused by name |
+
+A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently. Metal, glass and lamps are saved so that other programs show them too, and they come back as they were. Both sides of a surface are always drawn, also where a file asks for one.
+
+Each part of a model is one thing. The first line that fits counts:
+
+| It becomes | When the file says | How much |
+| --- | --- | --- |
+| A lamp | Its light is 0.5 or more: the strongest of `emissiveFactor`, times `emissiveStrength` | The strength, at most 100. The part takes the color of its light |
+| Metal | `metallicFactor` is 0.5 or more. A picture of the metal counts with its average | Polished at roughness 0, fully dull at 0.7 and above |
+| Glass | `transmissionFactor` is 0.5 or more | Clear at roughness 0, fully frosted at 0.6 and above. The part has one color, with that of thick glass in it |
+| An ordinary color | Everything else. Weak light, and light from a picture, is added to the color | |
+
+A mesh without any material stays an ordinary color. A file with a number outside its range, such as a `metallicFactor` of 1.4, is refused and the number is named.
+
+On December 31, 2026, on a DGX Spark, 49 sample files from [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) opened. Everything saved from them passed the Khronos glTF validator with no errors or warnings. 2,400 damaged files were opened or refused, and none stopped the program with a fault. On a Mac this part is compiled, not run yet.
 
 ## Blender compatibility
 

@@ -1,0 +1,435 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The camera's way through a camera file: every place is met, the speed has no jump, holds hold, cuts cut, and mistakes are refused with their line.
+text camera_pass "PASS camera path: 3000 random paths met every place with no jump in speed and no overshoot, holds, cuts, even speed, 45 refusals, 20000 broken files, 6 ready-made moves\n"
+text camera_fail "FAIL camera path, check "
+text line_end "\n"
+global seed ulong 1
+global size ulong 1
+global refused ulong 1
+
+fn stop_at n ulong to void
+row = new uchar 4 uchar 10
+put row 0 uchar add 48 rem div n 100 10
+put row 1 uchar add 48 rem div n 10 10
+put row 2 uchar add 48 rem n 10
+r = write 2 camera_fail 0 len camera_fail
+r = write 2 row 0 4
+exit 1
+end
+
+fn check good bool n ulong to void
+if not good
+stop_at n
+end
+end
+
+fn near a f64 b f64 room f64 to bool
+ret le fabs sub a b room
+end
+
+fn begin to void
+put size 0 0
+for c ulong 7
+put camera_own c f64 mul 3 add c 1
+end
+end
+
+fn add_text s view uchar * to void
+n = get size 0
+for i ulong len s bound 24000
+put camera_text add n i get s i
+end
+put size 0 add n len s
+end
+
+fn add_byte c uchar to void
+put camera_text get size 0 c
+put size 0 add get size 0 1
+end
+
+fn chance most ulong to ulong
+note A repeatable random number below most.
+x = get seed 0
+x = xor x shl x 13
+x = xor x shr x 7
+x = xor x shl x 17
+put seed 0 x
+ret rem shr x 11 most
+end
+
+fn add_number n ulong to void
+if ge n 100
+add_byte uchar add 48 rem div n 100 10
+end
+if ge n 10
+add_byte uchar add 48 rem div n 10 10
+end
+add_byte uchar add 48 rem n 10
+end
+
+fn value_at t f64 c ulong to f64
+camera_at t
+ret get camera_now c
+end
+
+fn is_read n ulong to void
+if not read_places get size 0
+stop_at n
+end
+end
+
+fn refuse s view uchar * line ulong which ulong to void
+begin
+add_text s
+good = read_places len s
+put refused 0 add get refused 0 1
+n = add 500 get refused 0
+check not good n
+check and eq get camera_facts 1 line eq get camera_facts 2 which n
+end
+
+text hand_a "# my first shot\r\n0    turn=0 tilt=20 distance=9 look=0,1,0\r\n\r\n2.5  turn=40 tilt=10 distance=5 look=1,0.5,0 lens=50\n4\tturn=60 tilt=8 distance=3   # closer\n"
+fn check_hand to void
+begin
+add_text hand_a
+is_read 1
+check and eq get camera_facts 0 3 eq get camera_facts 3 1 2
+check and eq value_at 0.0f64 0 0.0f64 eq value_at 0.0f64 2 9.0f64 3
+check and eq value_at 2.5f64 0 40.0f64 and eq value_at 2.5f64 2 5.0f64 eq value_at 2.5f64 6 50.0f64 4
+note What a line does not name carries on, and before the first line it is the project's own.
+check and eq value_at 4.0f64 6 50.0f64 and eq value_at 4.0f64 3 1.0f64 eq value_at 4.0f64 4 0.5f64 5
+check and eq value_at 0.0f64 6 21.0f64 eq value_at 99.0f64 0 60.0f64 6
+check eq camera_long 40 7
+note A gentle start and stop: after a tenth of the time far less than a tenth of the way.
+check and lt value_at 0.25f64 0 1.6f64 gt value_at 3.9f64 0 59.8f64 8
+end
+
+text hold_a "0 turn=10 distance=5\n1 turn=50\n2\n3 turn=20 distance=4\n4 turn=20 distance=8\n"
+fn check_hold to void
+begin
+add_text hold_a
+is_read 20
+for i ulong 101
+t = add 1.0f64 div f64 i 100.0f64
+check eq value_at t 0 50.0f64 21
+t = add 3.0f64 div f64 i 100.0f64
+check eq value_at t 0 20.0f64 22
+t = div f64 i 50.0f64
+check eq value_at t 2 5.0f64 23
+end
+end
+
+text cut_a "0 turn=0 distance=5\n2 turn=30\n2 cut turn=90 distance=2\n3 turn=100\n5 cut turn=-20\n6 straight turn=0\n"
+fn check_cut to void
+begin
+add_text cut_a
+is_read 30
+before = value_at 1.999999f64 0
+check and near before 30.0f64 0.0001f64 eq value_at 2.0f64 0 90.0f64 31
+check and eq value_at 1.999999f64 2 5.0f64 eq value_at 2.0f64 2 2.0f64 32
+note Before a cut that comes later the camera waits.
+check and eq value_at 3.0f64 0 100.0f64 and eq value_at 4.999999f64 0 100.0f64 eq value_at 5.0f64 0 -20.0f64 33
+check and near value_at 5.25f64 0 -15.0f64 0.000001f64 near value_at 5.5f64 0 -10.0f64 0.000001f64 34
+end
+
+text even_a "0 turn=0\n1 turn=10\n3 straight turn=50\n5 turn=70\n6 straight turn=60\n"
+text rush_a "0 turn=0\n1 straight turn=100\n5 turn=101\n6 straight turn=201\n"
+fn check_rush to void
+note A slow stretch between two fast ones does not run past its places.
+begin
+add_text rush_a
+is_read 50
+for i ulong 401
+v = value_at add 1.0f64 div f64 i 100.0f64 0
+check and ge v 100.0f64 le v 101.000000001f64 51
+end
+end
+
+fn check_even to void
+note Even speed on a straight stretch, and the smooth stretches beside it take over that speed.
+begin
+add_text even_a
+is_read 40
+for i ulong 21
+t = add 1.0f64 div f64 i 10.0f64
+check near value_at t 0 fma 20.0f64 sub t 1.0f64 10.0f64 0.000001f64 41
+end
+e = 0.00001f64
+v = div sub value_at 1.0f64 0 value_at sub 1.0f64 e 0 e
+check near v 20.0f64 0.01f64 42
+v = div sub value_at add 3.0f64 e 0 value_at 3.0f64 0 e
+check near v 20.0f64 0.01f64 43
+end
+
+fn random_path to ulong
+note Up to 12 places, half a second or more apart, some of them holding.
+begin
+n = add 2 chance 11
+t = ulong 0
+for k ulong n bound 12
+add_number t
+add_byte 32
+t = add t add 1 chance 9
+if or eq k 0 ne chance 4 0
+add_text cw_turn
+if eq chance 2 0
+add_byte 45
+end
+add_number chance 100
+add_byte 32
+end
+if ne chance 3 0
+add_text cw_distance
+add_number add 1 chance 90
+end
+add_byte 10
+end
+ret n
+end
+
+fn speed_beside t f64 c ulong side f64 to f64
+e = mul side 0.00001f64
+ret div sub value_at add t e c value_at t c e
+end
+
+fn check_place k ulong n ulong c ulong to void
+row = mul k PLACE
+t = get camera_places row
+v = get camera_places add add row c 1
+check eq value_at t c v 60
+left = 0.0f64
+if gt k 0
+left = speed_beside t c -1.0f64
+end
+right = 0.0f64
+if lt add k 1 n
+right = speed_beside t c 1.0f64
+end
+note The speed is the same on both sides, and nothing at the two ends.
+check near left right 0.05f64 61
+if eq add k 1 n
+ret
+end
+w = get camera_places add add add row PLACE c 1
+low = sub fmin v w 0.000000001f64
+high = add fmax v w 0.000000001f64
+step = div sub get camera_places add row PLACE t 40.0f64
+last = v
+for i ulong 40
+now = value_at fma step f64 i t c
+check and ge now low le now high 62
+note It never turns around on the way.
+check or and ge w v ge now sub last 0.000000001f64 and le w v le now add last 0.000000001f64 63
+last = now
+end
+end
+
+fn check_random to void
+for i ulong 3000
+n = random_path
+is_read 59
+check eq get camera_facts 0 n 58
+for k ulong n bound 12
+check_place k n 0
+check_place k n 2
+end
+end
+end
+
+fn check_order to void
+note The same time gives the same camera whatever was asked before it.
+n = random_path
+is_read 70
+seen = new f64 300 0.0f64
+for i ulong 300
+put seen i value_at div f64 i 30.0f64 0
+end
+for i ulong 300
+j = rem mul i 7 300
+check eq value_at div f64 j 30.0f64 0 get seen j 71
+end
+end
+
+text broken "0123456789.-,=# \n\ttiltturndistancelookcutstraightnaninf\r"
+fn check_broken to void
+note Files made of random letters are refused or read, and never stop the program.
+for i ulong 20000
+begin
+for j ulong chance 60 bound 60
+add_byte get broken chance len broken
+end
+good = read_places get size 0
+if good
+check gt get camera_facts 0 0 80
+v = value_at 1.0f64 1
+check eq v v 81
+else
+check and and ge get camera_facts 1 1 ge get camera_facts 2 1 le get camera_facts 2 15 82
+end
+end
+end
+
+text r_1 "turn=20\n"
+text r_2 "0 turn=1\nnext turn=2\n"
+text r_3 "0 turn=1\n2 turn=2\n1 turn=3\n"
+text r_4 "0 turn=1\n2 turn=2\n2 turn=3\n"
+text r_5 "0 turn=1\n1 trun=2\n"
+text r_6 "0 turn=1\n\n# a note\n1 turn=abc\n"
+text r_7 "0 turn=nan\n"
+text r_8 "0 turn=inf\n"
+text r_9 "0 distance=1e3\n"
+text r_10 "0 turn=\n"
+text r_11 "0 turn=-\n"
+text r_12 "0 turn=1.\n"
+text r_13 "0 turn=.5\n"
+text r_14 "0 turn=1.2.3\n"
+text r_15 "0 turn=+5\n"
+text r_16 "0 turn=99999999999999999999999999\n"
+text r_17 "0 turn=0.1234567\n"
+text r_18 "0 turn=5 turn=6\n"
+text r_19 "601 turn=5\n"
+text r_20 "-1 turn=5\n"
+text r_21 "0 look=1,2\n"
+text r_22 "0 look=1,2,3,4\n"
+text r_23 "0 look=1,,3\n"
+text r_24 "0 look=1, 2, 3\n"
+text r_25 "0 look=0,-1.5,0\n"
+text r_26 "0 turn=3601\n"
+text r_27 "0 tilt=86\n"
+text r_28 "0 tilt=-31\n"
+text r_29 "0 distance=0.4\n"
+text r_30 "0 distance=-3\n"
+text r_31 "0 lens=9\n"
+text r_32 "0 lens=301\n"
+text r_33 ""
+text r_34 "\n\n# only notes\n"
+text r_35 "0 cut straight\n"
+text r_36 "0 cuts\n"
+text r_37 "0 Turn=5\n"
+text r_38 "nan turn=5\n"
+text r_39 "0 turn 5\n"
+text r_40 "0 turn=5 5\n"
+text r_41 "0 look=9999999,0,0\n"
+text r_42 "1:30 turn=5\n"
+text r_43 "0 turn=1\n1 straight turn=2\n1 straight turn=3\n"
+text r_44 "0 turn=NaN(1)\n"
+fn check_refusals to void
+refuse r_1 1 1
+refuse r_2 2 1
+refuse r_3 3 2
+refuse r_4 3 2
+refuse r_5 2 3
+refuse r_6 4 4
+refuse r_7 1 4
+refuse r_8 1 4
+refuse r_9 1 4
+refuse r_10 1 4
+refuse r_11 1 4
+refuse r_12 1 4
+refuse r_13 1 4
+refuse r_14 1 4
+refuse r_15 1 4
+refuse r_16 1 4
+refuse r_17 1 4
+refuse r_18 1 6
+refuse r_19 1 7
+refuse r_20 1 7
+refuse r_21 1 8
+refuse r_22 1 8
+end
+
+fn check_more_refusals to void
+refuse r_23 1 4
+refuse r_24 1 8
+refuse r_25 1 10
+refuse r_26 1 11
+refuse r_27 1 12
+refuse r_28 1 12
+refuse r_29 1 13
+refuse r_30 1 13
+refuse r_31 1 14
+refuse r_32 1 14
+refuse part r_33 0 0 1 15
+refuse r_34 1 15
+refuse r_35 1 6
+refuse r_36 1 3
+refuse r_37 1 3
+refuse r_38 1 1
+refuse r_39 1 3
+refuse r_40 1 3
+refuse r_41 1 9
+refuse r_42 1 1
+refuse r_43 3 2
+refuse r_44 1 4
+begin
+add_text r_3
+put camera_text 3 uchar 0
+check and not read_places get size 0 eq get camera_facts 2 5 90
+put refused 0 add get refused 0 1
+check eq get refused 0 45 91
+end
+
+fn check_longest to void
+note The longest file, one short line after another. The table of places holds them all.
+begin
+for i ulong 12000
+add_byte 48
+add_byte 10
+end
+check and not read_places 24000 eq get camera_facts 1 2 95
+begin
+for i ulong 599
+add_number i
+add_byte 10
+end
+is_read 96
+check and eq get camera_facts 0 599 eq value_at 300.5f64 0 3.0f64 97
+end
+
+fn check_ready to void
+note Every ready-made move fits any length, moves, begins and ends still, and is met by its name.
+last = new f64 3 0.466666f64
+put last 1 4.0f64
+put last 2 599.0f64
+for m ulong 6
+for j ulong 3
+begin
+put camera_own 1 24.0f64
+ready_move add m 1 get last j 0.7f64 -0.2f64
+moved = 0.0f64
+for c ulong 7
+v = value_at 0.0f64 c
+w = value_at get last j c
+moved = add moved fabs sub v w
+half_way = value_at mul 0.5f64 get last j c
+check near half_way mul 0.5f64 add v w 0.000001f64 100
+check eq value_at 10000.0f64 c w 101
+end
+check gt moved 0.3f64 102
+camera_at 0.0f64
+check and ge get camera_now 1 2.0f64 and le get camera_now 1 85.0f64 gt get camera_now 2 0.0f64 103
+end
+end
+begin
+add_text mv_reveal
+check and eq move_named get size 0 6 eq move_named 5 0 104
+end
+
+fn main to int
+put seed 0 88172645463325252
+check_hand
+check_hold
+check_cut
+check_even
+check_rush
+check_random
+check_order
+check_broken
+check_refusals
+check_more_refusals
+check_longest
+check_ready
+r = write 1 camera_pass 0 len camera_pass
+ret 0
+end

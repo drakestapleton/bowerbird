@@ -1,5 +1,8 @@
 note SPDX-License-Identifier: MIT
 text menu_class "NSMenu"
+text metal_menu "Make it metal"
+text glass_menu "Make it clear glass"
+text glow_menu "Make it glow"
 text menu_item_class "NSMenuItem"
 text add_item "addItem:"
 text set_menu "setMainMenu:"
@@ -93,6 +96,8 @@ command_item files menu_meshes empty_label 122
 command_item files menu_export_scene empty_label 123
 command_item files usd_menu empty_label 172
 command_item files usd_motion_menu empty_label 173
+command_item files model_open_menu empty_label 340
+command_item files model_save_menu empty_label 341
 command_item files menu_arms empty_label 216
 command_item files menu_animated_arms empty_label 234
 ed = new_menu bar menu_edit
@@ -120,6 +125,9 @@ command_item meshes shape_button empty_label 164
 command_item meshes tool_title empty_label 103
 command_item meshes axes_title empty_label 184
 command_item meshes menu_clip empty_label 196
+command_item meshes metal_menu empty_label 330
+command_item meshes glass_menu empty_label 331
+command_item meshes glow_menu empty_label 332
 put ui 52 meshes
 movies = new_menu bar video_menu
 command_item movies video_open_menu shortcut_open_video 257
@@ -129,6 +137,8 @@ command_item movies trim_start_name empty_label 262
 command_item movies trim_end_name empty_label 263
 command_item movies delete_clip_name empty_label 264
 command_item movies add_part_menu empty_label 307
+command_item movies add_faded_menu empty_label 318
+command_item movies fade_ends_menu empty_label 319
 command_item movies add_sound_menu empty_label 308
 command_item movies add_titles_menu empty_label 309
 command_item movies video_back_menu empty_label 256
@@ -146,8 +156,11 @@ command_item made create_sky_menu empty_label 301
 command_item made open_sky_menu empty_label 304
 command_item made create_upright_menu empty_label 306
 command_item made create_wide_menu empty_label 305
+move_menu made
 command_item made create_scene_menu empty_label 311
 command_item made create_voice_menu empty_label 310
+command_item made create_music_menu empty_label 345
+command_item made create_effect_menu empty_label 346
 command_item made create_words_menu empty_label 302
 command_item made create_stop_menu empty_label 303
 set1 get ui 0 set_menu bar

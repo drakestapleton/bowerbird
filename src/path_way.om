@@ -1,0 +1,94 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note ---- Is the way to a light free? ----
+note Glass lets a part through, so the answer is three numbers in pt_pass: the part of red, green and blue that arrives.
+global pt_pass f32 3
+
+fn through_glass t uint to void
+note One wall of glass, taken straight. The bend is left out: docs/PATH.md says what that costs.
+  e = mul 9 ulong t
+  x1 = sub get pt_corner add e 3 get pt_corner e
+  y1 = sub get pt_corner add e 4 get pt_corner add e 1
+  z1 = sub get pt_corner add e 5 get pt_corner add e 2
+  x2 = sub get pt_corner add e 6 get pt_corner e
+  y2 = sub get pt_corner add e 7 get pt_corner add e 1
+  z2 = sub get pt_corner add e 8 get pt_corner add e 2
+  nx = sub mul y1 z2 mul z1 y2
+  ny = sub mul z1 x2 mul x1 z2
+  nz = sub mul x1 y2 mul y1 x2
+  c = fma nx get pt_ray 3 fma ny get pt_ray 4 mul nz get pt_ray 5
+  back = gt c 0.0f32
+  c = div fabs c fsqrt fmax 1.0e-30f32 fma nx nx fma ny ny mul nz nz
+  keep = sub 1.0f32 fifth32 c
+  keep = mul 0.96f32 keep
+  p = add mul PM ulong get pt_owner ulong t PM_TAKES
+  for k ulong 3 unroll
+    a = keep
+    if back
+      note Coming out: the way inside took its share of the color. Half a unit stands for its length.
+      a = mul a two_to mul -0.72f32 get pt_made add p k
+    end
+    put pt_pass k mul a get pt_pass k
+  end
+end
+
+fn leaf_in_way code uint to bool
+  b = ulong xor code PT_LEAF
+  place = b
+  if ne get pt_size 1 0
+    leaf_in_time b
+    place = 0
+  end
+  m = four_hits place
+  if eq m 0
+    ret false
+  end
+  if eq get pt_glass 0 0
+    ret true
+  end
+  while ne m 0 bound 4
+    j = ctz m
+    m = and m sub m 1
+    t = get pt_ids add mul b 4 j
+    if eq get pt_made add mul PM ulong get pt_owner ulong t PM_GLASS 0.0f32
+      ret true
+    end
+    through_glass t
+  end
+  ret false
+end
+
+note Follow pt_ray for the length pt_ray 7. True when something solid is in the way.
+fn way_blocked to bool
+  aim_ray
+  put pt_hit 0 get pt_ray 7
+  put pt_met 1 add get pt_met 1 1
+  if eq get pt_size 0 0
+    ret false
+  end
+  sp = ulong 1
+  put pt_stack 0 uint 0
+  opened = ulong 0
+  while gt sp 0 bound 4294967295
+    sp = sub sp 1
+    code = get pt_stack sp
+    if ge code PT_LEAF
+      if leaf_in_way code
+        put pt_met 2 add get pt_met 2 opened
+        ret true
+      end
+      continue
+    end
+    opened = add opened 1
+    m = four_boxes ulong code
+    base = mul ulong code 4
+    while ne m 0 bound 4
+      j = ctz m
+      m = and m sub m 1
+      put pt_stack sp get pt_child add base j
+      sp = add sp 1
+    end
+  end
+  put pt_met 2 add get pt_met 2 opened
+  ret false
+end

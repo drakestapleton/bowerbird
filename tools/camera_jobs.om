@@ -1,0 +1,205 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note camera= for bowerbird shot, and bowerbird camera, which writes down where a project's camera stands.
+note 0 letters of camera_text to hand on, 0 for a shot without camera=. 1 turn= was given, 2 seconds= was given, 3 it is a ready-made move
+global camera_job ulong 4
+text c_camera "camera"
+text o_camera "camera="
+text e_both "bowerbird: use camera= or turn=, not both. A camera file has its own turn=.\n"
+text e_twice "bowerbird: camera= can be there once, followed by a file or a ready-made move.\n"
+text e_no_moves "bowerbird: no camera file with that name can be read, and no ready-made move is called that. The moves are push-in, pull-out, rise, orbit, slide and reveal.\n"
+text e_long_moves "bowerbird: that camera file is too long. It can have up to 24000 letters.\n"
+text e_line "bowerbird: the camera file, line "
+text w_painter "bowerbird-still"
+text e_scene_file "bowerbird: could not open that project.\n"
+text m_1 ": begin with the second, a number like 0 or 2.5.\n"
+text m_2 ": its second must be later than the line before. Only a line with cut may have the same second.\n"
+text m_3 ": a word I do not know. Use turn= tilt= distance= look= lens= straight or cut.\n"
+text m_4 ": that is not a plain number. Write 5, -12 or 2.75.\n"
+text m_5 ": this is not a plain text file.\n"
+text m_6 ": the same thing is said twice.\n"
+text m_7 ": a second is from 0 to 600.\n"
+text m_8 ": look= takes three numbers with commas and no spaces, like look=0,1,0.\n"
+text m_9 ": look= is too far away.\n"
+text m_10 ": the height in look=, its second number, must be -1 or more. The floor is at -1.\n"
+text m_11 ": turn= is from -3600 to 3600 degrees.\n"
+text m_12 ": tilt= is from -30 to 85 degrees.\n"
+text m_13 ": distance= is from 0.5 to 1000000.\n"
+text m_14 ": lens= is from 10 to 300.\n"
+text m_15 ": there is no camera in this file. A line looks like: 0 turn=20 tilt=15 distance=6\n"
+
+fn say_late which ulong to void
+  if eq which 9
+    say m_9
+  end
+  if eq which 10
+    say m_10
+  end
+  if eq which 11
+    say m_11
+  end
+  if eq which 12
+    say m_12
+  end
+  if eq which 13
+    say m_13
+  end
+  if eq which 14
+    say m_14
+  end
+  if eq which 15
+    say m_15
+  end
+end
+
+fn say_mistake line ulong which ulong to void
+  put cnt 11 0
+  arg_bytes e_line len e_line
+  text_num line
+  r = write 2 cmd 0 get cnt 11
+  if eq which 1
+    say m_1
+  end
+  if eq which 2
+    say m_2
+  end
+  if eq which 3
+    say m_3
+  end
+  if eq which 4
+    say m_4
+  end
+  if eq which 5
+    say m_5
+  end
+  if eq which 6
+    say m_6
+  end
+  if eq which 7
+    say m_7
+  end
+  if eq which 8
+    say m_8
+  end
+  say_late which
+end
+
+fn camera_file n ulong to int
+note Read the file named in words, after the first word camera=, and refuse it when a line is wrong.
+  skip = len o_camera
+  fd = fopen words skip sub n skip 0 0
+  if lt fd 0
+    say e_no_moves
+    ret 44
+  end
+  m = ulong 0
+  bad = false
+  while lt m len camera_text bound 24002
+    r = read int fd camera_text m sub len camera_text m
+    if le r 0
+      bad = lt r 0
+      break
+    end
+    m = add m ulong r
+  end
+  z = fclose int fd
+  if bad
+    say e_no_moves
+    ret 44
+  end
+  if gt m CAMERA_LETTERS
+    say e_long_moves
+    ret 44
+  end
+  if not read_places m
+    say_mistake get camera_facts 1 get camera_facts 2
+    ret 44
+  end
+  put camera_job 0 m
+  ret 0
+end
+
+fn camera_ask k ulong to int
+note -1 when argument k is not about the camera, 0 when it is understood, or the exit code.
+  if not read_arg k 6
+    ret -1
+  end
+  n = get cnt 6
+  if not same_first words n o_camera
+    ret -1
+  end
+  skip = len o_camera
+  if or eq n skip ne get camera_job 0 0
+    say e_twice
+    ret 2
+  end
+  m = sub n skip
+  for i ulong m bound 4096
+    put camera_text i get words add skip i
+  end
+  if ne move_named m 0
+    put camera_job 0 m
+    put camera_job 3 1
+    ret 0
+  end
+  bad = camera_file n
+  if eq bad 0
+    note_input k skip n
+  end
+  ret bad
+end
+
+fn camera_settle tenths ulong to ulong
+note How long the film is, in tenths of a second: as asked, or up to the last line of the camera file. 0 when the request is not valid.
+  if eq get camera_job 0 0
+    ret tenths
+  end
+  if ne get camera_job 1 0
+    say e_both
+    ret 0
+  end
+  if or ne get camera_job 2 0 ne get camera_job 3 0
+    ret tenths
+  end
+  v = camera_long
+  if eq v 0
+    ret tenths
+  end
+  if lt v 5
+    ret 5
+  end
+  ret v
+end
+
+fn camera_arg to void
+note Every bowerbird-still gets the same text, so a file that is changed while the film is drawn changes nothing.
+  if ne get camera_job 0 0
+    arg_start get camera_job 0
+    arg_bytes camera_text get camera_job 0
+  end
+end
+
+fn camera_show to int
+note bowerbird camera PROJECT.omscene: the project's own camera as the first line of a camera file.
+  if ne argcnt 3
+    say e_args
+    ret 2
+  end
+  if not read_arg 2 6
+    say e_args
+    ret 2
+  end
+  pid = fork
+  if eq pid 0
+    program_at selfp get cnt 4 w_painter
+    arg dash
+    arg_start get cnt 6
+    arg_bytes words get cnt 6
+    become
+  end
+  if ne finished pid 0
+    say e_scene_file
+    ret 40
+  end
+  ret 0
+end

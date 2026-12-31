@@ -21,6 +21,10 @@ text ext_mp3 "mp3"
 text ext_m4a "m4a"
 text ext_words "srt"
 text ext_project "omscene"
+text model_ext "glb"
+text model_ext_more "gltf"
+text model_file "Scene.glb"
+text check_model "/bowerbird-out/Scene.glb"
 text changed_undo "Undid the last edit."
 text changed_redo "Restored the edit."
 text nothing_undo "No earlier edit."
@@ -121,6 +125,9 @@ text percentage "%    Edit the scene or click Cancel render to stop."
 
 fn choose_file tag ulong to ulong
 if eq get checks 0 1
+if or eq tag 340 eq tag 341
+ret home_path check_model
+end
 if eq tag 257
 ret home_path check_clip
 end
@@ -223,6 +230,10 @@ end
 if eq tag 257
 ext = ns ext_video
 end
+if or eq tag 340 eq tag 341
+ext = ns model_ext
+name = ns model_file
+end
 if or eq tag 280 eq tag 307
 ext = ns ext_png
 end
@@ -241,7 +252,7 @@ ext = ns ext_video
 name = send1 send0 send0 source_path last_part path_stem append_string ns edit_suffix
 end
 p = ulong 0
-if or or armature_file tag and ge tag 307 le tag 309 or or eq tag 122 or eq tag 257 eq tag 280 or eq tag 76 and ge tag 28 le tag 30
+if or or or eq tag 340 armature_file tag and ge tag 307 le tag 309 or or eq tag 122 or eq tag 257 eq tag 280 or eq tag 76 and ge tag 28 le tag 30
 p = send0 cls ns_open open_panel
 else
 p = send0 cls ns_save save_panel
@@ -256,6 +267,9 @@ allowed = send1 allowed array_more ns ext_video
 end
 if eq tag 308
 allowed = send1 send1 send1 allowed array_more ns ext_mp3 array_more ns ext_m4a array_more ns ext_video
+end
+if eq tag 340
+allowed = send1 allowed array_more ns model_ext_more
 end
 set1 p file_types allowed
 if eq get checks 0 2

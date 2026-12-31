@@ -102,6 +102,14 @@ mk_spot mul s x sub add y h mul sl x
 mk_cut d 0.012f64
 end
 
+fn sc_window_ink to ulong
+note In the evening somebody is at home.
+if and ne get making_it 7 0 and ne get making_it 6 MADE_PLAIN ne get making_glow 0 0.0f64
+ret 0xffc46b
+end
+ret 0x8fd0e6
+end
+
 fn thing_house to void
 sc_piece w_walls 0xf2e4c6 0.06f64 or MAIN FLAT
 mk_block 0.0f64 0.0f64 0.0f64 1.15f64 0.62f64 0.86f64
@@ -114,7 +122,10 @@ mk_box 0.09f64 0.05f64 1.09f64 0.012f64
 sc_piece w_door 0x3f7f8c 0.25f64 FLAT
 mk_block -0.24f64 0.03f64 0.437f64 0.24f64 0.42f64 0.035f64
 mk_block 0.24f64 0.0f64 0.0f64 0.01f64 0.01f64 0.01f64
-sc_piece w_windows 0x8fd0e6 0.8f64 FLAT
+sc_piece w_windows sc_window_ink 0.8f64 FLAT
+if ne get making_it 7 0
+sc_shines 1.3f64
+end
 sc_window 0.25f64 0.33f64 0.432f64 0.28f64 0.26f64
 sc_window 0.0f64 0.79f64 0.428f64 0.17f64 0.17f64
 mk_home 0.578f64 0.34f64 0.02f64
@@ -197,6 +208,7 @@ mk_edge 0.165f64 1.835f64
 mk_edge 0.165f64 2.16f64
 mk_ring 0.0f64 2.16f64
 mk_spin 24
+sc_shines 9.0f64
 sc_piece w_stone 0x8d8780 0.08f64 0
 mk_taper 0.42f64 0.36f64 0.0f64 0.12f64 32
 sc_piece w_door 0x5b3a26 0.15f64 FLAT
@@ -431,6 +443,7 @@ mk_edge 0.062f64 1.15f64
 mk_ring 0.115f64 1.40f64
 mk_ring 0.0f64 1.40f64
 mk_spin 20
+sc_shines 7.0f64
 end
 
 fn thing_sign to void
@@ -515,10 +528,12 @@ mk_hinge 0.0f64 0.07f64 0.0f64 MOVE_FLAME 1.0f64
 sc_fire_tongue 0.0f64 0.0f64 0.125f64 0.46f64
 sc_fire_tongue 0.10f64 0.03f64 0.075f64 0.28f64
 sc_fire_tongue -0.09f64 0.05f64 0.08f64 0.32f64
+sc_shines 9.0f64
 sc_piece w_inner_flames 0xffd84a 0.1f64 0
 mk_hinge 0.0f64 0.07f64 0.0f64 MOVE_FLAME -1.0f64
 sc_fire_tongue 0.02f64 0.105f64 0.062f64 0.23f64
 sc_fire_tongue -0.07f64 0.12f64 0.038f64 0.14f64
+sc_shines 12.0f64
 sc_piece w_stones 0x8d8881 0.08f64 FLAT
 for j ulong 10
 a = mul f64 j 0.6283f64
@@ -790,6 +805,7 @@ mk_ring 0.085f64 0.14f64
 mk_ring 0.105f64 0.20f64
 mk_ring 0.0f64 0.23f64
 mk_spin 18
+sc_shines 12.0f64
 end
 
 fn thing_plane to void
@@ -1029,9 +1045,11 @@ mk_edge 0.098f64 0.475f64
 mk_edge 0.170f64 0.275f64
 mk_ring 0.178f64 0.275f64
 mk_spin 32
+sc_shines 1.1f64
 sc_piece w_lamp 0xfff6cf 0.3f64 0
 mk_home 0.0f64 0.345f64 0.0f64
 mk_ball 0.045f64 0.055f64 0.045f64
+sc_shines 26.0f64
 sc_piece w_edges 0xc98f3a 0.4f64 0
 mk_home 0.0f64 0.277f64 0.0f64
 mk_hoop 0.176f64 0.007f64
@@ -1166,6 +1184,7 @@ mk_ring 0.008f64 0.030f64
 mk_ring 0.0f64 0.050f64
 mk_spin 10
 end
+sc_shines 20.0f64
 sc_piece w_plate 0xe9eef2 0.6f64 0
 mk_ring 0.0f64 0.0f64
 mk_edge 0.18f64 0.0f64

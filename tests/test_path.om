@@ -1,0 +1,448 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The realistic look against answers that can be worked out by hand. The exit code tells which check failed.
+text t_even "PASS a white object in even white light cannot be seen, worst difference in millionths: "
+text t_lamp "PASS a matte plate under a glowing ball, in millionths, measured and worked out: "
+text t_shade "PASS a matte plate under a dark ball in even light, in millionths, measured and worked out: "
+text t_patch "PASS a bright patch overhead lights the plate, in millionths, measured and worked out, and a ball in the way leaves: "
+text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
+text t_fresnel "PASS the light that glass gives back at 0, 45, 80 and 89 degrees and from inside, worst difference in millionths: "
+text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
+text t_clean "PASS no sample is negative or no number: "
+global shown uchar 64
+
+fn show v f64 to void
+  n = ulong fma v 1000000.0f64 0.5f64
+  p = ulong 40
+  put shown p uchar 32
+  while true bound 21
+    p = sub p 1
+    put shown p uchar add 48 rem n 10
+    n = div n 10
+    if eq n 0
+      break
+    end
+  end
+  z = write 1 shown p sub 41 p
+end
+
+fn line_end to void
+  put shown 0 uchar 10
+  z = write 1 shown 0 1
+end
+
+note Only the object i stays, at height y, as large as size.
+fn alone i ulong y f64 size f64 to void
+  for j ulong slot_count bound 100
+    if ne j i
+      put kind j EMPTY
+    end
+  end
+  put tx mul i 5 0.0f64
+  put tx add mul i 5 1 y
+  put tx add mul i 5 2 0.0f64
+  put tx add mul i 5 3 size
+  put tx add mul i 5 4 0.0f64
+end
+
+fn start_scene light ulong high ulong to bool
+note The higher the picture, the rounder the balls are made.
+  put pk_ready 1 light
+  rebuild
+  if not real_ready 64 high
+    ret false
+  end
+  note No limit on bright samples, long paths, and no stage.
+  put pc_rule 0 200.0f32
+  put pc_rule 1 0.0f32
+  put pc_rule 2 1.0f32
+  ret true
+end
+
+fn aim px f32 py f32 pz f32 x f32 y f32 z f32 to void
+  l = div 1.0f32 fsqrt fma x x fma y y mul z z
+  put pt_ray 0 px
+  put pt_ray 1 py
+  put pt_ray 2 pz
+  put pt_ray 3 mul l x
+  put pt_ray 4 mul l y
+  put pt_ray 5 mul l z
+  put pt_ray 6 0.0f32
+  put pt_ray 7 PT_BIG
+end
+
+note The mean of n paths that all start with the same ray.
+fn mean_light px f32 py f32 pz f32 x f32 y f32 z f32 n ulong key ulong to f64
+  s = 0.0f64
+  seed_pixel key 5 0
+  for k ulong n bound 4194304
+    seed_sample k
+    aim px py pz x y z
+    follow_path
+    s = add s f64 get ps PS_L
+  end
+  ret div s f64 n
+end
+
+fn made i ulong color f32 to void
+  made_color i color color color
+end
+
+fn even_case to f64
+note Rays at a white ball, from its middle to its rim. What comes back has to be the light itself.
+  worst = 0.0f64
+  for k ulong 5
+    a = mean_light mul 0.22f32 f32 k 0.05f32 4.0f32 0.0f32 0.0f32 -1.0f32 4096 k
+    worst = fmax worst fabs sub a 1.0f64
+  end
+  ret worst
+end
+
+fn even_light to int
+  reset_scene
+  alone 1 0.0f64 1.0f64
+  if not start_scene 1 64
+    ret 10
+  end
+  p = PM
+  worst = 0.0f64
+  for k ulong 6
+    made 1 1.0f32
+    surface_is 1 0.0f32 0.6f32 0.0f32 0.1f32
+    if eq k 1
+      surface_is 1 0.0f32 0.4f32 1.0f32 0.07f32
+    end
+    if eq k 2
+      surface_is 1 1.0f32 0.1f32 0.0f32 0.1f32
+    end
+    if eq k 3
+      surface_is 1 1.0f32 0.5f32 0.0f32 0.1f32
+    end
+    if ge k 4
+      put pt_glass 0 1
+      put pt_made add p PM_GLASS 1.0f32
+      surface_is 1 0.0f32 0.0f32 0.0f32 0.1f32
+    end
+    if eq k 5
+      surface_is 1 0.0f32 0.3f32 0.0f32 0.1f32
+    end
+    d = even_case
+    most = 0.012f64
+    if ge k 4
+      most = 0.001f64
+    end
+    show d
+    if gt d most
+      ret int add 11 k
+    end
+    worst = fmax worst d
+  end
+  ret 0
+end
+
+note A cube whose top is at -1 and a ball above it. The plate is matte: glass number 1 mirrors nothing straight on.
+fn plate_scene light ulong glow f32 aside f64 to bool
+  reset_scene
+  put kind 2 EMPTY
+  s = 2.0f64
+  put tx 0 0.0f64
+  put tx 1 sub -1.0f64 mul 0.84f64 s
+  put tx 2 0.0f64
+  put tx 3 s
+  put tx 4 0.0f64
+  put tx 5 aside
+  put tx 6 1.0f64
+  put tx 7 0.0f64
+  put tx 8 1.0f64
+  put tx 9 0.0f64
+  c = set_finish 1 FINISH_GLOW 1.0f64
+  set_surface 1 1.0f64 1.0f64 1.0f64 0.2f64
+  put finish 1 FINISH_GLOW
+  put finish_amount 1 f64 glow
+  if not start_scene light 2048
+    ret false
+  end
+  made 0 0.5f32
+  surface_is 0 0.0f32 0.02f32 0.0f32 0.1f32
+  put pt_made PM_BEND 1.0f32
+  ret true
+end
+
+note The ball has radius 0.9 and its middle is 2 above the plate, so it fills (0.9/2)^2 of the light that a matte plate weighs.
+fn plate_answers to int
+  if not plate_scene 2 4.0f32 0.0f64
+    ret 20
+  end
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 1
+  z = write 1 t_lamp 0 len t_lamp
+  show a
+  b = 0.405f64
+  show b
+  line_end
+  if gt fabs sub a b 0.003f64
+    ret 21
+  end
+  if not plate_scene 1 0.000001f32 0.0f64
+    ret 22
+  end
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 2
+  z = write 1 t_shade 0 len t_shade
+  show a
+  b = 0.39875f64
+  show b
+  line_end
+  if gt fabs sub a b 0.003f64
+    ret 23
+  end
+  ret patch_answers
+end
+
+note Light 10 from every direction higher than h = 125/128 gives a matte plate of 0.5 the brightness 10 * 0.5 * (1 - h * h).
+fn patch_answers to int
+  if not plate_scene 3 0.000001f32 5.0f64
+    ret 24
+  end
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 3
+  z = write 1 t_patch 0 len t_patch
+  show a
+  b = 0.231628f64
+  show b
+  if gt fabs sub a b 0.002f64
+    ret 25
+  end
+  if not plate_scene 3 0.000001f32 0.0f64
+    ret 26
+  end
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 4
+  show a
+  line_end
+  if gt a 0.00001f64
+    ret 27
+  end
+  ret 0
+end
+
+note What glass gives back, in the form with sines and tangents, which the renderer does not use. a is the angle, n the glass.
+fn gives_back a f64 n f64 to f64
+  if lt a 0.000001f64
+    r = div sub n 1.0f64 add n 1.0f64
+    ret mul r r
+  end
+  s = div fsin a n
+  t = fatan2 s fsqrt sub 1.0f64 mul s s
+  r = div fsin sub a t fsin add a t
+  q = div mul fsin sub a t fcos add a t mul fcos sub a t fsin add a t
+  ret mul 0.5f64 fma r r mul q q
+end
+
+fn glass_answers to int
+  reset_scene
+  alone 0 0.0f64 1.0f64
+  c = set_finish 0 FINISH_GLASS 1.0f64
+  if not start_scene 1 64
+    ret 30
+  end
+  note The cube is 1.68 thick. A ray from above at 0, 30 and 60 degrees goes in and comes out at the bottom.
+  worst = 0.0f64
+  for k ulong 3
+    a = mul f64 k 0.52359877559829887f64
+    x = f32 fsin a
+    y = f32 neg fcos a
+    note Take the first way on which no light turned back.
+    found = false
+    seed_pixel 3 k 0
+    for s ulong 64
+      seed_sample s
+      aim sub mul 3.0f32 neg x 0.7f32 fma 3.0f32 neg y 0.84f32 0.1f32 x y 0.0f32
+      set3 PS_T 1.0f32 1.0f32 1.0f32
+      put pc_guide 7 1.0f32
+      l = one_bounce 0 0.0f32 true
+      l = one_bounce 1 l true
+      if lt get pt_ray 1 -0.83f32
+        found = true
+        break
+      end
+    end
+    if not found
+      ret 31
+    end
+    t = fatan2 div fsin a 1.5f64 fsqrt sub 1.0f64 div mul fsin a fsin a 2.25f64
+    aside = mul 1.68f64 div fsin t fcos t
+    worst = fmax worst fabs sub add f64 get pt_ray 0 0.7f64 aside
+    worst = fmax worst fabs sub f64 get pt_ray 3 fsin a
+    worst = fmax worst fabs add f64 get pt_ray 4 fcos a
+  end
+  z = write 1 t_snell 0 len t_snell
+  show worst
+  line_end
+  if gt worst 0.0003f64
+    ret 32
+  end
+  worst = 0.0f64
+  for k ulong 4
+    a = 0.0f64
+    if eq k 1
+      a = 0.78539816339744831f64
+    end
+    if eq k 2
+      a = 1.3962634015954636f64
+    end
+    if eq k 3
+      a = 1.5533430342749532f64
+    end
+    note Add up how much of many rays turns back at the top of the cube.
+    n = 0.0f64
+    x = f32 fsin a
+    y = f32 neg fcos a
+    seed_pixel 4 k 0
+    for s ulong 16384
+      seed_sample s
+      aim mul 0.5f32 neg x fma 0.5f32 neg y 0.84f32 0.1f32 x y 0.0f32
+      put pc_guide 7 1.0f32
+      set3 PS_T 1.0f32 1.0f32 1.0f32
+      l = one_bounce 0 0.0f32 true
+      if gt get pt_ray 4 0.0f32
+        n = add n f64 get ps PS_T
+      end
+    end
+    worst = fmax worst fabs sub div n 16384.0f64 gives_back a 1.5f64
+  end
+  note From inside, all the light turns back beyond 41.8 degrees, and none is lost before.
+  if or lt f64 glass_gives 0.744f32 0.66666667f32 1.0f64 ge f64 glass_gives 0.747f32 0.66666667f32 1.0f64
+    ret 33
+  end
+  z = write 1 t_fresnel 0 len t_fresnel
+  show worst
+  line_end
+  if gt worst 0.004f64
+    ret 34
+  end
+  ret 0
+end
+
+note The typical error of one picture of 32 by 32 pixels against another one that had many more samples.
+global truth f64 1024
+fn picture_error n ulong moment ulong keep bool to f64
+  s = 0.0f64
+  for j ulong 1024
+    x = and j 31
+    y = shr j 5
+    l = 0.0f64
+    seed_pixel x y moment
+    for k ulong n bound 65536
+      seed_sample k
+      camera_ray x y 32 32
+      follow_path
+      l = add l f64 bright32 get ps PS_L get ps add PS_L 1 get ps add PS_L 2
+    end
+    l = div l f64 n
+    if keep
+      put truth j l
+    end
+    d = sub l get truth j
+    s = fma d d s
+  end
+  ret fsqrt div s 1024.0f64
+end
+
+fn noise_falls to int
+  put pc_rule 2 0.0f32
+  z = picture_error 4096 9 true
+  a = picture_error 16 1 false
+  b = picture_error 256 2 false
+  z2 = write 1 t_noise 0 len t_noise
+  show a
+  show b
+  line_end
+  note Sixteen times the samples: a quarter of the noise by pure chance, and less when the samples are spread well.
+  r = div a fmax b 0.000000001f64
+  if or lt r 3.3f64 gt r 17.0f64
+    ret 41
+  end
+  ret 0
+end
+
+fn every_surface to int
+note All kinds of surface at once, from many sides, every sample looked at before anything is made of it.
+  n = ulong 0
+  put pc_rule 0 14.0f32
+  for turn ulong 6
+    put camera 0 f64 mul turn 60
+    put camera 1 f64 mul turn 14
+    aim_view 0.0f32
+    for j ulong 4096
+      seed_pixel and j 63 shr j 6 turn
+      for k ulong 4
+        seed_sample k
+        camera_ray and j 63 shr j 6 64 64
+        follow_path
+        for c ulong 8
+          v = get pc_guide c
+          if lt c 3
+            v = get ps add PS_L c
+          end
+          low = 0.0f32
+          if ge c 3
+            low = -1.001f32
+          end
+          if not and ge v low lt v 1.0e30f32
+            ret 51
+          end
+        end
+        n = add n 1
+      end
+    end
+  end
+  z = write 1 t_clean 0 len t_clean
+  show div f64 n 1000000.0f64
+  line_end
+  ret 0
+end
+
+fn mixed_scene to bool
+  reset_scene
+  r = reserve_slots 8
+  create_object 3 1 0.1f64 -0.4f64 1.7f64 0.6f64 5
+  create_object 4 1 -0.6f64 0.9f64 0.2f64 0.5f64 4
+  create_object 5 0 1.8f64 0.95f64 -0.9f64 0.5f64 6
+  create_object 6 1 -2.3f64 -0.6f64 1.4f64 0.4f64 0
+  a = set_finish 3 FINISH_GLASS 1.0f64
+  b = set_finish 5 FINISH_GLASS 0.4f64
+  c = set_finish 6 FINISH_GLOW 8.0f64
+  put aa 0 ulong 0
+  put viewport 0 64.0f64
+  put viewport 1 64.0f64
+  if not start_scene 0 64
+    ret false
+  end
+  put pc_rule 2 0.0f32
+  aim_view 0.0f32
+  ret true
+end
+
+fn main to int
+  plain_look
+  z = write 1 t_even 0 len t_even
+  r = even_light
+  line_end
+  if ne r 0
+    ret r
+  end
+  r = plate_answers
+  if ne r 0
+    ret r
+  end
+  r = glass_answers
+  if ne r 0
+    ret r
+  end
+  if not mixed_scene
+    ret 40
+  end
+  r = noise_falls
+  if ne r 0
+    ret r
+  end
+  ret every_surface
+end

@@ -1,0 +1,286 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note How a surface gives light back: a matte body, a metal or glossy layer over it, and a lacquer on top. No layer gives back more than it takes.
+note Directions here are measured from the surface: the third number is the height above it.
+note The state of one path. Every name is the first of three numbers unless it says one.
+const PS_T ulong 0
+const PS_L ulong 3
+const PS_N ulong 6
+const PS_G ulong 9
+const PS_P ulong 12
+const PS_W ulong 15
+const PS_X ulong 18
+const PS_Y ulong 21
+const PS_OUT ulong 24
+const PS_IN ulong 27
+const PS_F ulong 30
+note One number: the chance of the direction in PS_IN.
+const PS_CHANCE ulong 33
+const PS_H ulong 34
+global ps f32 40
+note The surface at hand: color 0, metal 3, roughness squared 4, coat 5, coat roughness squared 6, color straight on 7,
+note what the layer lost and gets back 10, the same for the coat 11, light the coat takes 12, share of the body 13,
+note chances: coat 14, layer 15, body 16. 17 what a surface that is no metal mirrors straight on.
+global pf f32 20
+
+fn set3 p ulong a f32 b f32 c f32 to void inline
+  put ps p a
+  put ps add p 1 b
+  put ps add p 2 c
+end
+
+fn dot3 p ulong q ulong to f32 inline
+  ret fma get ps p get ps q fma get ps add p 1 get ps add q 1 mul get ps add p 2 get ps add q 2
+end
+
+fn unit3 p ulong to void
+  s = dot3 p p
+  if gt s 0.0f32
+    s = div 1.0f32 fsqrt s
+    set3 p mul s get ps p mul s get ps add p 1 mul s get ps add p 2
+  end
+end
+
+note Two directions along the surface, square to PS_N and to each other (Duff and others).
+fn along_surface to void
+  x = get ps PS_N
+  y = get ps add PS_N 1
+  z = get ps add PS_N 2
+  s = 1.0f32
+  if lt z 0.0f32
+    s = -1.0f32
+  end
+  a = div -1.0f32 add s z
+  b = mul mul x y a
+  set3 PS_X fma mul s x mul x a 1.0f32 mul s b mul neg s x
+  set3 PS_Y b fma mul y y a s neg y
+end
+
+fn to_surface p ulong q ulong to void
+  set3 q dot3 p PS_X dot3 p PS_Y dot3 p PS_N
+end
+
+fn from_surface p ulong q ulong to void
+  a = get ps p
+  b = get ps add p 1
+  c = get ps add p 2
+  x = fma a get ps PS_X fma b get ps PS_Y mul c get ps PS_N
+  y = fma a get ps add PS_X 1 fma b get ps add PS_Y 1 mul c get ps add PS_N 1
+  z = fma a get ps add PS_X 2 fma b get ps add PS_Y 2 mul c get ps add PS_N 2
+  set3 q x y z
+end
+
+note ---- The rough mirror: many tiny mirrors that lean every way (GGX, Smith) ----
+fn fifth32 x f32 to f32
+  a = fmax 0.0f32 sub 1.0f32 x
+  b = mul a a
+  ret mul a mul b b
+end
+
+fn lean32 z f32 a2 f32 to f32
+  ret fsqrt fma sub 1.0f32 a2 mul z z a2
+end
+
+note Choose a tiny mirror that the viewer can see (Dupuy and Benyoub). It goes into PS_H.
+fn pick_mirror rough f32 u f32 v f32 to void
+  x = mul rough get ps PS_OUT
+  y = mul rough get ps add PS_OUT 1
+  z = get ps add PS_OUT 2
+  l = div 1.0f32 fsqrt fmax 1.0e-20f32 fma x x fma y y mul z z
+  x = mul x l
+  y = mul y l
+  z = mul z l
+  h = sub mul sub 1.0f32 v add 1.0f32 z z
+  r = fsqrt fmax 0.0f32 sub 1.0f32 mul h h
+  turn_of u
+  set3 PS_H mul rough fma r get pr_turn 0 x mul rough fma r get pr_turn 1 y fmax 1.0e-7f32 add h z
+  unit3 PS_H
+end
+
+note How much light goes from PS_IN to PS_OUT by a rough mirror that takes nothing, times the height of PS_IN. The chance goes into pr_lobe.
+global pr_lobe f32 1
+fn mirror_value rough f32 to f32
+  a2 = mul rough rough
+  x = get ps PS_H
+  y = get ps add PS_H 1
+  z = get ps add PS_H 2
+  d = fma z z div fma x x mul y y a2
+  d = div OVER_PI mul a2 mul d d
+  o = get ps add PS_OUT 2
+  i = get ps add PS_IN 2
+  a = lean32 o a2
+  put pr_lobe 0 div mul 0.5f32 d add o a
+  ret div mul mul 0.5f32 d i fma o lean32 i a2 mul i a
+end
+
+note ---- How much a rough mirror gives back in all, by height of the viewer and roughness ----
+note Two numbers for each: the part that goes with the color straight on, and the part that is always white.
+const PE_SIZE ulong 32
+global pe_table f32 2048
+global pe_ready ulong 1
+
+fn measure_mirror o f32 rough f32 cell ulong to void
+  set3 PS_OUT fsqrt fmax 0.0f32 sub 1.0f32 mul o o 0.0f32 o
+  a = 0.0f32
+  b = 0.0f32
+  seed_pixel cell 77 0
+  for s ulong 256
+    seed_sample s
+    next_pair
+    pick_mirror rough get pr_pair 0 get pr_pair 1
+    c = dot3 PS_OUT PS_H
+    i = sub mul mul 2.0f32 c get ps add PS_H 2 o
+    if gt i 0.0f32
+      a2 = mul rough rough
+      lo = lean32 o a2
+      note What is left after the tiny mirrors shade each other on the way out.
+      w = div mul i add o lo fma o lean32 i a2 mul i lo
+      f = fifth32 c
+      a = fma w sub 1.0f32 f a
+      b = fma w f b
+    end
+  end
+  put pe_table mul cell 2 div a 256.0f32
+  put pe_table add mul cell 2 1 div b 256.0f32
+end
+
+fn ready_mirrors to void
+  if ne get pe_ready 0 0
+    ret
+  end
+  for j ulong PE_SIZE
+    r = div f32 j 31.0f32
+    for i ulong PE_SIZE
+      measure_mirror div fmax 0.25f32 f32 i 31.0f32 fmax 0.0004f32 mul r r add mul j PE_SIZE i
+    end
+  end
+  put pe_ready 0 1
+end
+
+global pr_back f32 2
+fn mirror_gives o f32 rough f32 to void
+  x = mul 31.0f32 hold32 o 0.0f32 0.9999f32
+  y = mul 31.0f32 fmin 0.9999f32 fsqrt rough
+  i = ulong x
+  j = ulong y
+  x = sub x f32 i
+  y = sub y f32 j
+  p = mul 2 add mul j PE_SIZE i
+  for k ulong 2 unroll
+    a = get pe_table add p k
+    b = get pe_table add add p PE_SIZE add PE_SIZE k
+    a = fma x sub get pe_table add add p 2 k a a
+    b = fma x sub get pe_table add add p add PE_SIZE PE_SIZE add 2 k b b
+    put pr_back k fma y sub b a a
+  end
+end
+
+note Work out the layers for the viewer in PS_OUT.
+fn ready_surface to void
+  o = get ps add PS_OUT 2
+  metal = get pf 3
+  plain0 = get pf 17
+  mirror_gives o get pf 4
+  a = get pr_back 0
+  b = get pr_back 1
+  all = fmax 0.05f32 add a b
+  lost = sub div 1.0f32 all 1.0f32
+  mean = 0.0f32
+  for k ulong 3 unroll
+    f = fma metal sub get pf k plain0 plain0
+    put pf add k 7 f
+    mean = fma f 0.333333f32 mean
+  end
+  put pf 10 lost
+  plain = mul fma plain0 a b fma plain0 lost 1.0f32
+  body = mul sub 1.0f32 metal sub 1.0f32 fmin 1.0f32 plain
+  put pf 13 body
+  coat = 0.0f32
+  if gt get pf 5 0.0f32
+    mirror_gives o get pf 6
+    a = get pr_back 0
+    b = get pr_back 1
+    lost = sub div 1.0f32 fmax 0.05f32 add a b 1.0f32
+    put pf 11 lost
+    coat = mul get pf 5 mul fma 0.04f32 a b fma 0.04f32 lost 1.0f32
+  end
+  put pf 12 coat
+  p1 = mul sub 1.0f32 coat fma mean all fmax 0.0f32 mul sub 1.0f32 mean b
+  p2 = mul mul sub 1.0f32 coat body fmax get pf 0 fmax get pf 1 get pf 2
+  s = div 1.0f32 fmax 1.0e-6f32 add coat add p1 p2
+  put pf 14 mul coat s
+  put pf 15 mul p1 s
+  put pf 16 mul p2 s
+end
+
+note The light that goes from PS_IN to PS_OUT, times the height of PS_IN, into PS_F. The chance of PS_IN into PS_CHANCE.
+fn weigh_surface to void
+  i = get ps add PS_IN 2
+  if le i 0.0f32
+    set3 PS_F 0.0f32 0.0f32 0.0f32
+    put ps PS_CHANCE 0.0f32
+    ret
+  end
+  set3 PS_H add get ps PS_IN get ps PS_OUT add get ps add PS_IN 1 get ps add PS_OUT 1 add i get ps add PS_OUT 2
+  unit3 PS_H
+  f = fifth32 dot3 PS_OUT PS_H
+  under = sub 1.0f32 get pf 12
+  m = mirror_value get pf 4
+  chance = mul get pf 15 get pr_lobe 0
+  body = mul mul mul under get pf 13 OVER_PI i
+  chance = fma mul get pf 16 OVER_PI i chance
+  m = mul m under
+  for k ulong 3 unroll
+    f0 = get pf add k 7
+    layer = mul fma sub 1.0f32 f0 f f0 fma f0 get pf 10 1.0f32
+    put ps add PS_F k fma m layer mul body get pf k
+  end
+  if gt get pf 5 0.0f32
+    m = mirror_value get pf 6
+    chance = fma get pf 14 get pr_lobe 0 chance
+    m = mul mul m get pf 5 mul fma 0.96f32 f 0.04f32 fma 0.04f32 get pf 11 1.0f32
+    for k ulong 3 unroll
+      put ps add PS_F k add m get ps add PS_F k
+    end
+  end
+  put ps PS_CHANCE chance
+end
+
+note Choose where the path goes on. False when the way leads into the surface.
+fn pick_way which f32 u f32 v f32 to bool
+  if ge which add get pf 14 get pf 15
+    note The body sends light every way, most straight up.
+    r = fsqrt u
+    turn_of v
+    set3 PS_IN mul r get pr_turn 0 mul r get pr_turn 1 fsqrt fmax 0.0f32 sub 1.0f32 u
+  else
+    rough = get pf 4
+    if lt which get pf 14
+      rough = get pf 6
+    end
+    pick_mirror rough v u
+    c = mul 2.0f32 dot3 PS_OUT PS_H
+    x = sub mul c get ps PS_H get ps PS_OUT
+    y = sub mul c get ps add PS_H 1 get ps add PS_OUT 1
+    set3 PS_IN x y sub mul c get ps add PS_H 2 get ps add PS_OUT 2
+  end
+  weigh_surface
+  ret gt get ps PS_CHANCE 1.0e-9f32
+end
+
+note ---- Glass ----
+note How much of the light glass gives back, exactly (Fresnel). c is the height of the ray above the surface, n how much
+note more the far side bends light than the near side. The height on the far side goes into pr_far, below 0 when no light passes.
+global pr_far f32 1
+fn glass_gives c f32 n f32 to f32
+  s = div sub 1.0f32 mul c c mul n n
+  if ge s 1.0f32
+    put pr_far 0 -1.0f32
+    ret 1.0f32
+  end
+  t = fsqrt sub 1.0f32 s
+  put pr_far 0 t
+  a = div sub c mul n t add c mul n t
+  b = div sub mul n c t add mul n c t
+  ret mul 0.5f32 fma a a mul b b
+end

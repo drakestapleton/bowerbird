@@ -1,0 +1,368 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Transitions between the parts of a film: fade=, black=, white=, wipe= and slide=, each with its seconds.
+note fade, wipe and slide show both parts at once, so the film gets shorter by that time. black and white take half from each side, so it does not.
+note Everything here counts pictures, 30 a second, and 1600 samples of sound for each, so picture and sound stay together.
+text o_fade "fade="
+text o_black "black="
+text o_white "white="
+text o_wipe "wipe="
+text o_slide "slide="
+text e_join "bowerbird: a transition is fade=0.5, black=0.6, white=0.6, wipe=0.5 or slide=0.5, from 0.1 to 60 seconds.\n"
+text e_join_twice "bowerbird: put a part between two transitions.\n"
+text e_join_edge "bowerbird: wipe and slide need a part on each side. A film can begin and end with fade, black or white.\n"
+text e_join_long "bowerbird: a transition is longer than the part beside it. Make it shorter, or show the part for longer.\n"
+text g_even "]fps=30,tpad=stop_mode=clone:stop_duration=1,trim=end_frame="
+text g_even_end ",setpts=PTS-STARTPTS[w"
+text g_exact "]apad=whole_len="
+text g_exact_end ",atrim=end_sample="
+text g_exact_name ",asetpts=PTS-STARTPTS[h"
+text g_dark "color=c=black:r=30:s="
+text g_bright "color=c=white:r=30:s="
+text g_plain_end ",format=yuv420p,setsar=1,trim=end_frame="
+text g_plain_name "[k"
+text g_h "[h"
+text g_w "[w"
+text g_p "[p"
+text g_q "[q"
+text g_x_mark "[x"
+text g_y_mark "[y"
+text g_mix_fade "xfade=transition=fade:duration="
+text g_mix_wipe "xfade=transition=wipeleft:duration="
+text g_mix_slide "xfade=transition=slideleft:duration="
+text g_offset "ms:offset="
+text g_ms "ms"
+text g_cut_picture "concat=n=2:v=1:a=0,fps=30"
+text g_cut_heard "concat=n=2:v=0:a=1"
+text g_cross_sound "acrossfade=ns="
+text g_sound_in "afade=t=in:ns="
+text g_sound_out "afade=t=out:ns="
+text g_from ":ss="
+text g_s_open "[s"
+text g_same_first "null"
+text g_same_heard "anull"
+text g_same_picture "null[picture];"
+text g_same_sound "anull[clips]"
+text g_end_picture "[picture];"
+text g_end_sound "[clips]"
+const J_FADE ulong 1
+const J_BLACK ulong 2
+const J_WHITE ulong 3
+const J_WIPE ulong 4
+const J_SLIDE ulong 5
+const SAMPLES ulong 1600
+note For the place before every part, and for the end: what stands there, 0 for a plain cut, and its pictures.
+global joins ulong 82
+global joins_n ulong 1
+note How many pictures each part has.
+global part_long ulong 40
+
+fn whole_tenths from ulong n ulong to ulong
+note Tenths from 2 or 2.5, with nothing after it. 0 when it is something else.
+  dot = n
+  for i ulong sub n from bound 4096
+    if eq get words add from i 46
+      dot = add from i
+      break
+    end
+  end
+  if or ge from n gt sub dot from 3
+    ret 0
+  end
+  v = mul 10 number_at words from dot
+  if eq dot n
+    ret v
+  end
+  if ne add dot 2 n
+    ret 0
+  end
+  c = get words add dot 1
+  if or or lt c 48 gt c 57 eq dot from
+    ret 0
+  end
+  if and eq v 0 ne get words from 48
+    ret 0
+  end
+  ret add v ulong sub c 48
+end
+
+fn join_kind n ulong to ulong
+  if same_first words n o_fade
+    ret J_FADE
+  end
+  if same_first words n o_black
+    ret J_BLACK
+  end
+  if same_first words n o_white
+    ret J_WHITE
+  end
+  if same_first words n o_wipe
+    ret J_WIPE
+  end
+  if same_first words n o_slide
+    ret J_SLIDE
+  end
+  ret 0
+end
+
+fn take_join n ulong count ulong to ulong
+note 0 when the word is no transition, 1 when it was taken, 2 when it was refused.
+  kind = join_kind n
+  if eq kind 0
+    ret 0
+  end
+  from = ulong 5
+  if or or eq kind J_BLACK eq kind J_WHITE eq kind J_SLIDE
+    from = 6
+  end
+  t = whole_tenths from n
+  if or eq t 0 gt t 600
+    say e_join
+    ret 2
+  end
+  if gt count 40
+    say e_part
+    ret 2
+  end
+  if ne get joins mul count 2 0
+    say e_join_twice
+    ret 2
+  end
+  if and eq count 0 ge kind J_WIPE
+    say e_join_edge
+    ret 2
+  end
+  put joins mul count 2 kind
+  put joins add mul count 2 1 mul t 3
+  put joins_n 0 add get joins_n 0 1
+  ret 1
+end
+
+fn any_joins to bool
+  ret ne get joins_n 0 0
+end
+
+fn count_pictures i ulong to void
+note A clip used whole has as many as its own clock says. Everything else has the seconds that were asked for.
+  row = mul i PART
+  n = div add mul get parts add row 2 30 99 100
+  if and eq get parts add row 1 0 eq get parts add row 6 0
+    n = div add get filmw 8 2000 4000
+    if eq n 0
+      n = 1
+    end
+  end
+  put part_long i n
+end
+
+fn join_before i ulong to ulong
+note How many pictures of part i the transition before it needs.
+  kind = get joins mul i 2
+  n = get joins add mul i 2 1
+  if and ne i 0 or eq kind J_BLACK eq kind J_WHITE
+    ret sub n div n 2
+  end
+  ret n
+end
+
+fn join_after i ulong last bool to ulong
+note How many pictures of part i the transition after it needs.
+  kind = get joins mul add i 1 2
+  n = get joins add mul add i 1 2 1
+  if and not last or eq kind J_BLACK eq kind J_WHITE
+    ret div n 2
+  end
+  ret n
+end
+
+fn joins_fit count ulong to bool
+  if ge get joins mul count 2 J_WIPE
+    say e_join_edge
+    ret false
+  end
+  for i ulong count bound 40
+    if gt add join_before i join_after i eq add i 1 count get part_long i
+      say e_join_long
+      ret false
+    end
+  end
+  ret true
+end
+
+note ---- What ffmpeg is told ----
+fn label s view uchar * k ulong to void
+note A name such as [w3].
+  piece s
+  text_num k
+  piece g_mark_5
+end
+
+fn label_end s view uchar * k ulong to void
+  piece s
+  text_num k
+  piece g_mark_4
+end
+
+fn plain_card i ulong frames ulong to void
+note A plain black or white picture that lasts as long as the transition.
+  if eq get joins mul i 2 J_WHITE
+    piece g_bright
+  else
+    piece g_dark
+  end
+  film_wh g_x
+  piece g_plain_end
+  text_num frames
+  label_end g_plain_name i
+end
+
+fn mix_words s view uchar * frames ulong start ulong to void
+  piece s
+  text_num div mul frames 100 3
+  piece g_offset
+  text_num div mul start 100 3
+  piece g_ms
+end
+
+fn even_part i ulong to void
+note Exactly as many pictures as counted, and exactly their sound.
+  n = get part_long i
+  piece g_v
+  text_num i
+  piece g_even
+  text_num n
+  piece g_even_end
+  text_num i
+  piece g_mark_4
+  piece g_s_open
+  text_num i
+  piece g_exact
+  text_num mul n SAMPLES
+  piece g_exact_end
+  text_num mul n SAMPLES
+  piece g_exact_name
+  text_num i
+  piece g_mark_4
+end
+
+fn sound_edge s view uchar * frames ulong start ulong to void
+  piece s
+  text_num mul frames SAMPLES
+  piece g_from
+  text_num mul start SAMPLES
+end
+
+fn first_part to void
+note [p0] and [q0]: the first part, coming out of black or white when the film begins so.
+  if eq get joins 0 0
+    label g_w 0
+    piece g_same_first
+    label_end g_p 0
+    label g_h 0
+    piece g_same_heard
+    label_end g_q 0
+    ret
+  end
+  n = get joins 1
+  plain_card 0 n
+  label g_plain_name 0
+  label g_w 0
+  mix_words g_mix_fade n 0
+  label_end g_p 0
+  label g_h 0
+  sound_edge g_sound_in n 0
+  label_end g_q 0
+end
+
+fn through_plain i ulong place ulong to void
+note Half of the time the last part goes to black or white, half of it the next one comes out of it. place is where the next one starts.
+  n = get joins add mul i 2 1
+  half_n = div n 2
+  plain_card i n
+  label g_p sub i 1
+  label g_plain_name i
+  mix_words g_mix_fade half_n sub place half_n
+  label_end g_x_mark i
+  label g_x_mark i
+  label g_w i
+  mix_words g_mix_fade sub n half_n place
+  label_end g_p i
+  label g_q sub i 1
+  sound_edge g_sound_out half_n sub place half_n
+  label_end g_x_mark add 100 i
+  label g_h i
+  sound_edge g_sound_in sub n half_n 0
+  label_end g_y_mark i
+  label g_x_mark add 100 i
+  label g_y_mark i
+  piece g_cut_heard
+  label_end g_q i
+end
+
+fn next_part i ulong place ulong to ulong
+note Join part i to what is there, which is place pictures long. The new length comes back.
+  kind = get joins mul i 2
+  n = get joins add mul i 2 1
+  whole = add place get part_long i
+  if or eq kind J_BLACK eq kind J_WHITE
+    through_plain i place
+    ret whole
+  end
+  label g_p sub i 1
+  label g_w i
+  if eq kind 0
+    piece g_cut_picture
+    label_end g_p i
+    label g_q sub i 1
+    label g_h i
+    piece g_cut_heard
+    label_end g_q i
+    ret whole
+  end
+  if eq kind J_FADE
+    mix_words g_mix_fade n sub place n
+  end
+  if eq kind J_WIPE
+    mix_words g_mix_wipe n sub place n
+  end
+  if eq kind J_SLIDE
+    mix_words g_mix_slide n sub place n
+  end
+  label_end g_p i
+  label g_q sub i 1
+  label g_h i
+  piece g_cross_sound
+  text_num mul n SAMPLES
+  label_end g_q i
+  ret sub whole n
+end
+
+fn fade_words count ulong to void
+note Everything between the parts and the film: it takes [v0] [s0] and so on, and gives [picture] and [clips].
+  for i ulong count bound 40
+    even_part i
+  end
+  first_part
+  place = get part_long 0
+  for i ulong sub count 1 bound 40
+    place = next_part add i 1 place
+  end
+  last = sub count 1
+  n = get joins add mul count 2 1
+  if eq n 0
+    label g_p last
+    piece g_same_picture
+    label g_q last
+    piece g_same_sound
+    ret
+  end
+  note The last picture of all is quite black or white.
+  plain_card count n
+  label g_p last
+  label g_plain_name count
+  mix_words g_mix_fade sub n 1 sub place n
+  piece g_end_picture
+  label g_q last
+  sound_edge g_sound_out n sub place n
+  piece g_end_sound
+end

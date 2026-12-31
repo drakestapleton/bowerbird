@@ -7,6 +7,7 @@ text tmp_srt "/words.srt"
 text c_shot "shot"
 text c_film "film"
 text c_titles "titles"
+text c_write "write"
 text w_same "same"
 text w_still "bowerbird-still"
 text w_facts_tool "bowerbird-film"
@@ -24,6 +25,8 @@ text mac_ffmpeg "/opt/homebrew/bin/ffmpeg"
 text e_mp4 "bowerbird: name the new film with .mp4 at the end.\n"
 text e_wide "bowerbird: a film is 128 to 1920 pixels on each side, even numbers, and not more than 1920x1080 in all.\n"
 text e_scene "bowerbird: could not draw that project. The assets folder must be next to the programs folder.\n"
+text e_look "bowerbird: samples=, aperture=, focus=, blur=, sky=, bright= and filter=off go with light=real.\n"
+text e_dark "bowerbird: could not draw the realistic look. There was not enough memory for it.\n"
 text e_ffmpeg "bowerbird: ffmpeg is missing, or it could not make the film.\n"
 text e_part "bowerbird: a part is clip.mp4, or clip.mp4@1-3.5 for a stretch of it, or a picture with its seconds, like card.png@3, card.png@3in or card.png@3out. Up to 40 parts.\n"
 text e_short "bowerbird: a clip is shorter than the stretch you asked for.\n"
@@ -31,6 +34,8 @@ text e_facts "bowerbird: could not read one of the clips.\n"
 text e_titles "bowerbird: no captions in that file. Use an .srt, like the one bowerbird captions makes.\n"
 note The words that ffmpeg takes: a_ is a whole argument, g_ a piece of one.
 text a_nostdin "-nostdin"
+text a_threads "-threads:v"
+text r_none ""
 text g_mark "."
 text a_c_v "-c:v"
 text a_libx264 "libx264"
@@ -109,11 +114,9 @@ text g_v_1_a_1_picture_clips ":v=1:a=1[picture][clips]"
 text g_mark_6 ";["
 text g_track ":a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay="
 text g_both_sides ":a]pan=stereo|c0=c0|c1=c0,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,adelay="
-text g_all_track ":all=1[t"
 text g_mix_clips ";[clips]"
 text g_track_name "[t"
 text g_amix "amix=inputs="
-text g_mixed ":duration=first:normalize=0,alimiter=limit=0.95:level=0[heard]"
 text g_clips_anull_heard ";[clips]anull[heard]"
 text a_map "-map"
 text a_picture "[picture]"
@@ -130,8 +133,9 @@ text g_cut_sound ",atrim=duration="
 text g_sound_name "[s"
 text g_silence "aevalsrc=0:c=stereo:s=48000:d="
 text g_stereo ",aformat=sample_fmts=fltp:channel_layouts=stereo[s"
-global filmw ulong 8
+global filmw ulong 10
 note 0 width, 1 height, 2 tenths of a second, 3 turn, 4 zoom in hundredths, 5 the clip has sound, 6 its width, 7 its height
+note 8 its length in ticks of 1/120000 second, 9 how many pictures it has
 global rdfd int 64
 global kid long 64
 const PART ulong 7
@@ -140,10 +144,11 @@ global parts ulong 281
 note Every part: argument number, 1 for a picture, hundredths of a second, has sound, letters in its name, and two more.
 note For a clip they are where to begin and where to end, in hundredths, 0 for its end. For a picture the last is 1 to move closer, 2 to move back.
 note The last number of all is how long the newest clip is.
-const MOST_SOUNDS ulong 8
-const TRACK ulong 4
-global tracks ulong 32
-note Every recording: argument number, hundredths of a second before it starts, letters in its name, 1 when it is a WAV with one channel
+const MOST_SOUNDS ulong 32
+const TRACK ulong 6
+global tracks ulong 192
+note Every recording: argument number, hundredths of a second before it starts, letters in its name, 1 when it is a WAV with one channel,
+note its strength in hundredths or 0 when nothing was said, and 1 when it steps back for a voice. sound_mix.om reads the last two.
 global words_in uchar 1048576
 global srt_out uchar 2097152
 global srt_n ulong 1
@@ -241,7 +246,7 @@ fn arg_num v ulong to void
 note One number as an argument of its own. Its length goes in after the digits.
   p = get cnt 11
   put cnt 11 add p 2
-  put cmd 0 uchar add get cmd 0 1
+  one_more
   text_num v
   arg_close p
 end
@@ -250,9 +255,7 @@ note An argument put together from pieces: arg_open, then arg_bytes and text_num
 fn arg_open to ulong
   p = get cnt 11
   put cnt 11 add p 2
-  c = add add ulong get cmd 0 shl ulong get cmd 1 8 1
-  put cmd 0 uchar and c 255
-  put cmd 1 uchar shr c 8
+  one_more
   ret p
 end
 
@@ -276,6 +279,10 @@ end
 
 note How every film is packed: H.264 that phones and sites take, a key picture each second so cuts are clean, no program names in the file.
 fn pack_args to void
+  if ne get cnt 12 0
+    arg a_threads
+    arg2 threadp get cnt 12 r_none
+  end
   arg a_c_v
   arg a_libx264
   arg a_preset
@@ -362,8 +369,36 @@ note The bundled skies and textures: beside the programs folder, inside the Mac 
   arg2 homep get cnt 0 assets_home
 end
 
+note The words about the look, as they go to the program that draws.
+fn arg_word s view uchar * v ulong to void
+  p = arg_open
+  piece s
+  text_num v
+  arg_close p
+end
+
+fn pass_look to void
+  if eq get look_ask 0 0
+    ret
+  end
+  arg l_real
+  arg_word l_samples get look_ask 1
+  arg_word l_aperture get look_ask 2
+  arg_word l_focus get look_ask 3
+  arg_word l_blur get look_ask 4
+  if ne get look_ask 5 0
+    arg l_raw
+  end
+  if ne get look_ask 7 100
+    arg_word l_sky get look_ask 7
+  end
+  if ne get look_ask 8 100
+    arg_word l_bright get look_ask 8
+  end
+end
+
 fn shot to int
-  if or lt argcnt 5 gt argcnt 8
+  if or lt argcnt 5 gt argcnt 17
     say e_args
     ret 2
   end
@@ -378,11 +413,19 @@ fn shot to int
   put filmw 2 40
   put filmw 3 360
   put filmw 4 100
+  look_defaults
   if gt get filmw 1 get filmw 0
     note A standing picture sees less to the sides, so step back.
     put filmw 4 165
   end
   for k ulong ulong sub argcnt 5
+    bad = camera_ask add 5 k
+    if gt bad 0
+      ret bad
+    end
+    if eq bad 0
+      continue
+    end
     if not read_arg add 5 k 7
       say e_args
       ret 2
@@ -391,9 +434,11 @@ fn shot to int
     known = false
     if same_first extra n o_seconds
       put filmw 2 tenths_at extra len o_seconds n
+      put camera_job 2 1
       known = and ge get filmw 2 5 le get filmw 2 6000
     end
     if same_first extra n o_turn
+      put camera_job 1 1
       back = eq get extra len o_turn 45
       from = len o_turn
       if back
@@ -416,11 +461,26 @@ fn shot to int
       end
     end
     if not known
+      known = eq look_word extra n 1
+    end
+    if not known
       say e_args
       ret 2
     end
   end
+  if not look_fits
+    say e_look
+    ret 2
+  end
+  put filmw 2 camera_settle get filmw 2
+  if eq get filmw 2 0
+    ret 2
+  end
   total = mul get filmw 2 3
+  if read_arg 2 6
+    note_input 2 0 get cnt 6
+    hash_inputs
+  end
   team = processors
   if gt team total
     team = total
@@ -447,6 +507,8 @@ fn shot to int
       arg_num total
       arg_num get filmw 3
       arg_num get filmw 4
+      camera_arg
+      pass_look
       become
     end
     put kid i pid
@@ -511,12 +573,21 @@ fn shot to int
     z = fclose get rdfd i
   end
   drawn = true
+  dark = false
   for i ulong team bound 48
-    if ne finished get kid i 0
+    code = finished get kid i
+    if ne code 0
       drawn = false
+    end
+    if eq code 48
+      dark = true
     end
   end
   packed = finished packer
+  if dark
+    say e_dark
+    ret drop_new 48
+  end
   if or not good not drawn
     say e_scene
     ret drop_new 40
@@ -525,6 +596,7 @@ fn shot to int
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 1
   ret 0
 end
 
@@ -559,7 +631,7 @@ note Size and sound of the clip named in a, into filmw 5 to 7.
   note video START LENGTH STEP SCALE WIDTH HEIGHT and the nine numbers of its turn
   p = ulong 6
   turned_by = ulong 0
-  for k ulong 15
+  for k ulong 16
     v = ulong 0
     while lt p m bound 32
       c = get io p
@@ -569,7 +641,11 @@ note Size and sound of the clip named in a, into filmw 5 to 7.
       end
       v = add mul v 10 ulong sub c 48
     end
+    if eq k 15
+      put filmw 9 v
+    end
     if eq k 1
+      put filmw 8 v
       note Its length in hundredths of a second, rounded up.
       put parts CLIP_LONG div add v 1199 1200
     end
@@ -605,9 +681,11 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   row = mul j TRACK
   put tracks row slot
   put tracks add row 1 0
+  put tracks add row 4 0
+  put tracks add row 5 0
   z = n
   for i ulong n bound 4096
-    if and eq get words i 64 gt i add len o_sound 5
+    if and eq get words i 64 gt i add len o_sound 4
       if or eq get words sub i 4 46 eq get words sub i 5 46
         put tracks add row 1 mul 10 tenths_at words add i 1 n
         z = i
@@ -619,6 +697,7 @@ note sound=voice.wav@2.5 starts after two and a half seconds. True when the file
   end
   z = sub z len o_sound
   put tracks add row 2 z
+  note_input slot len o_sound add z len o_sound
   for i ulong z bound 4096
     put words i get words add i len o_sound
   end
@@ -678,7 +757,7 @@ note What stands after the @ of a part: 3, 3in or 3out for a picture, 3 or 1-3.5
 end
 
 fn film to int
-  if or lt argcnt 5 gt argcnt 52
+  if or lt argcnt 5 gt argcnt 181
     say e_args
     ret 2
   end
@@ -718,6 +797,20 @@ fn film to int
       sounds = add sounds 1
       continue
     end
+    mixed = take_mix n slot sounds
+    if ne mixed 0
+      if eq mixed 2
+        ret 2
+      end
+      continue
+    end
+    joined = take_join n count
+    if ne joined 0
+      if eq joined 2
+        ret 2
+      end
+      continue
+    end
     if ge count 40
       say e_part
       ret 2
@@ -742,6 +835,7 @@ fn film to int
       end
     end
     n = get parts add row 4
+    note_input slot 0 n
     if ends_with words n png_end
       put parts add row 1 1
       if or eq get parts add row 2 0 gt get parts add row 2 60000
@@ -778,10 +872,14 @@ fn film to int
         first_clip
       end
     end
+    count_pictures count
     count = add count 1
   end
   if eq count 0
     say e_part
+    ret 2
+  end
+  if or not joins_fit count not mix_fits count sounds
     ret 2
   end
   pid = fork
@@ -789,10 +887,12 @@ fn film to int
     film_args count sounds
     become
   end
+  hash_inputs
   if ne finished pid 0
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 2
   ret 0
 end
 
@@ -834,6 +934,20 @@ note A film that begins with a picture is upright or wide, as the picture is.
     put filmw 0 1080
     put filmw 1 1920
   end
+end
+
+fn cut_words count ulong to void
+note One part straight after the other.
+  for i ulong count bound 40
+    piece g_v
+    text_num i
+    piece g_s
+    text_num i
+    piece g_mark_5
+  end
+  piece g_concat_n
+  text_num count
+  piece g_v_1_a_1_picture_clips
 end
 
 fn film_args count ulong sounds ulong to void
@@ -944,16 +1058,11 @@ fn film_args count ulong sounds ulong to void
     text_num i
     piece g_mark_4
   end
-  for i ulong count bound 40
-    piece g_v
-    text_num i
-    piece g_s
-    text_num i
-    piece g_mark_5
+  if any_joins
+    fade_words count
+  else
+    cut_words count
   end
-  piece g_concat_n
-  text_num count
-  piece g_v_1_a_1_picture_clips
   if ne sounds 0
     for j ulong sounds bound MOST_SOUNDS
       piece g_mark_6
@@ -963,12 +1072,11 @@ fn film_args count ulong sounds ulong to void
       else
         piece g_track
       end
-      text_num mul 10 get tracks add mul j TRACK 1
-      piece g_all_track
-      text_num j
-      piece g_mark_5
+      text_num add all_wait mul 10 get tracks add mul j TRACK 1
+      track_end j
     end
-    piece g_mix_clips
+    steps_back sounds
+    clips_name
     for j ulong sounds bound MOST_SOUNDS
       piece g_track_name
       text_num j
@@ -976,7 +1084,7 @@ fn film_args count ulong sounds ulong to void
     end
     piece g_amix
     text_num add sounds 1
-    piece g_mixed
+    mix_end
   else
     piece g_clips_anull_heard
   end
@@ -1210,6 +1318,7 @@ fn titles to int
     say e_args
     ret 2
   end
+  note_input 2 0 get cnt 6
   if not clip_facts words get cnt 6
     say e_facts
     ret 42
@@ -1223,6 +1332,7 @@ fn titles to int
     say e_args
     ret 2
   end
+  note_input 3 0 get cnt 6
   fd = fopen words 0 get cnt 6 0 0
   n = ulong 0
   if ge fd 0
@@ -1270,6 +1380,7 @@ fn titles to int
       title_args upright
       become
     end
+    hash_inputs
     code = finished pid
   end
   temp_name tmp_srt
@@ -1279,6 +1390,7 @@ fn titles to int
     say e_ffmpeg
     ret drop_new 41
   end
+  write_record 3
   ret 0
 end
 
@@ -1318,11 +1430,17 @@ note Do the job that the first word names. -1 when it is not one of these.
   if same_word extra n c_shot
     ret shot
   end
+  if same_word extra n c_camera
+    ret camera_show
+  end
   if same_word extra n c_film
     ret film
   end
   if same_word extra n c_titles
     ret titles
+  end
+  if same_word extra n c_write
+    ret write_words
   end
   ret -1
 end

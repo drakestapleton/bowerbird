@@ -362,6 +362,37 @@ start_export home_path path
 expect and eq get video V_SESSION 0 eq get video V_RESULT 2 code
 end
 
+text fades_ok "Video fades from the menu passed\n"
+text fades_absent "Video fades from the menu: NOT_RUN, ffmpeg is not here\n"
+fn wait_making to void
+for j ulong 1800
+if eq get making MAKE_TASK 0
+break
+end
+pump 0.1f64
+end
+expect eq get making MAKE_TASK 0 630
+end
+
+fn check_fades to void
+note The two fades of the Video menu run the real program. The new film opens, and its length shows what was done.
+span = timeline_span
+dispatch 319
+expect ne get making MAKE_TASK 0 631
+wait_making
+if eq get making MAKE_RESULT 41
+w = write 1 fades_absent 0 len fades_absent
+ret
+end
+expect eq get making MAKE_RESULT 0 632
+expect and eq get video V_OPEN 1 eq timeline_span span 633
+dispatch 318
+wait_making
+expect eq get making MAKE_RESULT 0 634
+expect and eq get video V_OPEN 1 eq timeline_span sub mul span 2 60000 635
+w = write 1 fades_ok 0 len fades_ok
+end
+
 fn check_guards things ulong frame_sum ulong to void
 fm = send0 cls ns_fm default_fm
 files = file_count
@@ -394,6 +425,7 @@ put video V_PICK home_path check_clip
 click 76
 put video V_PICK ulong 0
 expect and eq get video V_OPEN 1 eq get clip_count 0 1 625
+check_fades
 click 256
 expect and eq get video V_OPEN 0 eq object_count things 626
 click 2

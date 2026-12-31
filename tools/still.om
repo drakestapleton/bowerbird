@@ -3,9 +3,14 @@ note SPDX-License-Identifier: MIT
 note Render one saved project to a PPM on standard output, with no window. Any picture can be the sky.
 note still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT
 note With five more numbers it draws the frames of a film, one after another as plain RGB, so that several can share the work:
-note FIRST EVERY COUNT TURN ZOOM. TURN is 360 plus the degrees the camera goes round in all, ZOOM the camera's distance in hundredths.
+note FIRST EVERY COUNT TURN ZOOM [CAMERA]. TURN is 360 plus the degrees the camera goes round in all, ZOOM the camera's distance in hundredths.
+note CAMERA is the text of a camera file or the name of a ready-made move, and then TURN is not used. See camera_path.om.
+note still - PROJECT.omscene writes down where the project's camera stands.
+note After all of these, light=real draws the realistic look. tools/look_words.om has the words that go with it.
 global arg_path uchar 4096
 global arg_len ulong 1
+note How many arguments there are before the words about the look
+global words_before ulong 1
 global head uchar 64
 global row_buf uchar 65536
 global stage uchar 7077888
@@ -212,6 +217,12 @@ end
 
 fn draw_one w ulong h ulong named bool to int
 start_frame w h 1 1 0
+if ne get real_look 0 0
+if not real_picture w h
+ret 48
+end
+put render_state 3 h
+end
 while lt get render_state 3 h bound 4096
 render_rows 48
 end
@@ -242,11 +253,35 @@ turned = sub f64 size_arg 9 360.0f64
 if or eq every 0 gt count 18000
 ret 2
 end
+planned = eq get words_before 0 12
+if planned
+if not plan_camera count div f64 size_arg 10 100.0f64 div f64 w f64 h
+ret 7
+end
+end
 yaw = get camera 0
 put camera 2 mul get camera 2 div f64 size_arg 10 100.0f64
 while lt f count bound 18001
+if ne get real_look 0 0
+note Where things will be one picture later, for the blur of movement.
+seek_frame add rem f 120 1
+if planned
+place_camera_later f
+else
+put camera 0 add yaw mul turned sub div f64 add f 1 f64 count 0.5f64
+end
+rebuild
+if not real_next_moment
+ret 48
+end
+put real_time 0 f
+end
 seek_frame rem f 120
+if planned
+place_camera f
+else
 put camera 0 add yaw mul turned sub div f64 f f64 count 0.5f64
+end
 rebuild
 bad = draw_one w h false
 if ne bad 0
@@ -257,9 +292,53 @@ end
 ret 0
 end
 
+note How many arguments come before the words about the look. 0 when one of those is wrong.
+fn take_look to ulong
+look_defaults
+plain_look
+first = ulong argcnt
+for k ulong ulong sub argcnt 1 bound 32
+if not take_arg add k 1
+continue
+end
+kind_of = look_word arg_path get arg_len 0
+if eq kind_of 2
+ret 0
+end
+if eq kind_of 1
+first = fmin_count first add k 1
+else
+if ge k first
+ret 0
+end
+end
+end
+if not look_fits
+ret 0
+end
+for k ulong 6
+put real_look k get look_ask k
+end
+put real_look 7 get look_ask 7
+put real_look 8 get look_ask 8
+ret first
+end
+
+fn fmin_count a ulong b ulong to ulong
+if lt a b
+ret a
+end
+ret b
+end
+
 fn main to int
-as_film = eq argcnt 11
-if and ne argcnt 6 not as_film
+if eq argcnt 3
+ret write_camera
+end
+words_now = take_look
+put words_before 0 words_now
+as_film = or eq words_now 11 eq words_now 12
+if and ne words_now 6 not as_film
 complain still_usage
 ret 2
 end
@@ -294,12 +373,19 @@ put shading 0 ulong 1
 put art_mode 0 ulong 2
 put art_mode 2 ulong 0
 end
+if ne get real_look 0 0
+note The realistic look is the Studio style, whatever style the project was saved with.
+put shading 0 ulong 1
+put art_mode 2 ulong 0
+find_ground
+end
 put viewport 0 f64 w
 put viewport 1 f64 h
 rebuild
 if as_film
 ret draw_film w h
 end
+put real_look 6 processors
 ret draw_one w h true
 end
 

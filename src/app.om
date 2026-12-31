@@ -26,6 +26,7 @@ text large_scene "Could not allocate the evaluated mesh. Hide objects or undo th
 text mesh_limit "Could not allocate space for the modified mesh."
 text changed "Selection updated."
 text changed_mesh "Mesh updated."
+text changed_finish "Done. A shot with light=real shows it."
 text changed_material "Material applied."
 text changed_visibility "Visibility updated."
 text changed_deleted "Object deleted."
@@ -508,8 +509,16 @@ end
 end
 
 fn dispatch tag ulong to void
-if and ge tag 300 le tag 311
+if or eq tag 340 eq tag 341
+model_action tag
+ret
+end
+if or and ge tag 300 le tag 319 or eq tag 345 eq tag 346
 create_action tag
+ret
+end
+if and ge tag 320 le tag 326
+choose_move tag
 ret
 end
 i = get active 0
@@ -520,11 +529,11 @@ if eq tag 14
 ret
 end
 end
-if or ge tag 280 ne get photo I_OPEN 0
+if or and ge tag 280 lt tag 330 ne get photo I_OPEN 0
 image_action tag
 ret
 end
-if or ge tag 256 ne get video V_OPEN 0
+if or and ge tag 256 lt tag 330 ne get video V_OPEN 0
 video_action tag
 ret
 end
@@ -869,11 +878,18 @@ end
 if eq tag 75
 remember_scene
 set_material i 5
+clear_finish i
 status changed_material
+end
+if and ge tag 330 le tag 332
+remember_scene
+usual_finish i sub tag 329
+status changed_finish
 end
 if and ge tag 56 le tag 60
 remember_scene
 set_material i sub tag 56
+clear_finish i
 status changed_material
 end
 if and ge tag 9 le tag 11

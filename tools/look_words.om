@@ -1,0 +1,107 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The words that ask for the realistic look: light=real samples=64 aperture=0 focus=100 blur=50 sky=100 bright=100. bowerbird and bowerbird-still both read them here.
+text l_light "light="
+text l_real "light=real"
+text l_quick "light=quick"
+text l_samples "samples="
+text l_aperture "aperture="
+text l_focus "focus="
+text l_blur "blur="
+text l_sky "sky="
+text l_bright "bright="
+text l_raw "filter=off"
+note 0 1 for the realistic look, 1 samples, 2 aperture, 3 focus, 4 blur, 5 1 when the noise stays in, 6 1 when any of these was asked for,
+note 7 how strong the sky is, 8 how bright the picture comes out
+global look_ask ulong 9
+
+fn look_defaults to void
+  put look_ask 0 0
+  put look_ask 1 64
+  put look_ask 2 0
+  put look_ask 3 100
+  put look_ask 4 50
+  put look_ask 5 0
+  put look_ask 6 0
+  put look_ask 7 100
+  put look_ask 8 100
+end
+
+fn look_begins a view uchar * n ulong s view uchar * to bool
+  if lt n len s
+    ret false
+  end
+  for i ulong len s
+    if ne get a i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+note The number after the first p letters. 1000000 when it is none.
+fn look_number a view uchar * p ulong n ulong to ulong
+  if or le n p gt sub n p 5
+    ret 1000000
+  end
+  v = ulong 0
+  for i ulong sub n p bound 5
+    c = get a add p i
+    if or lt c 48 gt c 57
+      ret 1000000
+    end
+    v = add mul v 10 ulong sub c 48
+  end
+  ret v
+end
+
+fn look_value k ulong v ulong low ulong high ulong to ulong
+  if or lt v low gt v high
+    ret 2
+  end
+  put look_ask k v
+  put look_ask 6 1
+  ret 1
+end
+
+note 0 when the word is not about the look, 1 when it was understood, 2 when it was not.
+fn look_word a view uchar * n ulong to ulong
+  if look_begins a n l_light
+    if and look_begins a n l_real eq n len l_real
+      put look_ask 0 1
+      ret 1
+    end
+    if and look_begins a n l_quick eq n len l_quick
+      put look_ask 0 0
+      ret 1
+    end
+    ret 2
+  end
+  if look_begins a n l_samples
+    ret look_value 1 look_number a len l_samples n 1 16384
+  end
+  if look_begins a n l_aperture
+    ret look_value 2 look_number a len l_aperture n 0 200
+  end
+  if look_begins a n l_focus
+    ret look_value 3 look_number a len l_focus n 10 1000
+  end
+  if look_begins a n l_blur
+    ret look_value 4 look_number a len l_blur n 0 100
+  end
+  if look_begins a n l_sky
+    ret look_value 7 look_number a len l_sky n 0 400
+  end
+  if look_begins a n l_bright
+    ret look_value 8 look_number a len l_bright n 10 1000
+  end
+  if and look_begins a n l_raw eq n len l_raw
+    ret look_value 5 1 1 1
+  end
+  ret 0
+end
+
+note The other words mean nothing in the quick look, so they are not passed over in silence.
+fn look_fits to bool
+  ret or ne get look_ask 0 0 eq get look_ask 6 0
+end

@@ -688,10 +688,22 @@ thing_cake
 ret true
 end
 if eq row 57
-thing_bench
+thing_candle
 ret true
 end
 if eq row 58
+thing_lights
+ret true
+end
+if eq row 59
+thing_globe
+ret true
+end
+if eq row 60
+thing_bench
+ret true
+end
+if eq row 61
 thing_round_table
 ret true
 end

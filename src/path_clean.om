@@ -1,0 +1,603 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note From samples to a picture: a filter that takes the noise away and keeps the edges, then a curve like that of film.
+note Every quantity has its own sheet, so that four pixels are worked on at once. A sheet has PQ_EDGE empty pixels on both sides.
+const PQ_EDGE ulong 40
+note Seven more sheets when something is out of focus or moves.
+const PQ_SHEETS ulong 20
+note 0 to 2 light without the surface color, 3 how unsure it is, 4 to 6 surface color, 7 to 9 direction, 10 distance,
+note 11 and 12 how distance changes to the right and down, 13 how much difference is only noise, 14 to 17 the next round of 0 to 3,
+note 18 and 19 how unsure brightness of the surface color and distance are where the lens or a movement blurs them
+global pq f32 *
+note 0 width, 1 height, 2 width of a sheet, 3 size of a sheet
+global pq_size ulong 4
+note What the samples of a pixel add up to: light 0, its square 3, surface color 4, brightness without color 7, direction 8, distance 11,
+note the squares of the surface's brightness 12 and of the distance 13
+const PQ_SUM ulong 14
+global pq_sum f32 *
+
+fn reserve_picture w ulong h ulong blurred bool to bool
+  put pq_size 0 w
+  put pq_size 1 h
+  put pq_size 2 add w mul 2 PQ_EDGE
+  put pq_size 3 mul h get pq_size 2
+  sheets = PQ_SHEETS
+  if blurred
+    sheets = add sheets 7
+  end
+  a = enlarge pq mul get pq_size 3 sheets
+  b = enlarge pq_sum mul mul w h PQ_SUM
+  ret eq or a b 0
+end
+
+fn sheet_at k ulong y ulong to ulong
+  ret add add mul k get pq_size 3 mul y get pq_size 2 PQ_EDGE
+end
+
+fn spread_row y ulong samples ulong to void
+note Turn the sums of a row into the sheets.
+  n = div 1.0f32 f32 samples
+  size = get pq_size 3
+  for k ulong PQ_SHEETS
+    for x ulong get pq_size 2 bound 4096
+      put pq add sub sheet_at k y PQ_EDGE x 0.0f32
+    end
+  end
+  for x ulong get pq_size 0 bound 4096
+    p = mul add mul y get pq_size 0 x PQ_SUM
+    q = add sheet_at 0 y x
+    for k ulong 3 unroll
+      c = fmax 0.0001f32 mul n get pq_sum add add p k 4
+      put pq add q mul size add k 4 c
+      put pq add q mul size k div mul n get pq_sum add p k c
+    end
+    m = mul n get pq_sum add p 7
+    v = sub mul n get pq_sum add p 3 mul m m
+    put pq add q mul size 3 mul fmax 0.0f32 v n
+    place_direction add p 8 add q mul size 7
+    put pq add q mul size 10 mul n get pq_sum add p 11
+    m = bright32 mul n get pq_sum add p 4 mul n get pq_sum add p 5 mul n get pq_sum add p 6
+    put pq add q mul size 18 mul n fmax 0.0f32 sub mul n get pq_sum add p 12 mul m m
+    m = get pq add q mul size 10
+    put pq add q mul size 19 mul n fmax 0.0f32 sub mul n get pq_sum add p 13 mul m m
+  end
+end
+
+fn place_direction p ulong q ulong to void
+  x = get pq_sum p
+  y = get pq_sum add p 1
+  z = get pq_sum add p 2
+  l = fma x x fma y y mul z z
+  note The sky has no direction. Give it one that no stage has.
+  s = 0.0f32
+  if gt l 1.0e-12f32
+    s = div 1.0f32 fsqrt l
+  else
+    y = -1.0f32
+    s = 1.0f32
+  end
+  size = get pq_size 3
+  put pq q mul x s
+  put pq add q size mul y s
+  put pq add q mul 2 size mul z s
+end
+
+fn smaller32 a f32 b f32 to f32
+  if le mul a b 0.0f32
+    ret 0.0f32
+  end
+  if lt fabs a fabs b
+    ret a
+  end
+  ret b
+end
+
+fn slopes y ulong to void
+  size = get pq_size 3
+  row = get pq_size 2
+  for x ulong get pq_size 0 bound 4096
+    q = add sheet_at 10 y x
+    z = get pq q
+    a = 0.0f32
+    b = 0.0f32
+    if and gt x 0 lt add x 1 get pq_size 0
+      a = smaller32 sub get pq add q 1 z sub z get pq sub q 1
+    end
+    if and gt y 0 lt add y 1 get pq_size 1
+      b = smaller32 sub get pq add q row z sub z get pq sub q row
+    end
+    put pq add q size a
+    put pq add q mul 2 size b
+  end
+end
+
+fn light_at q ulong to f32
+  size = get pq_size 3
+  ret bright32 get pq q get pq add q size get pq add q mul 2 size
+end
+
+note A single pixel far brighter than all its neighbors is a stray sample. Bring it down to twice the brightest of them.
+fn tame_row y ulong to void
+  size = get pq_size 3
+  row = get pq_size 2
+  for x ulong get pq_size 0 bound 4096
+    q = add sheet_at 0 y x
+    l = light_at q
+    most = 0.0f32
+    for j ulong 3
+      if or and eq j 0 eq y 0 and eq j 2 eq add y 1 get pq_size 1
+        continue
+      end
+      for i ulong 3
+        if or ne i 1 ne j 1
+          most = fmax most light_at sub add add q i mul j row add row 1
+        end
+      end
+    end
+    s = 1.0f32
+    if gt l mul 2.0f32 most
+      s = div mul 2.0f32 most l
+    end
+    for k ulong 3 unroll
+      put pq add q mul size add k 14 mul s get pq add q mul size k
+    end
+  end
+end
+
+fn copy_back from ulong to_sheet ulong count ulong to void
+  for k ulong count
+    a = mul add from k get pq_size 3
+    b = mul add to_sheet k get pq_size 3
+    for j ulong get pq_size 3 bound 16777216
+      put pq add b j get pq add a j
+    end
+  end
+end
+
+note How much two pixels may differ and still show the same surface: the mean unsureness around the pixel, as one over it.
+fn doubt_row y ulong strength f32 to void
+  size = get pq_size 3
+  row = get pq_size 2
+  h = get pq_size 1
+  for x ulong get pq_size 0 bound 4096
+    q = add sheet_at 3 y x
+    s = mul 0.25f32 get pq q
+    for j ulong 3
+      if or and eq j 0 eq y 0 and eq j 2 eq add y 1 h
+        continue
+      end
+      for i ulong 3
+        if or ne i 1 ne j 1
+          w = 0.0625f32
+          if or eq i 1 eq j 1
+            w = 0.125f32
+          end
+          s = fma w get pq sub add add q i mul j row add row 1 s
+        end
+      end
+    end
+    put pq add q mul size 10 div 1.0f32 fma strength fsqrt fmax 0.0f32 s 0.0002f32
+  end
+end
+
+note The pixel in the middle, four at a time: light 0 4 8, color 12 16 20, direction 24 28 32, distance 36, its slopes 40 44, doubt 48.
+note Then the sums: light 52 56 60, unsureness 64, weight 68.
+global pq_mid f32 80
+
+fn load_mid q ulong to void
+  size = get pq_size 3
+  for k ulong 3 unroll
+    a = vload v4f32 pq add q mul size k
+    vstore pq_mid mul k 4 a
+    vstore pq_mid add mul k 4 12 vload v4f32 pq add q mul size add k 4
+    vstore pq_mid add mul k 4 24 vload v4f32 pq add q mul size add k 7
+    vstore pq_mid add mul k 4 52 a
+    vstore pq_mid add mul k 4 36 vload v4f32 pq add q mul size add k 10
+  end
+  vstore pq_mid 48 vload v4f32 pq add q mul size 13
+  vstore pq_mid 64 vload v4f32 pq add q mul size 3
+  vstore pq_mid 68 vsplat v4f32 1.0f32
+end
+
+fn add_tap q ulong right f32 down f32 share f32 to void
+note Four neighbors at one offset, each for its own middle pixel.
+  size = get pq_size 3
+  p = add q mul size 7
+  a = vmul vload v4f32 pq_mid 24 vload v4f32 pq p
+  p = add p size
+  a = vadd a vmul vload v4f32 pq_mid 28 vload v4f32 pq p
+  p = add p size
+  a = vadd a vmul vload v4f32 pq_mid 32 vload v4f32 pq p
+  a = vmax a vsplat v4f32 0.0f32
+  a = vmul a a
+  a = vmul a a
+  a = vmul a a
+  a = vmul a a
+  a = vmul a a
+  p = add p size
+  z = vload v4f32 pq_mid 36
+  b = vadd z vadd vmul vload v4f32 pq_mid 40 vsplat v4f32 right vmul vload v4f32 pq_mid 44 vsplat v4f32 down
+  b = vabs vsub b vload v4f32 pq p
+  b = vdiv b vadd vmul z vsplat v4f32 0.012f32 vsplat v4f32 0.001f32
+  far_from_mid q size
+  b = vadd b vload v4f32 pq_mid 76
+  c = vload v4f32 pq_mid 72
+  b = vadd b vmul c vload v4f32 pq_mid 48
+  note Falls like a bell: 1 with no difference, almost nothing at 4.
+  b = vmax vsplat v4f32 0.0f32 vsub vsplat v4f32 1.0f32 vmul b vsplat v4f32 0.25f32
+  b = vmul b b
+  b = vmul b b
+  a = vmul vmul a b vsplat v4f32 share
+  for k ulong 3 unroll
+    vstore pq_mid add mul k 4 52 vadd vload v4f32 pq_mid add mul k 4 52 vmul a vload v4f32 pq add q mul size k
+  end
+  vstore pq_mid 64 vadd vload v4f32 pq_mid 64 vmul vmul a a vload v4f32 pq add q mul size 3
+  vstore pq_mid 68 vadd vload v4f32 pq_mid 68 a
+end
+
+fn far_from_mid q ulong size ulong to void inline
+note 72 the difference in brightness, 76 the difference in surface color.
+  a = vmul vsub vload v4f32 pq_mid 0 vload v4f32 pq q vsplat v4f32 0.2126f32
+  a = vadd a vmul vsub vload v4f32 pq_mid 4 vload v4f32 pq add q size vsplat v4f32 0.7152f32
+  a = vadd a vmul vsub vload v4f32 pq_mid 8 vload v4f32 pq add q mul size 2 vsplat v4f32 0.0722f32
+  vstore pq_mid 72 vabs a
+  p = add q mul size 4
+  a = vabs vsub vload v4f32 pq_mid 12 vload v4f32 pq p
+  p = add p size
+  a = vadd a vabs vsub vload v4f32 pq_mid 16 vload v4f32 pq p
+  p = add p size
+  a = vadd a vabs vsub vload v4f32 pq_mid 20 vload v4f32 pq p
+  vstore pq_mid 76 vmul a vsplat v4f32 6.0f32
+end
+
+fn bell_share k ulong to f32
+note The middle of five has 1, its neighbors two thirds, the outer ones a sixth.
+  if eq k 2
+    ret 1.0f32
+  end
+  if or eq k 1 eq k 3
+    ret 0.6666667f32
+  end
+  ret 0.1666667f32
+end
+
+fn filter_row y ulong step ulong to void
+  h = get pq_size 1
+  row = get pq_size 2
+  size = get pq_size 3
+  start = sheet_at 0 y
+  x = ulong 0
+  while lt x get pq_size 0 bound 4096
+    q = add start x
+    load_mid q
+    for j ulong 5
+      line = add y mul j step
+      if or lt line mul 2 step ge line add h mul 2 step
+        continue
+      end
+      for i ulong 5
+        if and eq i 2 eq j 2
+          continue
+        end
+        p = sub add add q mul i step mul mul j step row add mul 2 step mul mul 2 step row
+        add_tap p mul f32 step sub f32 i 2.0f32 mul f32 step sub f32 j 2.0f32 mul bell_share i bell_share j
+      end
+    end
+    w = vdiv vsplat v4f32 1.0f32 vload v4f32 pq_mid 68
+    for k ulong 3 unroll
+      vstore pq add q mul size add k 14 vmul w vload v4f32 pq_mid add mul k 4 52
+    end
+    vstore pq add q mul size 17 vmul vmul w w vload v4f32 pq_mid 64
+    x = add x 4
+  end
+end
+
+note ---- Edges out of focus ----
+note Where the lens or a movement blurs an edge, the surface color itself is made of chance. Even it out among neighbors
+note that differ no more than chance explains. A sharp pixel is sure of its color and stays as it is.
+global pq_even f32 8
+const EVEN_FROM ulong 4
+const EVEN_TO ulong 20
+
+fn surface_bright q ulong to f32
+  size = get pq_size 3
+  ret bright32 get pq add q mul size 4 get pq add q mul size 5 get pq add q mul size 6
+end
+
+fn is_unsure q ulong a f32 to bool
+  size = get pq_size 3
+  z = get pq add q mul size 10
+  b = gt get pq add q mul size 18 mul 0.0004f32 fma a a 0.001f32
+  ret or b gt get pq add q mul size 19 mul 0.0004f32 mul z z
+end
+
+fn even_taps q ulong x ulong y ulong step ulong to f32
+  size = get pq_size 3
+  a = surface_bright q
+  total = 1.0f32
+  far = mul 2 step
+  for j ulong 25
+    px = add x mul step rem j 5
+    py = add y mul step div j 5
+    if or or lt px far ge px add far get pq_size 0 or lt py far ge py add far get pq_size 1
+      continue
+    end
+    if eq j 12
+      continue
+    end
+    p = add sheet_at 0 sub py far sub px far
+    d = sub a surface_bright p
+    w = div mul d d mul 4.0f32 add add get pq add q mul size 18 get pq add p mul size 18 0.000001f32
+    d = sub get pq add q mul size 10 get pq add p mul size 10
+    w = add w div mul d d mul 4.0f32 add add get pq add q mul size 19 get pq add p mul size 19 0.000001f32
+    w = fmax 0.0f32 sub 1.0f32 mul w 0.5f32
+    w = mul w w
+    if gt w 0.0f32
+      total = add total w
+      for k ulong 7 unroll
+        put pq_even k fma w get pq add p mul size add k EVEN_FROM get pq_even k
+      end
+    end
+  end
+  ret div 1.0f32 total
+end
+
+fn even_row y ulong step ulong to void
+  size = get pq_size 3
+  for x ulong get pq_size 0 bound 4096
+    q = add sheet_at 0 y x
+    for k ulong 7 unroll
+      put pq_even k get pq add q mul size add k EVEN_FROM
+    end
+    if is_unsure q surface_bright q
+      s = even_taps q x y step
+      for k ulong 7 unroll
+        put pq_even k mul s get pq_even k
+      end
+    end
+    for k ulong 7 unroll
+      put pq add q mul size add k EVEN_TO get pq_even k
+    end
+  end
+end
+
+fn even_edges to void
+  for round ulong 3
+    for y ulong get pq_size 1 bound 4096
+      even_row y shl ulong 1 round
+    end
+    copy_back EVEN_TO EVEN_FROM 7
+  end
+end
+
+note A pixel on an outline shows two surfaces, so no neighbor is like it and the rounds would leave its noise in.
+note It takes the light of the nine pixels around it, each counted by how much its surface gives back. Its own mixed color stays.
+fn share_row y ulong to void
+  size = get pq_size 3
+  w = get pq_size 0
+  for x ulong w bound 4096
+    q = add sheet_at 0 y x
+    for k ulong 4 unroll
+      put pq add q mul size add k 14 get pq add q mul size k
+    end
+    if or or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1 not is_unsure q surface_bright q
+      continue
+    end
+    for k ulong 8 unroll
+      put pq_even k 0.0f32
+    end
+    for j ulong 9
+      p = sub add add q rem j 3 mul div j 3 get pq_size 2 add 1 get pq_size 2
+      s = mul mul tent_of rem j 3 tent_of div j 3 0.0625f32
+      put pq_even 3 fma mul s s get pq add p mul size 3 get pq_even 3
+      for k ulong 3 unroll
+        t = mul s get pq add p mul size add k 4
+        put pq_even k fma t get pq add p mul size k get pq_even k
+        put pq_even add k 4 add t get pq_even add k 4
+      end
+    end
+    for k ulong 3 unroll
+      put pq add q mul size add k 14 div get pq_even k fmax 0.00001f32 get pq_even add k 4
+    end
+    put pq add q mul size 17 get pq_even 3
+  end
+end
+
+fn tent_of k ulong to f32
+  if eq k 1
+    ret 2.0f32
+  end
+  ret 1.0f32
+end
+
+note The whole filter: rounds with holes of 1, 2, 4, 8 and 16 pixels, so that few steps reach far (Dammertz and others).
+fn clean_picture samples ulong filtered bool blurred bool to void
+  h = get pq_size 1
+  for y ulong h bound 4096
+    spread_row y samples
+  end
+  if not filtered
+    ret
+  end
+  if blurred
+    even_edges
+  end
+  for y ulong h bound 4096
+    share_row y
+  end
+  copy_back 14 0 4
+  for y ulong h bound 4096
+    slopes y
+    tame_row y
+  end
+  copy_back 14 0 3
+  for round ulong 5
+    for y ulong h bound 4096
+      doubt_row y 4.5f32
+    end
+    for y ulong h bound 4096
+      filter_row y shl ulong 1 round
+    end
+    copy_back 14 0 4
+  end
+end
+
+note ---- Halo ----
+note A lens and the film spread a little of every bright light around it. Worked out on a small picture, 8 pixels to one.
+const HALO_STEP ulong 8
+global ph f32 *
+global ph_size ulong 3
+
+fn halo_cell x ulong y ulong exposure f32 to void
+note The mean light of 8 by 8 pixels, above what the film can show anyway.
+  size = get pq_size 3
+  p = mul 3 add mul y get ph_size 0 x
+  n = 0.0f32
+  for j ulong HALO_STEP
+    line = add mul y HALO_STEP j
+    if ge line get pq_size 1
+      break
+    end
+    for i ulong HALO_STEP
+      px = add mul x HALO_STEP i
+      if ge px get pq_size 0
+        break
+      end
+      q = add sheet_at 0 line px
+      n = add n 1.0f32
+      for k ulong 3 unroll
+        l = mul exposure mul get pq add q mul size k get pq add q mul size add k 4
+        put ph add p k add get ph add p k hold32 sub l 1.0f32 0.0f32 24.0f32
+      end
+    end
+  end
+  for k ulong 3 unroll
+    put ph add p k div get ph add p k n
+  end
+end
+
+fn halo_pass from ulong to_place ulong count ulong step ulong lines ulong side ulong to void
+note One soft pass along rows or columns: each cell takes a share of its neighbors.
+  for y ulong lines bound 4096
+    for x ulong count bound 4096
+      for k ulong 3 unroll
+        s = 0.0f32
+        for i ulong 7
+          j = add x i
+          if or lt j 3 ge j add count 3
+            continue
+          end
+          w = div f32 fmin_u add i 1 sub 7 i 16.0f32
+          s = fma w get ph add from add mul 3 add mul sub j 3 step mul y side k s
+        end
+        put ph add to_place add mul 3 add mul x step mul y side k s
+      end
+    end
+  end
+end
+
+fn fmin_u a ulong b ulong to ulong
+  if lt a b
+    ret a
+  end
+  ret b
+end
+
+fn make_halo exposure f32 to bool
+  w = div add get pq_size 0 7 HALO_STEP
+  h = div add get pq_size 1 7 HALO_STEP
+  n = mul 3 mul w h
+  grown = enlarge ph mul n 3
+  if ne grown 0
+    ret false
+  end
+  put ph_size 0 w
+  put ph_size 1 h
+  put ph_size 2 n
+  for j ulong mul n 3 bound 16777216
+    put ph j 0.0f32
+  end
+  for y ulong h bound 4096
+    for x ulong w bound 4096
+      halo_cell x y exposure
+    end
+  end
+  note Two widths together: a tight one near the lamp and a wide faint one. The third sheet collects both.
+  for round ulong 6
+    halo_pass 0 n w 1 h w
+    halo_pass n 0 h w w 1
+    if or eq round 0 eq round 5
+      share = 0.05f32
+      if eq round 5
+        share = 0.035f32
+      end
+      for j ulong n bound 16777216
+        put ph add mul n 2 j fma share get ph j get ph add mul n 2 j
+      end
+    end
+  end
+  ret true
+end
+
+fn halo_at x ulong y ulong k ulong to f32
+  w = get ph_size 0
+  h = get ph_size 1
+  a = fmax 0.0f32 sub div add f32 x 0.5f32 8.0f32 0.5f32
+  b = fmax 0.0f32 sub div add f32 y 0.5f32 8.0f32 0.5f32
+  i = ulong a
+  j = ulong b
+  a = sub a f32 i
+  b = sub b f32 j
+  right = fmin_u add i 1 sub w 1
+  down = mul w fmin_u add j 1 sub h 1
+  j = mul w j
+  base = add mul 2 get ph_size 2 k
+  u = get ph add base mul 3 add j i
+  u = fma a sub get ph add base mul 3 add j right u u
+  v = get ph add base mul 3 add down i
+  v = fma a sub get ph add base mul 3 add down right v v
+  ret fma b sub v u u
+end
+
+note ---- The curve of film ----
+fn film_curve x f32 to f32
+note Dark tones gain a little depth and bright ones bend toward white without ever being cut off (after Narkowicz).
+  ret hold32 div mul x fma 2.51f32 x 0.03f32 fma x fma 2.43f32 x 0.59f32 0.14f32 0.0f32 1.0f32
+end
+
+fn screen_value x f32 to f32
+  if le x 0.0031308f32
+    ret mul 12.92f32 x
+  end
+  ret fma 1.055f32 raise_to x 0.41666667f32 -0.055f32
+end
+
+fn develop r f32 g f32 b f32 dot_noise f32 to uint
+note Very bright colors lose some of their color, as on film, so that a strong lamp turns white and not a flat patch of its hue.
+  l = bright32 r g b
+  t = div l add l 24.0f32
+  a = film_curve fma t sub l r r
+  c = film_curve fma t sub l g g
+  d = film_curve fma t sub l b b
+  a = add mul 255.0f32 screen_value a dot_noise
+  c = add mul 255.0f32 screen_value c dot_noise
+  d = add mul 255.0f32 screen_value d dot_noise
+  ret or shl uint hold32 a 0.0f32 255.0f32 16 or shl uint hold32 c 0.0f32 255.0f32 8 uint hold32 d 0.0f32 255.0f32
+end
+
+fn develop_row y ulong exposure f32 to void
+  size = get pq_size 3
+  w = get pq_size 0
+  for x ulong w bound 4096
+    q = add sheet_at 0 y x
+    r = mul exposure mul get pq q get pq add q mul size 4
+    g = mul exposure mul get pq add q size get pq add q mul size 5
+    b = mul exposure mul get pq add q mul size 2 get pq add q mul size 6
+    r = add r halo_at x y 0
+    g = add g halo_at x y 1
+    b = add b halo_at x y 2
+    note Rounding up or down by a fixed pattern of chance hides the steps between shades.
+    n = mul f32 shr mix_bits add uint x mul uint y uint 40503 8 0.000000059604645f32
+    paint add mul y w x develop r g b n
+  end
+end

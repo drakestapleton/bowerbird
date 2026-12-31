@@ -1,0 +1,612 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Ready-made things: basic forms, plants, land, sky. One unit is about the height of a door in a toy house.
+text w_none ""
+text w_trunk "trunk"
+text w_leaves "leaves"
+text w_light_leaves "light leaves"
+text w_berries "berries"
+text w_grass "grass"
+text w_stone "stone"
+text w_snow "snow"
+text w_sand "sand"
+text w_moss "moss"
+text w_water "water"
+text w_rim "rim"
+text w_lines "lines"
+text w_edges "edges"
+text w_nuts "coconuts"
+text w_stem "stem"
+text w_petals "petals"
+text w_middle "middle"
+text w_cap "cap"
+text w_spots "spots"
+text w_skin "skin"
+text w_leaf "leaf"
+text w_rays "rays"
+text w_craters "craters"
+text w_path "path"
+text w_ripples "ripples"
+
+fn thing_basic row ulong to void
+note Rows 0 to 6. Each is one unit across and stands on the ground.
+if eq row 0
+sc_piece w_none 0xe0703a 0.35f64 or MAIN FLAT
+mk_block 0.0f64 0.0f64 0.0f64 1.0f64 1.0f64 1.0f64
+end
+if eq row 1
+sc_piece w_none 0x2f9fb5 0.75f64 MAIN
+mk_home 0.0f64 0.5f64 0.0f64
+mk_ball 0.5f64 0.5f64 0.5f64
+end
+if eq row 2
+sc_piece w_none 0xe3b341 0.45f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.47f64 0.0f64
+mk_edge 0.5f64 0.03f64
+mk_edge 0.5f64 0.97f64
+mk_edge 0.47f64 1.0f64
+mk_ring 0.0f64 1.0f64
+mk_spin 40
+end
+if eq row 3
+sc_piece w_none 0xd9534a 0.4f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.47f64 0.0f64
+mk_edge 0.5f64 0.03f64
+mk_ring 0.03f64 0.97f64
+mk_ring 0.0f64 1.0f64
+mk_spin 40
+end
+if eq row 4
+sc_piece w_none 0xd8b26a 0.2f64 or MAIN FLAT
+mk_ring 0.0f64 0.0f64
+mk_edge 0.69f64 0.0f64
+mk_edge 0.707f64 0.03f64
+mk_ring 0.0f64 1.0f64
+mk_spin 4
+end
+if eq row 5
+sc_piece w_none 0xe8a13c 0.8f64 MAIN
+mk_home 0.0f64 0.13f64 0.0f64
+mk_hoop 0.37f64 0.13f64
+end
+if eq row 6
+sc_piece w_none 0xb98552 0.2f64 or MAIN FLAT
+mk_block 0.0f64 0.0f64 0.0f64 1.6f64 0.12f64 1.0f64
+end
+end
+
+fn thing_tree to void
+sc_piece w_trunk 0x7b4d2a 0.05f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.15f64 0.0f64
+mk_ring 0.10f64 0.09f64
+mk_ring 0.078f64 0.32f64
+mk_ring 0.066f64 0.72f64
+mk_ring 0.0f64 0.78f64
+mk_spin 12
+mk_rod 0.0f64 0.42f64 0.0f64 0.24f64 0.76f64 0.06f64 0.042f64 0.024f64
+mk_rod 0.0f64 0.50f64 0.0f64 -0.22f64 0.80f64 0.02f64 0.038f64 0.022f64
+sc_piece w_leaves 0x3f8a37 0.06f64 MAIN
+mk_home 0.02f64 1.06f64 0.0f64
+mk_lump 0.42f64 0.38f64 0.40f64 0.075f64 13.0f64
+mk_home 0.33f64 0.86f64 0.08f64
+mk_lump 0.25f64 0.21f64 0.24f64 0.08f64 15.0f64
+mk_home -0.31f64 0.90f64 0.05f64
+mk_lump 0.26f64 0.22f64 0.25f64 0.08f64 15.0f64
+mk_home 0.02f64 0.84f64 0.24f64
+mk_lump 0.24f64 0.19f64 0.20f64 0.08f64 15.0f64
+sc_piece w_light_leaves 0x78b84c 0.06f64 0
+mk_home -0.10f64 1.27f64 0.10f64
+mk_lump 0.25f64 0.18f64 0.24f64 0.08f64 14.0f64
+mk_home -0.33f64 1.02f64 0.16f64
+mk_lump 0.15f64 0.12f64 0.14f64 0.09f64 17.0f64
+mk_home 0.24f64 1.12f64 0.22f64
+mk_lump 0.17f64 0.13f64 0.15f64 0.09f64 17.0f64
+end
+
+fn sc_skirt r f64 y0 f64 y1 f64 turn f64 to void
+note One tier of a pine, with a wavy edge.
+first = get pen_n 0
+mk_lean 0.0f64 turn 0.0f64
+mk_ring 0.0f64 add y0 0.05f64
+mk_ring mul r 0.72f64 add y0 0.035f64
+mk_edge r y0
+mk_ring mul r 0.60f64 fma 0.34f64 sub y1 y0 y0
+mk_ring mul r 0.25f64 fma 0.72f64 sub y1 y0 y0
+mk_ring 0.0f64 y1
+mk_spin 24
+for j ulong sub get pen_n 0 first bound 4096
+q = mul 3 add first j
+x = get pen_v q
+z = get pen_v add q 2
+d = fsqrt fma x x mul z z
+if gt d mul r 0.85f64
+wave = fsin mul 8.0f64 fatan2 z x
+put pen_v add q 1 fma wave 0.022f64 get pen_v add q 1
+put pen_v q mul x fma wave 0.05f64 1.0f64
+put pen_v add q 2 mul z fma wave 0.05f64 1.0f64
+end
+end
+mk_lean 0.0f64 0.0f64 0.0f64
+end
+
+fn thing_pine to void
+sc_piece w_trunk 0x6d4427 0.05f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.10f64 0.0f64
+mk_ring 0.065f64 0.09f64
+mk_ring 0.05f64 0.42f64
+mk_ring 0.0f64 0.45f64
+mk_spin 12
+sc_piece w_leaves 0x1f6b4a 0.08f64 MAIN
+sc_skirt 0.42f64 0.24f64 0.80f64 0.0f64
+sc_skirt 0.28f64 0.80f64 1.26f64 40.0f64
+sc_piece w_light_leaves 0x2f8a58 0.08f64 0
+sc_skirt 0.355f64 0.52f64 1.04f64 20.0f64
+sc_skirt 0.19f64 1.07f64 1.55f64 60.0f64
+end
+
+fn sc_frond turn f64 reach f64 drop f64 to void
+note A bent palm leaf with a fold along its middle.
+mk_home 0.13f64 1.36f64 0.0f64
+mk_lean 0.0f64 turn 0.0f64
+first = get pen_n 0
+for j ulong 9
+t = div f64 j 8.0f64
+w = mul 0.105f64 mul fsin fma t 2.75f64 0.3f64 1.0f64
+z0 = mul reach t
+y = sub mul 0.26f64 fsin mul t 2.0f64 mul drop mul t t
+a = mk_point neg w sub y 0.05f64 z0
+a = mk_point 0.0f64 add y 0.018f64 z0
+a = mk_point w sub y 0.05f64 z0
+a = mk_point 0.0f64 sub y 0.02f64 z0
+end
+for j ulong 8
+p = add first mul 4 j
+for k ulong 4
+i = rem add k 1 4
+mk_tri add p k add add p 4 k add add p 4 i
+mk_tri add p k add add p 4 i add p i
+end
+end
+end
+
+fn thing_palm to void
+sc_piece w_trunk 0xa87b4b 0.08f64 TRIM
+for j ulong 8
+t = f64 j
+x = mul 0.0021f64 mul t t
+mk_home x mul t 0.17f64 0.0f64
+mk_ring 0.0f64 0.0f64
+mk_ring sub 0.082f64 mul t 0.004f64 0.0f64
+mk_edge sub 0.10f64 mul t 0.0045f64 0.155f64
+mk_ring 0.0f64 0.18f64
+mk_spin 12
+end
+sc_piece w_leaves 0x3f9a3c 0.18f64 MAIN
+for j ulong 8
+a = f64 j
+sc_frond mul a 45.0f64 fma fsin mul a 2.1f64 0.07f64 0.70f64 fma fcos mul a 1.7f64 0.08f64 0.55f64
+end
+sc_piece w_nuts 0x5a3a22 0.2f64 0
+for j ulong 3
+a = fma f64 j 2.1f64 0.5f64
+mk_home fma fsin a 0.10f64 0.13f64 1.29f64 mul fcos a 0.10f64
+mk_ball 0.065f64 0.07f64 0.065f64
+end
+end
+
+fn thing_bush to void
+sc_piece w_leaves 0x4b8f3a 0.06f64 MAIN
+mk_home 0.0f64 0.19f64 0.0f64
+mk_lump 0.29f64 0.25f64 0.27f64 0.09f64 17.0f64
+mk_home 0.25f64 0.13f64 0.05f64
+mk_lump 0.18f64 0.16f64 0.18f64 0.09f64 18.0f64
+mk_home -0.24f64 0.14f64 0.04f64
+mk_lump 0.20f64 0.17f64 0.19f64 0.09f64 18.0f64
+sc_piece w_berries 0xd6403a 0.5f64 TRIM
+for j ulong 9
+a = fma f64 j 0.72f64 -2.9f64
+h = fma fsin mul f64 j 2.3f64 0.09f64 0.23f64
+r = fma fsin mul h 5.5f64 0.10f64 0.21f64
+mk_home fma fsin a r mul fsin a 0.07f64 h mul fcos a r
+mk_ball 0.028f64 0.028f64 0.028f64
+end
+end
+
+note ---- Land ----
+fn mk_land r f64 h f64 flat f64 segs ulong to void
+note A smooth rise with a nearly level top. flat is how much of its width is level.
+mk_ring 0.0f64 0.0f64
+mk_edge r 0.0f64
+for k ulong 11
+t = div f64 add k 1 12.0f64
+note From the foot to the top: an S curve in height against width.
+u = sub 1.0f64 mul t sub 1.0f64 flat
+s = mul mul t t sub 3.0f64 mul 2.0f64 t
+mk_ring mul r u mul h s
+end
+mk_ring mul r mul flat 0.5f64 h
+mk_ring 0.0f64 h
+mk_spin segs
+end
+
+fn sc_uneven size f64 fine f64 level f64 to void
+note Make the slopes of a land form uneven. Its foot and the level top stay as they are.
+for j ulong get pen_n 0 bound 4294967296
+q = mul 3 j
+x = get pen_v q
+y = get pen_v add q 1
+z = get pen_v add q 2
+if and gt y 0.001f64 lt y mul level 0.995f64
+a = mul fsin fma x fine 1.3f64 fcos fma z fine 0.4f64
+b = fsin fma add x z mul fine 2.3f64 0.9f64
+d = mul size fma a 0.7f64 mul b 0.4f64
+put pen_v q mul x add 1.0f64 d
+put pen_v add q 2 mul z add 1.0f64 d
+end
+end
+end
+
+fn thing_hill to void
+sc_piece w_grass 0x69a343 0.04f64 MAIN
+mk_land 1.75f64 0.62f64 0.30f64 48
+sc_uneven 0.07f64 2.1f64 0.62f64
+sc_piece w_stone 0x9a968c 0.08f64 or TRIM FLAT
+mk_home 1.12f64 0.13f64 0.62f64
+mk_lump 0.17f64 0.13f64 0.15f64 0.2f64 14.0f64
+mk_home 1.34f64 0.06f64 0.42f64
+mk_lump 0.10f64 0.08f64 0.10f64 0.2f64 16.0f64
+mk_home -1.20f64 0.10f64 0.66f64
+mk_lump 0.12f64 0.10f64 0.12f64 0.2f64 15.0f64
+end
+
+fn thing_mountain to void
+sc_piece w_stone 0x7f7a80 0.08f64 or MAIN FLAT
+mk_ring 0.0f64 0.0f64
+mk_edge 1.55f64 0.0f64
+mk_ring 1.28f64 0.28f64
+mk_ring 0.98f64 0.74f64
+mk_ring 0.72f64 1.12f64
+mk_ring 0.47f64 1.52f64
+mk_ring 0.0f64 1.56f64
+mk_spin 15
+sc_crag 1.6f64
+mk_home -1.02f64 0.0f64 0.34f64
+mk_ring 0.0f64 0.0f64
+mk_edge 0.86f64 0.0f64
+mk_ring 0.60f64 0.38f64
+mk_ring 0.34f64 0.78f64
+mk_ring 0.05f64 1.14f64
+mk_ring 0.0f64 1.15f64
+mk_spin 11
+sc_piece w_snow 0xf4f7fb 0.25f64 or TRIM FLAT
+mk_ring 0.0f64 1.44f64
+mk_ring 0.60f64 1.38f64
+mk_ring 0.40f64 1.72f64
+mk_ring 0.22f64 1.98f64
+mk_ring 0.11f64 2.08f64
+mk_ring 0.0f64 2.09f64
+mk_spin 15
+sc_crag 1.6f64
+sc_piece w_grass 0x5d8f4a 0.05f64 FLAT
+mk_home 0.95f64 0.05f64 0.92f64
+mk_lump 0.42f64 0.18f64 0.34f64 0.16f64 7.0f64
+mk_home -0.35f64 0.04f64 1.30f64
+mk_lump 0.46f64 0.15f64 0.30f64 0.16f64 7.0f64
+mk_home 1.42f64 0.03f64 0.10f64
+mk_lump 0.30f64 0.13f64 0.34f64 0.16f64 7.0f64
+end
+
+fn sc_crag seed f64 to void
+note Ridges run down from the top, so the faces catch the light in turn.
+for j ulong get pen_n 0 bound 65536
+q = mul 3 j
+x = get pen_v q
+y = get pen_v add q 1
+z = get pen_v add q 2
+a = fatan2 z x
+d = fma fsin fma a 5.0f64 seed 0.13f64 mul fsin fma a 3.0f64 mul y 2.0f64 0.10f64
+if lt y 2.05f64
+put pen_v q mul x add 1.0f64 d
+put pen_v add q 2 mul z add 1.0f64 d
+end
+if and gt y 0.1f64 lt y 1.45f64
+put pen_v add q 1 fma fsin fma a 7.0f64 mul seed y 0.07f64 y
+end
+end
+end
+
+fn thing_island to void
+sc_piece w_sand 0xe8cf94 0.08f64 TRIM
+mk_land 1.7f64 0.16f64 0.70f64 48
+sc_uneven 0.10f64 2.3f64 0.16f64
+sc_piece w_grass 0x74ab45 0.05f64 MAIN
+mk_ring 0.0f64 0.10f64
+mk_edge 1.22f64 0.13f64
+mk_ring 1.16f64 0.20f64
+mk_ring 0.98f64 0.25f64
+mk_ring 0.6f64 0.27f64
+mk_ring 0.0f64 0.27f64
+mk_spin 48
+sc_uneven 0.08f64 2.9f64 0.27f64
+sc_piece w_stone 0x97918a 0.1f64 FLAT
+mk_home 1.36f64 0.10f64 0.52f64
+mk_lump 0.16f64 0.13f64 0.14f64 0.2f64 14.0f64
+mk_home -1.42f64 0.10f64 -0.20f64
+mk_lump 0.20f64 0.16f64 0.18f64 0.2f64 12.0f64
+mk_home -1.28f64 0.07f64 0.10f64
+mk_lump 0.11f64 0.09f64 0.12f64 0.2f64 15.0f64
+end
+
+fn sc_boulder x f64 z f64 w f64 h f64 d f64 to void
+note A stone with a level top and a level foot.
+first = get pen_n 0
+mk_home x 0.0f64 z
+mk_ring 0.0f64 0.0f64
+mk_ring w 0.0f64
+mk_ring mul w 1.10f64 mul h 0.38f64
+mk_ring mul w 0.86f64 mul h 0.80f64
+mk_ring mul w 0.52f64 h
+mk_ring 0.0f64 h
+put pen_mood 4 div d w
+mk_weave 9
+put pen_mood 4 1.0f64
+for j ulong sub get pen_n 0 first bound 1024
+q = mul 3 add first j
+u = sub get pen_v q x
+v = get pen_v add q 1
+s = sub get pen_v add q 2 z
+a = fatan2 s u
+e = fma fsin fma a 3.0f64 mul x 9.0f64 0.12f64 mul 0.10f64 fsin fma a 5.0f64 mul v 9.0f64
+put pen_v q fma u add 1.0f64 e x
+put pen_v add q 2 fma s add 1.0f64 e z
+end
+end
+
+fn thing_rock to void
+sc_piece w_stone 0x8f8b86 0.10f64 or MAIN FLAT
+sc_boulder 0.0f64 0.0f64 0.34f64 0.42f64 0.29f64
+sc_boulder 0.36f64 0.13f64 0.17f64 0.19f64 0.15f64
+sc_boulder -0.31f64 0.19f64 0.12f64 0.12f64 0.11f64
+sc_piece w_moss 0x6f9444 0.04f64 or TRIM FLAT
+mk_home -0.20f64 0.32f64 0.10f64
+mk_lump 0.12f64 0.05f64 0.11f64 0.15f64 14.0f64
+mk_home 0.33f64 0.175f64 0.16f64
+mk_lump 0.10f64 0.035f64 0.09f64 0.15f64 14.0f64
+end
+
+fn thing_pond to void
+sc_piece w_water 0x3f93b8 0.85f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 1.22f64 0.0f64
+mk_edge 1.22f64 0.03f64
+mk_ring 0.0f64 0.03f64
+mk_spin 48
+sc_piece w_rim 0xa9a294 0.08f64 or TRIM FLAT
+for j ulong 26
+a = mul f64 j div TAU 26.0f64
+s = fsin mul f64 j 2.7f64
+mk_home mul fsin a 1.26f64 0.03f64 mul fcos a 1.26f64
+mk_lean 0.0f64 frad2deg a 0.0f64
+mk_lump fma s 0.02f64 0.17f64 fma s 0.015f64 0.07f64 fma s 0.02f64 0.11f64 0.15f64 13.0f64
+end
+sc_piece w_ripples 0xa9dbe8 0.5f64 0
+mk_home 0.30f64 0.031f64 0.25f64
+mk_hoop 0.22f64 0.007f64
+mk_hoop 0.36f64 0.006f64
+mk_home -0.45f64 0.031f64 -0.30f64
+mk_hoop 0.17f64 0.007f64
+end
+
+fn thing_road to void
+note Runs along Z, so the turn of 90 in the table lays it from left to right.
+sc_piece w_path 0x4a4d55 0.10f64 or MAIN FLAT
+mk_block 0.0f64 0.0f64 0.0f64 0.92f64 0.035f64 7.0f64
+sc_piece w_edges 0xb9b4a8 0.08f64 or TRIM FLAT
+mk_block 0.50f64 0.0f64 0.0f64 0.09f64 0.06f64 7.0f64
+mk_block -0.50f64 0.0f64 0.0f64 0.09f64 0.06f64 7.0f64
+sc_piece w_lines 0xf3e6b5 0.1f64 FLAT
+for j ulong 11
+mk_block 0.0f64 0.03f64 fma f64 j 0.62f64 -3.1f64 0.055f64 0.012f64 0.32f64
+end
+end
+
+note ---- Sky ----
+fn thing_cloud to void
+sc_piece w_none 0xffffff 0.03f64 MAIN
+mk_home 0.0f64 0.24f64 0.0f64
+mk_lump 0.36f64 0.29f64 0.27f64 0.05f64 9.0f64
+mk_home 0.37f64 0.18f64 0.03f64
+mk_lump 0.26f64 0.20f64 0.21f64 0.06f64 10.0f64
+mk_home -0.36f64 0.19f64 0.02f64
+mk_lump 0.28f64 0.21f64 0.22f64 0.06f64 10.0f64
+mk_home 0.12f64 0.17f64 0.17f64
+mk_lump 0.24f64 0.17f64 0.17f64 0.06f64 11.0f64
+mk_home -0.62f64 0.13f64 0.0f64
+mk_lump 0.16f64 0.11f64 0.13f64 0.06f64 12.0f64
+mk_home 0.63f64 0.12f64 0.0f64
+mk_lump 0.15f64 0.10f64 0.12f64 0.06f64 12.0f64
+end
+
+fn thing_sun to void
+note Ball and rays are one piece, so that a hand can take hold of the sun and move it.
+sc_piece w_none 0xffc22e 0.05f64 MAIN
+mk_home 0.0f64 0.42f64 0.0f64
+mk_ball 0.30f64 0.30f64 0.30f64
+for j ulong 12
+a = mul f64 j div TAU 12.0f64
+s = fsin a
+c = fcos a
+reach = 0.46f64
+if eq and j 1 0
+reach = 0.52f64
+end
+mk_rod mul s 0.36f64 fma c 0.36f64 0.42f64 0.0f64 mul s reach fma c reach 0.42f64 0.0f64 0.040f64 0.012f64
+end
+end
+
+fn thing_moon to void
+sc_piece w_none 0xf1ecd6 0.05f64 MAIN
+first = get pen_n 0
+mk_home 0.0f64 0.34f64 0.0f64
+mk_ball 0.34f64 0.34f64 0.34f64
+sc_piece w_craters 0xc9c3b0 0.03f64 TRIM
+sc_crater 0.10f64 0.13f64 0.085f64
+sc_crater -0.13f64 0.05f64 0.06f64
+sc_crater 0.05f64 -0.12f64 0.07f64
+sc_crater -0.08f64 0.20f64 0.04f64
+sc_crater 0.20f64 -0.04f64 0.045f64
+sc_crater -0.17f64 -0.13f64 0.05f64
+end
+
+fn sc_crater x f64 y f64 r f64 to void
+note A shallow disc on the face of the moon.
+z = fsqrt sub 0.1156f64 fma x x mul y y
+mk_home x add 0.34f64 y z
+mk_toward div x 0.34f64 div y 0.34f64 div z 0.34f64
+mk_ring 0.0f64 -0.02f64
+mk_ring r -0.012f64
+mk_ring mul r 0.82f64 0.008f64
+mk_ring mul r 0.6f64 -0.001f64
+mk_ring 0.0f64 0.002f64
+mk_spin 18
+end
+
+fn thing_star to void
+sc_piece w_none 0xffcf3f 0.55f64 or MAIN FLAT
+mk_hinge 0.0f64 0.30f64 0.0f64 MOVE_TURN 1.0f64
+mk_inside 0.0f64 0.30f64 0.0f64
+for j ulong 10
+a = mul f64 j 0.62831853f64
+b = add a 0.62831853f64
+r = 0.30f64
+q = 0.13f64
+if eq and j 1 1
+r = 0.13f64
+q = 0.30f64
+end
+for k ulong 2
+d = 0.09f64
+if eq k 1
+d = -0.09f64
+end
+mk_corner 0 0.0f64 0.30f64 d
+mk_corner 1 mul r fsin a fma r fcos a 0.30f64 0.0f64
+mk_corner 2 mul q fsin b fma q fcos b 0.30f64 0.0f64
+mk_facet 3
+end
+end
+end
+
+note ---- Small plants ----
+fn thing_flower to void
+sc_piece w_stem 0x3f8f3a 0.1f64 0
+mk_hinge 0.0f64 0.0f64 0.0f64 MOVE_SWAY 1.0f64
+mk_rod 0.0f64 0.0f64 0.0f64 0.015f64 0.24f64 0.0f64 0.014f64 0.012f64
+mk_rod 0.015f64 0.24f64 0.0f64 0.0f64 0.40f64 0.03f64 0.012f64 0.011f64
+for j ulong 2
+s = 1.0f64
+if eq j 1
+s = -1.0f64
+end
+mk_home mul s 0.075f64 fma s 0.02f64 0.14f64 0.0f64
+mk_lean 0.0f64 0.0f64 mul s 32.0f64
+mk_ball 0.075f64 0.012f64 0.032f64
+end
+sc_piece w_petals 0xf06a8a 0.12f64 MAIN
+mk_hinge 0.0f64 0.0f64 0.0f64 MOVE_SWAY 1.0f64
+for j ulong 8
+a = mul 45.0f64 f64 j
+c = fdeg2rad a
+mk_home mul fsin c 0.085f64 fma fcos c 0.070f64 0.42f64 fma fcos c 0.036f64 0.045f64
+mk_petal_lean a
+mk_ball 0.034f64 0.062f64 0.014f64
+end
+sc_piece w_middle 0xf6c037 0.1f64 TRIM
+mk_hinge 0.0f64 0.0f64 0.0f64 MOVE_SWAY 1.0f64
+mk_home 0.0f64 0.42f64 0.05f64
+mk_lean -62.0f64 0.0f64 0.0f64
+mk_ball 0.048f64 0.048f64 0.028f64
+end
+
+fn mk_petal_lean a f64 to void
+note Turned by a in the face of the flower, which looks forward and up.
+mk_lean 28.0f64 0.0f64 0.0f64
+s = fsin fdeg2rad a
+c = fcos fdeg2rad a
+for k ulong 3
+q = mul 3 k
+u = get pen q
+v = get pen add q 1
+put pen q sub mul c u mul s v
+put pen add q 1 fma s u mul c v
+end
+end
+
+fn thing_mushroom to void
+sc_piece w_stem 0xf3ead6 0.1f64 0
+mk_ring 0.0f64 0.0f64
+mk_edge 0.085f64 0.0f64
+mk_ring 0.092f64 0.04f64
+mk_ring 0.062f64 0.13f64
+mk_ring 0.060f64 0.24f64
+mk_ring 0.0f64 0.26f64
+mk_spin 20
+sc_piece w_cap 0xd8392f 0.45f64 MAIN
+mk_ring 0.0f64 0.215f64
+mk_ring 0.12f64 0.20f64
+mk_ring 0.200f64 0.185f64
+mk_ring 0.222f64 0.205f64
+mk_ring 0.205f64 0.260f64
+mk_ring 0.150f64 0.330f64
+mk_ring 0.075f64 0.372f64
+mk_ring 0.0f64 0.385f64
+mk_soft
+mk_spin 36
+sc_piece w_spots 0xffffff 0.15f64 TRIM
+sc_spot_on 0.0f64 0.0f64 0.034f64
+for j ulong 5
+sc_spot_on fma f64 j 1.257f64 0.3f64 0.115f64 0.028f64
+end
+for j ulong 7
+sc_spot_on fma f64 j 0.898f64 0.1f64 0.182f64 0.020f64
+end
+end
+
+fn sc_spot_on a f64 r f64 size f64 to void
+note A flat spot on the cap, at distance r from its middle.
+y = sub 0.384f64 mul 2.75f64 mul r r
+if gt r 0.16f64
+y = 0.291f64
+end
+s = mul r 4.6f64
+l = fsqrt fma s s 1.0f64
+mk_home mul fsin a r y mul fcos a r
+mk_toward div mul fsin a s l div 1.0f64 l div mul fcos a s l
+mk_ball size 0.012f64 size
+end
+
+fn thing_apple to void
+sc_piece w_skin 0xd23b32 0.7f64 MAIN
+mk_ring 0.0f64 0.02f64
+mk_ring 0.035f64 0.004f64
+mk_ring 0.060f64 0.0f64
+mk_ring 0.105f64 0.035f64
+mk_ring 0.132f64 0.095f64
+mk_ring 0.135f64 0.140f64
+mk_ring 0.118f64 0.190f64
+mk_ring 0.080f64 0.215f64
+mk_ring 0.040f64 0.208f64
+mk_ring 0.0f64 0.180f64
+mk_soft
+mk_spin 32
+sc_piece w_stem 0x5d3c22 0.1f64 0
+mk_rod 0.0f64 0.18f64 0.0f64 0.022f64 0.265f64 0.0f64 0.009f64 0.012f64
+sc_piece w_leaf 0x4f9a3a 0.25f64 TRIM
+mk_home 0.068f64 0.262f64 0.0f64
+mk_lean 0.0f64 0.0f64 22.0f64
+mk_ball 0.056f64 0.008f64 0.026f64
+end

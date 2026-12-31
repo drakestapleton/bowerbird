@@ -1,0 +1,1566 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The scene language: one line for each thing, WORD then name=value pairs. Nothing in it names a file or a program.
+note A line that is not understood stops the reading, with its number and a plain sentence.
+global src_text uchar *
+global src_n ulong 1
+global told uchar 1024
+note 0 letters in told, 1 the line at hand, 2 where it is, 3 its end, 4 things, 5 keys, 6 something was refused
+global sc_at ulong 12
+note The word at hand: 0 start, 1 letters before the equals sign, 2 start of the value, 3 letters in the value, 4 it has a value
+global word_at ulong 8
+global sc_num f64 4
+note ---- Settings of the whole scene ----
+const ENV_TIME ulong 0
+const ENV_SKY ulong 1
+const ENV_STYLE ulong 2
+const ENV_PALETTE ulong 3
+const ENV_GROUND ulong 4
+const ENV_COLOUR ulong 5
+const ENV_LIGHT ulong 6
+const ENV_LOOK ulong 7
+const ENV_LOOK_N ulong 8
+const ENV_FRAME ulong 9
+const ENV_LINE ulong 10
+global sc_env ulong 16
+note Camera: 0 turn, 1 height in degrees, 2 zoom, and 3 to 5 say which of them were given
+global sc_cam f64 6
+note ---- Things ----
+const TH ulong 128
+global th f64 *
+const T_ROW ulong 0
+const T_NAME ulong 1
+const T_LETTERS ulong 2
+const T_INDEX ulong 3
+const T_LINE ulong 4
+const T_REL ulong 5
+const T_TARGET ulong 6
+const T_TO ulong 7
+const T_TO_N ulong 8
+const T_AT ulong 9
+const T_X ulong 10
+const T_TURNED ulong 13
+const T_TURN ulong 14
+const T_TILT ulong 15
+const T_ROLL ulong 16
+const T_FACE ulong 17
+const T_FACE_AT ulong 18
+const T_FACE_N ulong 19
+const T_SIZED ulong 20
+const T_SIZE ulong 21
+const T_COLOUR ulong 24
+const T_TRIM ulong 25
+const T_SHINE ulong 26
+const T_COUNT ulong 27
+const T_SPREAD ulong 28
+const T_DO ulong 29
+const T_DONE ulong 30
+const T_POS ulong 31
+const T_YAW ulong 34
+const T_PIECE ulong 37
+const T_PIECES ulong 38
+const T_BOX ulong 39
+const T_FOOT ulong 45
+const T_LOW ulong 49
+const T_PARENT ulong 50
+const T_KEYS ulong 52
+const T_GROUP ulong 53
+const T_HIGH ulong 54
+const T_HIGH_V ulong 55
+const T_AIR ulong 56
+const T_UPON ulong 57
+const T_FRAME ulong 60
+const T_TRACK ulong 61
+const T_REACH ulong 62
+const T_FULL ulong 63
+const T_IN ulong 64
+const T_IN_N ulong 65
+note Where the thing is at the frame at hand: nine numbers of its turning, its place and its size. Then the same at rest.
+const T_NOW ulong 66
+const T_REST ulong 80
+const T_DIST ulong 94
+const T_LAST ulong 95
+const T_FLYING ulong 98
+const T_SPARSE ulong 99
+const T_LIVELY ulong 100
+const T_PLACED ulong 101
+const T_HEADING ulong 102
+const T_SEAT ulong 103
+const T_WALK ulong 104
+const REL_ON ulong 1
+const REL_UNDER ulong 2
+const REL_ABOVE ulong 3
+const REL_BESIDE ulong 4
+const REL_LEFT ulong 5
+const REL_RIGHT ulong 6
+const REL_BEHIND ulong 7
+const REL_FRONT ulong 8
+const REL_AROUND ulong 10
+const REL_IN ulong 11
+const GROUP_ROW ulong 9999
+note ---- Keys ----
+const KY ulong 28
+global ky f64 *
+const K_THING ulong 0
+const K_FRAME ulong 1
+const K_LINE ulong 2
+const K_AT ulong 3
+const K_X ulong 4
+const K_REL ulong 7
+const K_TO ulong 8
+const K_TO_N ulong 9
+const K_TURNED ulong 10
+const K_TURN ulong 11
+const K_TILT ulong 12
+const K_ROLL ulong 13
+const K_SIZED ulong 14
+const K_SIZE ulong 15
+const K_POS ulong 16
+const K_HAS_TILT ulong 23
+const K_HAS_ROLL ulong 24
+const K_REST ulong 25
+note How things move with do=
+text sc_moves "still|spin|bob|sway|forward|circle|hop|rise|drift|"
+text sc_times "day|dawn|sunset|night|studio|"
+text sc_skies "auto|clear|cloudy|storm|pink|stars|"
+text sc_styles "studio|ink|neon|blueprint|"
+text sc_palettes "sea|ember|indigo|"
+text sc_lights "auto|soft|dusk|stars|bright|"
+text sc_grounds "auto|grass|sand|snow|water|stone|wood|earth|moon|none|"
+text sc_ground_inks "000000|6fa64a|e6cc91|eef4fa|2f86ad|a39c92|b07a48|8a6242|a9a7a5|000000|"
+text sc_relations "-|on|under|above|beside|left|right|behind|front|-|around|in|"
+text sc_colours "red d8382e|orange ee7f2d|yellow f6c832|gold e3ac35|green 4b9a3f|lime 9ccc3c|teal 2b9a94|blue 2f78c4|navy 26406f|purple 7d4bb0|pink f08fb0|brown 7d5230|beige e6d3b0|white faf8f3|grey 9a9da1|gray 9a9da1|silver c9ced4|black 24262b|cream f7ecd2|cyan 45c3d8|violet 9a63c9|turquoise 3fbfb2|maroon 7c2431|olive 7f8636|tan cda777|"
+
+text no_word "I do not know the word \""
+text no_word_end "\". A line begins with a thing from the list, or with time, sky, ground, style, light, camera, group or key."
+text no_pair "\" is not understood on this line. Use name=value, such as at=1,2 or on=house."
+text no_quote "This quoted name does not end on its line."
+text no_value "\" needs a value from this list: "
+text no_number "\" needs a number, such as 1.5."
+text no_numbers "\" needs numbers with commas between them and no spaces, such as 1,2."
+text no_range "\" is outside what is possible here: "
+text no_colour "\" is not a colour I know. Use a name such as red, or #ff8800."
+text no_target "There is no thing named \""
+text no_target_end "\" in this scene."
+text no_twice "\" is already the name of another line. Give this one its own name."
+text no_name "\" is not a good name. Use letters, numbers, - and _, up to 40."
+text no_key "A key line is: key NAME FRAME, then at=, on=, above=, turn=, tilt=, roll= or size=."
+text no_group "A group line is: group name=NAME, and then at=, turn= or a place such as on=."
+text no_memory "The scene is too large for the memory I may use. Use fewer things or a smaller count."
+text no_things "There is nothing in this scene yet. Add a line such as: tree at=0,0"
+text no_places "\" is a second place for the same thing. Give one of on=, in=, under=, above=, beside=, left=, right=, behind=, front= and around=."
+text no_text "The scene text holds signs that are not plain text."
+text say_line "line "
+text say_colon ": "
+text say_quote "\""
+text say_dot "."
+text say_comma ", "
+text span_size "a size goes from 0.05 to 50"
+text span_at "a place goes from -200 to 200"
+text span_turn "an angle goes from -360 to 360"
+text span_count "a count is a whole number from 1"
+text span_frame "frames go from 0 to 120"
+text span_zoom "a zoom goes from 0.2 to 5"
+text span_shine "a shine goes from 0 to 1"
+text span_high "a height goes from 0 to 100"
+text word_group "group"
+text word_key "key"
+text word_camera "camera"
+text word_time "time"
+text word_sky "sky"
+text word_style "style"
+text word_ground "ground"
+text word_light "light"
+text word_scene "scene"
+text k_name "name"
+text k_at "at"
+text k_turn "turn"
+text k_tilt "tilt"
+text k_roll "roll"
+text k_facing "facing"
+text k_size "size"
+text k_colour "colour"
+text k_color "color"
+text k_trim "trim"
+text k_shine "shine"
+text k_count "count"
+text k_spread "spread"
+text k_do "do"
+text k_high "high"
+text k_reach "reach"
+text k_height "height"
+text k_zoom "zoom"
+text k_look "look"
+text k_frame "frame"
+text k_palette "palette"
+text k_next "next-to"
+text k_beside "beside"
+text k_near "near"
+text k_onto "onto"
+text k_inside "inside"
+text k_below "below"
+text k_over "over"
+text k_in_front "in-front-of"
+text k_left_of "left-of"
+text k_right_of "right-of"
+text w_viewer "viewer"
+text w_floor "floor"
+text w_sea "sea"
+text sc_word_water "water"
+
+fn tell s view uchar * to void
+n = get sc_at 0
+if gt add n len s len told
+ret
+end
+for i ulong len s bound 1024
+put told add n i get s i
+end
+put sc_at 0 add n len s
+end
+
+fn tell_byte c uchar to void
+n = get sc_at 0
+if lt n len told
+put told n c
+put sc_at 0 add n 1
+end
+end
+
+fn tell_number v ulong to void
+unit = ulong 1
+while and le unit div v 10 lt unit 1000000000000000000 bound 20
+unit = mul unit 10
+end
+x = v
+while gt unit 0 bound 21
+tell_byte uchar add 48 rem div x unit 10
+unit = div unit 10
+end
+end
+
+fn tell_source p ulong n ulong to void
+note Words of the scene text, at most 40 letters, with unprintable signs replaced.
+for i ulong n bound 40
+if ge i 40
+break
+end
+c = get src_text add p i
+if or lt c 32 eq c 127
+c = 63
+end
+tell_byte c
+end
+end
+
+fn sc_begin_no line ulong to bool
+note Start a refusal. Only the first one counts.
+if ne get sc_at 6 0
+ret false
+end
+put sc_at 6 1
+put sc_at 0 0
+if ne line 0
+tell say_line
+tell_number line
+tell say_colon
+end
+ret true
+end
+
+fn sc_no line ulong s view uchar * to void
+if sc_begin_no line
+tell s
+end
+end
+
+fn sc_no_word line ulong a view uchar * p ulong n ulong b view uchar * to void
+if sc_begin_no line
+tell a
+m = n
+if gt m 40
+m = 40
+end
+for i ulong m bound 41
+c = get src_text add p i
+if or lt c 32 eq c 127
+c = 63
+end
+tell_byte c
+end
+tell b
+end
+end
+
+fn sc_no_key b view uchar * to void
+sc_no_word get sc_at 1 say_quote get word_at 0 get word_at 1 b
+end
+
+fn sc_refused to bool
+ret ne get sc_at 6 0
+end
+
+fn src_is p ulong n ulong s view uchar * to bool
+if ne n len s
+ret false
+end
+for i ulong n bound 256
+if ne src_low add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn src_low p ulong to uchar
+note The letter at p, small.
+c = get src_text p
+if and ge c 65 le c 90
+c = add c 32
+end
+ret c
+end
+
+fn src_same p ulong n ulong q ulong m ulong to bool
+if ne n m
+ret false
+end
+for i ulong n bound 256
+if ne src_low add p i src_low add q i
+ret false
+end
+end
+ret true
+end
+
+fn sc_pick_from list view uchar * p ulong n ulong to ulong
+note Which entry of a|b|c| is the word at p. NO_SLOT when none is.
+k = ulong 0
+start = ulong 0
+for i ulong len list bound 4096
+if eq get list i 124
+if and eq sub i start n gt n 0
+same = true
+for j ulong n bound 64
+if ne get list add start j src_low add p j
+same = false
+break
+end
+end
+if same
+ret k
+end
+end
+k = add k 1
+start = add i 1
+end
+end
+ret NO_SLOT
+end
+
+fn sc_find_row p ulong n ulong to ulong
+note A thing by its name or one of its other words. s at the end is allowed.
+if eq n 0
+ret NO_SLOT
+end
+row = sc_find_exact p n
+if and eq row NO_SLOT gt n 3
+if eq src_low sub add p n 1 115
+row = sc_find_exact p sub n 1
+end
+end
+ret row
+end
+
+fn sc_find_exact p ulong n ulong to ulong
+row = ulong 0
+column = ulong 0
+start = ulong 0
+for i ulong len sc_table bound 65536
+c = get sc_table i
+if or or eq c 124 eq c 10 and eq c 32 eq column 1
+if and le column 1 eq sub i start n
+same = true
+for j ulong n bound 64
+if ne get sc_table add start j src_low add p j
+same = false
+break
+end
+end
+if same
+ret row
+end
+end
+start = add i 1
+if eq c 124
+column = add column 1
+end
+if eq c 10
+row = add row 1
+column = 0
+end
+end
+end
+ret NO_SLOT
+end
+
+note ---- Reading a line ----
+fn sc_next_word to bool
+note Take the next word of the line into word_at.
+p = get sc_at 2
+e = get sc_at 3
+while lt p e bound 4294967296
+if gt get src_text p 32
+break
+end
+p = add p 1
+end
+if ge p e
+put sc_at 2 e
+ret false
+end
+put word_at 0 p
+put word_at 4 0
+eqs = NO_TIME
+inside = false
+q = p
+while lt q e bound 4294967296
+c = get src_text q
+if eq c 34
+inside = not inside
+q = add q 1
+continue
+end
+if and le c 32 not inside
+break
+end
+if and and eq c 61 eq eqs NO_TIME not inside
+eqs = q
+end
+q = add q 1
+end
+put sc_at 2 q
+if inside
+sc_no get sc_at 1 no_quote
+ret false
+end
+if eq eqs NO_TIME
+put word_at 1 sub q p
+ret true
+end
+put word_at 1 sub eqs p
+v = add eqs 1
+n = sub q v
+if ge n 2
+if and eq get src_text v 34 eq get src_text sub q 1 34
+v = add v 1
+n = sub n 2
+end
+end
+put word_at 2 v
+put word_at 3 n
+put word_at 4 1
+ret true
+end
+
+fn word_is s view uchar * to bool
+ret src_is get word_at 0 get word_at 1 s
+end
+
+fn sc_read_number p ulong n ulong slot ulong to bool
+note A plain decimal number into sc_num.
+if or eq n 0 gt n 12
+ret false
+end
+v = 0.0f64
+unit = 0.0f64
+digits = ulong 0
+minus = false
+for i ulong n bound 13
+c = get src_text add p i
+if and eq i 0 or eq c 45 eq c 43
+minus = eq c 45
+continue
+end
+if and eq c 46 eq unit 0.0f64
+unit = 1.0f64
+continue
+end
+if or lt c 48 gt c 57
+ret false
+end
+digits = add digits 1
+d = f64 ulong sub c 48
+if gt unit 0.0f64
+unit = mul unit 0.1f64
+v = fma d unit v
+else
+v = fma v 10.0f64 d
+end
+end
+if eq digits 0
+ret false
+end
+if minus
+v = neg v
+end
+put sc_num slot v
+ret true
+end
+
+fn sc_read_numbers most ulong to ulong
+note Up to most numbers with commas between them from the value at hand. 0 when it is something else.
+p = get word_at 2
+e = add p get word_at 3
+k = ulong 0
+start = p
+q = p
+while le q e bound 256
+stop = eq q e
+if not stop
+stop = eq get src_text q 44
+end
+if stop
+if ge k most
+ret 0
+end
+if not sc_read_number start sub q start k
+ret 0
+end
+k = add k 1
+start = add q 1
+end
+q = add q 1
+end
+ret k
+end
+
+fn sc_one low f64 high f64 about view uchar * to bool
+note One number between two limits, in sc_num 0.
+if or eq get word_at 4 0 not sc_read_number get word_at 2 get word_at 3 0
+sc_no_key no_number
+ret false
+end
+ret sc_within 1 low high about
+end
+
+fn sc_within count ulong low f64 high f64 about view uchar * to bool
+for k ulong count bound 4
+v = get sc_num k
+if not and ge v low le v high
+if sc_begin_no get sc_at 1
+tell say_quote
+tell_source get word_at 0 add 1 add get word_at 1 get word_at 3
+tell no_range
+tell about
+tell say_dot
+end
+ret false
+end
+end
+ret true
+end
+
+fn tell_list list view uchar * to void
+first = true
+newword = true
+for i ulong len list bound 4096
+c = get list i
+if eq c 124
+newword = true
+continue
+end
+if newword
+if eq c 45
+continue
+end
+if not first
+tell say_comma
+end
+first = false
+newword = false
+end
+tell_byte c
+end
+tell say_dot
+end
+
+fn sc_choice list view uchar * p ulong n ulong to ulong
+k = sc_pick_from list p n
+if eq k NO_SLOT
+if sc_begin_no get sc_at 1
+tell say_quote
+tell_source p n
+tell no_value
+tell_list list
+end
+end
+ret k
+end
+
+fn sc_hex p ulong n ulong to ulong
+note Six signs of a colour. NO_SLOT when they are not all from 0 to f.
+if ne n 6
+ret NO_SLOT
+end
+v = ulong 0
+for i ulong 6
+c = ulong src_low add p i
+d = ulong 16
+if and ge c 48 le c 57
+d = sub c 48
+end
+if and ge c 97 le c 102
+d = sub c 87
+end
+if gt d 15
+ret NO_SLOT
+end
+v = add mul v 16 d
+end
+ret v
+end
+
+fn sc_ink list view uchar * from ulong to ulong
+note Six signs of a colour inside a table.
+v = ulong 0
+for i ulong 6
+c = ulong get list add from i
+d = sub c 48
+if ge c 97
+d = sub c 87
+end
+v = add mul v 16 d
+end
+ret v
+end
+
+fn sc_colour p ulong n ulong to ulong
+note A colour by name or as #rrggbb. NO_SLOT when it is neither, without a refusal.
+if eq n 7
+if eq get src_text p 35
+ret sc_hex add p 1 6
+end
+end
+start = ulong 0
+for i ulong len sc_colours bound 4096
+if ne get sc_colours i 124
+continue
+end
+name_n = sub sub i start 7
+if eq name_n n
+same = true
+for j ulong n bound 64
+if ne get sc_colours add start j src_low add p j
+same = false
+break
+end
+end
+if same
+ret sc_ink sc_colours add start add n 1
+end
+end
+start = add i 1
+end
+ret NO_SLOT
+end
+
+fn sc_need_colour to ulong
+c = NO_SLOT
+if ne get word_at 4 0
+c = sc_colour get word_at 2 get word_at 3
+end
+if eq c NO_SLOT
+if ne get word_at 4 0
+sc_no_word get sc_at 1 say_quote get word_at 2 get word_at 3 no_colour
+else
+sc_no_key no_colour
+end
+end
+ret c
+end
+
+fn sc_good_name p ulong n ulong to bool
+if or eq n 0 gt n 40
+ret false
+end
+for i ulong n bound 41
+c = src_low add p i
+ok = or and ge c 97 le c 122 and ge c 48 le c 57
+ok = or ok or eq c 45 or eq c 95 and eq c 32 gt i 0
+if not ok
+ret false
+end
+end
+ret true
+end
+
+fn sc_get i ulong f ulong to f64
+ret get th add mul i TH f
+end
+
+fn sc_set i ulong f ulong v f64 to void
+put th add mul i TH f v
+end
+
+fn sc_flag i ulong f ulong to bool
+ret ne get th add mul i TH f 0.0f64
+end
+
+fn sc_num_of i ulong f ulong to ulong
+ret ulong get th add mul i TH f
+end
+
+fn sc_things to ulong
+ret get sc_at 4
+end
+
+fn sc_named p ulong n ulong to ulong
+note The thing with this name. NAME-3 is the third of a line with a count.
+for i ulong sc_things bound 4294967296
+if ne sc_num_of i T_INDEX 1
+continue
+end
+if src_same p n sc_num_of i T_NAME sc_num_of i T_LETTERS
+ret i
+end
+end
+cut = NO_TIME
+for i ulong n bound 256
+if eq get src_text add p i 45
+cut = i
+end
+end
+if or eq cut NO_TIME eq cut 0
+ret NO_SLOT
+end
+if not sc_read_number add add p cut 1 sub sub n cut 1 3
+ret NO_SLOT
+end
+which = ulong fmax 0.0f64 get sc_num 3
+for i ulong sc_things bound 4294967296
+if ne sc_num_of i T_INDEX which
+continue
+end
+if src_same p cut sc_num_of i T_NAME sc_num_of i T_LETTERS
+ret i
+end
+end
+ret NO_SLOT
+end
+
+fn sc_new_thing row ulong to ulong
+note A new record with everything not given. Memory is asked for before it is used.
+i = sc_things
+r = enlarge th mul TH add i 1
+if ne r 0
+sc_no get sc_at 1 no_memory
+ret NO_SLOT
+end
+for k ulong TH
+sc_set i k 0.0f64
+end
+sc_set i T_ROW f64 row
+sc_set i T_LINE f64 get sc_at 1
+sc_set i T_INDEX 1.0f64
+sc_set i T_COUNT 1.0f64
+sc_set i T_COLOUR f64 NO_SLOT
+sc_set i T_TRIM f64 NO_SLOT
+sc_set i T_SHINE -1.0f64
+sc_set i T_PARENT -1.0f64
+sc_set i T_GROUP -1.0f64
+sc_set i T_TARGET -1.0f64
+sc_set i T_UPON -1.0f64
+sc_set i T_FRAME -1.0f64
+sc_set i T_TRACK -1.0f64
+sc_set i T_DO -1.0f64
+sc_set i T_REACH 1.0f64
+sc_set i T_SPREAD 1.0f64
+for k ulong 3
+sc_set i add T_SIZE k 1.0f64
+end
+put sc_at 4 add i 1
+ret i
+end
+
+fn sc_relation to ulong
+note Which relation the word at hand names, 0 for none.
+if or or word_is k_onto word_is k_inside word_is k_below
+if word_is k_below
+ret REL_UNDER
+end
+if word_is k_inside
+ret REL_IN
+end
+ret REL_ON
+end
+if word_is k_over
+ret REL_ABOVE
+end
+if or word_is k_next word_is k_near
+ret REL_BESIDE
+end
+if word_is k_in_front
+ret REL_FRONT
+end
+if word_is k_left_of
+ret REL_LEFT
+end
+if word_is k_right_of
+ret REL_RIGHT
+end
+if eq get src_text get word_at 0 45
+ret 0
+end
+k = sc_pick_from sc_relations get word_at 0 get word_at 1
+if eq k NO_SLOT
+ret 0
+end
+ret k
+end
+
+fn sc_take_relation i ulong rel ulong to void
+if ne sc_num_of i T_REL 0
+sc_no_key no_places
+ret
+end
+if or eq get word_at 4 0 eq get word_at 3 0
+sc_no_key no_pair
+ret
+end
+sc_set i T_REL f64 rel
+sc_set i T_TO f64 get word_at 2
+sc_set i T_TO_N f64 get word_at 3
+end
+
+fn sc_take_in i ulong to void
+note in= is a group, or it is a place such as in=boat. That is known at the end of the text.
+if or eq get word_at 4 0 eq get word_at 3 0
+sc_no_key no_pair
+ret
+end
+if sc_flag i T_IN_N
+sc_no_key no_places
+ret
+end
+sc_set i T_IN f64 get word_at 2
+sc_set i T_IN_N f64 get word_at 3
+end
+
+fn sc_take_at i ulong base ulong to void
+note at=x,z or at=x,height,z into three cells after the count.
+n = ulong 0
+if ne get word_at 4 0
+n = sc_read_numbers 3
+end
+if lt n 2
+sc_no_key no_numbers
+ret
+end
+if not sc_within n -200.0f64 200.0f64 span_at
+ret
+end
+put th base f64 n
+put th add base 1 get sc_num 0
+if eq n 3
+put th add base 2 get sc_num 1
+put th add base 3 get sc_num 2
+else
+put th add base 2 0.0f64
+put th add base 3 get sc_num 1
+end
+end
+
+fn sc_take_size i ulong to void
+n = ulong 0
+if ne get word_at 4 0
+n = sc_read_numbers 3
+end
+if or eq n 0 eq n 2
+sc_no_key no_numbers
+ret
+end
+if not sc_within n 0.05f64 50.0f64 span_size
+ret
+end
+sc_set i T_SIZED f64 n
+for k ulong 3
+v = get sc_num 0
+if eq n 3
+v = get sc_num k
+end
+sc_set i add T_SIZE k v
+end
+end
+
+fn sc_angle to f64
+note A turn in degrees from the value at hand.
+if not sc_one -360.0f64 360.0f64 span_turn
+ret 0.0f64
+end
+ret get sc_num 0
+end
+
+fn sc_take_pose i ulong to bool
+note Turning and size words. True when the word was one of them.
+if word_is k_turn
+sc_set i T_TURN sc_angle
+sc_set i T_TURNED 1.0f64
+ret true
+end
+if word_is k_tilt
+sc_set i T_TILT sc_angle
+ret true
+end
+if word_is k_roll
+sc_set i T_ROLL sc_angle
+ret true
+end
+if word_is k_size
+sc_take_size i
+ret true
+end
+if word_is k_facing
+if eq get word_at 4 0
+sc_no_key no_pair
+ret true
+end
+sc_set i T_FACE 1.0f64
+sc_set i T_FACE_AT f64 get word_at 2
+sc_set i T_FACE_N f64 get word_at 3
+ret true
+end
+if or word_is k_high word_is k_height
+if sc_one 0.0f64 100.0f64 span_high
+sc_set i T_HIGH 1.0f64
+sc_set i T_HIGH_V get sc_num 0
+end
+ret true
+end
+ret false
+end
+
+fn sc_take_look i ulong to bool
+note Colour, count and movement words.
+if or word_is k_colour word_is k_color
+sc_set i T_COLOUR f64 sc_need_colour
+ret true
+end
+if word_is k_trim
+sc_set i T_TRIM f64 sc_need_colour
+ret true
+end
+if word_is k_shine
+if sc_one 0.0f64 1.0f64 span_shine
+sc_set i T_SHINE get sc_num 0
+end
+ret true
+end
+if word_is k_count
+if sc_one 1.0f64 1000000.0f64 span_count
+v = get sc_num 0
+sc_set i T_COUNT f64 ulong v
+if ne f64 ulong v v
+sc_no_word get sc_at 1 say_quote get word_at 2 get word_at 3 no_range
+end
+end
+ret true
+end
+if word_is k_spread
+if sc_one 0.05f64 50.0f64 span_size
+sc_set i T_SPREAD get sc_num 0
+end
+ret true
+end
+if word_is k_reach
+if sc_one 0.05f64 50.0f64 span_size
+sc_set i T_REACH get sc_num 0
+end
+ret true
+end
+if word_is k_do
+if eq get word_at 4 0
+sc_no_key no_pair
+ret true
+end
+k = sc_choice sc_moves get word_at 2 get word_at 3
+sc_set i T_DO f64 k
+ret true
+end
+ret false
+end
+
+fn sc_pieces_of row ulong to ulong
+note A fair guess of the memory one thing takes, in bytes. The largest ones have ten pieces of a few thousand points.
+if eq row GROUP_ROW
+ret 1024
+end
+ret 262144
+end
+
+const SCENE_MEMORY ulong 536870912
+
+fn sc_repeat i ulong to void
+note count=5 makes five records, numbered from 1.
+n = sc_num_of i T_COUNT
+if gt mul add sc_things n sc_pieces_of sc_num_of i T_ROW SCENE_MEMORY
+sc_no get sc_at 1 no_memory
+ret
+end
+for k ulong sub n 1 bound 1000000
+j = sc_new_thing sc_num_of i T_ROW
+if eq j NO_SLOT
+ret
+end
+for f ulong TH
+sc_set j f sc_get i f
+end
+sc_set j T_INDEX f64 add k 2
+end
+end
+
+fn sc_read_thing row ulong p ulong n ulong to void
+note Every word after the first belongs to the thing.
+i = sc_new_thing row
+if eq i NO_SLOT
+ret
+end
+named = false
+while sc_next_word bound 4294967296
+if word_is k_name
+if eq get word_at 4 0
+sc_no_key no_pair
+ret
+end
+if not sc_good_name get word_at 2 get word_at 3
+sc_no_word get sc_at 1 say_quote get word_at 2 get word_at 3 no_name
+ret
+end
+sc_set i T_NAME f64 get word_at 2
+sc_set i T_LETTERS f64 get word_at 3
+named = true
+else
+if word_is k_at
+sc_take_at i add mul i TH T_AT
+else
+rel = sc_relation
+if ne rel 0
+if eq rel REL_IN
+sc_take_in i
+else
+sc_take_relation i rel
+end
+else
+if not sc_take_pose i
+if not sc_take_look i
+sc_no_key no_pair
+end
+end
+end
+end
+end
+if sc_refused
+ret
+end
+end
+if sc_refused
+ret
+end
+if not named
+if eq row GROUP_ROW
+sc_no get sc_at 1 no_group
+ret
+end
+sc_set i T_NAME f64 p
+sc_set i T_LETTERS f64 n
+end
+sc_number i named
+if not sc_refused
+sc_repeat i
+end
+end
+
+fn sc_number i ulong named bool to void
+note Two lines without a name are bird and bird-2. A name that was given may be used once.
+for j ulong i bound 4294967296
+if src_same sc_num_of i T_NAME sc_num_of i T_LETTERS sc_num_of j T_NAME sc_num_of j T_LETTERS
+if named
+sc_no_word get sc_at 1 say_quote sc_num_of i T_NAME sc_num_of i T_LETTERS no_twice
+ret
+end
+sc_set i T_INDEX f64 add 1 sc_num_of j T_INDEX
+end
+end
+end
+
+fn sc_read_key to void
+note key NAME FRAME at=... on=... turn=...
+if not sc_next_word
+sc_no get sc_at 1 no_key
+ret
+end
+p = get word_at 0
+n = get word_at 1
+if gt n 2
+if and eq get src_text p 34 eq get src_text sub add p n 1 34
+p = add p 1
+n = sub n 2
+end
+end
+if or ne get word_at 4 0 not sc_next_word
+sc_no get sc_at 1 no_key
+ret
+end
+if or ne get word_at 4 0 not sc_read_number get word_at 0 get word_at 1 0
+sc_no get sc_at 1 no_key
+ret
+end
+v = get sc_num 0
+if or not and ge v 0.0f64 le v 120.0f64 ne f64 ulong fmax v 0.0f64 v
+sc_no_word get sc_at 1 say_quote get word_at 0 get word_at 1 no_range
+if lt get sc_at 0 900
+tell span_frame
+tell say_dot
+end
+ret
+end
+j = get sc_at 5
+r = enlarge ky mul KY add j 1
+if ne r 0
+sc_no get sc_at 1 no_memory
+ret
+end
+q = mul j KY
+for k ulong KY
+put ky add q k 0.0f64
+end
+note The name is looked up at the end, so a key line may come before its thing.
+put ky q f64 p
+put ky add q K_REST f64 n
+put ky add q K_FRAME v
+put ky add q K_LINE f64 get sc_at 1
+put sc_at 5 add j 1
+sc_key_words q
+end
+
+fn sc_key_words q ulong to void
+some = false
+while sc_next_word bound 4294967296
+rel = sc_relation
+known = false
+if word_is k_at
+sc_key_at q
+known = true
+end
+if or eq rel REL_ON or eq rel REL_IN eq rel REL_ABOVE
+known = ne get word_at 4 0
+put ky add q K_REL 1.0f64
+if eq rel REL_ABOVE
+put ky add q K_REL 3.0f64
+end
+put ky add q K_TO f64 get word_at 2
+put ky add q K_TO_N f64 get word_at 3
+end
+if word_is k_turn
+put ky add q K_TURN sc_angle
+put ky add q K_TURNED 1.0f64
+known = true
+end
+if word_is k_tilt
+put ky add q K_TILT sc_angle
+put ky add q K_HAS_TILT 1.0f64
+known = true
+end
+if word_is k_roll
+put ky add q K_ROLL sc_angle
+put ky add q K_HAS_ROLL 1.0f64
+known = true
+end
+if word_is k_size
+known = true
+if sc_one 0.05f64 50.0f64 span_size
+put ky add q K_SIZE get sc_num 0
+put ky add q K_SIZED 1.0f64
+end
+end
+if not known
+sc_no_key no_pair
+end
+if sc_refused
+ret
+end
+some = true
+end
+if and not some not sc_refused
+sc_no get sc_at 1 no_key
+end
+end
+
+fn sc_key_at q ulong to void
+n = ulong 0
+if ne get word_at 4 0
+n = sc_read_numbers 3
+end
+if lt n 2
+sc_no_key no_numbers
+ret
+end
+if not sc_within n -200.0f64 200.0f64 span_at
+ret
+end
+put ky add q K_AT f64 n
+put ky add q K_X get sc_num 0
+if eq n 3
+put ky add q add K_X 1 get sc_num 1
+put ky add q add K_X 2 get sc_num 2
+else
+put ky add q add K_X 2 get sc_num 1
+end
+end
+
+fn sc_read_camera to void
+while sc_next_word bound 4294967296
+known = false
+if word_is k_turn
+put sc_cam 0 sc_angle
+put sc_cam 3 1.0f64
+known = true
+end
+if or word_is k_height word_is k_high
+known = true
+if sc_one -10.0f64 85.0f64 span_turn
+put sc_cam 1 fmax 2.0f64 get sc_num 0
+put sc_cam 4 1.0f64
+end
+end
+if word_is k_zoom
+known = true
+if sc_one 0.2f64 5.0f64 span_zoom
+put sc_cam 2 get sc_num 0
+put sc_cam 5 1.0f64
+end
+end
+if word_is k_look
+known = ne get word_at 4 0
+put sc_env ENV_LOOK get word_at 2
+put sc_env ENV_LOOK_N get word_at 3
+put sc_env ENV_LINE get sc_at 1
+end
+if word_is k_frame
+known = true
+if sc_one 0.0f64 120.0f64 span_frame
+put sc_env ENV_FRAME add 1 ulong get sc_num 0
+end
+end
+if not known
+sc_no_key no_pair
+end
+if sc_refused
+ret
+end
+end
+end
+
+fn sc_read_setting slot ulong list view uchar * to void
+note time sunset, or ground grass colour=green, or style ink palette=ember
+if not sc_next_word
+if sc_begin_no get sc_at 1
+tell say_quote
+tell_source get word_at 0 get word_at 1
+tell no_value
+tell_list list
+end
+ret
+end
+put sc_env slot sc_choice list get word_at 0 get word_at 1
+while sc_next_word bound 4294967296
+if sc_refused
+ret
+end
+known = false
+if and eq slot ENV_GROUND or word_is k_colour word_is k_color
+put sc_env ENV_COLOUR sc_need_colour
+known = true
+end
+if and eq slot ENV_STYLE word_is k_palette
+known = ne get word_at 4 0
+if known
+put sc_env ENV_PALETTE sc_choice sc_palettes get word_at 2 get word_at 3
+end
+end
+if not known
+sc_no_key no_pair
+ret
+end
+end
+end
+
+fn sc_read_line to void
+if not sc_next_word
+ret
+end
+p = get word_at 0
+n = get word_at 1
+if eq get src_text p 35
+ret
+end
+if ne get word_at 4 0
+sc_no_word get sc_at 1 no_word p n no_word_end
+ret
+end
+if word_is word_scene
+note A title for people. It changes nothing.
+ret
+end
+if word_is word_time
+sc_read_setting ENV_TIME sc_times
+ret
+end
+if word_is word_sky
+sc_read_setting ENV_SKY sc_skies
+ret
+end
+if word_is word_style
+sc_read_setting ENV_STYLE sc_styles
+ret
+end
+if word_is word_ground
+sc_read_setting ENV_GROUND sc_grounds
+ret
+end
+if and word_is word_light sc_light_line
+sc_read_setting ENV_LIGHT sc_lights
+ret
+end
+if word_is word_camera
+sc_read_camera
+ret
+end
+if word_is word_group
+sc_read_thing GROUP_ROW p n
+ret
+end
+if word_is word_key
+sc_read_key
+ret
+end
+row = sc_find_row p n
+if eq row NO_SLOT
+sc_no_word get sc_at 1 no_word p n no_word_end
+ret
+end
+sc_read_thing row p n
+end
+
+fn sc_light_line to bool
+note light is also a word for the lamp. With a mood after it, it is the light of the scene.
+p = get sc_at 2
+e = get sc_at 3
+while lt p e bound 4294967296
+if gt get src_text p 32
+break
+end
+p = add p 1
+end
+q = p
+while lt q e bound 4294967296
+c = get src_text q
+if eq c 61
+ret false
+end
+if le c 32
+break
+end
+q = add q 1
+end
+ret gt q p
+end
+
+fn sc_forget to void
+note Start again with an empty scene.
+for k ulong len sc_at
+put sc_at k 0
+end
+for k ulong len sc_env
+put sc_env k 0
+end
+put sc_env ENV_COLOUR NO_SLOT
+for k ulong 6
+put sc_cam k 0.0f64
+end
+put sc_cam 2 1.0f64
+put piece_n 0 0
+end
+
+fn sc_read to bool
+note Read the text in src_text. False when a line was refused. The sentence is in told.
+sc_forget
+n = get src_n 0
+p = ulong 0
+line = ulong 0
+while lt p n bound 4294967296
+line = add line 1
+e = p
+while lt e n bound 4294967296
+c = get src_text e
+if eq c 10
+break
+end
+if or eq c 127 and lt c 32 and ne c 9 ne c 13
+sc_no line no_text
+ret false
+end
+e = add e 1
+end
+put sc_at 1 line
+put sc_at 2 p
+put sc_at 3 e
+sc_read_line
+if sc_refused
+ret false
+end
+p = add e 1
+end
+if eq sc_things 0
+sc_no 0 no_things
+ret false
+end
+ret sc_bind_names
+end
+
+fn sc_is_ground p ulong n ulong to bool
+note The ground itself as a target, unless a thing has that name.
+ret or src_is p n word_ground or src_is p n w_floor src_is p n w_sea
+end
+
+fn sc_bind p ulong n ulong line ulong to f64
+note The number of a named thing, -2 for the ground. A name that is nowhere is refused.
+i = sc_named p n
+if ne i NO_SLOT
+ret f64 i
+end
+if sc_is_ground p n
+ret -2.0f64
+end
+note on=lighthouse means the lighthouse, whatever its own name is, when there is just one line of them.
+row = sc_find_row p n
+if ne row NO_SLOT
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_ROW row eq sc_num_of j T_INDEX 1
+ret f64 j
+end
+end
+end
+if src_is p n sc_word_water
+ret -2.0f64
+end
+sc_no_word line no_target p n no_target_end
+ret -1.0f64
+end
+
+text no_self "A thing cannot stand on, beside or in itself."
+text no_nest "A group cannot be inside another group."
+text no_facing_end "\" is not in this scene. facing= takes a name, or viewer, left, right, away."
+text sc_ways "viewer|left|right|away|"
+
+fn sc_bind_in i ulong line ulong to bool
+note in= names a group, or else it is a place like on=.
+p = sc_num_of i T_IN
+n = sc_num_of i T_IN_N
+t = sc_bind p n line
+if sc_refused
+ret false
+end
+if ge t 0.0f64
+if eq sc_num_of ulong t T_ROW GROUP_ROW
+if eq sc_num_of i T_ROW GROUP_ROW
+sc_no line no_nest
+ret false
+end
+sc_set i T_GROUP t
+ret true
+end
+end
+if sc_flag i T_REL
+sc_no_word line say_quote p n no_places
+ret false
+end
+sc_set i T_REL f64 REL_IN
+sc_set i T_TO f64 p
+sc_set i T_TO_N f64 n
+ret true
+end
+
+fn sc_bind_relation i ulong line ulong to bool
+t = sc_bind sc_num_of i T_TO sc_num_of i T_TO_N line
+if sc_refused
+ret false
+end
+sc_set i T_TARGET t
+if eq t f64 i
+sc_no line no_self
+ret false
+end
+ret true
+end
+
+fn sc_bind_names to bool
+for i ulong sc_things bound 4294967296
+line = sc_num_of i T_LINE
+if sc_flag i T_IN_N
+if not sc_bind_in i line
+ret false
+end
+end
+if sc_flag i T_REL
+if not sc_bind_relation i line
+ret false
+end
+end
+if sc_flag i T_FACE
+p = sc_num_of i T_FACE_AT
+n = sc_num_of i T_FACE_N
+way = sc_pick_from sc_ways p n
+if ne way NO_SLOT
+sc_set i T_FACE f64 add 2 way
+else
+t = f64 sc_named p n
+if eq ulong t NO_SLOT
+t = sc_bind p n line
+if or sc_refused lt t 0.0f64
+put sc_at 6 0
+sc_no_word line say_quote p n no_facing_end
+ret false
+end
+end
+sc_set i T_FACE_AT t
+end
+end
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+line = ulong get ky add q K_LINE
+i = sc_named ulong get ky q ulong get ky add q K_REST
+if eq i NO_SLOT
+t = sc_bind ulong get ky q ulong get ky add q K_REST line
+if or sc_refused lt t 0.0f64
+sc_no line no_key
+ret false
+end
+i = ulong t
+end
+put ky q f64 i
+if ne get ky add q K_REL 0.0f64
+t = sc_bind ulong get ky add q K_TO ulong get ky add q K_TO_N line
+if sc_refused
+ret false
+end
+if eq t f64 i
+sc_no line no_self
+ret false
+end
+put ky add q K_TO t
+end
+end
+ret true
+end

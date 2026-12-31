@@ -1,0 +1,672 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Shapes for the ready-made things: turned forms, bevelled boxes, limbs, bodies and cut-outs.
+note Every call adds to one piece. A piece becomes one ordinary mesh object with one colour.
+global pen_v f64 *
+global pen_t uint *
+note 0 vertices, 1 triangles, 2 rings in the profile, 3 out of memory, 4 rings run along Z, 5 points in the outline
+global pen_n ulong 8
+note 0 to 8 rotation in rows, 9 to 11 origin, 12 to 14 stretch
+global pen f64 15
+note Four numbers for a ring: place along the axis, centre offset, half width, half depth
+global pen_ring f64 1024
+note 0 roundness power, 1 to 3 the inside of the form at hand, 4 the depth ratio of a turned form
+global pen_mood f64 8
+note Corners of the face at hand
+global pen_face f64 384
+
+fn mk_home x f64 y f64 z f64 to void
+note Put the pen at a place, straight and with no stretch.
+for j ulong 9
+v = 0.0f64
+if eq rem j 4 0
+v = 1.0f64
+end
+put pen j v
+end
+put pen 9 x
+put pen 10 y
+put pen 11 z
+for j ulong 3
+put pen add 12 j 1.0f64
+end
+end
+
+fn mk_reset to void
+put pen_n 0 0
+put pen_n 1 0
+put pen_n 2 0
+put pen_n 4 0
+put pen_n 5 0
+put pen_mood 0 1.0f64
+put pen_mood 4 1.0f64
+mk_home 0.0f64 0.0f64 0.0f64
+end
+
+fn mk_lean ax f64 ay f64 az f64 to void
+note Turn what follows about the pen: degrees round X, then Z, then Y, as the app does.
+sx = fsin fdeg2rad ax
+cx = fcos fdeg2rad ax
+sy = fsin fdeg2rad ay
+cy = fcos fdeg2rad ay
+sz = fsin fdeg2rad az
+cz = fcos fdeg2rad az
+put pen 0 mul cy cz
+put pen 1 fma sy sx neg mul mul cy sz cx
+put pen 2 fma sy cx mul mul cy sz sx
+put pen 3 sz
+put pen 4 mul cz cx
+put pen 5 neg mul cz sx
+put pen 6 neg mul sy cz
+put pen 7 fma cy sx mul mul sy sz cx
+put pen 8 fma cy cx neg mul mul sy sz sx
+end
+
+fn mk_stretch x f64 y f64 z f64 to void
+put pen 12 x
+put pen 13 y
+put pen 14 z
+end
+
+fn mk_point x f64 y f64 z f64 to ulong
+i = get pen_n 0
+q = mul 3 i
+if ge add q 3 len pen_v
+r = enlarge pen_v add 1536 mul 2 q
+if ne r 0
+put pen_n 3 1
+ret 0
+end
+end
+u = mul x get pen 12
+v = mul y get pen 13
+w = mul z get pen 14
+for k ulong 3
+s = fma get pen mul k 3 u fma get pen add mul k 3 1 v mul get pen add mul k 3 2 w
+put pen_v add q k add s get pen add 9 k
+end
+put pen_n 0 add i 1
+ret i
+end
+
+fn mk_tri a ulong b ulong c ulong to void
+i = get pen_n 1
+q = mul 3 i
+if ge add q 3 len pen_t
+r = enlarge pen_t add 1536 mul 2 q
+if ne r 0
+put pen_n 3 1
+ret
+end
+end
+put pen_t q uint a
+put pen_t add q 1 uint b
+put pen_t add q 2 uint c
+put pen_n 1 add i 1
+end
+
+fn mk_slice t f64 mid f64 wide f64 deep f64 to void
+i = get pen_n 2
+if ge i 256
+ret
+end
+q = mul 4 i
+put pen_ring q t
+put pen_ring add q 1 mid
+put pen_ring add q 2 wide
+put pen_ring add q 3 deep
+put pen_n 2 add i 1
+end
+
+fn mk_ring r f64 y f64 to void
+mk_slice y 0.0f64 r r
+end
+
+fn mk_edge r f64 y f64 to void
+note A sharp edge: the same ring twice, so the light breaks there.
+mk_ring r y
+mk_ring r y
+end
+
+fn mk_power v f64 p f64 to f64
+note v to the power p for a whole or half p from a half to three, with the sign kept.
+a = fabs v
+r = a
+if lt p 0.9f64
+r = fsqrt a
+if lt p 0.4f64
+r = fsqrt r
+end
+end
+if gt p 1.9f64
+r = mul a a
+end
+if lt v 0.0f64
+ret neg r
+end
+ret r
+end
+
+fn mk_round k ulong segs ulong to ulong
+note The points of ring k.
+first = get pen_n 0
+q = mul 4 k
+t = get pen_ring q
+mid = get pen_ring add q 1
+wide = get pen_ring add q 2
+deep = mul get pen_ring add q 3 get pen_mood 4
+along = ne get pen_n 4 0
+for j ulong segs bound 256
+a = div mul TAU f64 j f64 segs
+u = mul wide mk_power fsin a get pen_mood 0
+v = mul deep mk_power fcos a get pen_mood 0
+if along
+z = mk_point u sub mid v t
+else
+z = mk_point u t add mid v
+end
+end
+ret first
+end
+
+fn mk_same k ulong to bool
+note Is ring k the ring before it, drawn again for a sharp edge?
+for j ulong 4
+q = add mul 4 k j
+if ne get pen_ring q get pen_ring sub q 4
+ret false
+end
+end
+ret true
+end
+
+fn mk_soft to void
+note Put a ring between every two rings of the profile, on a smooth curve through them. Sharp edges stay sharp.
+n = get pen_n 2
+if or lt n 3 gt n 90
+ret
+end
+old = new f64 384 0.0f64
+for j ulong mul 4 n bound 384
+put old j get pen_ring j
+end
+put pen_n 2 0
+for k ulong n bound 96
+q = mul 4 k
+mk_slice get old q get old add q 1 get old add q 2 get old add q 3
+if eq add k 1 n
+break
+end
+if mk_soft_same old k
+continue
+end
+i0 = q
+if gt k 0
+if not mk_soft_same old sub k 1
+i0 = sub q 4
+end
+end
+i3 = add q 4
+if lt add k 2 n
+if not mk_soft_same old add k 1
+i3 = add q 8
+end
+end
+mk_slice mk_soft_mid old i0 q i3 0 mk_soft_mid old i0 q i3 1 mk_soft_mid old i0 q i3 2 mk_soft_mid old i0 q i3 3
+end
+end
+
+fn mk_soft_same old view f64 384 k ulong to bool
+for j ulong 4
+if ne get old add mul 4 k j get old add mul 4 add k 1 j
+ret false
+end
+end
+ret true
+end
+
+fn mk_soft_mid old view f64 384 a ulong b ulong d ulong j ulong to f64
+v = mul 0.5625f64 add get old add b j get old add add b 4 j
+v = sub v mul 0.0625f64 add get old add a j get old add d j
+if gt j 1
+ret fmax 0.0f64 v
+end
+ret v
+end
+
+fn mk_weave segs ulong to void
+note Join the rings of the profile into a skin and empty the profile.
+count = get pen_n 2
+prev = ulong 0
+for k ulong count bound 256
+now = mk_round k segs
+if gt k 0
+if not mk_same k
+low = eq get pen_ring sub mul 4 k 2 0.0f64
+high = eq get pen_ring add mul 4 k 2 0.0f64
+for j ulong segs bound 256
+i = rem add j 1 segs
+if not low
+mk_tri add prev j add prev i add now i
+end
+if not high
+mk_tri add prev j add now i add now j
+end
+end
+end
+end
+prev = now
+end
+put pen_n 2 0
+put pen_n 4 0
+end
+
+fn mk_spin segs ulong to void
+note Turn the profile round the Y axis. Rings go from the bottom up.
+mk_weave segs
+put pen_mood 4 1.0f64
+end
+
+fn mk_body segs ulong power f64 to void
+note Skin the slices along Z, from the back to the front. A power of a half gives boxy sides.
+put pen_n 4 1
+put pen_mood 0 power
+mk_weave segs
+put pen_mood 0 1.0f64
+end
+
+fn mk_ball rx f64 ry f64 rz f64 to void
+put pen_mood 4 div rz rx
+note Large balls get more sides, so that their outline stays round.
+segs = ulong 20
+if gt fmax rx rz 0.24f64
+segs = 36
+end
+steps = div mul segs 5 8
+for k ulong add steps 1 bound 64
+a = mul PI div f64 k f64 steps
+r = mul rx fsin a
+if or eq k 0 eq k steps
+r = 0.0f64
+end
+mk_ring r neg mul ry fcos a
+end
+mk_spin segs
+end
+
+fn mk_dome rx f64 ry f64 rz f64 to void
+note The upper half of a ball, closed below.
+put pen_mood 4 div rz rx
+mk_ring 0.0f64 0.0f64
+mk_edge rx 0.0f64
+for k ulong 6
+a = mul HALF_PI div f64 add k 1 7.0f64
+mk_ring mul rx fcos a mul ry fsin a
+end
+mk_ring 0.0f64 ry
+mk_spin 20
+end
+
+fn mk_rough start ulong size f64 fine f64 seed f64 to void
+note Push the points from start on in and out by a soft pattern, for leaves, clouds and stone.
+for j ulong sub get pen_n 0 start bound 4294967296
+q = mul 3 add start j
+x = get pen_v q
+y = get pen_v add q 1
+z = get pen_v add q 2
+a = mul fsin fma x fine seed fsin fma y mul fine 1.13f64 mul seed 1.7f64
+b = mul fsin fma y mul fine 1.9f64 mul seed 2.3f64 fsin fma z mul fine 1.7f64 seed
+c = fma 0.65f64 a mul 0.55f64 b
+d = fma size c 1.0f64
+u = sub x get pen 9
+v = sub y get pen 10
+w = sub z get pen 11
+put pen_v q fma u d get pen 9
+put pen_v add q 1 fma v d get pen 10
+put pen_v add q 2 fma w d get pen 11
+end
+end
+
+fn mk_lump rx f64 ry f64 rz f64 size f64 fine f64 to void
+start = get pen_n 0
+seed = add mul get pen 9 7.3f64 add mul get pen 10 3.1f64 mul get pen 11 5.7f64
+mk_ball rx ry rz
+mk_rough start size fine seed
+end
+
+note ---- Flat faces, each with its own corners, so that they stay crisp ----
+fn mk_corner k ulong x f64 y f64 z f64 to void
+q = mul 3 k
+put pen_face q x
+put pen_face add q 1 y
+put pen_face add q 2 z
+end
+
+fn mk_away to bool
+note Does the face turn its front away from the inside of the form?
+nx = 0.0f64
+ny = 0.0f64
+nz = 0.0f64
+ax = sub get pen_face 3 get pen_face 0
+ay = sub get pen_face 4 get pen_face 1
+az = sub get pen_face 5 get pen_face 2
+bx = sub get pen_face 6 get pen_face 0
+by = sub get pen_face 7 get pen_face 1
+bz = sub get pen_face 8 get pen_face 2
+nx = sub mul ay bz mul az by
+ny = sub mul az bx mul ax bz
+nz = sub mul ax by mul ay bx
+s = mul nx sub get pen_face 0 get pen_mood 1
+s = fma ny sub get pen_face 1 get pen_mood 2 s
+s = fma nz sub get pen_face 2 get pen_mood 3 s
+ret ge s 0.0f64
+end
+
+fn mk_facet n ulong to void
+note One face of n corners from pen_face, turned to the outside.
+good = mk_away
+first = get pen_n 0
+for j ulong n bound 128
+q = mul 3 j
+z = mk_point get pen_face q get pen_face add q 1 get pen_face add q 2
+end
+for j ulong sub n 2 bound 128
+a = add first add j 1
+if good
+mk_tri first a add a 1
+else
+mk_tri first add a 1 a
+end
+end
+end
+
+fn mk_inside x f64 y f64 z f64 to void
+put pen_mood 1 x
+put pen_mood 2 y
+put pen_mood 3 z
+end
+
+fn mk_axis_corner k ulong axis ulong a f64 b f64 c f64 to void
+note a along the axis, b and c along the next two.
+q = mul 3 k
+put pen_face add q axis a
+put pen_face add q rem add axis 1 3 b
+put pen_face add q rem add axis 2 3 c
+end
+
+fn mk_side axis ulong s f64 a f64 b f64 c f64 e f64 to void
+note One side of a box and two of its bevelled edges.
+x = mul s a
+u = sub b e
+v = sub c e
+mk_axis_corner 0 axis x u v
+mk_axis_corner 1 axis x neg u v
+mk_axis_corner 2 axis x neg u neg v
+mk_axis_corner 3 axis x u neg v
+mk_facet 4
+if le e 0.0f64
+ret
+end
+y = mul s sub a e
+for j ulong 2
+r = 1.0f64
+if eq j 1
+r = -1.0f64
+end
+mk_axis_corner 0 axis x mul r u v
+mk_axis_corner 1 axis x mul r u neg v
+mk_axis_corner 2 axis y mul r b neg v
+mk_axis_corner 3 axis y mul r b v
+mk_facet 4
+end
+end
+
+fn mk_box w f64 h f64 d f64 e f64 to void
+note A box round the pen, w wide, h high, d deep, with edges cut by e.
+a = mul w 0.5f64
+b = mul h 0.5f64
+c = mul d 0.5f64
+mk_inside 0.0f64 0.0f64 0.0f64
+for j ulong 2
+s = 1.0f64
+if eq j 1
+s = -1.0f64
+end
+mk_side 0 s a b c e
+mk_side 1 s b c a e
+mk_side 2 s c a b e
+end
+if le e 0.0f64
+ret
+end
+for j ulong 8
+x = a
+y = b
+z = c
+if eq and j 1 0
+x = neg a
+end
+if eq and j 2 0
+y = neg b
+end
+if eq and j 4 0
+z = neg c
+end
+i = sub 1.0f64 div e a
+k = sub 1.0f64 div e b
+m = sub 1.0f64 div e c
+mk_corner 0 x mul y k mul z m
+mk_corner 1 mul x i y mul z m
+mk_corner 2 mul x i mul y k z
+mk_facet 3
+end
+end
+
+fn mk_block x f64 y f64 z f64 w f64 h f64 d f64 to void
+note A box that stands with its underside at y.
+mk_home x fma h 0.5f64 y z
+mk_box w h d fmin 0.02f64 mul 0.18f64 fmin w fmin h d
+end
+
+fn mk_spot x f64 y f64 to void
+note One corner of an outline, for mk_cut.
+i = get pen_n 5
+if ge i 64
+ret
+end
+put pen_ring add 768 mul 2 i x
+put pen_ring add 769 mul 2 i y
+put pen_n 5 add i 1
+end
+
+fn mk_cut d f64 e f64 to void
+note Cut the outline out of a board that is d thick, with its edges bevelled by e.
+n = get pen_n 5
+cx = 0.0f64
+cy = 0.0f64
+for j ulong n bound 64
+cx = add cx get pen_ring add 768 mul 2 j
+cy = add cy get pen_ring add 769 mul 2 j
+end
+cx = div cx f64 n
+cy = div cy f64 n
+mk_inside cx cy 0.0f64
+half_d = mul d 0.5f64
+for s ulong 2
+z = half_d
+if eq s 1
+z = neg half_d
+end
+for j ulong n bound 64
+mk_rim j n z e cx cy
+end
+end
+for j ulong n bound 64
+i = rem add j 1 n
+x = get pen_ring add 768 mul 2 j
+y = get pen_ring add 769 mul 2 j
+u = get pen_ring add 768 mul 2 i
+v = get pen_ring add 769 mul 2 i
+z = sub half_d e
+mk_corner 0 x y z
+mk_corner 1 u v z
+mk_corner 2 u v neg z
+mk_corner 3 x y neg z
+mk_facet 4
+end
+put pen_n 5 0
+end
+
+fn mk_inset k ulong a f64 e f64 c f64 to f64
+note Move a coordinate toward the middle by at most e.
+d = sub a c
+if le fabs d e
+ret c
+end
+if gt d 0.0f64
+ret sub a e
+end
+ret add a e
+end
+
+fn mk_rim j ulong n ulong z f64 e f64 cx f64 cy f64 to void
+note One slice of the front or back of a board, and its bevel.
+i = rem add j 1 n
+x = get pen_ring add 768 mul 2 j
+y = get pen_ring add 769 mul 2 j
+u = get pen_ring add 768 mul 2 i
+v = get pen_ring add 769 mul 2 i
+xi = mk_inset 0 x e cx
+yi = mk_inset 0 y e cy
+ui = mk_inset 0 u e cx
+vi = mk_inset 0 v e cy
+mk_corner 0 cx cy z
+mk_corner 1 xi yi z
+mk_corner 2 ui vi z
+mk_facet 3
+if le e 0.0f64
+ret
+end
+low = sub z e
+if lt z 0.0f64
+low = add z e
+end
+mk_corner 0 xi yi z
+mk_corner 1 ui vi z
+mk_corner 2 u v low
+mk_corner 3 x y low
+mk_facet 4
+end
+
+note ---- Limbs and hoops ----
+fn mk_toward dx f64 dy f64 dz f64 to void
+note Point the pen's Y axis along a direction of length one.
+ux = 1.0f64
+uy = 0.0f64
+uz = 0.0f64
+if gt fabs dx 0.8f64
+ux = 0.0f64
+uz = 1.0f64
+end
+s = fma ux dx fma uy dy mul uz dz
+ux = sub ux mul s dx
+uy = sub uy mul s dy
+uz = sub uz mul s dz
+s = fsqrt fma ux ux fma uy uy mul uz uz
+ux = div ux s
+uy = div uy s
+uz = div uz s
+put pen 0 ux
+put pen 3 uy
+put pen 6 uz
+put pen 1 dx
+put pen 4 dy
+put pen 7 dz
+put pen 2 sub mul uy dz mul uz dy
+put pen 5 sub mul uz dx mul ux dz
+put pen 8 sub mul ux dy mul uy dx
+end
+
+fn mk_rod x f64 y f64 z f64 u f64 v f64 w f64 r0 f64 r1 f64 to void
+note A limb with round ends from one place to another.
+dx = sub u x
+dy = sub v y
+dz = sub w z
+s = fsqrt fma dx dx fma dy dy mul dz dz
+if lt s 0.00001f64
+ret
+end
+mk_home x y z
+mk_toward div dx s div dy s div dz s
+mk_ring 0.0f64 neg mul r0 0.6f64
+mk_ring mul r0 0.72f64 neg mul r0 0.42f64
+mk_ring r0 0.0f64
+mk_ring r1 s
+mk_ring mul r1 0.72f64 fma r1 0.42f64 s
+mk_ring 0.0f64 fma r1 0.6f64 s
+mk_spin 12
+mk_home 0.0f64 0.0f64 0.0f64
+end
+
+fn mk_hoop big_r f64 r f64 to void
+note A ring that lies flat round the pen.
+first = get pen_n 0
+for j ulong 32
+a = div mul TAU f64 j 32.0f64
+for k ulong 10
+b = div mul TAU f64 k 10.0f64
+s = fma r fcos b big_r
+z = mk_point mul s fsin a mul r fsin b mul s fcos a
+end
+end
+for j ulong 32
+p = add first mul 10 j
+q = add first mul 10 rem add j 1 32
+for k ulong 10
+i = rem add k 1 10
+mk_tri add p k add q k add q i
+mk_tri add p k add q i add p i
+end
+end
+end
+
+fn mk_disk r f64 y f64 h f64 segs ulong to void
+note A round plate from y up, h thick, with a small bevel.
+e = fmin 0.02f64 mul h 0.3f64
+mk_ring 0.0f64 y
+mk_edge sub r e y
+mk_edge r add y e
+mk_edge r sub add y h e
+mk_edge sub r e add y h
+mk_ring 0.0f64 add y h
+mk_spin segs
+end
+
+fn mk_taper r0 f64 r1 f64 y0 f64 y1 f64 segs ulong to void
+note A round post, wider below or above, with small bevels.
+e = fmin 0.015f64 mul 0.25f64 fmin sub y1 y0 fmax r0 r1
+mk_ring 0.0f64 y0
+mk_edge fmax 0.0f64 sub r0 e y0
+mk_ring r0 add y0 e
+if gt r1 0.0f64
+mk_ring r1 sub y1 e
+mk_edge fmax 0.0f64 sub r1 e y1
+end
+mk_ring 0.0f64 y1
+mk_spin segs
+end
+
+fn mk_volume to f64
+note Six times the volume of the piece. Above zero when all of it faces out.
+s = 0.0f64
+for j ulong get pen_n 1 bound 4294967296
+a = mul 3 ulong get pen_t mul 3 j
+b = mul 3 ulong get pen_t add mul 3 j 1
+c = mul 3 ulong get pen_t add mul 3 j 2
+x = sub mul get pen_v add b 1 get pen_v add c 2 mul get pen_v add b 2 get pen_v add c 1
+y = sub mul get pen_v add b 2 get pen_v c mul get pen_v b get pen_v add c 2
+z = sub mul get pen_v b get pen_v add c 1 mul get pen_v add b 1 get pen_v c
+s = add s fma get pen_v a x fma get pen_v add a 1 y mul get pen_v add a 2 z
+end
+ret s
+end

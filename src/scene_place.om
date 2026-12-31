@@ -1,0 +1,1205 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Where things stand. A thing is lowered onto the real triangles below it until it touches them.
+note The ground is at height 0 here. The scene is moved down by one at the very end, where the app keeps its floor.
+note Triangles of the target at hand, nine numbers each
+global near_t f64 *
+global near_n ulong 1
+note Their bounds: low x, y, z and high x, y, z
+global near_box f64 6
+note A corner list while a triangle is cut to a patch
+global cut_p f64 64
+note The place that is being tried: x, y, z, then the patch of the feet: low x, low z, high x, high z
+global spot f64 8
+const NOTHING f64 -1000000.0f64
+note How a thing goes down: on the highest point, with its roots down to the lowest, or onto the lowest floor
+const DROP_TOP ulong 0
+const DROP_ROOT ulong 1
+const DROP_FLOOR ulong 2
+const ROW_BALLOON ulong 35
+const ROW_BOAT ulong 32
+const ROW_FENCE ulong 26
+text no_stand "There is no place to stand on \""
+text no_stand_end "\" there. Leave out at=, or use smaller numbers."
+text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
+text no_member "\" is outside the group. Things in a group are placed beside or on things of the same group."
+
+fn sc_matrix q ulong yaw f64 tilt f64 roll f64 to void
+note Nine numbers of a turning at th q: X first, then Z, then Y.
+mk_lean tilt yaw roll
+for k ulong 9
+put th add q k get pen k
+end
+mk_lean 0.0f64 0.0f64 0.0f64
+end
+
+fn sc_through q ulong k ulong x f64 y f64 z f64 to f64
+note Coordinate k of a point after the turning, size and place at th q.
+b = add q mul 3 k
+v = fma get th b x fma get th add b 1 y mul get th add b 2 z
+ret fma v get th add q 12 get th add add q 9 k
+end
+
+fn sc_set_rest i ulong to void
+note The pose at rest from place, turn, tilt and roll.
+q = add mul i TH T_REST
+sc_matrix q sc_get i T_YAW sc_get i T_TILT sc_get i T_ROLL
+for k ulong 3
+put th add add q 9 k sc_get i add T_POS k
+end
+put th add q 12 1.0f64
+end
+
+fn sc_load_piece p ulong q ulong outer ulong to void
+note Add the triangles of a piece, through one pose or two, to those at hand. outer is NO_SLOT for none.
+slot = ulong get piece mul PC p
+if ne enlarge near_t mul 9 add get near_n 0 get nt slot 0
+sc_no 0 no_memory
+ret
+end
+for j ulong get nt slot bound 2147483647
+base = mul 9 add get near_n 0 j
+for c ulong 3
+v = add get vertex_base slot mul 3 ulong get local_t add get triangle_base slot add mul 3 j c
+x = add get local_v v get piece add mul PC p 1
+y = add get local_v add v 1 get piece add mul PC p 2
+z = add get local_v add v 2 get piece add mul PC p 3
+sc_load_corner add base mul 3 c x y z q outer
+end
+end
+put near_n 0 add get near_n 0 get nt slot
+end
+
+fn sc_load_corner to_at ulong x f64 y f64 z f64 q ulong outer ulong to void
+a = sc_through q 0 x y z
+b = sc_through q 1 x y z
+c = sc_through q 2 x y z
+if ne outer NO_SLOT
+u = sc_through outer 0 a b c
+v = sc_through outer 1 a b c
+c = sc_through outer 2 a b c
+a = u
+b = v
+end
+put near_t to_at a
+put near_t add to_at 1 b
+put near_t add to_at 2 c
+end
+
+fn sc_load i ulong space f64 to void
+note Add the triangles of a thing, or of all members of a group, as they stand at rest.
+q = add mul i TH T_REST
+outer = NO_SLOT
+if and ge sc_get i T_GROUP 0.0f64 lt space 0.0f64
+outer = add mul sc_num_of i T_GROUP TH T_REST
+end
+for p ulong sc_num_of i T_PIECES bound 64
+sc_load_piece add p sc_num_of i T_PIECE q outer
+end
+if ne sc_num_of i T_ROW GROUP_ROW
+ret
+end
+for j ulong sc_things bound 4294967296
+if eq sc_get j T_GROUP f64 i
+for p ulong sc_num_of j T_PIECES bound 64
+sc_load_piece add p sc_num_of j T_PIECE add mul j TH T_REST q
+end
+end
+end
+end
+
+fn sc_bounds to void
+note The box round the triangles at hand.
+for k ulong 3
+low = 1000000000.0f64
+high = -1000000000.0f64
+for j ulong mul 3 get near_n 0 bound 12884901888
+v = get near_t add mul 3 j k
+low = fmin low v
+high = fmax high v
+end
+if eq get near_n 0 0
+low = 0.0f64
+high = 0.0f64
+end
+put near_box k low
+put near_box add 3 k high
+end
+end
+
+fn sc_see i ulong space f64 to void
+note Take one thing at hand, with its box.
+put near_n 0 0
+sc_load i space
+sc_bounds
+end
+
+fn sc_measure i ulong to void
+note The box and the feet of a thing as it is turned, measured from its own place.
+for k ulong 3
+sc_set i add T_POS k 0.0f64
+end
+sc_set_rest i
+sc_see i sc_get i T_GROUP
+for k ulong 6
+sc_set i add T_BOX k get near_box k
+end
+low = get near_box 1
+tall = sub get near_box 4 low
+limit = fma 0.02f64 fmin tall 1.0f64 low
+x0 = 1000000.0f64
+z0 = x0
+x1 = neg x0
+z1 = x1
+for j ulong mul 3 get near_n 0 bound 12884901888
+if le get near_t add mul 3 j 1 limit
+x0 = fmin x0 get near_t mul 3 j
+x1 = fmax x1 get near_t mul 3 j
+z0 = fmin z0 get near_t add mul 3 j 2
+z1 = fmax z1 get near_t add mul 3 j 2
+end
+end
+if eq get near_n 0 0
+x0 = 0.0f64
+z0 = 0.0f64
+x1 = 0.0f64
+z1 = 0.0f64
+end
+sc_set i T_FOOT x0
+sc_set i add T_FOOT 1 z0
+sc_set i add T_FOOT 2 x1
+sc_set i add T_FOOT 3 z1
+end
+
+note ---- Going down onto triangles ----
+fn sc_cut_side from ulong n ulong axis ulong limit f64 side f64 to ulong
+note Cut the corner list at from by one side of the patch into the other half of cut_p. Returns the corners left.
+to_at = sub 32 from
+m = ulong 0
+for j ulong n bound 10
+i = rem add j 1 n
+a = mul side sub get cut_p add add from mul 3 j axis limit
+b = mul side sub get cut_p add add from mul 3 i axis limit
+if ge a 0.0f64
+for k ulong 3
+put cut_p add add to_at mul 3 m k get cut_p add add from mul 3 j k
+end
+m = add m 1
+end
+if lt mul a b 0.0f64
+t = div a sub a b
+for k ulong 3
+put cut_p add add to_at mul 3 m k flerp get cut_p add add from mul 3 j k get cut_p add add from mul 3 i k t
+end
+m = add m 1
+end
+end
+ret m
+end
+
+fn sc_far j ulong to bool
+note Is triangle j outside the patch in spot 3 to 6?
+q = mul 9 j
+a = get near_t q
+b = get near_t add q 3
+c = get near_t add q 6
+if or gt fmin a fmin b c get spot 5 lt fmax a fmax b c get spot 3
+ret true
+end
+a = get near_t add q 2
+b = get near_t add q 5
+c = get near_t add q 8
+ret or gt fmin a fmin b c get spot 6 lt fmax a fmax b c get spot 4
+end
+
+fn sc_upward j ulong to bool
+q = mul 9 j
+ax = sub get near_t add q 3 get near_t q
+az = sub get near_t add q 5 get near_t add q 2
+bx = sub get near_t add q 6 get near_t q
+bz = sub get near_t add q 8 get near_t add q 2
+ret gt sub mul az bx mul ax bz 0.0000001f64
+end
+
+fn sc_top_of j ulong to f64
+note The highest point of triangle j inside the patch, or NOTHING.
+if sc_far j
+ret NOTHING
+end
+for k ulong 9
+put cut_p k get near_t add mul 9 j k
+end
+n = sc_cut_side 0 3 0 get spot 3 1.0f64
+n = sc_cut_side 32 n 0 get spot 5 -1.0f64
+n = sc_cut_side 0 n 2 get spot 4 1.0f64
+n = sc_cut_side 32 n 2 get spot 6 -1.0f64
+high = NOTHING
+for k ulong n bound 12
+high = fmax high get cut_p add mul 3 k 1
+end
+ret high
+end
+
+fn sc_over x f64 z f64 to f64
+note The highest triangle over one point, or NOTHING.
+high = NOTHING
+for j ulong get near_n 0 bound 4294967296
+high = fmax high sc_over_one mul 9 j x z
+end
+ret high
+end
+
+fn sc_over_one q ulong x f64 z f64 to f64
+ax = sub get near_t q x
+az = sub get near_t add q 2 z
+bx = sub get near_t add q 3 x
+bz = sub get near_t add q 5 z
+cx = sub get near_t add q 6 x
+cz = sub get near_t add q 8 z
+u = sub mul bx cz mul bz cx
+v = sub mul cx az mul cz ax
+w = sub mul ax bz mul az bx
+if and lt fmin u fmin v w 0.0f64 gt fmax u fmax v w 0.0f64
+ret NOTHING
+end
+s = add u add v w
+if lt fabs s 0.000000000001f64
+ret NOTHING
+end
+y = fma u get near_t add q 1 fma v get near_t add q 4 mul w get near_t add q 7
+ret div y s
+end
+
+fn sc_feet i ulong x f64 z f64 to void
+note The patch of the feet of i when it stands at x, z. A foot that is one point gets a hair of width.
+put spot 0 x
+put spot 2 z
+put spot 3 sub add x sc_get i T_FOOT 0.0005f64
+put spot 4 sub add z sc_get i add T_FOOT 1 0.0005f64
+put spot 5 add add x sc_get i add T_FOOT 2 0.0005f64
+put spot 6 add add z sc_get i add T_FOOT 3 0.0005f64
+end
+
+fn sc_drop how ulong to f64
+note The height at which the feet at hand meet the triangles at hand, or NOTHING.
+if eq how DROP_ROOT
+ret sc_drop_root
+end
+high = NOTHING
+low = 1000000.0f64
+for j ulong get near_n 0 bound 4294967296
+if and eq how DROP_FLOOR not sc_upward j
+continue
+end
+y = sc_top_of j
+if gt y NOTHING
+low = fmin low y
+high = fmax high y
+end
+end
+if or eq how DROP_TOP eq high NOTHING
+ret high
+end
+note The lowest floor, and what lies just on it.
+high = low
+for j ulong get near_n 0 bound 4294967296
+if not sc_upward j
+continue
+end
+y = sc_top_of j
+if le y add low 0.03f64
+high = fmax high y
+end
+end
+ret high
+end
+
+fn sc_drop_root to f64
+note Roots reach the lowest ground under the feet, so that no gap shows on a slope.
+low = 1000000.0f64
+for a ulong 7
+x = flerp get spot 3 get spot 5 div f64 a 6.0f64
+for b ulong 7
+y = sc_over x flerp get spot 4 get spot 6 div f64 b 6.0f64
+if gt y NOTHING
+low = fmin low y
+end
+end
+end
+if eq low 1000000.0f64
+ret NOTHING
+end
+ret low
+end
+
+fn sc_is_thing i ulong letter ulong to bool
+if eq sc_num_of i T_ROW GROUP_ROW
+ret false
+end
+ret sc_is sc_num_of i T_ROW letter
+end
+
+const KIND_BASIC ulong 66
+const KIND_LAND ulong 71
+const KIND_ROOT ulong 82
+const KIND_SKY ulong 83
+const KIND_AHEAD ulong 65
+const KIND_FLOAT ulong 70
+const KIND_WATER ulong 87
+const KIND_MOVES ulong 77
+const KIND_HANGS ulong 72
+
+fn sc_draft i ulong to f64
+note How deep a thing lies in the water.
+row = sc_num_of i T_ROW
+d = 0.0f64
+if eq row 32
+d = 0.075f64
+end
+if eq row 40
+d = 0.04f64
+end
+if eq row 37
+d = 0.17f64
+end
+ret mul d sc_get i add T_SIZE 1
+end
+
+fn sc_how i ulong t ulong to ulong
+if and sc_is_thing i KIND_ROOT sc_is_thing t KIND_LAND
+ret DROP_ROOT
+end
+row = sc_num_of t T_ROW
+if or eq row ROW_BALLOON eq row ROW_BOAT
+ret DROP_FLOOR
+end
+ret DROP_TOP
+end
+
+fn sc_stand i ulong x f64 y f64 z f64 to void
+note Put i with its lowest point at height y.
+sc_set i T_POS x
+sc_set i add T_POS 1 sub y sc_get i add T_BOX 1
+sc_set i add T_POS 2 z
+sc_set_rest i
+sc_set i T_PLACED 1.0f64
+end
+
+fn sc_on_land i ulong x f64 z f64 to f64
+note The height of the ground, a hill or a bridge under the feet of i at x, z. Water carries only what floats.
+high = 0.0f64
+found = NO_SLOT
+for j ulong sc_things bound 4294967296
+if or or eq i j not sc_flag j T_PLACED ne sc_get j T_GROUP sc_get i T_GROUP
+continue
+end
+if or not sc_is_thing j KIND_LAND sc_flag j T_AIR
+continue
+end
+sc_feet i x z
+if or lt sub get spot 5 sc_get j T_POS sc_get j T_BOX gt sub get spot 3 sc_get j T_POS sc_get j add T_BOX 3
+continue
+end
+if or lt sub get spot 6 sc_get j add T_POS 2 sc_get j add T_BOX 2 gt sub get spot 4 sc_get j add T_POS 2 sc_get j add T_BOX 5
+continue
+end
+y = sc_land_height i j
+if gt y high
+high = y
+found = j
+end
+end
+sc_set i T_SEAT f64 found
+wet = and eq found NO_SLOT eq get sc_env ENV_GROUND 4
+if ne found NO_SLOT
+wet = sc_is_thing found KIND_WATER
+end
+if and wet sc_is_thing i KIND_FLOAT
+high = sub high sc_draft i
+end
+ret high
+end
+
+fn sc_land_height i ulong j ulong to f64
+sc_see j sc_get i T_GROUP
+y = sc_drop sc_how i j
+if and eq sc_how i j DROP_ROOT gt y NOTHING
+note Partly beside the hill: the roots go down to the flat ground.
+for a ulong 4
+x = get spot add 3 mul 2 and a 1
+z = get spot add 4 mul 2 shr a 1
+if eq sc_over x z NOTHING
+y = 0.0f64
+end
+end
+end
+ret y
+end
+
+note ---- Free places ----
+fn sc_clash i ulong x f64 y f64 z f64 skip ulong to bool
+note Would the box of i, with its lowest point at y, cut into a thing that has its place already?
+base = sub y sc_get i add T_BOX 1
+for j ulong sc_things bound 4294967296
+if or or eq i j eq j skip or not sc_flag j T_PLACED ne sc_get j T_GROUP sc_get i T_GROUP
+continue
+end
+if and sc_is_thing j KIND_LAND not sc_is_thing i KIND_LAND
+continue
+end
+if sc_boxes_meet i j x base z
+ret true
+end
+end
+ret false
+end
+
+fn sc_boxes_meet i ulong j ulong x f64 y f64 z f64 to bool
+e = 0.004f64
+for k ulong 3
+p = x
+if eq k 1
+p = y
+end
+if eq k 2
+p = z
+end
+a0 = add p sc_get i add T_BOX k
+a1 = add p sc_get i add T_BOX add k 3
+b0 = add sc_get j add T_POS k sc_get j add T_BOX k
+b1 = add sc_get j add T_POS k sc_get j add T_BOX add k 3
+if or ge add a0 e b1 le sub a1 e b0
+ret false
+end
+end
+ret true
+end
+
+fn sc_wide i ulong k ulong to f64
+note The size of i along x, y or z as it is turned.
+ret sub sc_get i add T_BOX add k 3 sc_get i add T_BOX k
+end
+
+fn sc_even y f64 slack f64 to bool
+note Does the ground reach under the middle and the corners of the feet, at nearly one height?
+for a ulong 5
+x = mul 0.5f64 add get spot 3 get spot 5
+z = mul 0.5f64 add get spot 4 get spot 6
+if lt a 4
+u = get spot add 3 mul 2 and a 1
+v = get spot add 4 mul 2 shr a 1
+x = flerp x u 0.9f64
+z = flerp z v 0.9f64
+end
+h = sc_over x z
+if or eq h NOTHING lt h sub y slack
+ret false
+end
+end
+ret true
+end
+
+fn sc_try_on i ulong t ulong x f64 z f64 careful bool to bool
+note Is x, z on t a good place for i? The height goes to spot 1.
+sc_feet i x z
+y = sc_drop sc_how i t
+if eq y NOTHING
+ret false
+end
+put spot 1 y
+if not careful
+ret true
+end
+slack = 0.03f64
+if sc_is_thing t KIND_LAND
+slack = 0.6f64
+end
+if not sc_even y slack
+ret false
+end
+ret not sc_clash i x y z t
+end
+
+fn sc_seat_x t ulong k ulong space f64 to f64
+note The favourite place on t. Groups and turned things without one use the middle of their box.
+if eq sc_num_of t T_ROW GROUP_ROW
+ret mul 0.5f64 add get near_box mul 2 k get near_box add 3 mul 2 k
+end
+row = sc_num_of t T_ROW
+x = mul sc_get t T_SIZE sc_cell row TC_SEAT 0
+z = mul sc_get t add T_SIZE 2 sc_cell row TC_SEAT 1
+q = add mul t TH T_REST
+a = sc_through q 0 x 0.0f64 z
+b = sc_through q 1 x 0.0f64 z
+c = sc_through q 2 x 0.0f64 z
+if and ge sc_get t T_GROUP 0.0f64 lt space 0.0f64
+outer = add mul sc_num_of t T_GROUP TH T_REST
+ret sc_through outer mul 2 k a b c
+end
+if eq k 0
+ret a
+end
+ret c
+end
+
+fn sc_find_on i ulong t ulong sx f64 sz f64 to bool
+note The free place on t that is nearest to sx, sz. When all of it is taken, on top of what is there.
+if sc_try_on i t sx sz not sc_alone i t
+ret true
+end
+step = fmax 0.03f64 mul 0.3f64 fmax sc_wide i 0 sc_wide i 2
+for ring ulong 24
+r = mul step f64 add ring 1
+if gt r mul 1.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
+break
+end
+for k ulong 16
+a = mul f64 mul k 7 0.3926990817f64
+if sc_try_on i t fma r fcos a sx fma r fsin a sz true
+ret true
+end
+end
+end
+for j ulong sc_things bound 4294967296
+if and sc_flag j T_PLACED eq sc_get j T_UPON f64 t
+sc_load j sc_get i T_GROUP
+end
+end
+ret sc_try_on i t sx sz false
+end
+
+fn sc_alone i ulong t ulong to bool
+note Nothing else stands on t yet.
+for j ulong sc_things bound 4294967296
+if and and ne i j sc_flag j T_PLACED eq sc_get j T_UPON f64 t
+ret false
+end
+end
+ret true
+end
+
+fn sc_place_on i ulong t ulong to void
+space = sc_get i T_GROUP
+sc_see t space
+x = sc_seat_x t 0 space
+z = sc_seat_x t 1 space
+ok = false
+if sc_flag i T_AT
+note A step from that place. Someone who gave the place in the scene instead is understood as well.
+u = sc_get i T_X
+v = sc_get i add T_X 2
+n = f64 sub sc_num_of i T_INDEX 1
+u = fma n add sc_wide i 0 0.05f64 u
+ok = sc_try_on i t add x u add z v false
+if not ok
+ok = sc_try_on i t u v false
+end
+else
+ok = sc_find_on i t x z
+end
+if not ok
+sc_no_word sc_num_of i T_LINE no_stand sc_num_of t T_NAME sc_num_of t T_LETTERS no_stand_end
+ret
+end
+y = get spot 1
+if and sc_is_thing t KIND_WATER sc_is_thing i KIND_FLOAT
+y = sub y sc_draft i
+end
+sc_stand i get spot 0 y get spot 2
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+end
+
+fn sc_same_floor i ulong t ulong x f64 z f64 to void
+note Stand i at x, z on whatever t stands on, or else on the ground.
+u = sc_get t T_UPON
+if ge u 0.0f64
+sc_see ulong u sc_get i T_GROUP
+sc_feet i x z
+y = sc_drop sc_how i ulong u
+if gt y NOTHING
+if sc_even y 0.6f64
+sc_stand i x y z
+sc_set i T_PARENT u
+sc_set i T_UPON u
+ret
+end
+end
+end
+if and sc_flag t T_AIR or sc_is_thing i KIND_SKY sc_is_thing i KIND_HANGS
+note Beside something in the air: fly at the same height.
+sc_see t sc_get i T_GROUP
+y = mul 0.5f64 add get near_box 1 get near_box 4
+sc_stand i x fmax 0.0f64 sub y mul 0.5f64 sc_wide i 1 z
+sc_set i T_AIR 1.0f64
+ret
+end
+sc_stand i x sc_on_land i x z z
+end
+
+fn sc_side_step rel ulong n ulong k ulong to f64
+note Which way to go for try n: k 0 is along x, 1 along z, -1 to 1. Beside tries six ways.
+way = ulong 0
+if eq rel REL_BESIDE
+way = rem n 6
+end
+if eq rel REL_LEFT
+way = 1
+end
+if eq rel REL_FRONT
+way = 4
+end
+if eq rel REL_BEHIND
+way = 5
+end
+if eq k 0
+if or eq way 0 eq way 2
+ret 1.0f64
+end
+if or eq way 1 eq way 3
+ret -1.0f64
+end
+ret 0.0f64
+end
+if or eq way 2 eq way 3
+ret 0.6f64
+end
+if eq way 4
+ret 1.0f64
+end
+if eq way 5
+ret -1.0f64
+end
+ret 0.0f64
+end
+
+fn sc_place_beside i ulong t ulong rel ulong to void
+note Edge to edge with a small gap, then outward until nothing is in the way.
+sc_see t sc_get i T_GROUP
+box = new f64 6 0.0f64
+for k ulong 6
+put box k get near_box k
+end
+gap = mul 0.13f64 sc_get i T_SPREAD
+base = get box 1
+for n ulong 60
+out = f64 n
+if eq rel REL_BESIDE
+out = f64 div n 6
+end
+x = sc_edge i view box 0 sc_side_step rel n 0 gap out
+z = sc_edge i view box 2 sc_side_step rel n 1 gap out
+if sc_flag i T_AT
+x = add x sc_get i T_X
+z = add z sc_get i add T_X 2
+end
+if not sc_clash i x fmax base 0.0f64 z NO_SLOT
+sc_same_floor i t x z
+ret
+end
+if and sc_flag i T_AT eq sc_num_of i T_COUNT 1
+break
+end
+end
+sc_same_floor i t x z
+end
+
+fn sc_edge i ulong box view f64 6 axis ulong way f64 gap f64 out f64 to f64
+note The coordinate that puts i against one side of the box, or in line with its middle.
+if gt fabs way 0.9f64
+step = mul out add sc_wide i axis gap
+if gt way 0.0f64
+ret add sub add get box add axis 3 gap sc_get i add T_BOX axis step
+end
+ret sub sub sub get box axis gap sc_get i add T_BOX add axis 3 step
+end
+mid = mul 0.5f64 add get box axis get box add axis 3
+own = mul 0.5f64 add sc_get i add T_BOX axis sc_get i add T_BOX add axis 3
+part = mul way mul 0.5f64 add sub get box add axis 3 get box axis sc_wide i axis
+ret add sub mid own part
+end
+
+fn sc_blocked i ulong x f64 y f64 z f64 to bool
+note Does a part of the thing at hand reach into the box of i?
+for j ulong get near_n 0 bound 4294967296
+met = true
+for k ulong 3
+p = x
+if eq k 1
+p = sub y sc_get i add T_BOX 1
+end
+if eq k 2
+p = z
+end
+q = add mul 9 j k
+a = get near_t q
+b = get near_t add q 3
+c = get near_t add q 6
+if or ge fmin a fmin b c sub add p sc_get i add T_BOX add k 3 0.003f64 le fmax a fmax b c add add p sc_get i add T_BOX k 0.003f64
+met = false
+break
+end
+end
+if met
+ret true
+end
+end
+ret false
+end
+
+fn sc_place_under i ulong t ulong to void
+note On the same floor, as near to the middle below t as its legs or trunk allow, and rather in front.
+sc_see t sc_get i T_GROUP
+x = mul 0.5f64 add get near_box 0 get near_box 3
+z = mul 0.5f64 add get near_box 2 get near_box 5
+floor_y = get near_box 1
+if sc_flag t T_AIR
+floor_y = 0.0f64
+end
+if sc_flag i T_AT
+x = add x sc_get i T_X
+z = add z sc_get i add T_X 2
+end
+wide = mul 0.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
+best_x = x
+best_z = add add z mul 0.5f64 sub get near_box 5 get near_box 2 mul 0.6f64 sc_wide i 2
+for ring ulong 20
+r = mul mul 0.05f64 wide f64 ring
+done = false
+for k ulong 12
+note 0, then 30 degrees left and right of the front, and so on
+a = mul 0.5235987756f64 f64 div add k 1 2
+if eq and k 1 1
+a = neg a
+end
+u = fma r fsin a x
+v = fma r fcos a z
+if not or sc_blocked i u floor_y v sc_clash i u floor_y v t
+best_x = u
+best_z = v
+done = true
+break
+end
+end
+if done
+break
+end
+end
+sc_same_floor i t best_x best_z
+end
+
+fn sc_place_above i ulong t ulong to void
+sc_see t sc_get i T_GROUP
+x = mul 0.5f64 add get near_box 0 get near_box 3
+z = mul 0.5f64 add get near_box 2 get near_box 5
+gap = 0.35f64
+if sc_flag i T_HIGH
+gap = sc_get i T_HIGH_V
+end
+y = add get near_box 4 gap
+if sc_flag i T_AT
+x = add x sc_get i T_X
+z = add z sc_get i add T_X 2
+end
+note Several above one thing: side by side, right and left in turn.
+for n ulong 40
+u = mul f64 div add n 1 2 add sc_wide i 0 0.2f64
+if eq and n 1 1
+u = neg u
+end
+if not sc_clash i add x u y z NO_SLOT
+x = add x u
+break
+end
+end
+sc_stand i x y z
+sc_set i T_AIR 1.0f64
+end
+
+fn sc_place_around i ulong t ulong to void
+note Evenly on a ring round t.
+sc_see t sc_get i T_GROUP
+x = mul 0.5f64 add get near_box 0 get near_box 3
+z = mul 0.5f64 add get near_box 2 get near_box 5
+r = mul 0.5f64 fmax sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
+n = sc_get i T_COUNT
+own = mul 0.62f64 fmax sc_wide i 0 sc_wide i 2
+r = add r add own 0.12f64
+note Room for all of them next to each other
+r = fmax r div mul n mul 1.75f64 own TAU
+r = mul r mul sc_get i T_SPREAD sc_get i T_REACH
+a = div mul TAU sub sc_get i T_INDEX 0.5f64 n
+if eq n 1.0f64
+a = 0.7f64
+end
+sc_same_floor i t fma r fsin a x fma r fcos a z
+end
+
+fn sc_chance i ulong salt ulong to f64
+note A number from 0 to 1 that is always the same for this thing.
+v = add mul add i 1 2654435761 mul salt 40503
+v = and v 4294967295
+v = and mul xor v shr v 13 1274126177 4294967295
+v = xor v shr v 16
+ret div f64 and v 65535 65535.0f64
+end
+
+fn sc_wild i ulong to bool
+note Plants and stones: several of them get their own sizes and turns.
+row = sc_num_of i T_ROW
+ret or or and ge row 7 le row 10 eq row 14 and ge row 51 le row 52
+end
+
+fn sc_scatter i ulong x f64 z f64 to void
+note One of several round a middle: a natural group for what lives, a row for made things.
+k = sub sc_num_of i T_INDEX 1
+n = sc_get i T_COUNT
+spread = sc_get i T_SPREAD
+wide = add sc_wide i 0 0.12f64
+if not or sc_wild i or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_SKY
+sc_settle i fma mul wide spread sub f64 k mul 0.5f64 sub n 1.0f64 x z
+ret
+end
+pace = mul mul 0.62f64 spread fmax wide add sc_wide i 2 0.12f64
+flat = 1.0f64
+if sc_is_thing i KIND_SKY
+note In the sky wide rather than deep
+pace = mul pace 1.35f64
+flat = 0.4f64
+end
+for try ulong 60
+m = fma f64 try 0.37f64 f64 k
+a = fma m 2.399963f64 0.6f64
+r = mul pace fsqrt fma m 1.15f64 0.12f64
+u = fma r fsin a x
+v = fma mul r flat fcos a z
+if not sc_clash i u sc_try_height i u v v NO_SLOT
+break
+end
+end
+sc_settle i u v
+end
+
+fn sc_try_height i ulong x f64 z f64 to f64
+if sc_flies i
+ret sc_sky_height i
+end
+ret sc_on_land i x z
+end
+
+fn sc_flies i ulong to bool
+note Without a place on something, does it hang in the air?
+if sc_flag i T_HIGH
+ret gt sc_get i T_HIGH_V 0.0f64
+end
+if eq sc_num_of i T_AT 3
+ret false
+end
+if or not sc_is_thing i KIND_HANGS and sc_is_thing i KIND_FLOAT eq get sc_env ENV_GROUND 4
+ret sc_is_thing i KIND_SKY
+end
+ret true
+end
+
+fn sc_sky_height i ulong to f64
+if sc_flag i T_HIGH
+ret sc_get i T_HIGH_V
+end
+y = sc_cell sc_num_of i T_ROW TC_HIGH 0
+if gt sc_get i T_COUNT 1.0f64
+y = fma sc_chance i 5 0.8f64 y
+end
+ret y
+end
+
+fn sc_settle i ulong x f64 z f64 to void
+note At x, z: in the air for what flies, or else down on the ground or a hill.
+if sc_flies i
+sc_stand i x sc_sky_height i z
+sc_set i T_AIR 1.0f64
+ret
+end
+y = sc_on_land i x z
+sc_stand i x y z
+found = sc_num_of i T_SEAT
+if ne found NO_SLOT
+sc_set i T_PARENT f64 found
+sc_set i T_UPON f64 found
+end
+end
+
+fn sc_place_free i ulong to void
+note No place was given: next to each other from the middle outward. Land goes behind, the sky has its own places.
+row = sc_num_of i T_ROW
+if and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD
+u = 1.7f64
+if eq row 17
+u = -1.0f64
+end
+sc_scatter_sky i u
+ret
+end
+far = 0.0f64
+if eq row 12
+far = -3.2f64
+end
+if eq row 16
+far = 1.0f64
+end
+if gt sc_get i T_COUNT 1.0f64
+sc_scatter i 0.0f64 far
+ret
+end
+for n ulong 400
+u = mul 0.25f64 f64 div add rem n 40 1 2
+if eq and n 1 1
+u = neg u
+end
+z = mul 0.45f64 f64 div add div n 40 1 2
+if eq and div n 40 1 1
+z = neg z
+end
+z = add z far
+if not sc_clash i u sc_try_height i u z z NO_SLOT
+break
+end
+end
+sc_settle i u z
+end
+
+fn sc_scatter_sky i ulong u f64 to void
+for n ulong 40
+x = mul u add 1.0f64 mul 0.9f64 f64 div n 2
+if eq and n 1 1
+x = neg x
+end
+if not sc_clash i x sc_sky_height i -2.2f64 NO_SLOT
+break
+end
+end
+sc_settle i x -2.2f64
+end
+
+fn sc_place i ulong to void
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if and ne rel 0 ge t 0.0f64
+k = ulong t
+if or eq rel REL_ON eq rel REL_IN
+sc_place_on i k
+ret
+end
+if eq rel REL_UNDER
+sc_place_under i k
+ret
+end
+if eq rel REL_ABOVE
+sc_place_above i k
+ret
+end
+if eq rel REL_AROUND
+sc_place_around i k
+ret
+end
+sc_place_beside i k rel
+ret
+end
+if not sc_flag i T_AT
+sc_place_free i
+ret
+end
+x = sc_get i T_X
+z = sc_get i add T_X 2
+if eq sc_num_of i T_AT 3
+y = sc_get i add T_X 1
+n = sc_get i T_COUNT
+x = fma add sc_wide i 0 0.12f64 mul sc_get i T_SPREAD sub sub sc_get i T_INDEX 1.0f64 mul 0.5f64 sub n 1.0f64 x
+sc_stand i x y z
+if gt y add 0.02f64 sc_on_land i x z
+sc_set i T_AIR 1.0f64
+end
+ret
+end
+if gt sc_get i T_COUNT 1.0f64
+sc_scatter i x z
+ret
+end
+sc_settle i x z
+end
+
+note ---- Order ----
+fn sc_ready i ulong to bool
+if eq sc_num_of i T_ROW GROUP_ROW
+for j ulong sc_things bound 4294967296
+if and eq sc_get j T_GROUP f64 i not sc_flag j T_PLACED
+ret false
+end
+end
+end
+t = sc_get i T_TARGET
+if ge t 0.0f64
+if not sc_flag ulong t T_PLACED
+ret false
+end
+g = sc_get ulong t T_GROUP
+if and ge g 0.0f64 ne g sc_get i T_GROUP
+if not sc_flag ulong g T_PLACED
+ret false
+end
+end
+end
+note Hills and roads go first, for others may stand on them.
+if and sc_is_thing i KIND_LAND lt t 0.0f64
+ret true
+end
+for j ulong sc_things bound 4294967296
+if sc_flag j T_PLACED
+continue
+end
+if and and sc_is_thing j KIND_LAND lt sc_get j T_TARGET 0.0f64 eq sc_get j T_GROUP sc_get i T_GROUP
+ret false
+end
+end
+ret true
+end
+
+fn sc_facing_yaw i ulong to f64
+note Zero is toward the viewer's side, 90 to the right.
+code = sc_num_of i T_FACE
+if eq code 2
+yaw = 16.0f64
+if ne get sc_cam 3 0.0f64
+yaw = get sc_cam 0
+end
+ret yaw
+end
+if eq code 3
+ret -90.0f64
+end
+if eq code 4
+ret 90.0f64
+end
+if eq code 5
+ret 180.0f64
+end
+t = sc_num_of i T_FACE_AT
+if not sc_flag t T_HEADING
+ret 0.0f64
+end
+dx = sub sc_get t T_POS sc_get i T_POS
+dz = sub sc_get t add T_POS 2 sc_get i add T_POS 2
+if lt fma dx dx mul dz dz 0.0000001f64
+ret 0.0f64
+end
+ret frad2deg fatan2 dx dz
+end
+
+fn sc_first_yaw i ulong to f64
+if sc_flag i T_FACE
+ret add sc_facing_yaw i sc_get i T_TURN
+end
+if sc_flag i T_TURNED
+ret sc_get i T_TURN
+end
+if eq sc_num_of i T_ROW GROUP_ROW
+ret 0.0f64
+end
+if eq sc_num_of i T_REL REL_AROUND
+t = sc_num_of i T_TARGET
+if and not sc_wild i sc_flag t T_HEADING
+note Round a thing all look at it. A fence looks away from it.
+yaw = frad2deg fatan2 sub sc_get t T_POS sc_get i T_POS sub sc_get t add T_POS 2 sc_get i add T_POS 2
+if eq sc_num_of i T_ROW ROW_FENCE
+yaw = add yaw 180.0f64
+end
+ret yaw
+end
+end
+if and sc_wild i gt sc_get i T_COUNT 1.0f64
+ret mul 360.0f64 sc_chance i 1
+end
+yaw = sc_cell sc_num_of i T_ROW TC_TURN 0
+if and gt sc_get i T_COUNT 1.0f64 sc_is_thing i KIND_AHEAD
+yaw = fma 50.0f64 sub sc_chance i 2 0.5f64 yaw
+end
+ret yaw
+end
+
+fn sc_place_all to bool
+note Place everything in an order that works. False when lines wait for each other.
+for i ulong sc_things bound 4294967296
+sc_set i T_PLACED 0.0f64
+sc_set i T_AIR 0.0f64
+sc_set i T_PARENT -1.0f64
+sc_set i T_UPON -1.0f64
+end
+left = sc_things
+while gt left 0 bound 4294967296
+moved = false
+for i ulong sc_things bound 4294967296
+if sc_flag i T_PLACED
+continue
+end
+if not sc_ready i
+continue
+end
+sc_measure i
+sc_place i
+if sc_refused
+ret false
+end
+left = sub left 1
+moved = true
+end
+if not moved
+for i ulong sc_things bound 4294967296
+if not sc_flag i T_PLACED
+sc_no sc_num_of i T_LINE no_loop
+ret false
+end
+end
+end
+end
+ret true
+end
+
+fn sc_check_members to bool
+note Inside a group places are given from its own things.
+for i ulong sc_things bound 4294967296
+g = sc_get i T_GROUP
+t = sc_get i T_TARGET
+if or lt g 0.0f64 lt t 0.0f64
+continue
+end
+if ne sc_get ulong t T_GROUP g
+sc_no_word sc_num_of i T_LINE say_quote sc_num_of i T_TO sc_num_of i T_TO_N no_member
+ret false
+end
+end
+ret true
+end
+
+fn sc_arrange to bool
+note Places depend on turns, and turns on places when one thing faces another. Twice is enough for both.
+if not sc_check_members
+ret false
+end
+for i ulong sc_things bound 4294967296
+sc_set i T_HEADING 0.0f64
+end
+for round ulong 3
+for i ulong sc_things bound 4294967296
+sc_set i T_NOW sc_first_yaw i
+end
+for i ulong sc_things bound 4294967296
+sc_set i T_YAW sc_get i T_NOW
+end
+if not sc_place_all
+ret false
+end
+for i ulong sc_things bound 4294967296
+sc_set i T_HEADING 1.0f64
+end
+end
+ret true
+end

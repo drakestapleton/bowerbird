@@ -199,6 +199,8 @@ fits 'a sleepy owl on a stack of books next to a burning candle' 'stack name=boo
 fits 'a sleepy owl on a stack of books' 'stack name=heap\nowl on=heap\n'; clean
 fits 'a boat with two people on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'person in=boat\\n'; done)person in=" 'ground water'
 [ "$(grep -c '^person' a.scene.txt)" = 2 ] || fail "a reply that ran away left: $(cat a.scene.txt)"; clean
+fits 'a boat on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'fish do=forward\\n'; done)" 'boat'
+[ "$(grep -c '^fish' a.scene.txt)" = 3 ] || fail "one line twelve times left: $(cat a.scene.txt)"; clean
 fits 'two robots, one is happy and the other is sad' 'robot name=happy robot mood=happy\nrobot name=sad robot mood=sad\nkey happy robot 60 pose=wave\n' \
   'robot name=happy-robot mood=happy' 'robot name=sad-robot mood=sad' 'key happy-robot 60 pose=wave'; clean
 fits 'a penguin on a piece of ice in the sea' 'ground water\npenguin on=ice\nice\n' 'penguin on=ice' 'island name=ice colour=ice'; clean

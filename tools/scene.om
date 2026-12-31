@@ -454,6 +454,8 @@ end
 
 fn better_scene with_setting bool to int
 note A scene is there. Now it is held against the wish. The plain words may do better, and only when they do not either, the model is asked once more. The best one is taken.
+note What was left out of the first answer is told only when that answer is the one that is kept.
+left_n = get md_left_n 0
 put top_n 0 0
 if not fx_all
 ret 0
@@ -466,7 +468,9 @@ if match_new
 if use_text made get mt 0
 if sc_build
 if fx_all
-z = fx_offer 0.05f64
+if fx_offer 0.05f64
+left_n = 0
+end
 end
 end
 end
@@ -476,6 +480,7 @@ if lt get top_worth 0 0.97f64
 if fx_top
 z = ck_all
 correct_question
+left_n = 0
 if ask_for_text with_setting
 put pn 2 add get pn 2 1
 if mend_and_build true
@@ -486,8 +491,9 @@ end
 end
 end
 end
-put md_left_n 0 0
-if fx_top
+ok = fx_top
+put md_left_n 0 left_n
+if ok
 ret 0
 end
 ret 2

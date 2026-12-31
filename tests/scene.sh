@@ -72,15 +72,21 @@ with scene a.omscene 'a cat'; expect 3 'an old project'; [ "$asked" = 0 ] || fai
 cmp a.omscene b.omscene || fail 'an old project was changed'
 clean
 
-begin; model; says 'cat\ndragon size=2\n'; says 'cat\nbird above=cat\n'
+begin; model; says 'cat\nzorp size=2\n'
+with scene a.omscene 'a cat and a bird'
+expect 0 'a word that nobody knows'; said 'Tries: 1.'; said 'I left out what cannot be built'
+[ "$asked" = 2 ] || fail "a word that nobody knows took $asked requests"
+printf 'cat\nbird\n' | cmp - a.scene.txt || fail "the bird of the wish was not added: $(cat a.scene.txt)"
+clean
+begin; model; says 'zorp\n'; says 'cat\nbird above=cat\n'
 with scene a.omscene 'a cat and a bird'
 expect 0 'a repaired answer'; said 'Tries: 2.'
-grep -aqF 'line 2: I do not know the word \"dragon\"' ../asked || fail 'the exact reason was not sent back'
+grep -aqF 'line 1: I do not know the word \"zorp\"' ../asked || fail 'the exact reason was not sent back'
 clean
-begin; model; says 'dragon\n'
+begin; model; says 'zorp\n'
 with scene a.omscene 'a cat'
 [ "$asked" = 4 ] || fail "three refusals took $asked requests"
-stepped_in 'three refusals' 'three times. The last reason: line 1: I do not know the word "dragon"'
+stepped_in 'three refusals' 'three times. The last reason: line 1: I do not know the word "zorp"'
 
 begin; model; says '<think>the cat\nneeds a hat</think>Here it is:\n```text\ncat\n```\nEnjoy!'
 with scene a.omscene 'a cat'
@@ -88,9 +94,8 @@ expect 0 'thinking and a fence'; [ "$(cat a.scene.txt)" = cat ] || fail "fence: 
 clean
 begin; model
 raw 'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\n{"choices":[{"me\r\n1c\r\nssage":{"content":"cat\\nd"}}\r\n2\r\n]}\r\n0\r\n\r\n'
-says 'cat\ndog\n'
 with scene a.omscene 'a cat'
-expect 0 'a reply in parts'; said 'Tries: 2.'
+expect 0 'a reply in parts'; said 'Tries: 1.'; [ "$(cat a.scene.txt)" = cat ] || fail "a reply in parts became: $(cat a.scene.txt)"
 clean
 begin; model; body '400 Bad Request' '{"error":"unknown setting"}'; says 'cat\n'
 with scene a.omscene 'a cat'
@@ -139,12 +144,12 @@ partly() { # ANSWER RESULT TRIES WHAT
   only 'a.omscene a.scene.txt '; [ "$(cat a.scene.txt)" = "$2" ] || fail "$4 became: $(cat a.scene.txt)"
   [ ! -e ../evil ] || fail "$4 made a file"; clean
 }
-partly 'cat name=../evil\n' 'cat' 3 'a path for a name'
+partly 'cat name=../evil\n' 'cat' 1 'a path for a name'
 partly 'cat colour=$(touch ../evil)\n' 'cat' 1 'a command for a colour'
-partly 'tree count=99999999999\n' 'tree' 3 'too many trees'
-partly 'cat\n\u0000\u001b[2J\u0001\n' 'cat' 3 'signs that are not text'
+partly 'tree count=99999999999\n' "$(printf 'tree\ncat')" 1 'too many trees'
+partly 'cat\n\u0000\u001b[2J\u0001\n' 'cat' 1 'signs that are not text'
 grep -q '[[:cntrl:]]' ../said && fail 'strange signs reached the screen'
-partly 'cat size=1e300\n' 'cat' 3 'an endless cat'
+partly 'cat turn=1e300\n' 'cat' 1 'an endless cat'
 bad '../evil.omscene\n' 'a path for a thing'
 bad 'cat; touch ../evil\n' 'a command'
 bad '' 'an empty scene'
@@ -157,27 +162,51 @@ clean
 # Near misses that models make. The saved text is ordinary scene text, and the strict reader takes it.
 means() { # ANSWER LINE...
   begin; model; says "$1"; text=$1; shift
-  with scene a.omscene 'a cat'; expect 0 "$text"; said 'Tries: 1.'
+  with scene a.omscene 'justice'; expect 0 "$text"; said 'Tries: 1.'
   for line in "$@"; do printf '%s\n' "$line"; done | cmp -s - a.scene.txt || fail "the answer '$text' became: $(cat a.scene.txt)"
   "$scene" build b.omscene a.scene.txt > /dev/null || fail "the strict reader refused what '$text' became"
   cmp a.omscene b.omscene || fail 'the saved text gives another project'
   clean
 }
 means 'time: evening\nground=beach\ncat\n' 'time sunset' 'ground sand' 'cat'
-means '- cat at = 1, 2, size=2,\n2. dog at=(0,1)\n' 'cat at=1,2 size=2' 'dog at=0,1'
+means '- cat at = 1, 2, size=2,\n2. dog at=(0,1)\n' 'cat at=1,2' 'dog at=0,1'
 means 'ball colour=dark green\nbox color=rusty red\ncone yellow\n' 'ball colour=dark-green' 'box color=red' 'cone colour=yellow'
 means 'flower name=rosie colour=red\ntable\nflower rosie on=table\n' 'flower name=rosie colour=red on=table' 'table'
 means 'flower rosie\nkey 0 rosie at=0,0\nkey rosie frame=40.5 at=1,0\nkey rosie 150 at=1,1\n' 'flower name=rosie' 'key rosie 0 at=0,0' 'key rosie 40 at=1,0' 'key rosie 120 at=1,1'
 means 'tree1 at=0,0\ntree2 at=2,0\n' 'tree at=0,0 name=tree1' 'tree at=2,0 name=tree2'
 means 'table\ncat on table\n' 'table' 'cat on=table'
-means 'balloon colour=red\nballoon do=rising\ntree size=1\ntree at=1,1\n' 'balloon colour=red do=rise' 'tree size=1' 'tree at=1,1'
+means 'balloon colour=red\nballoon do=rising\ntree size=1\ntree at=1,1\n' 'partyballoon colour=red do=rise' 'tree' 'tree at=1,1'
 means 'car name=car\nkey car 0 at=0,0\nkey car 90 at=1,0\ncar do=forward\n' 'car name=car do=forward' 'key car 0 at=0,0' 'key car 90 at=1,0'
 means 'pip mood=frightened pose=standing look=camera talk=true\n' 'pip mood=scared pose=auto look=viewer talk=yes'
 means 'bench\npip pose=sit\n' 'bench' 'pip pose=sit on=bench'
 means 'pip at=1,0.5,0\nbird at=1,0.5,0\n' 'pip at=1,0' 'bird at=1,0.5,0'
 means 'cat\nkey cat 0 at=0,0,0\nkey cat 40 at=0,1,0\nkey cat 80 at=0,0,0\n' 'cat' 'key cat 0 at=0,0,0' 'key cat 40 at=0,1,0' 'key cat 80 at=0,0,0'
-partly 'cat mood=sleepy material=wool\nkey cat 40 mood=happy\n' 'cat' 1 'feelings of a cat'
-partly 'cat\ndog on=dragon\nkey dragon 0 at=1,1\nbird\n' "$(printf 'cat\ndog\nbird')" 3 'a thing that is not there'
+partly 'ball mood=sleepy material=wool\nkey ball 40 mood=happy\n' "$(printf 'ball\ncat')" 1 'feelings of a ball'
+partly 'cat\ndog on=dragon\nkey dragon 0 at=1,1\nbird\n' "$(printf 'cat\ndog\nbird')" 1 'a thing that is not there'
+
+# An answer is held against the wish. What is missing is put in, what stands wrong is moved, and nobody is asked again.
+fits() { # WISH ANSWER LINE...
+  wish=$1; begin; model; says "$2"; answer=$2; shift 2
+  with scene a.omscene "$wish"; expect 0 "$wish"; said 'Tries: 1.'
+  [ "$asked" = 2 ] || fail "'$wish' took $asked requests"
+  for line in "$@"; do grep -qxF -- "$line" a.scene.txt || fail "'$wish': no line '$line' in: $(cat a.scene.txt)"; done
+  "$scene" build b.omscene a.scene.txt > /dev/null || fail "the strict reader refused what '$answer' became"
+  cmp a.omscene b.omscene || fail "'$wish': the saved text gives another project"
+}
+gone() { ! grep -q -- "$1" a.scene.txt || fail "'$wish': '$1' is still in: $(cat a.scene.txt)"; }
+fits 'a sleepy owl on a stack of books next to a burning candle' 'stack name=books count=3\nowl mood=sleepy on=books\ncandle beside=books\n' \
+  'books name=books count=3 spread=0'; gone stack; clean
+fits 'a sleepy owl on a stack of books' 'stack name=heap\nowl on=heap\n'; clean
+fits 'a boat with two people on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'person in=boat\\n'; done)person in=" 'ground water'
+[ "$(grep -c '^person' a.scene.txt)" = 2 ] || fail "a reply that ran away left: $(cat a.scene.txt)"; clean
+fits 'two robots, one is happy and the other is sad' 'robot name=happy robot mood=happy\nrobot name=sad robot mood=sad\nkey happy robot 60 pose=wave\n' \
+  'robot name=happy-robot mood=happy' 'robot name=sad-robot mood=sad' 'key happy-robot 60 pose=wave'; clean
+fits 'a penguin on a piece of ice in the sea' 'ground water\npenguin on=ice\nice\n' 'penguin on=ice' 'island name=ice colour=ice'; clean
+fits 'a bear and a rabbit eat cake at a table' 'table\ncake on=table\nbear on=table\nrabbit on=table\n' 'bear around=table' 'rabbit around=table'; clean
+fits 'a small penguin follows its mother' 'penguin name=mother do=forward\npenguin name=baby on=mother size=0.6\n'; gone 'on=mother'; clean
+fits 'santa puts a present under a christmas tree' 'tree\ngift under=tree\nsanta\n' 'gift under=tree'; grep -q '^pine' a.scene.txt || fail 'a christmas tree is no fir tree'; clean
+fits 'a white boat next to a red pot' 'boat colour=white\npot colour=red\nboat beside=pot\n' 'boat colour=white beside=pot'; clean
+fits 'a cat does a dance' 'cat\nkey cat 40 do=spin\n' 'cat do=spin'; clean
 
 # A change begins with the saved text.
 printf 'table\ncat on=table colour=red\n' > old.txt; "$scene" build old.omscene old.txt > /dev/null
@@ -213,7 +242,18 @@ words 'a ball beside a robot that waves' 'ball beside=robot' 'robot pose=wave'
 words 'a robot and a creature talk to each other' 'robot look=pip talk=yes' 'pip look=robot talk=yes'
 words 'a cake on a round table' 'cake on=table' 'table'
 words 'a rocket takes off from a hill' 'rocket do=rise' 'hill'
-words 'a sleepy cat' 'cat'
+words 'a sleepy cat' 'cat mood=sleepy'
+words 'a fox and a crow, the crow sits on a branch' 'fox' 'bird on=tree' 'tree'
+words 'a cat sits on the roof of a red house' 'cat on=house pose=sit' 'house colour=red'
+words 'a robot carries a box, a dog sits next to a tree' 'robot' 'box held=robot' 'dog beside=tree pose=sit' 'tree'
+words 'a knight on a white horse walks past a castle' 'knight on=horse' 'horse colour=white do=forward' 'castle'
+words 'a girl blows out the candles on her cake' 'girl' 'candle count=3 on=cake' 'cake'
+words 'a tower of blocks next to a boy' 'box count=5 spread=0 beside=boy' 'boy'
+words 'a nurse gives a teddy bear to a boy who sits on a bed' 'woman do=forward' 'bear size=0.6 held=woman' 'boy on=bed pose=sit' 'bed'
+words 'a dog in a red car' 'dog on=car' 'car colour=red'
+words 'a chef shows a pizza and a dog looks up at it' 'person' 'pizza' 'dog look=pizza'
+words 'a fox and a rabbit dance around a campfire' 'fox do=sway around=campfire' 'rabbit do=sway around=campfire' 'campfire'
+words 'a sleepy ball' 'ball'
 want 51 env BOWERBIRD_WRITER=$nobody "$bird" scene a.omscene 'justice and freedom'; only ''
 want 2 env BOWERBIRD_WRITER=https://127.0.0.1:1 "$bird" scene a.omscene 'a cat'; said 'https is not supported'; only ''
 want 2 env BOWERBIRD_WRITER=$nobody "$bird" scene a.txt 'a cat'; only ''

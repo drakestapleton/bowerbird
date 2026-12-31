@@ -111,6 +111,10 @@ break
 end
 end
 end
+if and and ne get mt 11 0 eq n 2 and wish_has ma_up p n eq match_next p n mw_at 1
+note "Looks up at a star": at the star
+ret true
+end
 if and ne get mt 11 0 wish_has ma_up p n
 act_put get mt 11 12 LOOK_UP
 put mt 11 0
@@ -194,11 +198,21 @@ put mt 11 0
 ret true
 end
 if and ne get mt 11 0 wish_has mw_it p n
+look_to = get mt 1
 if ne who 1
-act_seen 1
-else
-act_seen get mt 1
+look_to = 1
 end
+if and eq n 2 ck_people mr_at look_to 0
+note "It" is nobody, but what that one has or shows.
+for nth ulong get mt 1 bound 128
+other_one = add nth 1
+if and ne other_one who not ck_people mr_at other_one 0
+look_to = other_one
+break
+end
+end
+end
+act_seen look_to
 ret true
 end
 if wish_has ma_then p n

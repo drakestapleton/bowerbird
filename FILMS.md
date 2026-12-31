@@ -210,6 +210,7 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
 - In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
 - `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
+- In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
 - `candle`, `lights` and `globe` are there for this. A globe is hollow glass with ground inside, and `at=X,HEIGHT,Z` puts things into it.
 - For a close shot write `camera look=pip zoom=2`. `turn=` and `height=` choose the side to look from.
 - A line that cannot be built is refused with its number and the reason, and no file is made.

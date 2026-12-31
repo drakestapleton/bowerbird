@@ -23,7 +23,6 @@ global pk_lamp f32 32
 global pk_lamps ulong 1
 note 0 the map is ready for this lighting, 1 for tests: 1 one even white light, 2 no light at all, 3 only a bright round patch overhead
 global pk_ready ulong 2
-global pk_rgb f32 3
 note Colors of the studio's backdrop: near the ground, high up. Then the floor's color, how rough it is, and how bright the picture comes out.
 global pk_stage f32 12
 
@@ -119,11 +118,13 @@ fn sky_plain x f32 y f32 z f32 to void
     note The quick look hides the glow of the evening below the ground. Here the picture's horizon lies on the horizon.
     v = fma f64 fmax 0.0f32 y -0.46f64 0.462f64
     picture_light panorama view sky_dusk f64 add 0.32f32 turns_of x z v get pk_stage 9 get pk_stage 10
+    behind_the_scene x y z
     add_lamps x y z
     ret
   end
   if outdoors
     picture_light studio_sky f64 x f64 y f64 z get pk_stage 9 get pk_stage 10
+    behind_the_scene x y z
   else
     picture_light studio_sample_env f64 x f64 y f64 z get pk_stage 9 get pk_stage 10
   end

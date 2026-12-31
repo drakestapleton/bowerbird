@@ -39,6 +39,7 @@ fn find_ground to void
     put own_ground k 0
   end
   put night_scene 0 0
+  put far_land 0 0
   for i ulong slot_count bound 4294967295
     if is_scenery i own_sky_name
       put own_ground 3 1
@@ -64,6 +65,24 @@ fn find_ground to void
         ground_color i
       end
     end
+  end
+  know_land
+end
+
+fn know_land to void
+note Boards and slabs lie in a room or on a square. Every other ground goes on as far as one can see. A sky that somebody made stays as it is.
+  what = get own_ground 1
+  put far_land 0 and get own_ground 0 sub 1 get own_ground 3
+  put far_land 1 0
+  if and ne what 30575 ne what 29556
+    put far_land 1 1
+  end
+  put far_land 2 0
+  if eq get art_mode 0 2
+    put far_land 2 1
+  end
+  for k ulong 3
+    put land_ink k get ground_ink k
   end
 end
 

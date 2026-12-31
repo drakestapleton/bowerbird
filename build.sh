@@ -70,6 +70,7 @@ RENDER_UNITS="
 PATH_UNITS="
   $DIR/src/path_math.om
   $DIR/src/path_tree.om
+  $DIR/src/path_land.om
   $DIR/src/path_sky.om
   $DIR/src/path_scene.om
   $DIR/src/path_round.om

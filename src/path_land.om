@@ -1,0 +1,69 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What lies behind a written scene in the realistic look: two rows of far hills all around, and the warm colors of an evening.
+note 0 1 when the scene has its own ground, 1 1 when hills stand around it, 2 1 in the evening
+global far_land ulong 3
+global pk_rgb f32 3
+global land_ink f32 3
+
+fn land_bump k ulong of ulong salt ulong to f32
+note A number from 0 to 1 for each of the places round the horizon. The last one is followed by the first.
+  a = mix_bits add uint mul add 1 rem k of 40503 uint mul salt 9176
+  ret mul f32 shr mix_bits a 8 0.0000000596046448f32
+end
+
+fn land_wave turns f32 of ulong salt ulong to f32
+note Soft bumps round the horizon, as many as asked for, from 0 to 1.
+  x = mul turns f32 of
+  a = floor_of x
+  u = sub x a
+  u = mul mul u u sub 3.0f32 mul 2.0f32 u
+  k = ulong fmax 0.0f32 a
+  p = land_bump k of salt
+  ret fma u sub land_bump add k 1 of salt p p
+end
+
+fn evening_light y f32 to void
+note Gold near the ground, violet high up.
+  t = hold32 mul 2.4f32 y 0.0f32 1.0f32
+  t = mul t sub 2.0f32 t
+  put pk_rgb 0 mul get pk_rgb 0 fma t -0.62f32 1.20f32
+  put pk_rgb 1 mul get pk_rgb 1 fma t -0.20f32 0.66f32
+  put pk_rgb 2 mul get pk_rgb 2 fma t 0.36f32 0.36f32
+end
+
+fn far_hills x f32 y f32 z f32 to void
+note The hills take the color of the ground, and more of the sky's the farther they are.
+  if gt y 0.12f32
+    ret
+  end
+  turns = turns_of x z
+  sky_part = 0.0f32
+  if lt y fma 0.050f32 land_wave turns 13 3 fma 0.012f32 land_wave turns 41 5 0.012f32
+    sky_part = 0.52f32
+  end
+  if lt y fma 0.030f32 land_wave turns 17 8 fma 0.006f32 land_wave turns 67 9 -0.004f32
+    sky_part = 0.17f32
+  end
+  if le y 0.001f32
+    sky_part = 0.17f32
+  end
+  if eq sky_part 0.0f32
+    ret
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul get pk_rgb k fma sub 1.0f32 sky_part mul 1.1f32 get land_ink k sky_part
+  end
+end
+
+fn behind_the_scene x f32 y f32 z f32 to void
+  if eq get far_land 0 0
+    ret
+  end
+  if ne get far_land 2 0
+    evening_light y
+  end
+  if ne get far_land 1 0
+    far_hills x y z
+  end
+end

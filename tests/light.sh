@@ -70,6 +70,19 @@ if [ -x "$scene" ]; then
   [ "$1" -gt $(($3 + 10)) ] || fail "wood at night is not brown: $*"
   set -- $(written sea 'time day\nground water\nhouse at=0,-1\n')
   [ "$3" -gt "$1" ] || fail "water by day is not blue: $*"
+  # An evening is gold near the horizon and violet high up, and far hills stand between the ground and the sky.
+  written dusk 'time sunset\nground grass\nball at=0,-1 size=0.3\n' > /dev/null
+  band() { od -An -v -tu1 -w3 -j $((13 + $2 * 288)) -N 576 "$1" | awk '{ r += $1; g += $2; b += $3 } END { printf "%d %d %d\n", r / NR, g / NR, b / NR }'; }
+  set -- $(band "$d/dusk.ppm" 0)
+  [ "$3" -gt "$2" ] || fail "the evening sky is not violet high up: $*"
+  gold=0; for row in 6 8 10 12 14; do set -- $(band "$d/dusk.ppm" $row); if [ "$1" -gt $(($3 + 40)) ]; then gold=$((gold + 1)); fi; done
+  [ "$gold" -ge 2 ] || fail "there is no gold near the horizon"
+  # Behind clear glass the filter must not take the few mirrored samples for edges. The wall of a small house, close, seen into a globe:
+  # grain is how much each pixel of the wall differs from its two neighbors, in thousandths.
+  written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.5\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
+  real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=16 sky=8 bright=260 > "$d/globe.rgb"
+  grain=$(od -An -v -tu1 -w3 "$d/globe.rgb" | awk '{ x = (NR - 1) % 192; y = int((NR - 1) / 192); v = $1 + $2 + $3; if (y >= 29 && y < 37 && x > 92 && x < 184) { e = 2 * l - v - ll; if (e < 0) e = -e; s += e; m += l } ll = l; l = v } END { printf "%d", 1000 * s / m }')
+  [ "$grain" -lt 36 ] || fail "what is behind glass is full of grain: $grain"
   # With no light from the sky, a lamp is the only light. Without it there is none.
   set -- $(written lit 'time night\nground wood\nlamp at=0,0\n' sky=0)
   [ "$1" -gt 20 ] || fail "a lamp lights nothing: $*"

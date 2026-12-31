@@ -770,6 +770,10 @@ ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05
 end
 if eq which 4
 near = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.35f64
+if not or sc_is_thing j KIND_HANGS sc_is_thing j KIND_SKY
+note Something may stand before the door.
+near = add near 0.9f64
+end
 ret and lt d0 near gt ck_gone j 0.6f64
 end
 if eq which 5

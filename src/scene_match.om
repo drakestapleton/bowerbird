@@ -98,6 +98,8 @@ text mw_hug "hugs|hugging|hug|kisses|kissing|"
 text mw_out "out|"
 text ms_hot "hot|basket|airship|ride|rides|riding|"
 note Two words that are one thing, and what it is here
+note What belongs to somebody: my grandma's room
+text mw_rooms "room|living|dining|house|garden|kitchen|bedroom|birthday|party|hand|hands|head|arms|lap|shop|bed|"
 text mw_pairs "ice cream icecream|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
 text mw_only_with "with|wearing|wears|"
 text mw_and_so "while|as|"
@@ -525,6 +527,8 @@ if eq rel 0
 ret
 end
 first_one = get mt 3
+note "A sofa, a lamp, and a cat on the rug": only the cat is on the rug.
+flat = or eq row 95 ms_soft_seat row
 upto = add get mt 1 1
 for j ulong 128
 q = add first_one j
@@ -533,10 +537,16 @@ break
 end
 if ne mr_at q 22 0
 holder = mr_at q 22
+if and flat le q get mt 22
+continue
+end
 if and ne holder i eq mr_at holder 6 0
 mr_set holder 6 match_fit rel row
 mr_set holder 7 i
 end
+continue
+end
+if and flat le q get mt 22
 continue
 end
 if and ne q i eq mr_at q 6 0
@@ -575,6 +585,14 @@ ret
 end
 if match_pair p n
 ret
+end
+if match_owner p n
+r = sc_find_row p n
+if ne r NO_SLOT
+if sc_is r KIND_FACE
+ret
+end
+end
 end
 things = get mt 1
 was = get mt 18
@@ -678,6 +696,63 @@ end
 start = add i 1
 end
 ret false
+end
+
+fn match_owner p ulong n ulong to bool
+note "My grandma's living room": she is not there. But "the cat's asleep" is about a cat.
+total = get src_n 0
+i = add p n
+if ge add i 2 total
+ret false
+end
+if eq src_low i 39
+i = add i 1
+else
+if or ge add i 4 total or ne src_low i 226 ne src_low add i 1 128
+ret false
+end
+i = add i 3
+end
+if ne src_low i 115
+ret false
+end
+start = add i 1
+for tries ulong 3
+while lt start total bound 8
+if ne src_low start 32
+break
+end
+start = add start 1
+end
+stop = start
+while lt stop total bound 64
+c = src_low stop
+if not and ge c 97 le c 122
+break
+end
+stop = add stop 1
+end
+m = sub stop start
+if eq m 0
+ret false
+end
+if or wish_has mw_rooms start m ne sc_find_row start m NO_SLOT
+ret true
+end
+if or or wish_has mw_link start m wish_has mw_open start m match_ing start m
+ret false
+end
+start = stop
+end
+ret false
+end
+
+fn match_ing p ulong n ulong to bool
+if lt n 5
+ret false
+end
+q = sub add p n 3
+ret and eq src_low q 105 and eq src_low add q 1 110 eq src_low add q 2 103
 end
 
 fn match_subject to ulong
@@ -1006,6 +1081,7 @@ put mt 18 0
 put mt 19 0
 put mt 20 0
 put mt 21 0
+put mt 22 0
 put asked 2 0
 put asked 3 0
 match_forget
@@ -1026,6 +1102,7 @@ if eq c 44
 note A cat, a dog: two things.
 put mt 8 0
 put mt 20 0
+put mt 22 get mt 1
 end
 if or eq c 46 eq c 59
 note A new sentence starts a new list.

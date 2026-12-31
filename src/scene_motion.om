@@ -408,7 +408,21 @@ note The place of i along one axis at frame f, before anything carries it.
 v = sc_channel_at i add K_POS 3 add K_POS k sc_get i add T_POS k f
 if sc_flag i T_FOLLOW
 t = sub sc_num_of i T_FOLLOW 1
-v = add v sub sc_local t k f sc_local t k 0.0f64
+if and eq sc_num_of i T_REL REL_BEHIND ne k 1
+note Behind one who walks is where that one comes from.
+x = sub sc_local t 0 120.0f64 sc_local t 0 0.0f64
+z = sub sc_local t 2 120.0f64 sc_local t 2 0.0f64
+far = fsqrt fma x x mul z z
+if gt far 0.3f64
+if eq k 2
+x = z
+end
+gap = fma 0.5f64 add fmax sc_wide i 0 sc_wide i 2 fmax sc_wide t 0 sc_wide t 2 0.2f64
+gap = mul gap sc_get i T_INDEX
+ret add fma neg div x far gap sc_local t k f sc_shift i k f
+end
+end
+v = add v sub sc_local t k f sc_get t add T_POS k
 end
 ret add v sc_shift i k f
 end
@@ -847,7 +861,7 @@ end
 
 note ---- Which keys a piece gets ----
 fn sc_lively_self i ulong to bool
-if ne sc_do i 0
+if or sc_flag i T_FOLLOW ne sc_do i 0
 ret true
 end
 for j ulong get sc_at 5 bound 4294967296

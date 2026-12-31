@@ -85,6 +85,24 @@ end
 put src_n 0 add m n
 end
 
+fn fx_empty_key line ulong to void
+note A key line that says nothing any more goes, for it cannot be built.
+if not fx_find_line line
+ret
+end
+p = get fx_line 0
+e = get fx_line 1
+if or lt sub e p 4 not src_is p 4 l_key
+ret
+end
+for i ulong sub e p bound 65536
+if eq get src_text add p i 61
+ret
+end
+end
+md_take_out p e
+end
+
 fn fx_cut line ulong key view uchar * to void
 note Take key=... out of a line.
 if not fx_find_line line
@@ -105,6 +123,7 @@ end
 b = add b 1
 end
 md_take_out i b
+fx_empty_key line
 ret
 end
 end

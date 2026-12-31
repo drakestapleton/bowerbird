@@ -644,6 +644,10 @@ put spot 7 0.9f64
 ret true
 end
 put spot 7 0.9f64
+if and lt sc_wide t 1 0.15f64 not sc_is_thing t KIND_WATER
+note A full rug: next to it on the floor, never on top of each other.
+ret false
+end
 for j ulong sc_things bound 4294967296
 if and sc_flag j T_PLACED eq sc_get j T_UPON f64 t
 sc_load j sc_get i T_GROUP
@@ -722,6 +726,10 @@ share = 0.50f64
 end
 x = fma sc_turn_on i t mul share sub get near_box 3 get near_box 0 x
 ok = sc_find_on i t x z
+if and and not ok lt sc_wide t 1 0.15f64 not sc_is_thing t KIND_WATER
+sc_place_beside i t REL_BESIDE
+ret
+end
 end
 if not ok
 sc_no_word sc_num_of i T_LINE no_stand sc_num_of t T_NAME sc_num_of t T_LETTERS no_stand_end
@@ -1065,6 +1073,19 @@ end
 sc_same_floor i t fma r fsin a x fma r fcos a z
 end
 
+fn sc_lift_beside i ulong t ulong to void
+note Bees and butterflies fly as high as the face, not along the ground.
+if not and sc_is_thing i KIND_HANGS sc_is_thing i KIND_SKY
+ret
+end
+if not or eq sc_num_of i T_REL REL_AROUND and ge sc_num_of i T_ROW 136 le sc_num_of i T_ROW 137
+ret
+end
+up = fmin 1.6f64 mul fma 0.10f64 f64 rem sc_num_of i T_INDEX 3 0.5f64 sc_wide t 1
+sc_stand i sc_get i T_POS add up add sc_get i add T_POS 1 sc_get i add T_BOX 1 sc_get i add T_POS 2
+sc_set i T_AIR 1.0f64
+end
+
 fn sc_place_around i ulong t ulong to void
 note Evenly on a ring round t.
 sc_see t sc_get i T_GROUP
@@ -1119,6 +1140,7 @@ r = mul r 1.08f64
 end
 end
 sc_same_floor i t fma r fsin a x fma r fcos a z
+sc_lift_beside i t
 end
 
 fn sc_chance i ulong salt ulong to f64

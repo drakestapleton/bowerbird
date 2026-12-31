@@ -169,7 +169,7 @@ fn choose_stage to void
   if eq m 3
     set_lamp -0.68f32 0.72f32 0.48f32 5.0f32 2.10f32 2.20f32 2.40f32
     set_lamp 0.82f32 0.30f32 -0.48f32 9.0f32 0.55f32 0.85f32 1.45f32
-    floor_colors 0.10f32 0.12f32 0.17f32 0.28f32
+    floor_colors 0.085f32 0.10f32 0.14f32 0.60f32
     put pk_stage 9 0.8f32
   end
 end

@@ -542,7 +542,7 @@ end
 fn guide_light to void
 note A place that glows, or the sky: its own color is its guide, so that the filter leaves it as it is.
   for k ulong 3 unroll
-    put pc_guide k hold32 get ps add PS_L k 0.02f32 4.0f32
+    put pc_guide k hold32 get ps add PS_L k 0.02f32 1000.0f32
     put pc_guide add k 3 0.0f32
   end
 end

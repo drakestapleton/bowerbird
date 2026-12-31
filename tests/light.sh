@@ -64,4 +64,12 @@ refuse 2 light=real blur=101
 refuse 2 light=real filter=on
 refuse 2 light=real 96
 refuse 2 samples=8
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, 11 refusals"
+
+# A large picture needs about 330 MB. With less, the answer is 48 and no picture. Linux only: a Mac does not limit memory this way.
+if [ "$(uname -s)" = Linux ]; then
+  got=0
+  (ulimit -v 250000; real "$glass" - 1920 1080 light=real samples=1) > "$d/out" 2>/dev/null || got=$?
+  [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
+  [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
+fi
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, 12 refusals"

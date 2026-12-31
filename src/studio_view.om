@@ -19,6 +19,8 @@ global raster_ok ulong 1
 global ray_index ulong 1
 global view_forward f64 3
 global vertex_target ulong 2
+note Half the height of the view one step in front of the camera. 0 is the app's own lens, 43 degrees from top to bottom.
+global lens_scale f64 1
 text ppm_a "P6\n"
 text ppm_b "\n255\n"
 
@@ -30,6 +32,9 @@ r = mul d fcos pitch
 pos = new Vec3 add get camera 4 mul r fsin yaw add mul d fsin pitch get camera 3 add get camera 5 mul r fcos yaw
 target = new Vec3 get camera 4 get camera 3 sub get camera 5 0.15f64
 cam_look_at cam pos target 43.0f64 aspect
+if gt get lens_scale 0 0.0f64
+put cam fov_scale get lens_scale 0
+end
 put camera_axes 0 get cam right_x
 put camera_axes 1 get cam right_y
 put camera_axes 2 get cam right_z

@@ -1,0 +1,531 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Where the camera is at any moment of a filmed shot: a small text file with one line for each place, or a ready-made move by name.
+note The bowerbird command reads the file to refuse mistakes, and every bowerbird-still reads the same text again to draw its own pictures.
+note A place depends on the time alone, never on the picture before it, so any number of programs can share a film.
+note The file travels to them as one argument. A packet of arguments holds 32768 bytes, and the other arguments need some of it.
+const CAMERA_LETTERS ulong 24000
+note A line is at least one digit and its end, so this many lines always fit.
+const CAMERA_LINES ulong 12001
+note One place: 0 its second, 1 turn, 2 tilt, 3 distance, 4 to 6 the point looked at, 7 lens, 8 how the camera gets there, 9 its line in the file.
+const PLACE ulong 10
+const HOW ulong 8
+const SMOOTH f64 0.0
+const STRAIGHT f64 1.0
+const CUT f64 2.0
+global camera_text uchar 24001
+global camera_places f64 120010
+note 0 places, 1 the line with a mistake, 2 which mistake, 3 a lens was named, 4 words seen on this line, 5 a number was read well, 6 where reading goes on
+global camera_facts ulong 7
+note The project's own camera and the camera now, in the order turn, tilt, distance, look x, y, z, lens
+global camera_own f64 7
+global camera_now f64 7
+text cw_turn "turn="
+text cw_tilt "tilt="
+text cw_distance "distance="
+text cw_look "look="
+text cw_lens "lens="
+text cw_straight "straight"
+text cw_cut "cut"
+text mv_in "push-in"
+text mv_out "pull-out"
+text mv_rise "rise"
+text mv_orbit "orbit"
+text mv_slide "slide"
+text mv_reveal "reveal"
+
+fn letters_are p ulong q ulong s view uchar * whole bool to bool
+note Does the word from p to q begin with s, or is it exactly s?
+  n = len s
+  if or lt sub q p n and whole ne sub q p n
+    ret false
+  end
+  for i ulong n bound 64
+    if ne get camera_text add p i get s i
+      ret false
+    end
+  end
+  ret true
+end
+
+fn ten_times k ulong to f64
+  v = 1.0f64
+  for i ulong k bound 8
+    v = mul v 10.0f64
+  end
+  ret v
+end
+
+fn plain_number p ulong q ulong to f64
+note A number as people write it: 5, -12 or 2.75. Up to 9 digits before the point and 6 after it, which an f64 keeps exactly enough.
+  put camera_facts 5 0
+  spot = p
+  below = false
+  if lt p q
+    below = eq get camera_text p 45
+  end
+  if below
+    spot = add p 1
+  end
+  v = 0.0f64
+  before = ulong 0
+  after = ulong 0
+  point = false
+  while lt spot q bound 24001
+    c = get camera_text spot
+    spot = add spot 1
+    if and eq c 46 not point
+      point = true
+      continue
+    end
+    if or lt c 48 gt c 57
+      ret 0.0f64
+    end
+    v = add mul v 10.0f64 f64 ulong sub c 48
+    if point
+      after = add after 1
+    else
+      before = add before 1
+    end
+    if or gt before 9 gt after 6
+      ret 0.0f64
+    end
+  end
+  if or eq before 0 and point eq after 0
+    ret 0.0f64
+  end
+  put camera_facts 5 1
+  v = div v ten_times after
+  if and below ne v 0.0f64
+    ret neg v
+  end
+  ret v
+end
+
+fn mistake which ulong to bool
+  put camera_facts 2 which
+  ret false
+end
+
+fn place_value k ulong c ulong p ulong q ulong low f64 high f64 wrong ulong to bool
+note One number of a line into place k. Out of its range is mistake wrong, no number is mistake 4.
+  v = plain_number p q
+  if eq get camera_facts 5 0
+    ret mistake 4
+  end
+  if or lt v low gt v high
+    ret mistake wrong
+  end
+  put camera_places add mul k PLACE c v
+  ret true
+end
+
+fn look_words k ulong p ulong q ulong to bool
+  a = q
+  b = q
+  for i ulong sub q p bound 24001
+    if eq get camera_text add p i 44
+      if eq a q
+        a = add p i
+      else
+        if ne b q
+          ret mistake 8
+        end
+        b = add p i
+      end
+    end
+  end
+  if eq b q
+    ret mistake 8
+  end
+  if not place_value k 4 p a -1000000.0f64 1000000.0f64 9
+    ret false
+  end
+  note The floor of every scene is at height -1.
+  if not place_value k 5 add a 1 b -1.0f64 1000000.0f64 10
+    ret false
+  end
+  ret place_value k 6 add b 1 q -1000000.0f64 1000000.0f64 9
+end
+
+fn first_time bit ulong to bool
+note Each word may stand once on a line.
+  seen = get camera_facts 4
+  if ne and seen bit 0
+    ret mistake 6
+  end
+  put camera_facts 4 or seen bit
+  ret true
+end
+
+fn camera_word k ulong p ulong q ulong to bool
+  if letters_are p q cw_turn false
+    if not first_time 1
+      ret false
+    end
+    ret place_value k 1 add p len cw_turn q -3600.0f64 3600.0f64 11
+  end
+  if letters_are p q cw_tilt false
+    if not first_time 2
+      ret false
+    end
+    ret place_value k 2 add p len cw_tilt q -30.0f64 85.0f64 12
+  end
+  if letters_are p q cw_distance false
+    if not first_time 4
+      ret false
+    end
+    ret place_value k 3 add p len cw_distance q 0.5f64 1000000.0f64 13
+  end
+  if letters_are p q cw_look false
+    if not first_time 8
+      ret false
+    end
+    ret look_words k add p len cw_look q
+  end
+  if letters_are p q cw_lens false
+    if not first_time 16
+      ret false
+    end
+    put camera_facts 3 1
+    ret place_value k 7 add p len cw_lens q 10.0f64 300.0f64 14
+  end
+  how = SMOOTH
+  if letters_are p q cw_straight true
+    how = STRAIGHT
+  end
+  if letters_are p q cw_cut true
+    how = CUT
+  end
+  if eq how SMOOTH
+    ret mistake 3
+  end
+  if not first_time 32
+    ret false
+  end
+  put camera_places add mul k PLACE HOW how
+  ret true
+end
+
+fn new_place k ulong line ulong to void
+note What a line does not name stays as it was one line before. Before the first line stands the project's own camera.
+  row = mul k PLACE
+  for c ulong 7
+    v = get camera_own c
+    if gt k 0
+      v = get camera_places add sub row PLACE add c 1
+    end
+    put camera_places add row add c 1 v
+  end
+  put camera_places add row HOW SMOOTH
+  put camera_places add row 9 f64 line
+  put camera_facts 4 0
+end
+
+fn next_word p ulong last ulong to ulong
+note The end of the next word. Its beginning goes to fact 6. Both are last when the line has no more words.
+  a = p
+  while lt a last bound 24001
+    c = get camera_text a
+    if and ne c 32 ne c 9
+      break
+    end
+    a = add a 1
+  end
+  put camera_facts 6 a
+  b = a
+  while lt b last bound 24001
+    c = get camera_text b
+    if or eq c 32 eq c 9
+      break
+    end
+    b = add b 1
+  end
+  ret b
+end
+
+fn times_rise k ulong to bool
+note Times go up. Only a cut may stand at the same second as the line before it: the move ends there and the next view begins.
+  if eq k 0
+    ret true
+  end
+  row = mul k PLACE
+  now = get camera_places row
+  before = get camera_places sub row PLACE
+  if gt now before
+    ret true
+  end
+  if and eq now before eq get camera_places add row HOW CUT
+    ret true
+  end
+  ret mistake 2
+end
+
+fn camera_line p ulong last ulong line ulong to bool
+note One line. An empty one, or one that begins with #, is only for the person who reads it.
+  k = get camera_facts 0
+  stop = last
+  for i ulong sub last p bound 24001
+    if eq get camera_text add p i 35
+      stop = add p i
+      break
+    end
+  end
+  q = next_word p stop
+  a = get camera_facts 6
+  if eq a stop
+    ret true
+  end
+  new_place k line
+  if not place_value k 0 a q 0.0f64 600.0f64 7
+    if eq get camera_facts 2 4
+      ret mistake 1
+    end
+    ret false
+  end
+  for j ulong 8
+    q = next_word q stop
+    a = get camera_facts 6
+    if eq a stop
+      put camera_facts 0 add k 1
+      ret times_rise k
+    end
+    if not camera_word k a q
+      ret false
+    end
+  end
+  ret mistake 6
+end
+
+fn read_places n ulong to bool
+note The n letters of camera_text. After false, fact 1 is the line and fact 2 the mistake.
+  for i ulong 7
+    put camera_facts i 0
+  end
+  p = ulong 0
+  note Some editors put three hidden bytes at the start of a text file.
+  if ge n 3
+    if and and eq get camera_text 0 239 eq get camera_text 1 187 eq get camera_text 2 191
+      p = 3
+    end
+  end
+  line = ulong 0
+  while lt p n bound 24001
+    line = add line 1
+    put camera_facts 1 line
+    q = p
+    while lt q n bound 24001
+      c = get camera_text q
+      if eq c 10
+        break
+      end
+      if and lt c 32 and ne c 9 ne c 13
+        ret mistake 5
+      end
+      q = add q 1
+    end
+    last = q
+    if gt last p
+      if eq get camera_text sub last 1 13
+        last = sub last 1
+      end
+    end
+    if not camera_line p last line
+      ret false
+    end
+    p = add q 1
+  end
+  if eq get camera_facts 0 0
+    put camera_facts 1 1
+    ret mistake 15
+  end
+  ret true
+end
+
+note ---- The way between two places ----
+fn way_slope k ulong c ulong to f64
+note Change in one second from place k to the next.
+  a = mul k PLACE
+  b = add a PLACE
+  ret div sub get camera_places add b c get camera_places add a c sub get camera_places b get camera_places a
+end
+
+fn speed_at k ulong c ulong leaving bool to f64
+note The speed of value c while the camera passes place k, for the smooth stretch that leaves k or arrives there.
+note It is zero at both ends, beside a cut, beside a stretch that holds still and where the value turns back. So nothing jerks and nothing overshoots.
+note Elsewhere it is the weighted harmonic mean of the two slopes, which keeps the curve between its two places.
+  other = k
+  if leaving
+    if eq k 0
+      ret 0.0f64
+    end
+  else
+    other = add k 1
+    if ge other get camera_facts 0
+      ret 0.0f64
+    end
+  end
+  how = get camera_places add mul other PLACE HOW
+  if eq how CUT
+    ret 0.0f64
+  end
+  mine = 0.0f64
+  next = 0.0f64
+  if leaving
+    mine = way_slope k c
+    next = way_slope sub k 1 c
+  else
+    mine = way_slope sub k 1 c
+    next = way_slope k c
+  end
+  if or or eq mine 0.0f64 eq next 0.0f64 ne lt mine 0.0f64 lt next 0.0f64
+    ret 0.0f64
+  end
+  if eq how STRAIGHT
+    note Take over its speed. Three times the own slope is the most that cannot overshoot.
+    if gt fabs next mul 3.0f64 fabs mine
+      ret mul 3.0f64 mine
+    end
+    ret next
+  end
+  ret mean_speed k c
+end
+
+fn mean_speed k ulong c ulong to f64
+  row = mul k PLACE
+  before = sub get camera_places row get camera_places sub row PLACE
+  after = sub get camera_places add row PLACE get camera_places row
+  wa = add before mul 2.0f64 after
+  wb = add after mul 2.0f64 before
+  ret div add wa wb add div wa way_slope sub k 1 c div wb way_slope k c
+end
+
+fn value_between k ulong c ulong t f64 to f64
+note Value c at time t, which lies between place k and the next.
+  a = mul k PLACE
+  b = add a PLACE
+  start = get camera_places add a c
+  if eq get camera_places add b HOW CUT
+    ret start
+  end
+  change = sub get camera_places add b c start
+  if eq change 0.0f64
+    ret start
+  end
+  long_is = sub get camera_places b get camera_places a
+  u = div sub t get camera_places a long_is
+  if eq get camera_places add b HOW STRAIGHT
+    ret fma change u start
+  end
+  uu = mul u u
+  v = fma change mul uu sub 3.0f64 mul 2.0f64 u start
+  rest = sub 1.0f64 u
+  v = fma mul long_is speed_at k c true mul u mul rest rest v
+  ret fma mul long_is speed_at add k 1 c false neg mul uu rest v
+end
+
+fn camera_at t f64 to void
+note Put the camera of second t into camera_now.
+  n = get camera_facts 0
+  if eq n 0
+    ret
+  end
+  k = ulong 0
+  while lt add k 1 n bound CAMERA_LINES
+    if gt get camera_places mul add k 1 PLACE t
+      break
+    end
+    k = add k 1
+  end
+  still = or eq add k 1 n lt t get camera_places mul k PLACE
+  for c ulong 7
+    if still
+      put camera_now c get camera_places add mul k PLACE add c 1
+    else
+      put camera_now c value_between k add c 1 t
+    end
+  end
+end
+
+fn camera_long to ulong
+note Tenths of a second to the last line, rounded up.
+  n = get camera_facts 0
+  if eq n 0
+    ret 0
+  end
+  t = mul get camera_places mul sub n 1 PLACE 10.0f64
+  v = ulong t
+  if gt t f64 v
+    v = add v 1
+  end
+  ret v
+end
+
+note ---- Moves by name ----
+fn move_named n ulong to ulong
+note 1 to 6 for the ready-made move whose name is the n letters of camera_text, or 0.
+  if letters_are 0 n mv_in true
+    ret 1
+  end
+  if letters_are 0 n mv_out true
+    ret 2
+  end
+  if letters_are 0 n mv_rise true
+    ret 3
+  end
+  if letters_are 0 n mv_orbit true
+    ret 4
+  end
+  if letters_are 0 n mv_slide true
+    ret 5
+  end
+  if letters_are 0 n mv_reveal true
+    ret 6
+  end
+  ret 0
+end
+
+fn two_values c ulong from f64 until f64 to void
+note Value c of the first and the last place.
+  put camera_places c from
+  put camera_places add PLACE c until
+end
+
+fn ready_move which ulong last f64 side_x f64 side_z f64 to void
+note Two places made from the project's own camera, one at the start and one at the last picture. side is a comfortable step to the right.
+  for i ulong 7
+    put camera_facts i 0
+  end
+  new_place 0 1
+  new_place 1 2
+  put camera_facts 0 2
+  two_values 0 0.0f64 last
+  turn = get camera_own 0
+  tilt = get camera_own 1
+  far = get camera_own 2
+  if eq which 1
+    two_values 3 mul far 1.1f64 mul far 0.65f64
+  end
+  if eq which 2
+    two_values 3 mul far 0.6f64 mul far 1.1f64
+  end
+  if eq which 3
+    two_values 2 3.0f64 fmin 70.0f64 fmax 25.0f64 add tilt 14.0f64
+  end
+  if eq which 4
+    note Ten degrees a second is calm. A short shot still turns 20, and a long one stops after once around.
+    sweep = mul 0.5f64 fmin 360.0f64 fmax 20.0f64 mul 10.0f64 last
+    two_values 1 sub turn sweep add turn sweep
+  end
+  if eq which 5
+    x = get camera_own 3
+    z = get camera_own 5
+    two_values 4 sub x side_x add x side_x
+    two_values 6 sub z side_z add z side_z
+  end
+  if eq which 6
+    two_values 1 sub turn 35.0f64 turn
+    two_values 2 fmin tilt 5.0f64 tilt
+    two_values 3 mul far 0.45f64 mul far 1.05f64
+  end
+end

@@ -1,0 +1,11 @@
+# A camera file for examples/Neon.omscene. Try it:
+# bowerbird shot examples/Neon.omscene rocket.mp4 1080x1920 camera=examples/rocket-camera.txt
+
+# The second, then where the camera is. What a line leaves out stays as it was.
+0      turn=-20 tilt=4 distance=3 look=0,-0.2,0
+1      turn=-12
+2.5    turn=20 tilt=12 distance=5.5 look=0,0.2,0
+
+# A cut to a close view from the other side, which moves on at an even speed.
+2.5    cut turn=-75 tilt=16 distance=2.8 look=0,0.7,0 lens=36
+4      straight turn=-50 distance=3.2

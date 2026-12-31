@@ -84,7 +84,7 @@ bowerbird picture NEW.png "what to draw" [WIDTHxHEIGHT] [SEED]
 bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
-bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camera=FILE | camera=MOVE] [zoom=100]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
 bowerbird check PICTURE.png

@@ -10,7 +10,7 @@ note 5 a place word that came before any thing, 6 leave the next thing out, 7 "t
 note 8 the last word was a thing, 9 letters in missed
 note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
 global mt ulong 48
-note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof
+note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof, 42 how many things there were at the deed of 31, 43 at the last deed
 note 22 the things before the last comma, 23 who the sentence is about, 24 a new part of the sentence began and nothing was named since,
 note 25 that one has done something already, 26 the first of several who do it together, 27 an unknown word came after a place word
 note 32 to 34 are for "from a chair onto a table": how far it is, the chair, and who
@@ -29,8 +29,9 @@ note 22 who does something with it: "reads a book on a bench" puts the reader on
 note The look that means up
 const LOOK_UP ulong 200
 note 20 may be 7, it lands on thing 21, and 6 as well: from thing 23 to thing 21
-const MR ulong 24
-global mr ulong 3072
+const MR ulong 25
+note 24 is 1 for a stack
+global mr ulong 3200
 const MOST_THINGS ulong 127
 text mw_numbers "a|one|two|three|four|five|six|seven|eight|nine|ten|"
 text mw_also "an|single|pair|few|both|several|half|many|dozen|dozens|twelve|"
@@ -71,6 +72,7 @@ text l_ink "style ink\n"
 text l_neon "style neon\n"
 text l_blue "style blueprint\n"
 text l_count " count="
+text l_stacked " spread=0"
 text l_colour " colour="
 text l_do " do="
 text l_big " size=1.6"
@@ -82,7 +84,6 @@ text word_color "color"
 text word_size "size"
 text word_do "do"
 text word_count "count"
-text mw_of "of|"
 text mw_it "it|them|him|her|"
 text mw_link "and|is|are|be|sits|stands|sit|stand|parked|lying|lies|with|there|was|perched|lands|landing|land|of|to|its|his|her|their|it|them|top|side|middle|center|centre|at|from|past|through|across|towards|roof|scene|picture|show|make|some|very|while|then|up|down|out|off|for|per|which|who|has|have|put|add|please|want|like|change|turn|it|he|she|they|also|as|so|but|or|all|each|every|other|another|close|far|away|along|between|against|slowly|quickly|small|nice|bright|hot|air|goodbye|hello|goes|go|get|gets|getting|feels|feeling|candles|whole|colour|color|coloured|colored|wooden|old|new|night|"
 text mw_remove "remove|delete|without|no|"
@@ -115,6 +116,10 @@ text mw_over "over|"
 text mw_rides "rides|ride|riding|"
 text mw_at "at|"
 text mw_roof "roof|rooftop|roofs|"
+text mw_part "roof|rooftop|branch|branches|"
+text mw_pile "stack|pile|heap|stacks|piles|"
+text mw_of "of|"
+text mw_young "duckling|ducklings|puppy|puppies|kitten|kittens|kitty|chick|chicks|piglet|piglets|lamb|lambs|calf|seedling|"
 text mw_puts "puts|put|places|lays|leaves|hangs|sets|"
 text mw_body "head|nose|shoulder|shoulders|back|hat|ear|"
 text mw_hands "hand|hands|paw|paws|arms|"
@@ -124,7 +129,7 @@ text mw_lands "lands|land|landing|"
 text mw_mother "mother|father|mom|mum|dad|sister|brother|baby|babies|child|children|son|daughter|"
 text mw_whose "its|his|her|their|"
 text mw_bring "brings|bring|bringing|gives|carries|carrying|carry|delivers|delivering|pushes|pulls|takes|drags|"
-text mw_pairs "ice cream icecream|of gold chest|gold coins chest|lamp post streetlamp|stop sign sign|road sign sign|traffic sign sign|steam train train|toy car car|picnic basket basket|picnic blanket rug|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
+text mw_pairs "birthday cake cake|birthday present gift|chocolate cake cake|ice cream icecream|of gold chest|gold coins chest|lamp post streetlamp|stop sign sign|road sign sign|traffic sign sign|steam train train|toy car car|picnic basket basket|picnic blanket rug|fire truck truck|fire engine truck|christmas tree pine|snow globe globe|sand castle castle|beach ball ball|space ship rocket|rocket ship rocket|flying saucer ufo|fairy lights lights|fairy light lights|magic carpet rug|tree house house|street light streetlamp|street lamp streetlamp|snow man snowman|polar bear bear|teddy bear bear|paper plane plane|sea gull bird|sun flower flower|fire place campfire|light house lighthouse|tea cup cup|flower pot pot|treasure chest chest|race car car|police car car|shooting star star|sea lion whale|pine tree pine|palm tree palm|deck chair chair|rocking chair chair|toy ball ball|snow ball ball|cuckoo clock clock|"
 text mw_only_with "with|wearing|wears|"
 text mw_and_so "while|as|"
 text mw_to "to|"
@@ -462,7 +467,7 @@ end
 if or ne k 1 or sc_is row KIND_AHEAD sc_is row KIND_SKY
 ret
 end
-if and eq mr_at i 6 0 or and lt row 7 gt row 0 or and ge row 48 le row 55 or eq row 57 or eq row 98 and ge row 101 le row 104
+if and eq mr_at i 6 0 or lt row 7 or and ge row 48 le row 55 or eq row 57 or eq row 98 and ge row 101 le row 104
 mr_set i 6 REL_HELD
 mr_set i 7 who
 end
@@ -501,6 +506,7 @@ if and and eq rel 0 ne get mt 30 0 or or eq row 16 eq row 25 or eq row 11 eq row
 note Down the road, across a bridge, up a hill. Only the one who goes.
 rel = REL_ON
 put mt 31 get mt 23
+put mt 42 get mt 1
 end
 if and and eq rel 0 ne get mt 30 0 eq row 15
 rel = REL_IN
@@ -522,6 +528,14 @@ if and ne get mt 8 0 gt get mt 1 0
 note Two things in a row are one: a pine tree is a pine, an apple tree is a tree. A cup of coffee is one cup.
 last = get mt 1
 old = mr_at last 0
+if and and eq old 23 wish_has mw_of get mt 28 get mt 29 or lt row 7 eq row 50
+note A tower of blocks is no castle.
+mr_set last 0 row
+mr_set last 1 5
+mr_set last 24 1
+match_forget
+ret
+end
 if match_compound last old row
 q = get mt 23
 if and and ne q 0 ne q last and ne get mt 30 0 or eq row 16 eq row 25
@@ -549,13 +563,13 @@ end
 end
 q = get mt 1
 if and and gt q 0 eq rel 0 ne mr_at q 0 0
-if ms_built mr_at q 0
-if wish_has mw_roof p n
+if or ms_built mr_at q 0 eq get mt 41 q
+if and ms_built mr_at q 0 wish_has mw_roof p n
 note "A house with a red roof": one house
 match_forget
 ret
 end
-if and eq get mt 41 q ms_built row
+if and eq get mt 41 q or and ms_built row ms_built mr_at q 0 eq row mr_at q 0
 note "The roof of a tall castle" is the castle.
 mr_set q 0 row
 for k ulong 4
@@ -603,7 +617,7 @@ match_forget
 match_named add j 1
 if and eq rel 0 and or sc_is row KIND_FACE sc_is row KIND_HANGS eq mr_at add j 1 6 0
 note "A fox and a crow, the crow sits on a branch": only the crow does.
-put mt 3 get mt 1
+put mt 3 add get mt 1 1
 put mt 31 add j 1
 end
 ret
@@ -635,6 +649,14 @@ if many
 count = 9
 end
 mr_set i 1 count
+if and ne mr_at i 24 0 le count 1
+note A pile of leaves, a stack of books: more than one
+mr_set i 1 3
+end
+if and eq mr_at i 5 0 wish_has mw_young p n
+note A duckling is a small duck.
+mr_set i 5 2
+end
 match_object i
 match_with i
 if and ne get mt 5 0 gt i 1
@@ -642,13 +664,22 @@ note "On the table there is a cup": the place came first.
 mr_set i 6 match_fit get mt 5 mr_at 1 0
 mr_set i 7 1
 end
+if and and and ne get mt 43 0 gt i 1 lt get mt 43 sub i 1 eq mr_at sub i 1 6 0
+if le get mt 3 get mt 43
+note Who did it is not on the cake, the candles are.
+put mt 3 add get mt 43 1
+put mt 31 0
+mr_set sub i 1 22 0
+end
+end
 if and and ne rel 0 lt get mt 3 i not many
 match_target rel row i
 else
 if and and ne rel 0 gt i 1 and not many eq mr_at sub i 1 6 0
 if ne match_fit rel row 0
 q = sub i 1
-if and ne get mt 31 0 ne get mt 31 i
+if and and ne get mt 31 0 ne get mt 31 i or ge get mt 42 sub i 1 sc_is row KIND_LAND
+note "Blows out the candles on her cake": the candles are on it.
 q = get mt 31
 end
 if and eq mr_at q 6 0 not match_was_from q
@@ -682,7 +713,7 @@ mr_set who 4 NO_SLOT
 end
 end
 end
-if wish_has mw_roof p n
+if wish_has mw_part p n
 put mt 41 i
 end
 act_seen i
@@ -873,10 +904,15 @@ if eq mr_at 0 6 0
 mr_set 0 6 was
 end
 end
+after_thing = ne get mt 8 0
 match_one p n
 if ne get mt 1 things
 put mt 8 1
 ret
+end
+if and and after_thing gt n 3 eq src_low sub add p n 1 115
+note "A cat chases": what is named next is what the cat does it with.
+put mt 43 things
 end
 if not wish_has mw_of p n
 put mt 8 0
@@ -1090,6 +1126,7 @@ fn match_break to void
 note A new part of the sentence. A place word whose thing nobody knew is not for what comes now.
 put mt 24 1
 put mt 30 0
+put mt 43 0
 if ne get mt 27 0
 mr_set 0 6 0
 put mt 5 0
@@ -1101,6 +1138,10 @@ end
 fn match_named i ulong to void
 match_from_named i
 note Thing i was named. At the start of a part of the sentence it is what that part is about.
+if and and ne get mt 24 0 ne get mt 25 0 and eq i get mt 1 lt get mt 3 i
+note "Pushes a box, another robot waits next to a truck": the place is for the other robot alone.
+put mt 3 i
+end
 if ne get mt 24 0
 if or or eq get mt 23 0 ne get mt 25 0 eq get mt 23 i
 put mt 26 i
@@ -1130,6 +1171,7 @@ note That one has done something. What comes after a place word now is about it 
 i = match_doer
 if and ne i 0 ne get mt 24 0
 put mt 31 i
+put mt 42 get mt 1
 end
 put mt 25 1
 end
@@ -1266,6 +1308,44 @@ note Something that somebody can come out of
 ret or or or eq row 0 eq row 54 or eq row 118 eq row 122 or or ms_built row eq row 25 or eq row 31 and ge row 105 le row 106
 end
 
+text mw_her "her|"
+text mw_joins "and|while|then|with|as|who|on|in|at|is|when|but|so|to|for|from|by|because|until|before|after|again|happily|slowly|"
+
+fn match_next p ulong n ulong list view uchar * to ulong
+note The word right after this one: 0 when there is none, 1 when it is on the list, 2 for any other word.
+q = add p n
+if ge q get wish_n 0
+ret 0
+end
+if ne get wish q 32
+ret 0
+end
+q = add q 1
+m = ulong 0
+while lt add q m get wish_n 0 bound 64
+c = src_low add q m
+if or lt c 97 gt c 122
+break
+end
+m = add m 1
+end
+if eq m 0
+ret 0
+end
+if wish_has list q m
+ret 1
+end
+ret 2
+end
+
+fn match_hers p ulong n ulong to bool
+note "On her cake" is about the cake, "around her" is about her.
+if not wish_has mw_her p n
+ret false
+end
+ret eq match_next p n mw_joins 2
+end
+
 fn match_ways_out p ulong n ulong to bool
 who = get mt 1
 after_to = get mt 19
@@ -1275,6 +1355,10 @@ put mt 19 1
 ret false
 end
 if or eq who 0 ne get mt 4 0
+ret false
+end
+if and and wish_has mw_out p n eq mr_at who 4 NO_SLOT ne match_next p n mw_of 1
+note Blows out a candle
 ret false
 end
 if wish_has mw_out p n
@@ -1336,7 +1420,7 @@ ret match_setting p n
 end
 note Who goes where, and words that are a thing in one sentence and a deed in another.
 who = match_subject
-if and and ne who 0 wish_has mw_it p n ne get mt 13 0
+if and and ne who 0 and wish_has mw_it p n not match_hers p n ne get mt 13 0
 if ne who 1
 match_goes_to 1
 end
@@ -1420,7 +1504,7 @@ end
 if match_verb p n
 ret
 end
-if and and wish_has mw_it p n ne mr_at 0 6 0 gt get mt 1 1
+if and and and wish_has mw_it p n not match_hers p n ne mr_at 0 6 0 gt get mt 1 1
 note "With a forest around it": the last thing belongs to the first one of the scene.
 i = get mt 1
 if ne match_doer 0
@@ -1465,6 +1549,11 @@ end
 k = match_count p n
 if ne k 0
 mr_set 0 1 k
+put mt 4 1
+ret
+end
+if wish_has mw_pile p n
+mr_set 0 24 1
 put mt 4 1
 ret
 end
@@ -1544,6 +1633,21 @@ end
 match_miss p n
 end
 
+fn match_side_by_side to void
+note A turtle and a rabbit race down a road: both are on it.
+for k ulong get mt 1 bound 128
+i = add k 1
+t = mr_at i 7
+if or or eq t 0 ne mr_at i 6 REL_ON lt k 1
+continue
+end
+if and and and eq mr_at t 0 16 eq mr_at i 4 4 eq mr_at k 4 4 eq mr_at k 6 0
+mr_set k 6 REL_ON
+mr_set k 7 t
+end
+end
+end
+
 fn match_carried to void
 note Who rides on a horse or sits in a boat that goes: the horse goes.
 for k ulong get mt 1 bound 128
@@ -1581,7 +1685,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 21
+for k ulong 23
 put mt add 21 k 0
 end
 put mt 24 1
@@ -1625,6 +1729,7 @@ end
 start = add i 1
 end
 match_doors
+match_side_by_side
 match_carried
 end
 
@@ -1668,6 +1773,9 @@ fn note_looks i ulong to void
 if gt mr_at i 1 1
 note_all l_count
 note_number mr_at i 1
+if ne mr_at i 24 0
+note_all l_stacked
+end
 end
 if gt mr_at i 3 0
 note_all l_colour

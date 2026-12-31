@@ -139,6 +139,10 @@ ret false
 end
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
+if eq row 8
+note A christmas tree may stand in a room.
+continue
+end
 if or and ge row 45 le row 48 or or eq row ROW_SOFA eq row 95 or eq row 97 or eq row 99 eq row 112
 some = true
 end

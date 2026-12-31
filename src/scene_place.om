@@ -1459,6 +1459,13 @@ end
 fn sc_place i ulong to void
 rel = sc_num_of i T_REL
 t = sc_get i T_TARGET
+if and sc_stacked i gt sc_num_of i T_INDEX 1
+sc_place_on i sc_of_stack i sub sc_num_of i T_INDEX 1
+ret
+end
+if and and ge t 0.0f64 eq rel REL_ON sc_stacked ulong fmax 0.0f64 t
+t = f64 sc_of_stack ulong t sc_num_of ulong t T_COUNT
+end
 if and ge t 0.0f64 and ge rel REL_BESIDE le rel REL_AROUND
 k = ulong t
 if and eq sc_num_of k T_ROW 13 ne sc_island_for i NO_SLOT
@@ -1532,7 +1539,25 @@ sc_settle i x z
 end
 
 note ---- Order ----
+fn sc_stacked i ulong to bool
+note count=3 spread=0: one on top of the other
+ret and gt sc_get i T_COUNT 1.0f64 eq sc_get i T_SPREAD 0.0f64
+end
+
+fn sc_of_stack i ulong n ulong to ulong
+note Number n of the things on the line of i.
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_LINE sc_num_of i T_LINE eq sc_num_of j T_INDEX n
+ret j
+end
+end
+ret i
+end
+
 fn sc_ready i ulong to bool
+if and sc_stacked i gt sc_num_of i T_INDEX 1
+ret sc_flag sc_of_stack i sub sc_num_of i T_INDEX 1 T_PLACED
+end
 if eq sc_num_of i T_ROW GROUP_ROW
 for j ulong sc_things bound 4294967296
 if and eq sc_get j T_GROUP f64 i not sc_flag j T_PLACED
@@ -1544,6 +1569,11 @@ t = sc_get i T_TARGET
 if ge t 0.0f64
 if not sc_flag ulong t T_PLACED
 ret false
+end
+if sc_stacked ulong t
+if not sc_flag sc_of_stack ulong t sc_num_of ulong t T_COUNT T_PLACED
+ret false
+end
 end
 g = sc_get ulong t T_GROUP
 if and ge g 0.0f64 ne g sc_get i T_GROUP

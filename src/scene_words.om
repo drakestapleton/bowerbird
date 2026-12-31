@@ -1088,7 +1088,7 @@ end
 ret true
 end
 if word_is k_spread
-if sc_one 0.05f64 50.0f64 span_size
+if sc_one 0.0f64 50.0f64 span_size
 sc_set i T_SPREAD get sc_num 0
 end
 ret true

@@ -453,22 +453,12 @@ ret 2
 end
 
 fn better_scene with_setting bool to int
-note A scene is there. Now it is held against the wish, once by the program and once by the model, and the best one is taken.
+note A scene is there. Now it is held against the wish. The plain words may do better, and only when they do not either, the model is asked once more. The best one is taken.
 put top_n 0 0
 if not fx_all
 ret 0
 end
 z = fx_offer 0.0f64
-if lt get top_worth 0 0.97f64
-correct_question
-if ask_for_text with_setting
-put pn 2 add get pn 2 1
-if mend_and_build true
-if fx_all
-z = fx_offer 0.004f64
-end
-end
-end
 if lt get top_worth 0 0.97f64
 note What the plain words alone would make. The matcher reads the wish, not the scene at hand.
 z = use_text wish get wish_n 0
@@ -478,6 +468,19 @@ if sc_build
 if fx_all
 z = fx_offer 0.05f64
 end
+end
+end
+end
+end
+if lt get top_worth 0 0.97f64
+if fx_top
+z = ck_all
+correct_question
+if ask_for_text with_setting
+put pn 2 add get pn 2 1
+if mend_and_build true
+if fx_all
+z = fx_offer 0.004f64
 end
 end
 end

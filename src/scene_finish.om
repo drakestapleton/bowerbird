@@ -14,8 +14,6 @@ text k_under_word "under"
 text k_above_word "above"
 text k_left_word "left"
 text k_right_word "right"
-text k_behind_word "behind"
-text k_around_word "around"
 text k_held_word "held"
 text f_digit_comma ","
 text f_frame_a "0"
@@ -139,6 +137,7 @@ fx_cut line k_in_word
 fx_cut line k_beside
 fx_cut line k_near
 fx_cut line k_held_word
+fx_cut line k_high
 for k ulong 7
 if eq k 0
 fx_cut line k_under_word

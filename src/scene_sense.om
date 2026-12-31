@@ -13,6 +13,8 @@ text ms_forward "forward"
 text ms_road "road"
 text ms_close "close|closeup|zoom|zooms|above|camera|angle|near|view|viewed|face|macro|"
 text k_front_word "front"
+text k_behind_word "behind"
+text k_around_word "around"
 text k_glow_word "glow"
 text ms_studio "studio|"
 text ms_spins "spin|spins|spinning|turns|twirls|rotates|dance|dances|dancing|"
@@ -321,6 +323,10 @@ note Things that are never in a room.
 if eq row NO_SLOT
 ret false
 end
+if eq row 8
+note A christmas tree may stand in a room.
+ret false
+end
 ret or or and ge row 7 le row 16 and ge row 21 le row 33 or and ge row 105 le row 111 or eq row 116 eq row 117
 end
 
@@ -555,7 +561,10 @@ end
 who = ms_wish_row row
 bound_there = false
 if ne who 0
-bound_there = and ne mr_at who 6 0 and eq mr_at who 20 0 or eq mr_at who 4 NO_SLOT lt mr_at who 4 4
+its = mr_at mr_at who 7 0
+uneven = and or eq mr_at who 6 REL_ON eq mr_at who 6 REL_IN or or eq its 11 eq its 12 eq its 15
+note Up a hill or across a lake: a way in numbers would lead around the hill and out of the lake.
+bound_there = and ne mr_at who 6 0 and eq mr_at who 20 0 or uneven or eq mr_at who 4 NO_SLOT lt mr_at who 4 4
 end
 if ne rider NO_SLOT
 other = md_row rider
@@ -1099,6 +1108,110 @@ md_gone i
 end
 end
 
+text ms_quarter "0.25"
+text ms_zero "0"
+
+fn ms_become_row line ulong w ulong to void
+note The first word of the line becomes the name of kind w. Other lines may still speak of it by the old word.
+f = md_first line
+if eq md_find line k_name NO_SLOT
+p = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy get md_at f get md_n f
+md_new p sub get md 1 p line
+end
+p = get md 1
+c = sc_column w TC_NAME
+for k ulong sub sc_column_end c c bound 64
+md_byte get sc_table add c k
+end
+md_become f p
+end
+
+fn ms_other_place line ulong i ulong key view uchar * to void
+note Another place word for word i, to the same thing.
+md_value i
+p = get md 4
+n = get md 5
+w = get md 1
+md_write key 0 len key
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_on_what line ulong row ulong to void
+note What stands on what, where models are careless.
+i = ms_relation line
+who = ms_wish_row row
+if and and eq row 7 eq who 0 ne ms_wish_row 8 0
+note A christmas tree is a fir tree.
+ms_become_row line 8
+row = 8
+end
+if ne who 0
+if and and ne mr_at who 24 0 ne md_find line k_count NO_SLOT eq md_find line k_spread NO_SLOT
+note A stack of them
+ms_add line k_spread ms_zero
+end
+end
+if eq i NO_SLOT
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if eq which REL_ABOVE
+j = md_find line k_high
+if ne j NO_SLOT
+note Above it is a place already, and a height on top of that is too high.
+md_gone j
+end
+ret
+end
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+md_value i
+seat = ms_line_for get md 4 get md 5
+if eq seat NO_SLOT
+ret
+end
+target = md_row seat
+if eq target NO_SLOT
+ret
+end
+wished = false
+if ne who 0
+wished = or or eq mr_at who 6 REL_ON eq mr_at who 6 REL_IN ge mr_at who 20 5
+end
+if and eq row 16 or ms_built target or eq target 11 eq target 12
+note A road leads to the castle, not over it. When nobody asked for one it goes.
+if eq who 0
+ms_drop_line line
+else
+md_gone i
+end
+ret
+end
+if and and sc_is row KIND_FACE sc_is target KIND_FACE and not wished or eq row target not sc_is target KIND_FOUR
+note A small penguin follows its mother. It does not stand on her head.
+ms_other_place line i k_behind_word
+ret
+end
+if and or eq target 45 eq target 61 not wished
+if or ck_people row and sc_is row KIND_FACE and ne who 0 eq mr_at who 6 REL_AROUND
+note People at a table are around it, not on it.
+ms_other_place line i k_around_word
+ret
+end
+end
+if and and or eq target 45 eq target 61 lt row 7 and eq md_find line k_size NO_SLOT eq md_find line k_high NO_SLOT
+note A box on a table is a small one.
+ms_add line k_size ms_quarter
+end
+end
+
 fn ms_same_words line ulong other ulong to bool
 note Two lines that say the very same.
 i = md_first line
@@ -1431,6 +1544,7 @@ for line ulong lines bound 2001
 row = md_row line
 if ne row NO_SLOT
 ms_key_deeds line row
+ms_on_what line row
 ms_home line row
 ms_rooted line row
 ms_same_spot line

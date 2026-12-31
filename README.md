@@ -85,13 +85,14 @@ bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
-bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
+bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS]...
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
 bowerbird check PICTURE.png
+bowerbird check FILM.mp4 [again] [FOLDER]...
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
 ```
 
-It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
+It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. For a film it reads the record beside it, and `again` makes the film once more and compares. [Fades and records](FILMS.md) On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
 
 ## Try the 3D editor
 

@@ -13,10 +13,12 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 - Objects on Linux are freed by a sweep that runs only when the main loop is idle. Inside one action every object stays valid.
 - Omega on ARM64 gives a function 16 registers and does not spill. Split a function that fails with error 12. Compile for both processors with `sh build.sh --codegen`.
 - Bones use `RIG_STRIDE` words in memory. Saved versions before 15 use the first `BONE_WORDS`. Go through `rig_pos` and `bone_track`.
-- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures and 300 to 310 to the Create menu and the film commands.
+- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures and 300 to 319 to the Create menu and the film commands.
 - The app never draws a described picture or a film inside its own process. `studio_create.om` starts the `bowerbird` program in `helper_part`, reads its exit code and opens the result.
 - A sky is a picture in `sky_pixels`. `take_sky` turns it into the panorama and the 256 by 128 light map. `own_sky_on` is true only while the lighting is Dusk's slot, so every other lighting ignores it. Projects do not store the sky.
 - `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep window calls in `studio_screen` and the files after it.
+- A film command calls `note_input` for every argument that names a file, `hash_inputs` once and `write_record` at the end. A new option that reads a file must call `note_input` too, or `check again` cannot find the file. Any other argument loses its folder in the record. The record's list of pictures and skies is `art_names`: keep it the same as what `load_art` reads.
+- `x264` gives other bytes with another number of threads. The record keeps the number, and `BOWERBIRD_THREADS` hands it to the second run.
 - `video_core.om` makes no host calls and compiles alone with `tests/test_video.om`. Keep the OpenCut notice with it.
 - `and` and `or` evaluate both operands. Guard an index with an outer `if` before reading.
 - A negative signed value converted to `ulong` traps. Use `bitcast ulong` to preserve bits.
@@ -36,6 +38,9 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 41 | `ffmpeg` is missing or stopped |
 | 42 | A clip or picture could not be read |
 | 43 | No captions in that file |
+| 45 | No record beside the film, or it was changed or damaged |
+| 46 | The film, or a file it was made from, is not the one in the record |
+| 47 | Made again, the film is different |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

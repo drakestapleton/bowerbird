@@ -11,7 +11,7 @@ I made this one on a DGX Spark from start to finish in Bowerbird: the bird from 
 1. **Set a scene.** Open a project or start from Coast or Rocket. Choose a style, a palette or a described sky.
 2. **Film it.** Choose **Create > Upright film of the 3D scene** for a phone, or **Wide film** for a screen. Eight seconds, 30 pictures a second. You can keep working while it draws. The film opens when it is done.
 3. **Cut.** **S** splits, **Q** and **W** trim to the playhead, **Delete** closes the gap. **Command+E** (Ctrl+E on Linux) exports the cut without losing quality. Open the exported file to go on.
-4. **Join.** **Video > Add a clip or a picture at the end**. A picture stays for three seconds.
+4. **Join.** **Video > Add a clip or a picture at the end**. A picture stays for three seconds. **Add a clip or a picture with a cross-fade** does the same with half a second of both pictures at once. **Fade in from black, and out at the end** gives the open film a calm beginning and end.
 5. **Speak.** **Create > Read words aloud** makes a recording. Move the playhead to where it should start, then **Video > Add a voice or music at the playhead**. Do that once for every line.
 6. **Caption.** **Create > Captions for the open video** listens and writes an `.srt`. Read it and fix it in any text editor. **Video > Put captions on the picture** draws it into the film.
 
@@ -23,7 +23,7 @@ bowerbird shot examples/Neon.omscene rocket.mp4 1080x1920 seconds=4 turn=30
 bowerbird shot examples/Sunset.omscene coast.mp4 1080x1920 seconds=4 turn=24
 bowerbird say one.wav "I described a bird, and my program drew it."
 bowerbird say two.wav "Then I built a rocket."
-bowerbird film cut.mp4 1080x1920 card.png@3.5in rocket.mp4@0.5-3 coast.mp4 sound=one.wav@0.4 sound=two.wav@3.7
+bowerbird film cut.mp4 1080x1920 card.png@3.5in fade=0.5 rocket.mp4@0.5-3 black=0.6 coast.mp4 black=1 sound=one.wav@0.4 sound=two.wav@3.7
 bowerbird captions cut.mp4 words.srt
 bowerbird titles cut.mp4 words.srt finished.mp4
 ```
@@ -34,7 +34,49 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 | `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
 | `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
 
+| `check FILM.mp4` | Reads the record beside the film and says whether the film is the one it describes. See below. |
+
 A part that has another shape than the film is shown whole, over a soft, darker copy of itself, so no side is blank.
+
+## Fades between the parts
+
+Write a fade between two parts, with its seconds. Without one, the film cuts straight from part to part.
+
+```sh
+bowerbird film cut.mp4 1080x1920 black=1 card.png@3in fade=0.5 rocket.mp4 black=0.6 coast.mp4 black=1
+```
+
+| Word | What you see | Length of the film |
+| --- | --- | --- |
+| `fade=0.5` | One picture melts into the next. | Shorter by 0.5 seconds, because both parts show at once. |
+| `wipe=0.5` | An edge moves from right to left and uncovers the next picture. | Shorter by 0.5 seconds. |
+| `slide=0.5` | The next picture pushes the last one out to the left. | Shorter by 0.5 seconds. |
+| `black=0.6` | The picture goes dark for 0.3 seconds, then the next one comes out of the dark for 0.3 seconds. | Stays the same. |
+| `white=0.6` | The same through white. | Stays the same. |
+
+- Two parts of 2 seconds with `fade=0.5` between them make a film of 3.5 seconds. With `black=0.5` they make 4 seconds.
+- As the first word, `fade=`, `black=` or `white=` brings the film in. As the last word it takes the film out. `fade=` uses black there. The length stays the same.
+- The sound of the clips fades together with the picture. A recording from `sound=` does not fade, and its time is counted on the finished film. If you add a `fade=`, everything after it comes earlier, so check the times of your recordings.
+- A fade takes 0.1 to 60 seconds, in tenths. It cannot be longer than the part beside it, and a part between two fades must be long enough for both. Two fades need a part between them. `wipe=` and `slide=` need a part on each side.
+
+## The record beside a film
+
+`shot`, `film` and `titles` write a small text file next to the new film, such as `cut.mp4.record`. It lists the words of the command, a fingerprint (SHA-256) of every file that went in, of the finished film and of the programs, the version of `ffmpeg`, the number of pictures and the size. It holds file names only, never your folders. You can read it in any text editor.
+
+```sh
+bowerbird check cut.mp4
+bowerbird check cut.mp4 again
+bowerbird check cut.mp4 again examples
+```
+
+- The first line answers whether this is the film in the record, and whether the files it was made from are unchanged. It looks for them beside the film and in the folder you are in.
+- `again` makes the film once more in a temporary place, compares picture and sound, and removes it. That takes as long as the first time.
+- Files in other folders are found when you name the folders at the end.
+- Keep the record with the film when you move it. If you change a film, or even one letter of the record, `check` says so.
+- The record is not a signature. Somebody who knows how can write a false one. `again` shows whether a record really makes the film.
+- If a record cannot be written, you are told, and the film is still good.
+
+On a DGX Spark, films made with 20 processors came out the same again with 20, with 3 and with 1, byte for byte, because the record keeps the number of threads that packed them. With another number of threads the bytes differ a little. `check` then compares every picture and the sound, and allows only what is too small to see or hear. I have not tried this from one computer to another.
 
 ## What makes a film easy to watch
 
@@ -54,7 +96,7 @@ Three upright shots of four seconds each, 360 pictures, took six minutes on six 
 - Each step from the Video menu packs the film again. For many parts and voices, one `bowerbird film` command does it all in one go and keeps the most detail.
 - In the window the voice is Heart. `bowerbird voices` lists eight, and `bowerbird say` takes one as its last word.
 - Without a graphics card a picture can have up to 1024 pixels on each side, so 576x1024 is the largest upright one.
-- Hard cuts only. No fades between clips.
+- A fade is counted in tenths of a second. Each one is the same speed from start to end.
 - The camera goes round the point it looks at. It has no keys of its own yet.
 - Ink, Neon and Blueprint draw their sky as a backdrop, so it stays still while the camera turns.
 - `ffmpeg` with libx264 packs the film, and with libass draws the captions.

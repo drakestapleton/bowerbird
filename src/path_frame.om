@@ -88,6 +88,7 @@ fn draw_pixel x ulong y ulong to void
     put pq_sum add p k 0.0f32
   end
   seed_pixel x y get real_time 0
+  put pc_looks 0 FIRST_LOOKS
   for s ulong get real_look 1 bound 65536
     seed_sample s
     camera_ray x y w get pq_size 1

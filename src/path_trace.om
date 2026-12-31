@@ -20,7 +20,14 @@ note The stage is a round floor that melts into what is behind it.
   ret sub 1.0f32 mul mul t t sub 3.0f32 mul 2.0f32 t
 end
 
+note The pixel in work: across 0, down 1, width 2, height 3.
+global pc_pixel ulong 4
+
 fn camera_ray x ulong y ulong wide ulong high ulong to void
+  put pc_pixel 0 x
+  put pc_pixel 1 y
+  put pc_pixel 2 wide
+  put pc_pixel 3 high
   next_pair
   note Each sample is spread over a little more than one pixel, more often near its middle.
   a = tent_share get pr_pair 0
@@ -423,6 +430,48 @@ end
 
 note ---- Following the path ----
 note The path left the scene. last is the chance of its direction, 0 after a mirror or straight from the camera.
+note A star out of focus is a wide faint disc that few samples find. Seeing the sky costs little, so each sample looks at it
+note through more places on the lens and at more moments. The first sample of a pixel looks 16 times. If all of it is about
+note the same, the others look once. That choice changes only later samples, so the mean stays true.
+const FIRST_LOOKS ulong 16
+const MORE_LOOKS ulong 12
+global pc_looks ulong 1
+global pc_kept f32 11
+
+fn backdrop_through_lens to void
+  for k ulong 8 unroll
+    put pc_kept k get pt_ray k
+  end
+  for k ulong 3 unroll
+    put pc_kept add k 8 get pk_rgb k
+  end
+  looks = get pc_looks 0
+  least = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
+  most = least
+  for j ulong looks bound 16
+    camera_ray get pc_pixel 0 get pc_pixel 1 get pc_pixel 2 get pc_pixel 3
+    backdrop_seen get pt_ray 3 get pt_ray 4 get pt_ray 5
+    l = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
+    least = fmin least l
+    most = fmax most l
+    for k ulong 3 unroll
+      put pc_kept add k 8 add get pk_rgb k get pc_kept add k 8
+    end
+  end
+  for k ulong 8 unroll
+    put pt_ray k get pc_kept k
+  end
+  for k ulong 3 unroll
+    put pk_rgb k div get pc_kept add k 8 f32 add looks 1
+  end
+  if eq looks FIRST_LOOKS
+    put pc_looks 0 0
+    if gt most mul 2.0f32 least
+      put pc_looks 0 MORE_LOOKS
+    end
+  end
+end
+
 fn leave_scene bounce ulong last f32 share f32 to void
   x = get pt_ray 3
   y = get pt_ray 4
@@ -430,6 +479,9 @@ fn leave_scene bounce ulong last f32 share f32 to void
   if eq last 0.0f32
     if eq bounce 0
       backdrop_seen x y z
+      if and ne get pc_looks 0 0 or gt get pc_view 26 0.0f32 ne get pc_rule 4 0.0f32
+        backdrop_through_lens
+      end
     else
       sky_seen x y z
     end

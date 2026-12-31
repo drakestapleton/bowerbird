@@ -203,16 +203,51 @@ compile_film() {
   } | "$OMC" $CHIP --out "$2"
 }
 
+# The scene language: things, placing, movement, and the language model that can write it.
+SCENE_UNITS="
+  $DIR/src/scene_shapes.om
+  $DIR/src/scene_things.om
+  $DIR/src/scene_nature.om
+  $DIR/src/scene_built.om
+  $DIR/src/scene_living.om
+  $DIR/src/scene_words.om
+  $DIR/src/scene_place.om
+  $DIR/src/scene_motion.om
+  $DIR/src/scene_build.om
+  $DIR/src/scene_json.om
+  $DIR/src/scene_model.om
+  $DIR/src/scene_guide.om
+  $DIR/src/scene_match.om
+"
+
+# compile_scene TARGET MAIN OUT: a program over the scene language, with no window and no renderer
+compile_scene() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    # shellcheck disable=SC2086
+    cat $LIB_UNITS
+    studio_units
+    # shellcheck disable=SC2086
+    cat $SCENE_UNITS
+    grep -v '^om2$' "$2"
+  } | "$OMC" $CHIP --out "$3"
+  if [ "$1" = "a64macos" ] && command -v codesign >/dev/null 2>&1; then
+    codesign -s - -f "$3"
+  fi
+  chmod +x "$3"
+}
+
 build_programs() {
   sh "$DIR/engine/programs.sh" "$1" "$2"
   compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still"
   compile_film "$1" "$2/bowerbird-film"
+  compile_scene "$1" "$DIR/tools/scene.om" "$2/bowerbird-scene"
 }
 
 # build_linux_app TARGET FOLDER PROGRAMS: a folder that runs from anywhere.
 build_linux_app() {
   mkdir -p "$2/assets" "$2/programs"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene; do
     cp "$3/$name" "$2/programs/$name.new"
     mv "$2/programs/$name.new" "$2/programs/$name"
   done
@@ -224,7 +259,7 @@ build_linux_app() {
   ls -l "$2/Bowerbird"
 }
 
-PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film"
+PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene"
 
 case "${1:-}" in
   "" | --app | --render) ;;
@@ -234,6 +269,7 @@ case "${1:-}" in
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
+      compile_scene "$arch" "$DIR/tests/test_scene.om" "$OUT_DIR/$arch-scene"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -241,6 +277,7 @@ case "${1:-}" in
     sh "$DIR/engine/programs.sh" a64macos "$OUT_DIR/a64macos"
     { printf 'target a64macos\nom2\n'; cat "$DIR/src/film/mp4_io.om" "$DIR/src/film/mp4_box.om" "$DIR/src/film/mp4_plan.om" "$DIR/src/film/mp4_write.om" "$DIR/tools/film.om"; } |
       "$OMC" --out "$OUT_DIR/a64macos/bowerbird-film"
+    compile_scene a64macos "$DIR/tools/scene.om" "$OUT_DIR/a64macos/bowerbird-scene"
     compile_app a64macos "$OUT_DIR/a64macos/Bowerbird"
     ls -l "$OUT_DIR"/a64linux* "$OUT_DIR"/x86linux* "$OUT_DIR/a64macos"
     exit 0
@@ -281,6 +318,9 @@ build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
+compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
+"$OUT_DIR/test_scene"
+sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"
@@ -317,7 +357,7 @@ if [ "${1:-}" = "--app" ]; then
     exit 0
   fi
   mkdir -p "$APP_OUT/Bowerbird.app/Contents/MacOS" "$APP_OUT/Bowerbird.app/Contents/Resources" "$APP_OUT/Bowerbird.app/Contents/Helpers"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-scene; do
     cp "$OUT_DIR/programs/$name" "$APP_OUT/Bowerbird.app/Contents/Helpers/$name"
   done
   cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/Rocket.icns" \

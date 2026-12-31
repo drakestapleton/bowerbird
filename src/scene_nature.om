@@ -24,6 +24,8 @@ text w_spots "spots"
 text w_skin "skin"
 text w_leaf "leaf"
 text w_rays "rays"
+text w_shadow "underside"
+text w_shine "shine"
 text w_craters "craters"
 text w_path "path"
 text w_ripples "ripples"
@@ -429,13 +431,21 @@ mk_home -0.62f64 0.13f64 0.0f64
 mk_lump 0.16f64 0.11f64 0.13f64 0.06f64 12.0f64
 mk_home 0.63f64 0.12f64 0.0f64
 mk_lump 0.15f64 0.10f64 0.12f64 0.06f64 12.0f64
+sc_piece w_shadow 0xc3d2e6 0.03f64 TRIM
+note Its flat underside is in shade.
+mk_home 0.02f64 0.075f64 0.02f64
+mk_lump 0.40f64 0.085f64 0.235f64 0.04f64 11.0f64
+mk_home 0.40f64 0.070f64 0.02f64
+mk_lump 0.24f64 0.065f64 0.165f64 0.04f64 12.0f64
+mk_home -0.40f64 0.070f64 0.02f64
+mk_lump 0.25f64 0.065f64 0.165f64 0.04f64 12.0f64
 end
 
 fn thing_sun to void
-note Ball and rays are one piece, so that a hand can take hold of the sun and move it.
 sc_piece w_none 0xffc22e 0.05f64 MAIN
 mk_home 0.0f64 0.42f64 0.0f64
 mk_ball 0.30f64 0.30f64 0.30f64
+sc_piece w_rays 0xff9d1f 0.05f64 TRIM
 for j ulong 12
 a = mul f64 j div TAU 12.0f64
 s = fsin a
@@ -478,20 +488,28 @@ end
 fn thing_star to void
 sc_piece w_none 0xffcf3f 0.55f64 or MAIN FLAT
 mk_hinge 0.0f64 0.30f64 0.0f64 MOVE_TURN 1.0f64
+sc_five_points 1.0f64 0.09f64
+sc_piece w_shine 0xfff0a8 0.55f64 or TRIM FLAT
+mk_hinge 0.0f64 0.30f64 0.0f64 MOVE_TURN 1.0f64
+sc_five_points 0.5f64 0.115f64
+end
+
+fn sc_five_points size f64 thick f64 to void
+note A star with five points and a ridge along each of them.
 mk_inside 0.0f64 0.30f64 0.0f64
 for j ulong 10
 a = mul f64 j 0.62831853f64
 b = add a 0.62831853f64
-r = 0.30f64
-q = 0.13f64
+r = mul size 0.30f64
+q = mul size 0.13f64
 if eq and j 1 1
-r = 0.13f64
-q = 0.30f64
+r = mul size 0.13f64
+q = mul size 0.30f64
 end
 for k ulong 2
-d = 0.09f64
+d = thick
 if eq k 1
-d = -0.09f64
+d = neg thick
 end
 mk_corner 0 0.0f64 0.30f64 d
 mk_corner 1 mul r fsin a fma r fcos a 0.30f64 0.0f64

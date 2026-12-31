@@ -20,10 +20,17 @@ const DROP_FLOOR ulong 2
 const ROW_BALLOON ulong 35
 const ROW_BOAT ulong 32
 const ROW_FENCE ulong 26
+const ROW_ROWBOAT ulong 109
+const ROW_SOFA ulong 93
+const KIND_FACE ulong 67
+const KIND_FOUR ulong 81
 text no_stand "There is no place to stand on \""
 text no_stand_end "\" there. Leave outward at=, or use smaller numbers."
 text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
 text no_member "\" is outside the group. Things in a group are placed beside or on things of the same group."
+
+note From which side the camera looks, in degrees, when the text does not say
+global side_turn f64 1
 
 fn sc_matrix q ulong yaw f64 tilt f64 roll f64 to void
 note Nine numbers of a turning at th q: X first, then Z, then Y.
@@ -360,7 +367,13 @@ note How deep a thing lies in the water.
 row = sc_num_of i T_ROW
 d = 0.0f64
 if eq row 32
+d = 0.105f64
+end
+if eq row 109
 d = 0.075f64
+end
+if eq row 142
+d = 0.20f64
 end
 if eq row 40
 d = 0.04f64
@@ -376,7 +389,7 @@ if and sc_is_thing i KIND_ROOT sc_is_thing t KIND_LAND
 ret DROP_ROOT
 end
 row = sc_num_of t T_ROW
-if or eq row ROW_BALLOON eq row ROW_BOAT
+if or or eq row ROW_BALLOON eq row ROW_BOAT eq row ROW_ROWBOAT
 ret DROP_FLOOR
 end
 ret DROP_TOP
@@ -675,7 +688,16 @@ if not ok
 ok = sc_try_on i t u v false
 end
 else
-x = fma sc_turn_on i t mul 0.86f64 sub get near_box 3 get near_box 0 x
+share = 0.86f64
+if eq sc_num_of t T_ROW ROW_ROWBOAT
+note Its oars make it look wider than it is, and it is longer than wide.
+share = 0.0f64
+z = fma sc_turn_on i t 0.80f64 z
+end
+if and or eq sc_num_of t T_ROW ROW_BOAT eq sc_num_of t T_ROW ROW_SOFA sc_is_thing i KIND_FACE
+share = 0.50f64
+end
+x = fma sc_turn_on i t mul share sub get near_box 3 get near_box 0 x
 ok = sc_find_on i t x z
 end
 if not ok
@@ -1022,7 +1044,7 @@ end
 y = sc_cell sc_num_of i T_ROW TC_HIGH 0
 if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD gt get sc_top 0 0.0f64
 note The sky hangs just over the things, so that the camera can stay close.
-y = fmin y fmax 1.5f64 add get sc_top 0 0.5f64
+y = fmax fmin y fmax 1.5f64 add get sc_top 0 0.5f64 mul 0.95f64 get sc_top 0
 end
 if gt sc_get i T_COUNT 1.0f64
 y = fma sc_chance i 5 0.8f64 y
@@ -1332,7 +1354,7 @@ fn sc_facing_yaw i ulong to f64
 note Zero is toward the viewer's side, 90 to the right.
 code = sc_num_of i T_FACE
 if eq code 2
-yaw = 16.0f64
+yaw = get side_turn 0
 if ne get sc_cam 3 0.0f64
 yaw = get sc_cam 0
 end

@@ -32,6 +32,18 @@ note The round form at hand: 0 half width, 1 height of its widest place, 2 from 
 global form f64 6
 note 0 eye x, 1 eye y, 2 eye size
 global face f64 3
+note How far forward the middle of the head stands
+global face_ahead f64 1
+note Which parts take colour= and trim=: 0 hands, 1 legs, 2 shoes, 3 eyelids
+global part_flags ulong 4
+
+fn sc_colours_of hand ulong leg ulong shoe ulong lid ulong to void
+put part_flags 0 hand
+put part_flags 1 leg
+put part_flags 2 shoe
+put part_flags 3 lid
+put face_ahead 0 0.0f64
+end
 
 fn sc_form wide f64 mid f64 up f64 down f64 full f64 deep f64 to void
 put form 0 wide
@@ -60,7 +72,7 @@ end
 fn sc_face_z x f64 y f64 to f64
 note How far forward the form is at x, y.
 r = sc_form_r y
-ret mul get form 5 fsqrt fmax 0.000001f64 sub mul r r mul x x
+ret add get face_ahead 0 mul get form 5 fsqrt fmax 0.000001f64 sub mul r r mul x x
 end
 
 fn sc_form_skin segs ulong to void
@@ -103,7 +115,7 @@ mk_tri add p j add add p 40 i add add p 40 j
 end
 end
 note Its back, well inside the form
-b = mk_point 0.0f64 y0 mul 0.3f64 sc_face_z 0.0f64 y0
+b = mk_point 0.0f64 y0 fma 0.3f64 sub sc_face_z 0.0f64 y0 get face_ahead 0 get face_ahead 0
 p = add first 441
 for j ulong 40
 i = rem add j 1 40
@@ -224,16 +236,16 @@ mk_ball mul 0.10f64 r mul 0.105f64 r mul 0.05f64 r
 for k ulong 2
 if eq k 0
 if eq j 0
-sc_piece w_lid_l skin 0.12f64 MAIN
+sc_piece w_lid_l skin 0.12f64 get part_flags 3
 else
-sc_piece w_lid_r skin 0.12f64 MAIN
+sc_piece w_lid_r skin 0.12f64 get part_flags 3
 end
 mk_hinge x y z RIG_LID s
 else
 if eq j 0
-sc_piece w_low_l skin 0.12f64 MAIN
+sc_piece w_low_l skin 0.12f64 get part_flags 3
 else
-sc_piece w_low_r skin 0.12f64 MAIN
+sc_piece w_low_r skin 0.12f64 get part_flags 3
 end
 mk_hinge x y z RIG_LOW_LID s
 end
@@ -305,9 +317,9 @@ y2 = fma d span y
 mk_rod x0 y z x1 y1 add z 0.004f64 mul 1.08f64 r mul 0.92f64 r
 mk_rod x1 y1 add z 0.004f64 x2 y2 add z 0.014f64 mul 0.92f64 r mul 0.88f64 r
 if eq j 0
-sc_piece w_hand_l hand 0.12f64 TRIM
+sc_piece w_hand_l hand 0.12f64 get part_flags 0
 else
-sc_piece w_hand_r hand 0.12f64 TRIM
+sc_piece w_hand_r hand 0.12f64 get part_flags 0
 end
 mk_hinge mul s x y z RIG_ARM s
 x3 = fma c fma 1.05f64 r span x0
@@ -320,16 +332,16 @@ end
 fn sc_star_leg j ulong rgb ulong shoe ulong x f64 hip f64 r f64 to void
 s = sc_side_of j
 if eq j 0
-sc_piece w_left_leg rgb 0.12f64 MAIN
+sc_piece w_left_leg rgb 0.12f64 get part_flags 1
 else
-sc_piece w_right_leg rgb 0.12f64 MAIN
+sc_piece w_right_leg rgb 0.12f64 get part_flags 1
 end
 mk_hinge mul s x hip 0.0f64 RIG_LEG s
 mk_rod mul s x mul 1.1f64 r 0.0f64 mul s x hip 0.0f64 r mul 1.12f64 r
 if eq j 0
-sc_piece w_foot_l shoe 0.2f64 TRIM
+sc_piece w_foot_l shoe 0.2f64 get part_flags 2
 else
-sc_piece w_foot_r shoe 0.2f64 TRIM
+sc_piece w_foot_r shoe 0.2f64 get part_flags 2
 end
 mk_hinge mul s x hip 0.0f64 RIG_LEG s
 mk_home mul s x 0.0f64 mul 0.62f64 r
@@ -419,6 +431,7 @@ end
 
 fn thing_pip to void
 note A small round creature with two leaves for ears.
+sc_colours_of TRIM MAIN TRIM MAIN
 skin = ulong 0xff9a5e
 if ne get making_it 0 NO_SLOT
 skin = get making_it 0
@@ -545,6 +558,7 @@ end
 
 fn thing_robot to void
 note A friendly robot of rounded metal, with a plate for a face.
+sc_colours_of TRIM MAIN TRIM MAIN
 shell = ulong 0x8fc1cf
 if ne get making_it 0 NO_SLOT
 shell = get making_it 0

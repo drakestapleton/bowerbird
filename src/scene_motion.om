@@ -594,7 +594,7 @@ if eq how MOVE_WING
 sc_wing much sc_flying i f u
 end
 if eq how MOVE_ROLL
-put own_move 0 frad2deg div sc_get i T_DIST mul fmax 0.01f64 much sc_get i add T_SIZE 1
+put own_move 0 frad2deg div sc_get i T_DIST fmax 0.005f64 much
 end
 if eq how MOVE_SAIL
 put own_move 2 mul -3.0f64 f
@@ -618,6 +618,9 @@ put own_move 2 fma 16.0f64 fsin fma 5.0f64 u ph 6.0f64
 end
 if eq how MOVE_STEP
 put own_move 0 mul mul mul 24.0f64 much sc_get i T_WALK fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
+end
+if eq how MOVE_WHIRL
+put own_move 1 mul 24.0f64 f
 end
 if eq how MOVE_PROP
 put own_move 2 mul 21.0f64 f
@@ -996,6 +999,9 @@ end
 sc_clear_roads
 sc_note_lively
 sc_room
+if not sc_what_counts
+ret false
+end
 if not sc_grow_for_close
 ret false
 end

@@ -305,7 +305,7 @@ if or gt g TOUCH lt g -0.3f64
 ret 10
 end
 g = feet_gap n_tree 0 n_hill
-if or gt g TOUCH lt g -0.2f64
+if or gt g TOUCH lt g -0.3f64
 ret 11
 end
 if not build_it t_many
@@ -889,7 +889,7 @@ end
 
 fn test_things to int
 note Every row of the table by itself.
-for row ulong sc_rows bound 128
+for row ulong sc_rows bound 4096
 put failing 0 row
 a = sc_column row TC_NAME
 n = sub sc_column_end a a

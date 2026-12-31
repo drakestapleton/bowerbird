@@ -40,7 +40,7 @@ put making_it 3 n
 end
 
 fn sc_is_furniture row ulong to bool
-ret or and ge row 45 le row 47 and ge row 60 le row 61
+ret or or and ge row 45 le row 47 and ge row 60 le row 61 eq row ROW_SOFA
 end
 
 fn sc_make_thing i ulong to bool
@@ -60,8 +60,12 @@ if and eq sc_num_of i T_REL REL_UNDER and not sc_flag i T_SIZED ge sc_get i T_TA
 note What goes under furniture is made to fit there.
 t = sc_num_of i T_TARGET
 if sc_is_furniture sc_num_of t T_ROW
+fits = 0.6f64
+if or eq sc_num_of t T_ROW 45 eq sc_num_of t T_ROW 61
+fits = 0.8f64
+end
 for k ulong 3
-sc_set i add T_SIZE k mul 0.6f64 sc_get t add T_SIZE 1
+sc_set i add T_SIZE k mul fits sc_get t add T_SIZE 1
 end
 end
 end
@@ -382,17 +386,21 @@ end
 fn sc_field rgb ulong dark f64 to bool
 note The ground: from below the sky to just before the camera.
 mk_reset
-d = mul get camera 2 fcos fdeg2rad get camera 1
-front = mul d get field_front 0
-side = mul d get field_front 1
+a = fdeg2rad get camera 0
+d = fma get camera 2 fcos fdeg2rad get camera 1 fma get camera 4 fsin a mul get camera 5 fcos a
+note It ends below the lower edge of the picture. That depends on how high the camera is.
+high = fma get camera 2 fsin fdeg2rad get camera 1 add 1.0f64 get camera 3
+front = sub d mul high get field_front 0
+side = mul high get field_front 1
+mid = sub mul get camera 4 fcos a mul get camera 5 fsin a
 note Its far edge is part of a circle, so that the horizon stays level when the camera goes round.
 sc_far_point 0.0f64 -1.003f64 0.0f64
 for k ulong 33
-a = fdeg2rad fma f64 k 6.25f64 -100.0f64
-sc_far_point mul 16.9f64 fsin a -1.003f64 mul -16.9f64 fcos a
+q = fdeg2rad fma f64 k 6.25f64 -100.0f64
+sc_far_point mul 16.9f64 fsin q -1.003f64 mul -16.9f64 fcos q
 end
-sc_far_point side -1.003f64 front
-sc_far_point neg side -1.003f64 front
+sc_far_point add mid side -1.003f64 front
+sc_far_point sub mid side -1.003f64 front
 for k ulong 34
 mk_tri 0 add k 2 add k 1
 end
@@ -460,7 +468,7 @@ dark = 0.62f64
 end
 if eq hour 3
 mood = 3
-dark = 0.48f64
+dark = 0.80f64
 end
 if and eq hour 4 gt sky 0
 which = 0
@@ -483,7 +491,7 @@ end
 if eq sky 5
 mood = 3
 which = 9
-dark = 0.48f64
+dark = 0.80f64
 end
 if ne light 0
 mood = light
@@ -563,12 +571,11 @@ ret true
 end
 
 fn sc_aim to bool
-note Turn the camera to the subjects and step back until all of them fit.
-put camera 0 16.0f64
+note Turn the camera to the subjects and stand as near as all that has to be seen allows.
+put camera 0 get side_turn 0
 put camera 1 11.0f64
 if eq get sc_env ENV_TIME 3
-note Seen from a little higher, the dark ground mirrors less of the app's lamps.
-put camera 1 18.0f64
+put camera 1 13.0f64
 end
 if ne get sc_cam 3 0.0f64
 put camera 0 get sc_cam 0
@@ -576,40 +583,31 @@ end
 if ne get sc_cam 4 0.0f64
 put camera 1 get sc_cam 1
 end
-if gt get sc_env ENV_LOOK_N 0
-if not sc_look_at
-ret false
-end
-end
+sc_fit
 g = get sc_whole 0
-mid = new f64 3 0.0f64
-for k ulong 3
-put mid k mul g mul 0.5f64 add get sc_whole add 1 k get sc_whole add 4 k
-end
-a = fdeg2rad get camera 0
-b = fdeg2rad get camera 1
-back = 1.2f64
-v = new f64 3 0.0f64
-for j ulong 8
-for k ulong 3
-q = add 1 k
-if ne and shr j k 1 0
-q = add 4 k
-end
-put v k sub mul g get sc_whole q get mid k
-end
-u = sub mul get v 0 fcos a mul get v 2 fsin a
-w = fma get v 0 fsin a mul get v 2 fcos a
-near = fma w fcos b mul get v 1 fsin b
-up = sub mul get v 1 fcos b mul w fsin b
-back = fmax back add near fmax div fabs u 0.65f64 div fabs up 0.350f64
-end
-put camera 2 fmax 1.35f64 div back get sc_cam 2
-put aim_far 0 div back get sc_cam 2
-put camera 3 sub get mid 1 1.0f64
-put camera 4 get mid 0
-put camera 5 get mid 2
+d = div mul g get fit_to 3 get sc_cam 2
+put camera 2 fmax 1.35f64 d
+put aim_far 0 d
+put camera 3 sub mul g get fit_to 1 1.0f64
+put camera 4 mul g get fit_to 0
+put camera 5 mul g get fit_to 2
 ret true
+end
+
+fn sc_what_counts to bool
+note The corners to keep: of everything, or of the thing that camera look= names.
+only = NO_SLOT
+if gt get sc_env ENV_LOOK_N 0
+only = sc_named get sc_env ENV_LOOK get sc_env ENV_LOOK_N
+if eq only NO_SLOT
+t = sc_bind get sc_env ENV_LOOK get sc_env ENV_LOOK_N get sc_env ENV_LINE
+if or sc_refused lt t 0.0f64
+ret not sc_refused
+end
+only = ulong t
+end
+end
+ret fit_gather only
 end
 
 fn sc_grow_for_close to bool
@@ -631,25 +629,6 @@ end
 ret true
 end
 
-fn sc_look_at to bool
-note camera look=NAME: only this thing decides what is seen.
-i = sc_named get sc_env ENV_LOOK get sc_env ENV_LOOK_N
-if eq i NO_SLOT
-t = sc_bind get sc_env ENV_LOOK get sc_env ENV_LOOK_N get sc_env ENV_LINE
-if or sc_refused lt t 0.0f64
-ret sc_refused
-end
-i = ulong t
-end
-sc_all_now 0.0f64
-for k ulong 3
-put sc_whole add 1 k 1000000.0f64
-put sc_whole add 4 k -1000000.0f64
-end
-r = sc_room_one i
-ret true
-end
-
 fn sc_reach_of_all to void
 note How far the subjects go from the middle, for the plate of a print.
 r = 0.0f64
@@ -661,6 +640,18 @@ end
 
 fn sc_build to bool
 note The whole project from the text in src_text. False with a sentence in told when it cannot be done.
+put side_turn 0 16.0f64
+if not sc_build_from
+ret false
+end
+if eq get side_turn 0 16.0f64
+ret true
+end
+note Another side is better. Looks and ways depend on where the viewer is, so all is made again for that side.
+ret sc_build_from
+end
+
+fn sc_build_from to bool
 if not sc_read
 ret false
 end
@@ -686,9 +677,18 @@ end
 if not sc_move_all
 ret false
 end
+if eq get side_turn 0 16.0f64
+if not sc_best_side
+sc_no 0 no_memory
+ret false
+end
+if ne get side_turn 0 16.0f64
+ret true
+end
+end
 sc_reach_of_all
-put field_front 0 0.72f64
-put field_front 1 0.40f64
+put field_front 0 1.15f64
+put field_front 1 2.20f64
 if not sc_aim
 ret false
 end

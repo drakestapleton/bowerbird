@@ -83,11 +83,11 @@ end
 guide net_addr 12 3
 end
 
-global thing_sizes f64 256
+global thing_sizes f64 1024
 
 fn measure_things to bool
 note Build each thing once to know its size, so that the list can say it.
-for row ulong sc_rows bound 128
+for row ulong sc_rows bound 4096
 z = sc_empty_project
 for k ulong 3
 put making_size k 1.0f64
@@ -124,7 +124,7 @@ ret true
 end
 
 fn guide_things to void
-for row ulong sc_rows bound 128
+for row ulong sc_rows bound 4096
 guide_text g_dash
 p = sc_column row TC_NAME
 guide sc_table p sub sc_column_end p p
@@ -162,7 +162,7 @@ guide_text g_glow
 guide_list sc_moves
 guide_text g_moves
 guide_text g_faces
-for row ulong sc_rows bound 128
+for row ulong sc_rows bound 4096
 if sc_is row KIND_FACE
 p = sc_column row TC_NAME
 guide sc_table p sub sc_column_end p p

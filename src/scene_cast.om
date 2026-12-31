@@ -1,0 +1,1020 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The cast: people, storybook animals that stand up, and animals on four legs. All of them have the same kind of face,
+note so scene_feel.om can make each of them feel, look, talk, sit and lie down.
+text w_ear_l "left ear"
+text w_ear_r "right ear"
+text w_inner_l "left inner ear"
+text w_inner_r "right inner ear"
+text w_muzzle "muzzle"
+text w_leg_a "front left leg"
+text w_leg_b "front right leg"
+text w_leg_c "back left leg"
+text w_leg_d "back right leg"
+text w_horns "horns"
+text w_wool "wool"
+text w_crown "crown"
+text w_helmet "helmet"
+text w_visor "visor"
+text w_beard "beard"
+text w_skirt "skirt"
+text w_spikes "spikes"
+note The head at hand: 0 height, 1 forward, 2 half width, 3 up, 4 down, 5 full, 6 depth to width. Eyes: 7 x, 8 y, 9 size, 10 brow y.
+note Muzzle: 11 half width, 12 y, 13 half height, 14 depth to width, 15 forward. 16 mouth y, 17 mouth half width, 18 nose size, 19 nose y.
+note 20 and 21 the neck: height and forward. 22 how far the eyes stand out. Heights of eyes, muzzle, mouth and nose count from the middle of the head.
+global cast f64 24
+note Inks: 0 skin, 1 light parts, 2 dark parts, 3 nose, 4 iris, 5 brow
+global cast_ink ulong 8
+note Four legs: 0 height of the hips, 1 half the distance between front and back, 2 thickness, 3 height of the back, 4 thickness of a leg, 5 half the distance between left and right
+global quad f64 8
+
+fn cast_scale s f64 to void
+note The whole thing is this much larger than it is drawn here.
+for k ulong 3
+put making_size k mul s get making_size k
+end
+end
+
+fn cast_inks skin ulong light ulong dark ulong nose ulong iris ulong brow ulong to void
+put cast_ink 0 skin
+if ne get making_it 0 NO_SLOT
+put cast_ink 0 get making_it 0
+end
+put cast_ink 1 light
+put cast_ink 2 dark
+put cast_ink 3 nose
+put cast_ink 4 iris
+put cast_ink 5 brow
+end
+
+fn cast_head y f64 ahead f64 wide f64 up f64 down f64 full f64 deep f64 to void
+put cast 0 y
+put cast 1 ahead
+put cast 2 wide
+put cast 3 up
+put cast 4 down
+put cast 5 full
+put cast 6 deep
+put cast 11 0.0f64
+put cast 18 0.0f64
+put cast 22 0.0f64
+end
+
+fn cast_eyes x f64 y f64 r f64 brow f64 to void
+put cast 7 x
+put cast 8 y
+put cast 9 r
+put cast 10 brow
+end
+
+fn cast_muzzle wide f64 y f64 high f64 deep f64 ahead f64 to void
+put cast 11 wide
+put cast 12 y
+put cast 13 high
+put cast 14 deep
+put cast 15 ahead
+end
+
+fn cast_mouth y f64 wide f64 nose f64 nose_y f64 to void
+put cast 16 y
+put cast 17 wide
+put cast 18 nose
+put cast 19 nose_y
+end
+
+fn cast_neck y f64 z f64 to void
+put cast 20 y
+put cast 21 z
+end
+
+fn cast_on_head to void
+note The piece at hand turns with the head.
+mk_hinge 0.0f64 get cast 20 get cast 21 RIG_HEAD 1.0f64
+end
+
+fn cast_head_form to void
+put face_ahead 0 get cast 1
+sc_form get cast 2 get cast 0 get cast 3 get cast 4 get cast 5 get cast 6
+end
+
+fn cast_skull flags ulong to void
+note The head itself. Its piece stays open, so that more of the same colour can be added.
+sc_piece w_head get cast_ink 0 0.12f64 flags
+cast_on_head
+cast_head_form
+mk_home 0.0f64 0.0f64 get cast 1
+sc_form_skin 48
+mk_home 0.0f64 0.0f64 0.0f64
+end
+
+fn cast_face glow f64 to void
+note Eyes, brows, muzzle, nose and mouth on the head at hand.
+y = get cast 0
+cast_head_form
+put face 0 get cast 7
+put face 1 add y get cast 8
+put face 2 get cast 9
+put face_ahead 0 add get cast 1 get cast 22
+sc_eye_whites 0xffffff glow
+for j ulong 2
+sc_star_eye j get cast_ink 4 get cast_ink 0
+sc_brow j get cast_ink 5 add y get cast 10 mul 0.52f64 get cast 9 mul 0.13f64 get cast 9
+end
+put face_ahead 0 get cast 1
+if gt get cast 11 0.0f64
+put face_ahead 0 add get cast 1 get cast 15
+sc_form get cast 11 add y get cast 12 get cast 13 get cast 13 0.0f64 get cast 14
+sc_piece w_muzzle get cast_ink 1 0.12f64 0
+cast_on_head
+mk_home 0.0f64 0.0f64 get face_ahead 0
+sc_form_skin 32
+mk_home 0.0f64 0.0f64 0.0f64
+end
+r = get cast 18
+if gt r 0.0f64
+v = add y get cast 19
+sc_piece w_nose_tip get cast_ink 3 0.45f64 0
+cast_on_head
+mk_home 0.0f64 v fma 0.35f64 r sc_face_z 0.0f64 v
+mk_ball r mul 0.72f64 r mul 0.72f64 r
+end
+w = get cast 17
+if gt w 0.0f64
+v = add y get cast 16
+sc_mouth RIG_SMILE w_smile 0x5a2422 v w mul 0.55f64 w mul 0.15f64 w
+sc_mouth RIG_FROWN w_frown 0x5a2422 v mul 0.85f64 w mul -0.48f64 w mul 0.15f64 w
+sc_open_mouth v mul 0.78f64 w mul 0.66f64 w
+end
+put face_ahead 0 0.0f64
+end
+
+fn cast_ear_shape s f64 x f64 y f64 z f64 lean f64 w f64 h f64 pointed ulong to void
+a = fdeg2rad lean
+if ne pointed 0
+mk_home mul s x y z
+mk_lean -8.0f64 0.0f64 neg mul s lean
+put pen_mood 4 0.45f64
+mk_ring 0.0f64 mul -0.12f64 h
+mk_ring w 0.0f64
+mk_ring mul w 0.60f64 mul h 0.55f64
+mk_ring mul w 0.14f64 mul h 0.96f64
+mk_ring 0.0f64 h
+mk_spin 16
+ret
+end
+mk_home mul s fma mul 0.5f64 h fsin a x fma mul 0.5f64 h fcos a y z
+mk_lean 0.0f64 0.0f64 neg mul s lean
+mk_ball w mul 0.56f64 h mul 0.42f64 w
+end
+
+fn cast_ears x f64 y f64 z f64 lean f64 w f64 h f64 pointed ulong inner ulong to void
+note Two ears that rise and hang with the mood.
+for j ulong 2
+s = sc_side_of j
+if eq j 0
+sc_piece w_ear_l get cast_ink 0 0.12f64 MAIN
+else
+sc_piece w_ear_r get cast_ink 0 0.12f64 MAIN
+end
+mk_hinge mul s x y z RIG_LEAF mul 0.35f64 s
+cast_ear_shape s x y z lean w h pointed
+if eq j 0
+sc_piece w_inner_l inner 0.12f64 0
+else
+sc_piece w_inner_r inner 0.12f64 0
+end
+mk_hinge mul s x y z RIG_LEAF mul 0.35f64 s
+cast_ear_shape s x fma 0.12f64 h y fma 0.24f64 w z lean mul 0.62f64 w mul 0.76f64 h pointed
+end
+end
+
+fn cast_beak y f64 r f64 reach_f f64 rgb ulong to void
+v = add get cast 0 y
+cast_head_form
+z = sc_face_z 0.0f64 v
+put face_ahead 0 0.0f64
+sc_piece w_beak rgb 0.3f64 0
+cast_on_head
+mk_home 0.0f64 v sub z mul 0.3f64 r
+mk_lean 98.0f64 0.0f64 0.0f64
+mk_ring 0.0f64 -0.01f64
+mk_ring r 0.0f64
+mk_ring mul 0.66f64 r mul 0.55f64 reach_f
+mk_ring 0.0f64 reach_f
+mk_spin 16
+end
+
+note ---- Standing up ----
+fn up_body wide f64 belly bool to void
+note A small round body with arms and legs, as Pip has it.
+sc_piece w_body get cast_ink 0 0.12f64 MAIN
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+sc_form wide 0.180f64 0.195f64 0.108f64 0.05f64 0.92f64
+sc_form_skin 40
+if belly
+sc_piece w_belly get cast_ink 1 0.10f64 TRIM
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+sc_patch 0.195f64 mul 0.62f64 wide 0.090f64 0.006f64
+end
+end
+
+fn up_limbs wide f64 hand ulong shoe ulong arm f64 to void
+for j ulong 2
+sc_star_arm j get cast_ink 0 hand sub wide 0.050f64 0.282f64 0.0f64 arm 0.030f64
+sc_star_leg j get cast_ink 0 shoe 0.066f64 0.120f64 0.040f64
+end
+end
+
+fn up_mask y f64 w f64 h f64 to void
+cast_head_form
+sc_piece w_mask get cast_ink 1 0.10f64 0
+cast_on_head
+sc_patch add get cast 0 y w h 0.006f64
+end
+
+fn up_tail rgb ulong flags ulong to void
+sc_piece w_tail rgb 0.1f64 flags
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+end
+
+fn up_usual to void
+note The measures that most of them share.
+sc_colours_of TRIM MAIN TRIM MAIN
+cast_head 0.455f64 0.0f64 0.215f64 0.205f64 0.155f64 0.10f64 0.90f64
+cast_neck 0.335f64 0.0f64
+cast_eyes 0.080f64 0.040f64 0.056f64 0.130f64
+end
+
+fn thing_rabbit to void
+cast_scale 0.80f64
+cast_inks 0xd8bfa4 0xfff6ea 0xb99878 0xe58a93 0x2a1712 0x8a6a4e
+up_usual
+up_body 0.140f64 true
+up_tail 0xffffff 0
+mk_home 0.0f64 0.150f64 -0.145f64
+mk_lump 0.056f64 0.054f64 0.050f64 0.05f64 60.0f64
+cast_skull MAIN
+cast_muzzle 0.082f64 -0.052f64 0.050f64 0.70f64 0.150f64
+cast_mouth -0.070f64 0.030f64 0.020f64 -0.026f64
+cast_face 0.06f64
+cast_ears 0.070f64 0.625f64 -0.01f64 9.0f64 0.050f64 0.300f64 0 0xf3b9b5
+up_limbs 0.140f64 0xfff6ea 0xfff6ea 0.150f64
+end
+
+fn thing_bear to void
+cast_scale 1.15f64
+cast_inks 0x8f5c36 0xe8c79c 0x5f3b22 0x2c1c16 0x20130e 0x4f301c
+up_usual
+up_body 0.172f64 true
+up_tail 0x8f5c36 MAIN
+mk_home 0.0f64 0.150f64 -0.165f64
+mk_ball 0.036f64 0.036f64 0.036f64
+cast_skull MAIN
+cast_muzzle 0.092f64 -0.060f64 0.058f64 0.95f64 0.140f64
+cast_mouth -0.086f64 0.034f64 0.026f64 -0.028f64
+cast_eyes 0.078f64 0.046f64 0.047f64 0.120f64
+cast_face 0.06f64
+cast_ears 0.150f64 0.580f64 -0.01f64 38.0f64 0.066f64 0.100f64 0 0xd9a877
+up_limbs 0.172f64 0x7a4c2c 0x7a4c2c 0.160f64
+end
+
+fn thing_mouse to void
+cast_scale 0.58f64
+cast_inks 0xa9a5ad 0xf2e6e2 0x7d7982 0xe57f8a 0x1d1518 0x66626b
+up_usual
+up_body 0.136f64 true
+up_tail 0xe9a3a3 0
+mk_rod 0.0f64 0.115f64 -0.11f64 0.05f64 0.07f64 -0.23f64 0.017f64 0.014f64
+mk_rod 0.05f64 0.07f64 -0.23f64 0.17f64 0.10f64 -0.30f64 0.014f64 0.012f64
+mk_rod 0.17f64 0.10f64 -0.30f64 0.22f64 0.22f64 -0.30f64 0.012f64 0.007f64
+cast_skull MAIN
+cast_muzzle 0.066f64 -0.054f64 0.046f64 1.35f64 0.150f64
+cast_mouth -0.074f64 0.022f64 0.021f64 -0.036f64
+cast_face 0.06f64
+cast_ears 0.150f64 0.555f64 -0.01f64 48.0f64 0.108f64 0.190f64 0 0xf0aeb0
+up_limbs 0.136f64 0xf0b8b4 0xf0b8b4 0.150f64
+end
+
+fn thing_monkey to void
+cast_scale 0.95f64
+cast_inks 0x7a4a2b 0xf0cfa2 0x5a3620 0x4a2c1c 0x1f120d 0x4a2c1a
+up_usual
+up_body 0.140f64 true
+up_tail 0x7a4a2b MAIN
+mk_rod 0.0f64 0.115f64 -0.11f64 0.0f64 0.07f64 -0.25f64 0.021f64 0.020f64
+mk_rod 0.0f64 0.07f64 -0.25f64 0.03f64 0.19f64 -0.34f64 0.020f64 0.019f64
+mk_rod 0.03f64 0.19f64 -0.34f64 0.06f64 0.33f64 -0.28f64 0.019f64 0.017f64
+mk_rod 0.06f64 0.33f64 -0.28f64 0.06f64 0.33f64 -0.20f64 0.017f64 0.015f64
+cast_skull MAIN
+up_mask 0.030f64 0.152f64 0.090f64
+cast_muzzle 0.098f64 -0.066f64 0.060f64 0.80f64 0.135f64
+cast_mouth -0.076f64 0.044f64 0.014f64 -0.036f64
+cast_eyes 0.066f64 0.042f64 0.046f64 0.108f64
+cast_face 0.06f64
+cast_ears 0.200f64 0.435f64 -0.01f64 78.0f64 0.062f64 0.080f64 0 0xf0cfa2
+up_limbs 0.140f64 0xf0cfa2 0xf0cfa2 0.200f64
+end
+
+fn thing_frog to void
+cast_scale 0.66f64
+cast_inks 0x6bb043 0xe6f0b8 0x4b8a2c 0x3c6e22 0x14200e 0x3f7424
+up_usual
+cast_head 0.430f64 0.0f64 0.225f64 0.150f64 0.135f64 0.18f64 0.88f64
+up_body 0.158f64 true
+cast_skull MAIN
+for j ulong 2
+mk_home mul sc_side_of j 0.112f64 0.560f64 0.055f64
+mk_ball 0.082f64 0.080f64 0.076f64
+end
+cast_eyes 0.112f64 0.134f64 0.058f64 0.205f64
+put cast 22 0.120f64
+cast_mouth -0.042f64 0.086f64 0.0f64 0.0f64
+cast_face 0.06f64
+up_limbs 0.158f64 0x5a9a36 0x5a9a36 0.150f64
+end
+
+fn thing_penguin to void
+cast_scale 0.84f64
+cast_inks 0x2d3a4b 0xffffff 0x1d2733 0xf09a2a 0x141a22 0x8ea0b4
+up_usual
+up_body 0.166f64 true
+cast_skull MAIN
+up_mask -0.010f64 0.165f64 0.122f64
+cast_mouth -0.098f64 0.036f64 0.0f64 0.0f64
+cast_eyes 0.068f64 0.034f64 0.044f64 0.108f64
+cast_face 0.06f64
+cast_beak -0.034f64 0.036f64 0.090f64 0xf09a2a
+up_limbs 0.166f64 0x2d3a4b 0xf09a2a 0.150f64
+end
+
+fn thing_owl to void
+cast_scale 0.74f64
+cast_inks 0x8c6a47 0xf0deb8 0x5e4429 0xe0a030 0x1c140c 0x5e4429
+up_usual
+up_body 0.168f64 true
+cast_skull MAIN
+up_mask 0.012f64 0.182f64 0.115f64
+cast_mouth -0.104f64 0.026f64 0.0f64 0.0f64
+cast_eyes 0.086f64 0.030f64 0.070f64 0.132f64
+cast_face 0.10f64
+cast_beak -0.034f64 0.026f64 0.062f64 0xe8a331
+cast_ears 0.130f64 0.600f64 0.0f64 24.0f64 0.046f64 0.120f64 1 0x5e4429
+up_limbs 0.168f64 0x5e4429 0xe8a331 0.170f64
+end
+
+fn thing_dinosaur to void
+cast_scale 1.75f64
+cast_inks 0x5f9e4a 0xe3ecb4 0x3f7a35 0x2f5a28 0x16200f 0x35662c
+up_usual
+sc_reptile
+cast_skull MAIN
+cast_muzzle 0.128f64 -0.058f64 0.068f64 0.95f64 0.140f64
+put cast_ink 1 get cast_ink 0
+cast_mouth -0.078f64 0.070f64 0.0f64 0.0f64
+cast_eyes 0.092f64 0.072f64 0.046f64 0.138f64
+cast_face 0.06f64
+up_limbs 0.166f64 0x5f9e4a 0x4c8a3c 0.115f64
+end
+
+fn sc_reptile to void
+note Body, tail and a row of spikes from the head to the end of the tail.
+up_body 0.166f64 true
+up_tail get cast_ink 0 MAIN
+mk_rod 0.0f64 0.150f64 -0.09f64 0.0f64 0.105f64 -0.26f64 0.092f64 0.066f64
+mk_rod 0.0f64 0.105f64 -0.26f64 0.03f64 0.070f64 -0.42f64 0.066f64 0.038f64
+mk_rod 0.03f64 0.070f64 -0.42f64 0.07f64 0.080f64 -0.56f64 0.038f64 0.012f64
+sc_piece w_spikes get cast_ink 2 0.12f64 TRIM
+mk_hinge 0.0f64 0.12f64 0.0f64 RIG_BODY 1.0f64
+for k ulong 5
+t = f64 k
+mk_home 0.0f64 fma t -0.055f64 0.315f64 fma t -0.088f64 -0.130f64
+mk_lean fma t -6.0f64 -48.0f64 0.0f64 0.0f64
+put pen_mood 4 0.45f64
+mk_ring 0.0f64 -0.03f64
+mk_ring fma t -0.004f64 0.036f64 0.0f64
+mk_ring 0.0f64 fma t -0.008f64 0.078f64
+mk_spin 12
+end
+sc_piece w_crown get cast_ink 2 0.12f64 TRIM
+cast_on_head
+for k ulong 3
+t = f64 k
+mk_home 0.0f64 fma t -0.066f64 0.655f64 fma t -0.066f64 -0.045f64
+mk_lean fma t -30.0f64 -14.0f64 0.0f64 0.0f64
+put pen_mood 4 0.45f64
+mk_ring 0.0f64 -0.03f64
+mk_ring 0.038f64 0.0f64
+mk_ring 0.0f64 0.082f64
+mk_spin 12
+end
+end
+
+fn thing_dragon to void
+cast_scale 1.75f64
+cast_inks 0xb93a35 0xf4d28a 0xe59a2f 0x6e1f1c 0x1f0e0c 0x7a2522
+up_usual
+sc_reptile
+for j ulong 2
+s = sc_side_of j
+if eq j 0
+sc_piece w_left_wing 0xe59a2f 0.12f64 or TRIM FLAT
+else
+sc_piece w_right_wing 0xe59a2f 0.12f64 or TRIM FLAT
+end
+mk_hinge mul s 0.06f64 0.300f64 -0.13f64 RIG_BODY 1.0f64
+mk_home mul s 0.05f64 0.300f64 -0.150f64
+mk_lean 0.0f64 mul s 18.0f64 0.0f64
+mk_spot 0.0f64 0.0f64
+mk_spot mul s 0.16f64 0.24f64
+mk_spot mul s 0.46f64 0.27f64
+mk_spot mul s 0.36f64 0.13f64
+mk_spot mul s 0.33f64 0.02f64
+mk_spot mul s 0.22f64 0.03f64
+mk_spot mul s 0.16f64 -0.08f64
+mk_cut 0.020f64 0.005f64
+end
+cast_skull MAIN
+cast_muzzle 0.112f64 -0.058f64 0.062f64 1.10f64 0.145f64
+put cast_ink 1 get cast_ink 0
+cast_mouth -0.076f64 0.060f64 0.0f64 0.0f64
+cast_eyes 0.088f64 0.066f64 0.046f64 0.134f64
+cast_face 0.06f64
+sc_piece w_horns 0xf4e3bd 0.3f64 0
+cast_on_head
+for j ulong 2
+s = sc_side_of j
+mk_rod mul s 0.10f64 0.620f64 -0.03f64 mul s 0.16f64 0.720f64 -0.09f64 0.028f64 0.018f64
+mk_rod mul s 0.16f64 0.720f64 -0.09f64 mul s 0.17f64 0.790f64 -0.11f64 0.018f64 0.005f64
+end
+up_limbs 0.166f64 0xb93a35 0x9e2f2b 0.130f64
+end
+
+fn thing_ghost to void
+note It floats: a sheet with a face and two short arms.
+cast_inks 0xf6f8fc 0xffffff 0xd5dbe6 0xf6f8fc 0x20242c 0xaab2c0
+sc_colours_of MAIN MAIN MAIN MAIN
+cast_head 0.440f64 0.020f64 0.196f64 0.190f64 0.180f64 0.20f64 0.92f64
+cast_neck 0.300f64 0.0f64
+sc_piece w_body 0xf6f8fc 0.12f64 MAIN
+mk_hinge 0.0f64 0.10f64 0.0f64 RIG_BODY 1.0f64
+start = get pen_n 0
+for k ulong 12
+t = div f64 k 11.0f64
+mk_ring fma 0.095f64 mul sub 1.0f64 t sub 1.0f64 t 0.160f64 fma 0.36f64 t 0.06f64
+end
+mk_ring 0.0f64 0.46f64
+mk_spin 60
+for j ulong 60
+a = mul TAU div f64 j 60.0f64
+q = add mul 3 add start j 1
+put pen_v q fma 0.030f64 fsin mul 7.0f64 a get pen_v q
+end
+cast_skull MAIN
+cast_eyes 0.074f64 0.036f64 0.044f64 0.108f64
+cast_mouth -0.060f64 0.034f64 0.0f64 0.0f64
+cast_face 0.06f64
+for j ulong 2
+sc_star_arm j 0xf6f8fc 0xf6f8fc 0.150f64 0.300f64 0.02f64 0.120f64 0.034f64
+end
+end
+
+note ---- On four legs ----
+fn quad_set hip f64 half f64 thick f64 back_y f64 leg f64 side f64 to void
+put quad 0 hip
+put quad 1 half
+put quad 2 thick
+put quad 3 back_y
+put quad 4 leg
+put quad 5 side
+end
+
+fn quad_on_body to void
+note The piece at hand goes with the body. Its number says how far the body leans back in sitting.
+h = get quad 0
+l = get quad 1
+mk_hinge 0.0f64 h neg l RIG_BODY fmin 44.0f64 frad2deg fatan2 mul 0.55f64 h mul 2.0f64 l
+end
+
+fn quad_body to void
+note The body and the neck. The piece stays open.
+l = get quad 1
+r = get quad 2
+y = get quad 3
+sc_piece w_body get cast_ink 0 0.12f64 MAIN
+quad_on_body
+mk_slice neg fma 1.0f64 l mul 0.80f64 r y 0.0f64 0.0f64
+mk_slice neg fma 1.0f64 l mul 0.62f64 r y mul 0.62f64 r mul 0.64f64 r
+mk_slice neg mul 0.72f64 l y mul 1.0f64 r mul 1.04f64 r
+mk_slice 0.0f64 sub y mul 0.05f64 r mul 0.98f64 r mul 0.98f64 r
+mk_slice mul 0.72f64 l y mul 1.0f64 r mul 1.06f64 r
+mk_slice fma 1.0f64 l mul 0.50f64 r fma 0.10f64 r y mul 0.66f64 r mul 0.72f64 r
+mk_slice fma 1.0f64 l mul 0.68f64 r fma 0.12f64 r y 0.0f64 0.0f64
+mk_soft
+mk_body 28 1.0f64
+mk_home 0.0f64 0.0f64 0.0f64
+end
+
+fn quad_neck low_r f64 top_r f64 to void
+note From the shoulders into the head. It belongs to the head, and starts well inside the body.
+mk_rod 0.0f64 fma 0.15f64 get quad 2 get quad 3 sub get quad 1 mul 0.10f64 get quad 2 0.0f64 sub get cast 0 mul 0.25f64 get cast 4 sub get cast 1 mul 0.20f64 get cast 2 low_r top_r
+end
+
+fn quad_legs rgb ulong hoof ulong to void
+note Four legs. Those across from each other step together. The number is the step, and it is doubled for the front.
+h = get quad 0
+l = get quad 1
+r = get quad 4
+for k ulong 4
+s = sc_side_of rem k 2
+z = l
+how = 1.0f64
+if eq k 0
+sc_piece w_leg_a rgb 0.12f64 MAIN
+end
+if eq k 1
+sc_piece w_leg_b rgb 0.12f64 MAIN
+how = -1.0f64
+end
+if eq k 2
+sc_piece w_leg_c rgb 0.12f64 MAIN
+how = -1.0f64
+end
+if eq k 3
+sc_piece w_leg_d rgb 0.12f64 MAIN
+end
+if ge k 2
+z = neg l
+end
+x = mul s get quad 5
+mk_hinge x h z RIG_LEG how
+mk_rod x mul 0.9f64 r z x fma 0.6f64 r h z mul 0.86f64 r mul 1.35f64 r
+if eq hoof 0
+mk_home x 0.0f64 fma 0.38f64 r z
+mk_dome mul 1.18f64 r mul 1.05f64 r mul 1.55f64 r
+else
+mk_taper mul 1.12f64 r mul 0.95f64 r 0.0f64 mul 1.3f64 r 16
+end
+end
+end
+
+fn quad_tail rgb ulong flags ulong much f64 to void
+sc_piece w_tail rgb 0.1f64 flags
+mk_hinge 0.0f64 fma 0.35f64 get quad 2 get quad 3 neg fma 1.0f64 get quad 1 mul 0.55f64 get quad 2 RIG_TAIL much
+end
+
+fn quad_chest rgb ulong to void
+r = get quad 2
+sc_piece w_belly rgb 0.12f64 TRIM
+quad_on_body
+mk_home 0.0f64 sub get quad 3 mul 0.12f64 r fma 1.0f64 get quad 1 mul 0.28f64 r
+mk_ball mul 0.72f64 r mul 0.82f64 r mul 0.50f64 r
+end
+
+fn thing_cat to void
+cast_inks 0xe0903e 0xfff1dc 0xb86a26 0xd9777a 0x1c2415 0x9c5a20
+sc_colours_of TRIM MAIN TRIM MAIN
+quad_set 0.170f64 0.110f64 0.072f64 0.215f64 0.026f64 0.040f64
+cast_head 0.365f64 0.165f64 0.122f64 0.104f64 0.090f64 0.08f64 0.86f64
+cast_neck 0.255f64 0.115f64
+quad_body
+quad_chest 0xfff1dc
+cast_skull MAIN
+quad_neck 0.056f64 0.060f64
+cast_eyes 0.050f64 0.018f64 0.035f64 0.076f64
+cast_muzzle 0.046f64 -0.036f64 0.030f64 0.85f64 0.082f64
+cast_mouth -0.046f64 0.020f64 0.012f64 -0.020f64
+cast_face 0.06f64
+cast_ears 0.066f64 0.440f64 0.160f64 16.0f64 0.042f64 0.092f64 1 0xf2b9a6
+quad_legs 0xe0903e 0
+quad_tail 0xe0903e MAIN 1.4f64
+mk_rod 0.0f64 0.235f64 -0.14f64 0.0f64 0.265f64 -0.23f64 0.024f64 0.022f64
+mk_rod 0.0f64 0.265f64 -0.23f64 0.0f64 0.36f64 -0.28f64 0.022f64 0.020f64
+mk_rod 0.0f64 0.36f64 -0.28f64 0.0f64 0.45f64 -0.25f64 0.020f64 0.016f64
+end
+
+fn thing_dog to void
+cast_inks 0xb9793f 0xf6e4c4 0x74451f 0x241a16 0x1d120c 0x6a3e1c
+sc_colours_of TRIM MAIN TRIM MAIN
+quad_set 0.205f64 0.135f64 0.082f64 0.258f64 0.031f64 0.050f64
+cast_head 0.445f64 0.200f64 0.122f64 0.110f64 0.098f64 0.08f64 0.90f64
+cast_neck 0.320f64 0.140f64
+quad_body
+quad_chest 0xf6e4c4
+cast_skull MAIN
+quad_neck 0.064f64 0.062f64
+cast_eyes 0.048f64 0.024f64 0.031f64 0.076f64
+cast_muzzle 0.058f64 -0.038f64 0.040f64 1.30f64 0.092f64
+cast_mouth -0.055f64 0.028f64 0.018f64 -0.014f64
+cast_face 0.06f64
+quad_ears 0x74451f 0.104f64 0.505f64 0.034f64 0.118f64
+sc_piece w_collar 0xd23b32 0.35f64 TRIM
+cast_on_head
+mk_home 0.0f64 0.352f64 0.160f64
+mk_lean 26.0f64 0.0f64 0.0f64
+mk_hoop 0.066f64 0.013f64
+quad_legs 0xb9793f 0
+quad_tail 0xb9793f MAIN 2.2f64
+mk_rod 0.0f64 0.290f64 -0.17f64 0.0f64 0.35f64 -0.25f64 0.025f64 0.021f64
+mk_rod 0.0f64 0.35f64 -0.25f64 0.0f64 0.44f64 -0.275f64 0.021f64 0.012f64
+end
+
+fn quad_ears rgb ulong x f64 y f64 w f64 h f64 to void
+note Ears that hang at the sides of the head.
+for j ulong 2
+s = sc_side_of j
+if eq j 0
+sc_piece w_ear_l rgb 0.12f64 0
+else
+sc_piece w_ear_r rgb 0.12f64 0
+end
+z = sub get cast 1 0.01f64
+mk_hinge mul s x y z RIG_LEAF mul 0.8f64 s
+mk_home mul s add x mul 0.45f64 w fma -0.46f64 h y z
+mk_lean 0.0f64 0.0f64 mul s 12.0f64
+mk_ball mul 0.42f64 w mul 0.55f64 h w
+end
+end
+
+fn thing_fox to void
+cast_inks 0xe07a2c 0xfff4e4 0x3a2620 0x241a18 0x1d120c 0x8a4417
+sc_colours_of TRIM MAIN TRIM MAIN
+quad_set 0.190f64 0.128f64 0.070f64 0.236f64 0.025f64 0.042f64
+cast_head 0.395f64 0.195f64 0.118f64 0.098f64 0.090f64 0.10f64 0.90f64
+cast_neck 0.290f64 0.135f64
+quad_body
+quad_chest 0xfff4e4
+cast_skull MAIN
+quad_neck 0.056f64 0.056f64
+cast_eyes 0.050f64 0.020f64 0.030f64 0.072f64
+cast_muzzle 0.044f64 -0.036f64 0.032f64 1.95f64 0.090f64
+cast_mouth -0.050f64 0.022f64 0.016f64 -0.022f64
+cast_face 0.06f64
+cast_ears 0.066f64 0.462f64 0.180f64 15.0f64 0.046f64 0.115f64 1 0x3a2620
+quad_legs 0xe07a2c 0
+quad_tail 0xe07a2c MAIN 1.2f64
+mk_home 0.0f64 0.255f64 -0.290f64
+mk_lean 66.0f64 0.0f64 0.0f64
+mk_ball 0.062f64 0.150f64 0.062f64
+sc_piece w_edges 0xfff4e4 0.1f64 0
+mk_hinge 0.0f64 fma 0.35f64 get quad 2 get quad 3 neg fma 1.0f64 get quad 1 mul 0.55f64 get quad 2 RIG_TAIL 1.2f64
+mk_home 0.0f64 0.215f64 -0.385f64
+mk_lean 66.0f64 0.0f64 0.0f64
+mk_ball 0.046f64 0.062f64 0.046f64
+end
+
+fn quad_horse mane ulong to void
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.430f64 0.270f64 0.138f64 0.490f64 0.042f64 0.072f64
+cast_head 0.780f64 0.450f64 0.122f64 0.116f64 0.120f64 0.10f64 0.95f64
+cast_neck 0.560f64 0.250f64
+quad_body
+cast_skull MAIN
+quad_neck 0.105f64 0.076f64
+cast_eyes 0.064f64 0.030f64 0.034f64 0.088f64
+cast_muzzle 0.074f64 -0.064f64 0.064f64 1.75f64 0.140f64
+cast_mouth -0.090f64 0.030f64 0.0f64 0.0f64
+cast_face 0.06f64
+cast_ears 0.056f64 0.880f64 0.420f64 10.0f64 0.030f64 0.088f64 1 0xe8b9a4
+sc_piece w_mane mane 0.08f64 TRIM
+cast_on_head
+for j ulong 8
+t = div f64 j 7.0f64
+mk_home 0.0f64 fma t 0.30f64 0.610f64 fma t 0.220f64 0.130f64
+mk_lean 52.0f64 0.0f64 0.0f64
+mk_ball 0.030f64 0.078f64 0.056f64
+end
+mk_home 0.0f64 0.902f64 0.490f64
+mk_ball 0.034f64 0.034f64 0.056f64
+quad_legs get cast_ink 0 1
+quad_tail mane TRIM 0.8f64
+mk_rod 0.0f64 0.54f64 -0.35f64 0.0f64 0.46f64 -0.44f64 0.026f64 0.040f64
+mk_rod 0.0f64 0.46f64 -0.44f64 0.0f64 0.23f64 -0.47f64 0.040f64 0.014f64
+end
+
+fn thing_horse to void
+cast_inks 0x9a5b32 0xd9b08c 0x3b2416 0x2a1a12 0x1a100b 0x5a3219
+quad_horse 0x3b2416
+end
+
+fn thing_unicorn to void
+cast_inks 0xfbf8f6 0xffe6ea 0xe59ac0 0xd98aa0 0x3a2a5a 0xb9a6c4
+quad_horse 0xe58fc2
+sc_piece w_horns 0xf0c04a 0.6f64 0
+cast_on_head
+mk_home 0.0f64 0.888f64 0.520f64
+mk_lean 24.0f64 0.0f64 0.0f64
+mk_ring 0.0f64 -0.02f64
+mk_ring 0.026f64 0.0f64
+mk_ring 0.0f64 0.23f64
+mk_spin 14
+end
+
+fn quad_spots rgb ulong count ulong size f64 to void
+note Flat patches on the body.
+r = get quad 2
+l = get quad 1
+sc_piece w_spots rgb 0.12f64 TRIM
+quad_on_body
+for j ulong count
+a = mul TAU fma f64 j 0.381966f64 0.1f64
+t = sub mul 2.0f64 div fma 1.0f64 f64 j 0.5f64 f64 count 1.0f64
+mk_home mul mul 0.86f64 r fsin a fma mul 0.90f64 r fcos a get quad 3 mul mul 0.86f64 l t
+mk_lean 0.0f64 0.0f64 neg frad2deg a
+mk_ball mul size r mul 0.20f64 r mul mul 0.9f64 size r
+end
+end
+
+fn thing_cow to void
+cast_inks 0xf7f3ec 0xf0b7ab 0x3a2c26 0xd98f86 0x1a120e 0x6a5a50
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.340f64 0.230f64 0.165f64 0.440f64 0.044f64 0.095f64
+cast_head 0.655f64 0.360f64 0.132f64 0.120f64 0.120f64 0.10f64 0.92f64
+cast_neck 0.500f64 0.240f64
+quad_body
+quad_spots 0x3a2c26 9 0.62f64
+cast_skull MAIN
+quad_neck 0.110f64 0.090f64
+cast_eyes 0.066f64 0.038f64 0.034f64 0.094f64
+cast_muzzle 0.090f64 -0.062f64 0.062f64 1.0f64 0.110f64
+cast_mouth -0.092f64 0.036f64 0.0f64 0.0f64
+cast_face 0.06f64
+quad_ears 0x3a2c26 0.120f64 0.735f64 0.044f64 0.110f64
+sc_piece w_horns 0xe9d9b8 0.3f64 0
+cast_on_head
+for j ulong 2
+s = sc_side_of j
+mk_rod mul s 0.075f64 0.750f64 0.34f64 mul s 0.135f64 0.795f64 0.34f64 0.022f64 0.016f64
+mk_rod mul s 0.135f64 0.795f64 0.34f64 mul s 0.145f64 0.855f64 0.35f64 0.016f64 0.006f64
+end
+quad_legs 0xf7f3ec 1
+quad_tail 0xf7f3ec MAIN 1.0f64
+mk_rod 0.0f64 0.50f64 -0.31f64 0.0f64 0.44f64 -0.38f64 0.018f64 0.014f64
+mk_rod 0.0f64 0.44f64 -0.38f64 0.0f64 0.24f64 -0.39f64 0.014f64 0.012f64
+mk_home 0.0f64 0.215f64 -0.39f64
+mk_ball 0.026f64 0.046f64 0.026f64
+end
+
+fn thing_sheep to void
+cast_inks 0x4a403c 0x5f534e 0x2f2825 0x2a2220 0x17110f 0x2f2825
+note colour= is the wool. The face stays dark.
+put cast_ink 0 0x4a403c
+sc_colours_of 0 0 0 0
+quad_set 0.190f64 0.140f64 0.125f64 0.290f64 0.026f64 0.062f64
+cast_head 0.425f64 0.255f64 0.098f64 0.092f64 0.100f64 0.08f64 0.92f64
+cast_neck 0.340f64 0.180f64
+quad_body
+sc_piece w_wool 0xf8f4ea 0.05f64 MAIN
+quad_on_body
+for j ulong 34
+a = mul TAU mul f64 j 0.381966f64
+t = sub mul 2.0f64 div fma 1.0f64 f64 j 0.5f64 34.0f64 1.0f64
+u = fsqrt sub 1.0f64 mul mul 0.86f64 t t
+mk_home mul mul 0.115f64 u fsin a fma mul 0.110f64 u fcos a 0.300f64 mul 0.170f64 t
+mk_ball 0.062f64 0.062f64 0.062f64
+end
+mk_home 0.0f64 0.300f64 0.0f64
+mk_ball 0.140f64 0.130f64 0.190f64
+cast_skull 0
+quad_neck 0.060f64 0.050f64
+cast_eyes 0.050f64 0.022f64 0.030f64 0.072f64
+cast_muzzle 0.056f64 -0.048f64 0.044f64 1.05f64 0.080f64
+cast_mouth -0.064f64 0.024f64 0.012f64 -0.026f64
+cast_face 0.06f64
+quad_ears 0x4a403c 0.090f64 0.475f64 0.030f64 0.092f64
+sc_piece w_hair 0xf8f4ea 0.05f64 MAIN
+cast_on_head
+for j ulong 7
+a = mul TAU div f64 j 6.0f64
+u = 0.052f64
+if eq j 6
+u = 0.0f64
+end
+mk_home mul u fsin a 0.515f64 fma u fcos a 0.235f64
+mk_ball 0.044f64 0.036f64 0.044f64
+end
+quad_legs 0x4a403c 1
+end
+
+fn thing_pig to void
+cast_inks 0xf2a7a5 0xf7bdb8 0xd9807f 0xd9807f 0x22140f 0xb96a6a
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.140f64 0.140f64 0.130f64 0.225f64 0.034f64 0.072f64
+cast_head 0.320f64 0.240f64 0.135f64 0.118f64 0.112f64 0.10f64 0.86f64
+cast_neck 0.260f64 0.150f64
+quad_body
+cast_skull MAIN
+quad_neck 0.095f64 0.090f64
+cast_eyes 0.058f64 0.034f64 0.031f64 0.084f64
+cast_muzzle 0.056f64 -0.018f64 0.044f64 0.85f64 0.115f64
+cast_mouth -0.016f64 0.0f64 0.0f64 0.0f64
+cast_face 0.06f64
+sc_piece w_nose_tip 0xd9807f 0.3f64 0
+cast_on_head
+for j ulong 2
+mk_home mul sc_side_of j 0.018f64 0.304f64 0.401f64
+mk_ball 0.009f64 0.014f64 0.008f64
+end
+cast_head_form
+sc_mouth RIG_SMILE w_smile 0x7a3434 0.238f64 0.036f64 0.022f64 0.0055f64
+sc_mouth RIG_FROWN w_frown 0x7a3434 0.236f64 0.030f64 -0.018f64 0.0055f64
+sc_open_mouth 0.238f64 0.028f64 0.022f64
+put face_ahead 0 0.0f64
+cast_ears 0.078f64 0.412f64 0.235f64 24.0f64 0.044f64 0.078f64 1 0xe58f8f
+quad_legs 0xf2a7a5 1
+quad_tail 0xf2a7a5 MAIN 1.6f64
+mk_home 0.0f64 0.275f64 -0.235f64
+mk_lean 0.0f64 90.0f64 90.0f64
+mk_hoop 0.022f64 0.009f64
+end
+
+fn thing_elephant to void
+cast_inks 0x9aa3ad 0xb4bcc5 0x7c858f 0x7c858f 0x1b1f26 0x6b747e
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.300f64 0.200f64 0.225f64 0.460f64 0.072f64 0.125f64
+cast_head 0.690f64 0.330f64 0.205f64 0.180f64 0.170f64 0.10f64 0.86f64
+cast_neck 0.560f64 0.210f64
+quad_body
+cast_skull MAIN
+quad_neck 0.150f64 0.130f64
+cast_eyes 0.092f64 0.030f64 0.040f64 0.094f64
+cast_mouth -0.120f64 0.062f64 0.0f64 0.0f64
+cast_face 0.06f64
+sc_piece w_trunk 0x9aa3ad 0.12f64 MAIN
+cast_on_head
+mk_rod 0.0f64 0.670f64 0.48f64 0.0f64 0.560f64 0.60f64 0.062f64 0.054f64
+mk_rod 0.0f64 0.560f64 0.60f64 0.02f64 0.400f64 0.63f64 0.054f64 0.044f64
+mk_rod 0.02f64 0.400f64 0.63f64 0.03f64 0.300f64 0.70f64 0.044f64 0.036f64
+mk_rod 0.03f64 0.300f64 0.70f64 0.03f64 0.330f64 0.79f64 0.036f64 0.030f64
+for j ulong 2
+s = sc_side_of j
+if eq j 0
+sc_piece w_ear_l 0x9aa3ad 0.12f64 MAIN
+else
+sc_piece w_ear_r 0x9aa3ad 0.12f64 MAIN
+end
+mk_hinge mul s 0.17f64 0.72f64 0.28f64 RIG_LEAF mul 0.5f64 s
+mk_home mul s 0.325f64 0.680f64 0.250f64
+mk_lean 0.0f64 mul s 18.0f64 mul s 8.0f64
+mk_ball 0.175f64 0.205f64 0.026f64
+if eq j 0
+sc_piece w_inner_l 0xe7b4ae 0.12f64 TRIM
+else
+sc_piece w_inner_r 0xe7b4ae 0.12f64 TRIM
+end
+mk_hinge mul s 0.17f64 0.72f64 0.28f64 RIG_LEAF mul 0.5f64 s
+mk_home mul s 0.322f64 0.675f64 0.266f64
+mk_lean 0.0f64 mul s 18.0f64 mul s 8.0f64
+mk_ball 0.130f64 0.155f64 0.020f64
+end
+quad_legs 0x9aa3ad 1
+quad_tail 0x9aa3ad MAIN 1.0f64
+mk_rod 0.0f64 0.52f64 -0.36f64 0.0f64 0.34f64 -0.42f64 0.020f64 0.012f64
+mk_home 0.0f64 0.315f64 -0.425f64
+mk_ball 0.020f64 0.036f64 0.020f64
+end
+
+fn thing_lion to void
+cast_scale 1.15f64
+cast_inks 0xe0a850 0xf8e4bc 0x9a5a24 0x3a241c 0x20140c 0x8a5a24
+sc_colours_of TRIM MAIN TRIM MAIN
+quad_set 0.230f64 0.155f64 0.092f64 0.290f64 0.036f64 0.056f64
+cast_head 0.505f64 0.230f64 0.132f64 0.116f64 0.110f64 0.08f64 0.88f64
+cast_neck 0.370f64 0.160f64
+quad_body
+cast_skull MAIN
+quad_neck 0.080f64 0.070f64
+cast_eyes 0.054f64 0.022f64 0.032f64 0.080f64
+cast_muzzle 0.064f64 -0.046f64 0.042f64 0.95f64 0.096f64
+cast_mouth -0.062f64 0.028f64 0.018f64 -0.020f64
+cast_face 0.06f64
+sc_piece w_mane 0x9a5a24 0.06f64 TRIM
+cast_on_head
+for j ulong 15
+a = mul TAU div f64 j 15.0f64
+mk_home mul 0.142f64 fsin a fma 0.138f64 fcos a 0.500f64 0.195f64
+mk_ball 0.056f64 0.056f64 0.062f64
+end
+mk_home 0.0f64 0.480f64 0.140f64
+mk_ball 0.150f64 0.150f64 0.085f64
+cast_ears 0.088f64 0.590f64 0.235f64 30.0f64 0.036f64 0.056f64 0 0xf0c88a
+quad_legs 0xe0a850 0
+quad_tail 0xe0a850 MAIN 1.4f64
+mk_rod 0.0f64 0.32f64 -0.20f64 0.0f64 0.28f64 -0.32f64 0.018f64 0.015f64
+mk_rod 0.0f64 0.28f64 -0.32f64 0.0f64 0.42f64 -0.42f64 0.015f64 0.013f64
+mk_home 0.0f64 0.445f64 -0.435f64
+mk_ball 0.034f64 0.046f64 0.034f64
+end
+
+fn thing_tiger to void
+cast_scale 1.45f64
+thing_cat
+sc_piece w_stripes 0x2c211c 0.12f64 TRIM
+quad_on_body
+for j ulong 4
+z = fma f64 j 0.052f64 -0.085f64
+mk_slice sub z 0.009f64 0.222f64 0.0725f64 0.0745f64
+mk_slice z 0.222f64 0.0755f64 0.0785f64
+mk_slice add z 0.009f64 0.222f64 0.0725f64 0.0745f64
+mk_body 28 1.0f64
+end
+sc_piece w_edges 0x2c211c 0.12f64 TRIM
+cast_on_head
+for j ulong 3
+x = mul 0.030f64 sub f64 j 1.0f64
+mk_home x sub 0.452f64 mul 4.0f64 mul x x 0.215f64
+mk_lean 40.0f64 0.0f64 mul x -300.0f64
+mk_ball 0.0065f64 0.032f64 0.010f64
+end
+end
+
+fn thing_giraffe to void
+cast_scale 0.95f64
+cast_inks 0xf2c868 0xfbe6b8 0xb06a2c 0x7a4a28 0x1d130c 0x9a6428
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.620f64 0.200f64 0.125f64 0.690f64 0.038f64 0.070f64
+cast_head 1.560f64 0.430f64 0.108f64 0.098f64 0.100f64 0.08f64 0.92f64
+cast_neck 0.780f64 0.190f64
+quad_body
+quad_spots 0xb06a2c 11 0.42f64
+cast_skull MAIN
+quad_neck 0.095f64 0.052f64
+cast_eyes 0.056f64 0.024f64 0.031f64 0.076f64
+cast_muzzle 0.062f64 -0.052f64 0.050f64 1.50f64 0.105f64
+cast_mouth -0.074f64 0.028f64 0.0f64 0.0f64
+cast_face 0.06f64
+cast_ears 0.082f64 1.625f64 0.400f64 62.0f64 0.030f64 0.090f64 1 0xf0b9a0
+sc_piece w_horns 0xb06a2c 0.12f64 TRIM
+cast_on_head
+for j ulong 2
+x = mul sc_side_of j 0.034f64
+mk_rod x 1.63f64 0.42f64 mul 1.15f64 x 1.73f64 0.41f64 0.013f64 0.013f64
+mk_home mul 1.15f64 x 1.745f64 0.41f64
+mk_ball 0.022f64 0.022f64 0.022f64
+end
+for j ulong 9
+t = div f64 j 8.0f64
+s = sc_side_of rem j 2
+mk_home mul s fma t -0.026f64 0.080f64 fma t 0.58f64 0.86f64 fma t 0.160f64 0.215f64
+mk_ball 0.016f64 0.040f64 0.034f64
+end
+quad_legs 0xf2c868 1
+quad_tail 0xb06a2c TRIM 1.0f64
+mk_rod 0.0f64 0.74f64 -0.26f64 0.0f64 0.50f64 -0.32f64 0.014f64 0.010f64
+mk_home 0.0f64 0.47f64 -0.325f64
+mk_ball 0.020f64 0.044f64 0.020f64
+end
+
+fn thing_camel to void
+cast_inks 0xd0a060 0xe8c894 0x8a6232 0x5a3c22 0x1d130c 0x7a5428
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.480f64 0.230f64 0.140f64 0.550f64 0.040f64 0.075f64
+cast_head 0.950f64 0.490f64 0.104f64 0.096f64 0.098f64 0.08f64 0.94f64
+cast_neck 0.560f64 0.260f64
+quad_body
+for j ulong 2
+mk_home 0.0f64 0.640f64 fma f64 j 0.220f64 -0.120f64
+mk_ball 0.090f64 0.150f64 0.095f64
+end
+cast_skull MAIN
+quad_neck 0.088f64 0.062f64
+cast_eyes 0.054f64 0.026f64 0.030f64 0.074f64
+cast_muzzle 0.066f64 -0.044f64 0.054f64 1.45f64 0.100f64
+cast_mouth -0.070f64 0.030f64 0.0f64 0.0f64
+cast_face 0.06f64
+cast_ears 0.056f64 1.030f64 0.460f64 20.0f64 0.026f64 0.066f64 1 0xf0c8a0
+quad_legs 0xd0a060 1
+quad_tail 0xd0a060 MAIN 1.0f64
+mk_rod 0.0f64 0.60f64 -0.30f64 0.0f64 0.40f64 -0.36f64 0.016f64 0.012f64
+mk_home 0.0f64 0.37f64 -0.365f64
+mk_ball 0.022f64 0.044f64 0.022f64
+end
+
+fn thing_deer to void
+cast_inks 0xb07a48 0xf3e2c8 0x6e4a2c 0x2a1c16 0x1a110c 0x6e4a2c
+sc_colours_of 0 MAIN 0 MAIN
+quad_set 0.380f64 0.170f64 0.092f64 0.430f64 0.026f64 0.050f64
+cast_head 0.770f64 0.300f64 0.104f64 0.096f64 0.094f64 0.08f64 0.92f64
+cast_neck 0.480f64 0.170f64
+quad_body
+quad_chest 0xf3e2c8
+cast_skull MAIN
+quad_neck 0.066f64 0.048f64
+cast_eyes 0.054f64 0.020f64 0.034f64 0.076f64
+cast_muzzle 0.048f64 -0.044f64 0.040f64 1.50f64 0.086f64
+cast_mouth -0.062f64 0.022f64 0.017f64 -0.022f64
+cast_face 0.06f64
+cast_ears 0.078f64 0.835f64 0.275f64 56.0f64 0.032f64 0.105f64 1 0xf0c0a8
+sc_piece w_horns 0x7a5a3c 0.12f64 TRIM
+cast_on_head
+for j ulong 2
+s = sc_side_of j
+mk_rod mul s 0.040f64 0.850f64 0.29f64 mul s 0.100f64 0.980f64 0.25f64 0.013f64 0.012f64
+mk_rod mul s 0.100f64 0.980f64 0.25f64 mul s 0.150f64 1.110f64 0.27f64 0.012f64 0.007f64
+mk_rod mul s 0.080f64 0.935f64 0.265f64 mul s 0.090f64 1.010f64 0.34f64 0.010f64 0.006f64
+mk_rod mul s 0.112f64 1.010f64 0.255f64 mul s 0.200f64 1.040f64 0.24f64 0.010f64 0.006f64
+end
+quad_legs 0xb07a48 1
+quad_tail 0xfff6ea 0 2.0f64
+mk_home 0.0f64 0.475f64 -0.235f64
+mk_ball 0.026f64 0.044f64 0.030f64
+end

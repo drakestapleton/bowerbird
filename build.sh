@@ -82,6 +82,7 @@ PATH_UNITS="
   $DIR/src/path_leaf.om
   $DIR/src/path_ground.om
   $DIR/src/path_grass.om
+  $DIR/src/path_water.om
   $DIR/src/path_trace.om
   $DIR/src/path_clean.om
   $DIR/src/path_frame.om

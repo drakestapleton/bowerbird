@@ -7,6 +7,8 @@ text around_menu "Around"
 text meadow_menu "Meadow, on or off"
 text dry_menu "Dry grass, on or off"
 text wind_menu "Wind, on or off"
+text water_menu "Water instead of the floor, on or off"
+text rain_menu "Rain on the water, on or off"
 text menu_item_class "NSMenuItem"
 text add_item "addItem:"
 text set_menu "setMainMenu:"
@@ -137,6 +139,8 @@ around = new_menu bar around_menu
 command_item around meadow_menu empty_label 361
 command_item around dry_menu empty_label 362
 command_item around wind_menu empty_label 368
+command_item around water_menu empty_label 363
+command_item around rain_menu empty_label 364
 movies = new_menu bar video_menu
 command_item movies video_open_menu shortcut_open_video 257
 command_item movies video_export_menu shortcut_export 267

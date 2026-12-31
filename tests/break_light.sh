@@ -42,4 +42,7 @@ broken blades-are-skipped 61 src/path_grass.om "gt low high" "gt add low 0.05f32
 broken blades-let-light-pass 66 src/path_grass.om "  put pg_hit 0 get pt_ray 7" "  put pg_hit 0 0.0f32"
 broken wind-stands-still 67 src/path_grass.om "    t = get pg_rule 9" "    t = 0.0f32"
 broken meadow-is-forgotten 1 src/scene_air.om "    put sc_air NAT_GRASS v" "    put sc_air NAT_GRASS 0.0f64"
-[ $bad = 0 ] && echo "PASS each of the 17 broken versions was caught by its own test" || exit 1
+broken rings-end-at-once 68 src/path_water.om "  left = sub 1.0f32 div age life" "  left = 1.0f32"
+broken rings-are-cut-off 68 src/path_water.om "  for q ulong 9" "  for q ulong 6"
+broken no-wake 1 src/path_water.om "  put pw_rings 0 add n 1" "  put pw_rings 0 0"
+[ $bad = 0 ] && echo "PASS each of the 20 broken versions was caught by its own test" || exit 1

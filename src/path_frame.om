@@ -170,6 +170,12 @@ fn real_ready w ulong h ulong to bool
   ready_grass div f32 get real_time 0 30.0f32 div mul 2.0f32 get pc_view 24 f32 h
   grass_takes_ground
   cut_grass
+  ready_water div f32 get real_time 0 30.0f32
+  ready_wakes get real_time 0
+  if ne get pw_rule 0 0.0f32
+    put pc_rule 5 25.0f32
+    put pc_rule 6 0.008f32
+  end
   put pc_rule 0 14.0f32
   put pc_rule 1 6.0f32
   ret true

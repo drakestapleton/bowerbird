@@ -12,6 +12,7 @@ text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
 text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as when every blade is tried, blades met: "
 text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
 text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
+text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -568,10 +569,11 @@ fn wind_answers to int
   put nature NAT_GRASS 1.0f64
   put nature NAT_WIND 1.0f64
   jump = 0.0f32
-  least = 9.0f32
-  most = -9.0f32
+  moved = 9.0f32
   for c ulong 12
     before = 0.0f32
+    least = 9.0f32
+    most = -9.0f32
     for f ulong 600
       put pg_rule 9 div f32 f 30.0f32
       put pg_rule 8 0.42f32
@@ -584,15 +586,68 @@ fn wind_answers to int
       least = fmin least v
       most = fmax most v
     end
+    note Each place must move, not only differ from the others.
+    moved = fmin moved sub most least
   end
   put nature NAT_GRASS 0.0f64
   put nature NAT_WIND 0.0f64
-  if or gt jump 0.035f32 lt sub most least 0.3f32
+  if or gt jump 0.035f32 lt moved 0.3f32
     ret 67
   end
   z = write 1 t_wind 0 len t_wind
   show f64 jump
-  show f64 sub most least
+  show f64 moved
+  line_end
+  ret 0
+end
+
+global slope_before f32 2
+fn slope_change to f32
+note How much the slope differs from the one before.
+  d = fmax fabs sub get pw_slope 0 get slope_before 0 fabs sub get pw_slope 1 get slope_before 1
+  put slope_before 0 get pw_slope 0
+  put slope_before 1 get pw_slope 1
+  ret d
+end
+
+fn water_answers to int
+  put nature NAT_WATER 3.0f64
+  put nature NAT_RAIN 1.0f64
+  edge = 0.0f32
+  jump = 0.0f32
+  steep = 0.0f32
+  for c ulong 30
+    ready_water fma f32 c 0.731f32 0.2f32
+    for j ulong 6000
+      water_slope fma f32 j 0.0005f32 -1.5f32 fma f32 c 0.093f32 -1.4f32
+      d = slope_change
+      if ne j 0
+        edge = fmax edge d
+      end
+      steep = fmax steep fabs get pw_slope 0
+    end
+    for j ulong 6000
+      ready_water fma f32 j 0.000333333f32 f32 c
+      water_slope fma f32 c 0.113f32 -1.7f32 0.21f32
+      d = slope_change
+      if ne j 0
+        jump = fmax jump d
+      end
+    end
+  end
+  put nature NAT_WATER 0.0f64
+  put nature NAT_RAIN 0.0f64
+  ready_water 0.0f32
+  if or gt edge 0.05f32 or gt jump 0.02f32 lt steep 0.2f32
+    show f64 edge
+    show f64 jump
+    show f64 steep
+    ret 68
+  end
+  z = write 1 t_water 0 len t_water
+  show f64 edge
+  show f64 jump
+  show f64 steep
   line_end
   ret 0
 end
@@ -609,7 +664,11 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret wind_answers
+  r = wind_answers
+  if ne r 0
+    ret r
+  end
+  ret water_answers
   end
   z = write 1 t_even 0 len t_even
   r = even_light
@@ -644,5 +703,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret wind_answers
+  r = wind_answers
+  if ne r 0
+    ret r
+  end
+  ret water_answers
 end

@@ -16,6 +16,7 @@
 | `src/path_land.om` | The far hills and the evening colors behind a written scene |
 | `src/path_ground.om` | The ground and the sea of a written scene |
 | `src/path_grass.om` | Blades of grass, worked out while a ray passes |
+| `src/path_water.om` | Waves, rings of drops and wakes on water |
 | `src/path_surface.om` | How a surface gives light back |
 | `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
@@ -64,6 +65,18 @@ A blade gives back 64 percent of its light at the front and lets 36 percent thro
 
 **On a GPU.** Needed: `pg_table`, `pg_rule`, `pg_ink` and `pg_bare`, all read only. `pg_hit`, `pg_ray` and `pg_work` belong to one path. `know_cell` only remembers what `cell_weather` gives, so call `cell_weather` and leave the memory out. The order is: nearest triangle, floor, then `blade_first` with the nearer of both as its limit. `grass_in_way` goes behind every `way_blocked`.
 
+## Water
+
+The surface stays flat. `water_slope` gives its slope at a place, and that turns the normal, so everything that is mirrored bends with it. The slope is a sum of formulas of place and time. No picture needs the one before.
+
+- Seven plain waves that cross. Calm, ripples and waves differ in size and steepness.
+- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
+- Wakes: `ready_wakes` finds the things that reach through the water, and where each was during the last 3.2 seconds, every second picture. From each of those places a ring has been running outward since. Together they make the wedge behind a boat. Parts of one boat count once.
+
+`surface=water` on an object does the same on its upper side. There the color of the object is the color of the depth.
+
+**On a GPU.** `pw_wave`, `pw_rule` and `pw_ring` are read only. `pw_slope` belongs to one path. `water_slope` replaces `load_sea` where `pw_rule` 0 is 1.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -86,6 +99,8 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pg_rule`, `pg_ink` | picture | 16 and 9: size of a cell, height, width, share of blades, wind, time, and the three colors |
 | `pg_bare` | place | 1 byte: nothing grows here. 512 by 512 places, 5 centimetres each |
 | `pg_known`, `pg_cell` | cell | 1 and 8: numbers of cells already met in this picture. Only saves time |
+| `pw_wave`, `pw_rule` | picture | 28 and 8: seven waves; time, rain, color |
+| `pw_ring` | ring of a wake | 5: middle x and z, radius, slope, width. At most 768, made for each picture |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
@@ -119,6 +134,7 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | A ray through a meadow meets the same blade as when all blades around are tried, 3000 rays | none |
 | Light on a plate under black blades, against the open sky between them, counted | 0.03 |
 | Wind bends a blade in every picture, and never by a jump | at most 0.035 of a cell in one picture |
+| Slope of water in heavy rain, over 0.0005 units and over a hundredth of a picture | changes by at most 0.05 and 0.02 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks 17 things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 20 things, one at a time, and shows that the check for each one fails.

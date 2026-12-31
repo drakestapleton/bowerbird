@@ -1,0 +1,330 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Water that rain falls on and that boats move through. The surface stays flat, only the direction it faces bends, and with it
+note everything that is mirrored in it. Every wave is a formula of place and time, so nothing is kept from picture to picture.
+const PW_WAVES ulong 7
+note For each wave: turns per unit along x 0 and z 1, turns per second 2, steepest slope 3
+global pw_wave f32 28
+note 0 1 when water lies on the floor, 1 time in seconds, 2 how many drops fall, 3 1 when there is any water, 4 to 6 its color
+global pw_rule f32 8
+note Rings behind things that move through the water, each a packet of waves that runs outward from where the thing was.
+note For each: place x 0 and z 1, radius 2, slope 3, how wide the packet is 4
+const PW_RINGS ulong 768
+global pw_ring f32 3840
+global pw_rings ulong 1
+note The slope of the water at a place: along x 0, along z 1
+global pw_slope f32 2
+const PW_CELL f32 1.15
+
+fn ready_water when f32 to void
+note Call it for each picture.
+  k = nature_is NAT_WATER
+  rain = f32 get nature NAT_RAIN
+  put pw_rule 0 f32 fmin_u k 1
+  put pw_rule 1 when
+  put pw_rule 2 rain
+  put pw_rule 3 0.0f32
+  if or ne k 0 water_on_things
+    put pw_rule 3 1.0f32
+  end
+  put pw_rule 4 0.014f32
+  put pw_rule 5 0.040f32
+  put pw_rule 6 0.050f32
+  if and in_the_sea or gt rain 0.0f32 ne k 0
+    put pw_rule 0 1.0f32
+    put pw_rule 3 1.0f32
+  end
+  if eq get pw_rule 3 0.0f32
+    ret
+  end
+  note Calm water breathes a little. Ripples are small, waves long and steep.
+  steep = 0.005f32
+  first_size = 0.55f32
+  if eq k 2
+    steep = 0.020f32
+    first_size = 1.15f32
+  end
+  if eq k 3
+    steep = 0.045f32
+    first_size = 0.40f32
+  end
+  size = first_size
+  for j ulong PW_WAVES
+    p = mul j 4
+    turn_of add 0.03f32 mul 0.075f32 f32 rem mul j 5 PW_WAVES
+    put pw_wave p mul size get pr_turn 0
+    put pw_wave add p 1 mul size get pr_turn 1
+    note Short waves are slower than long ones, as on real water.
+    put pw_wave add p 2 mul 0.50f32 fsqrt size
+    put pw_wave add p 3 steep
+    size = mul size 1.43f32
+  end
+end
+
+fn water_on_things to bool
+  for i ulong slot_count bound 4294967295
+    if and ne get kind i EMPTY eq get pattern i PATTERN_WATER
+      ret true
+    end
+  end
+  ret false
+end
+
+fn ring_slope x f32 z f32 r f32 slope f32 wide f32 to void
+note Add what a round packet of waves at distance r from its middle does at x z from that middle.
+  s = fma x x mul z z
+  far = add r mul 2.6f32 wide
+  if ge s mul far far
+    ret
+  end
+  d = fsqrt fmax s 0.000001f32
+  u = div sub d r wide
+  if or gt u 2.6f32 lt u -2.6f32
+    ret
+  end
+  note Three waves fit in a packet. The bell is a power, not e^-x, because that is cheap, and it is 0 at its ends without a step.
+  b = sub 1.0f32 mul mul u u 0.147928994f32
+  b = mul b mul b b
+  turn_of mul 0.62f32 u
+  g = div mul mul slope b get pr_turn 1 d
+  put pw_slope 0 fma g x get pw_slope 0
+  put pw_slope 1 fma g z get pw_slope 1
+end
+
+fn drop_rings x f32 z f32 layer ulong much f32 to void
+note Each cell of a grid gets one drop after another, each somewhere else in the cell. A ring is gone before it is wider than a cell, so nine cells are enough.
+  life = fma 0.37f32 f32 layer 2.1f32
+  gx = div x PW_CELL
+  gz = div z PW_CELL
+  a = long floor_of gx
+  b = long floor_of gz
+  for q ulong 9
+    i = add a sub long rem q 3 1
+    k = add b sub long div q 3 1
+    seed = mix_bits add add mul bitcast uint int i uint 2246822519 mul bitcast uint int k uint 3266489917 uint mul layer 7919
+    one_drop x z f32 i f32 k seed add div get pw_rule 1 life mul f32 shr seed 8 0.0000000596046448f32 life much
+  end
+end
+
+fn one_drop x f32 z f32 i f32 k f32 seed uint turns f32 life f32 much f32 to void
+  n = floor_of turns
+  age = mul life sub turns n
+  h = mix_bits add seed mul uint n uint 2654435761
+  if gt mul f32 shr h 8 0.0000000596046448f32 much
+    ret
+  end
+  h = mix_bits add h 77
+  u = mul f32 and h 65535 0.0000152587890625f32
+  v = mul f32 shr h 16 0.0000152587890625f32
+  r = mul 0.46f32 age
+  note It grows out of the drop in a tenth of a second, and fades long before it ends.
+  left = sub 1.0f32 div age life
+  s = mul mul 0.62f32 left fmin 1.0f32 mul 10.0f32 age
+  s = div s fma 1.6f32 r 1.0f32
+  ring_slope sub x mul PW_CELL add i u sub z mul PW_CELL add k v r s fma 0.022f32 age 0.042f32
+end
+
+note The slope of the water at x z.
+fn water_slope x f32 z f32 to void
+  put pw_slope 0 0.0f32
+  put pw_slope 1 0.0f32
+  for j ulong PW_WAVES
+    p = mul j 4
+    u = fma x get pw_wave p fma z get pw_wave add p 1 fma get pw_rule 1 get pw_wave add p 2 mul 0.37f32 f32 j
+    turn_of sub u floor_of u
+    l = div mul get pr_turn 0 get pw_wave add p 3 fsqrt fma get pw_wave p get pw_wave p mul get pw_wave add p 1 get pw_wave add p 1
+    put pw_slope 0 fma l get pw_wave p get pw_slope 0
+    put pw_slope 1 fma l get pw_wave add p 1 get pw_slope 1
+  end
+  much = get pw_rule 2
+  if gt much 0.0f32
+    drop_rings x z 0 much
+    drop_rings add x 0.53f32 add z 0.31f32 1 much
+    if gt much 0.5f32
+      drop_rings add x 0.27f32 add z 0.79f32 2 much
+    end
+  end
+  for j ulong get pw_rings 0 bound 768
+    p = mul j 5
+    ring_slope sub x get pw_ring p sub z get pw_ring add p 1 get pw_ring add p 2 get pw_ring add p 3 get pw_ring add p 4
+  end
+end
+
+fn wet_surface to void
+note The surface at hand is flat water. Its color is what comes back from below.
+  water_slope get ps PS_P get ps add PS_P 2
+  set3 PS_N neg get pw_slope 0 1.0f32 neg get pw_slope 1
+  unit3 PS_N
+  put pf 3 0.0f32
+  put pf 4 0.004f32
+  put pf 5 0.0f32
+  put pf 17 0.02f32
+end
+
+fn load_water to void
+  for k ulong 3 unroll
+    put pf k get pw_rule add k 4
+  end
+  wet_surface
+end
+
+note ---- Wakes ----
+note Of the things in the scene: does it reach through the water, and where. For each: lowest 0, highest 1, least and most x 2 3 and z 4 5
+global pw_span f32 *
+
+fn know_spans to bool
+  n = slot_count
+  grown = enlarge pw_span mul 6 n
+  if ne grown 0
+    ret false
+  end
+  for i ulong n bound 4294967295
+    for k ulong 3
+      put pw_span add mul 6 i mul 2 k PT_BIG
+      put pw_span add mul 6 i add mul 2 k 1 neg PT_BIG
+    end
+  end
+  for t ulong get pt_size 0 bound 4294967295
+    p = mul 6 ulong get pt_owner t
+    for c ulong 9
+      note y first, then x and z
+      k = rem c 3
+      q = add p mul 2 rem add k 2 3
+      if eq k 1
+        q = p
+      end
+      if eq k 0
+        q = add p 2
+      end
+      if eq k 2
+        q = add p 4
+      end
+      v = get pt_corner add mul t 9 c
+      put pw_span q fmin v get pw_span q
+      put pw_span add q 1 fmax v get pw_span add q 1
+    end
+  end
+  ret true
+end
+
+fn floats i ulong to bool
+note Does it reach from below the water to above it, and is it no larger than a ship?
+  p = mul 6 i
+  if or gt get pw_span p -0.985f32 lt get pw_span add p 1 -0.97f32
+    ret false
+  end
+  ret and lt sub get pw_span add p 3 get pw_span add p 2 3.0f32 lt sub get pw_span add p 5 get pw_span add p 4 3.0f32
+end
+
+fn stirred_already x f32 z f32 r f32 to bool
+note A boat has many parts. One of them is enough for each moment.
+  for j ulong get pw_rings 0 bound 768
+    p = mul 5 j
+    if and eq r get pw_ring add p 2 and lt fabs sub x get pw_ring p 0.35f32 lt fabs sub z get pw_ring add p 1 0.35f32
+      ret true
+    end
+  end
+  ret false
+end
+
+fn ready_wakes frame ulong to void
+note Look back over the last seconds: from every place where a thing was, a ring has been running outward since then.
+  put pw_rings 0 0
+  if eq get pw_rule 3 0.0f32
+    ret
+  end
+  if not know_spans
+    ret
+  end
+  for i ulong slot_count bound 4294967295
+    if and ne get kind i EMPTY and eq get hidden i 0 floats i
+      stir i frame
+    end
+  end
+end
+
+fn stir i ulong frame ulong to void
+  old = new f64 5 0.0f64
+  p = mul i 5
+  for k ulong 5
+    put old k get tx add p k
+  end
+  q = mul 6 i
+  cx = mul 0.5f32 add get pw_span add q 2 get pw_span add q 3
+  cz = mul 0.5f32 add get pw_span add q 4 get pw_span add q 5
+  bx = cx
+  bz = cz
+  for n ulong 48
+    back = mul 2 add n 1
+    if gt back frame
+      break
+    end
+    evaluate_pose i rem sub frame back 120
+    x = add cx f32 sub get tx p get old 0
+    z = add cz f32 sub get tx add p 2 get old 2
+    d = fsqrt fma sub x bx sub x bx mul sub z bz sub z bz
+    if and gt d 0.001f32 lt d 0.6f32
+      wake_ring x z mul 0.033333333f32 f32 back d
+    end
+    bx = x
+    bz = z
+  end
+  for k ulong 5
+    put tx add p k get old k
+  end
+end
+
+fn wake_ring x f32 z f32 age f32 d f32 to void
+note d is how far the thing went in two pictures.
+  n = get pw_rings 0
+  r = mul 0.34f32 age
+  if or ge n PW_RINGS stirred_already x z r
+    ret
+  end
+  left = sub 1.0f32 mul 0.30f32 age
+  if le left 0.0f32
+    ret
+  end
+  p = mul 5 n
+  put pw_ring p x
+  put pw_ring add p 1 z
+  put pw_ring add p 2 r
+  put pw_ring add p 3 mul mul left left fmin 0.13f32 mul 1.5f32 d
+  put pw_ring add p 4 fma 0.022f32 age 0.055f32
+  put pw_rings 0 add n 1
+end
+
+text painted_rings "ripples"
+fn hide_painted_rings to void
+note A pond of a written scene has rings laid on it for the quick look. Where real water is chosen they would lie on it like wire.
+  for i ulong slot_count bound 4294967295
+    if or eq get kind i EMPTY ne get pattern i PATTERN_WATER
+      continue
+    end
+    n = name_start i
+    for j ulong slot_count bound 4294967295
+      if and ne get kind j EMPTY and same_start i j n label_begins j n painted_rings
+        put hidden j 1
+      end
+    end
+  end
+end
+
+fn name_start i ulong to ulong
+note Where the name of the part begins, after the name of the thing.
+  for k ulong sub NAME_BYTES 2
+    if and eq label_after i k 58 eq label_after i add k 1 32
+      ret add k 2
+    end
+  end
+  ret 0
+end
+
+fn same_start i ulong j ulong n ulong to bool
+  for k ulong n bound NAME_BYTES
+    if ne label_after i k label_after j k
+      ret false
+    end
+  end
+  ret ne n 0
+end

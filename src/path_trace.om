@@ -224,6 +224,10 @@ fn load_sea to void
 end
 
 fn load_floor to void
+  if ne get pw_rule 0 0.0f32
+    load_water
+    ret
+  end
   if ne get pc_rule 7 0.0f32
     load_sea
     ret
@@ -273,10 +277,26 @@ fn load_surface i ulong to void
   if ne get pt_made add p PM_GRAIN 0.0f32
     brush_metal i
   end
+  if ne get pattern i 0
+    dress_surface i
+  end
   if ne get pc_rule 3 0.0f32
     note Seen from a matte place, a polished one is a little less polished. Without this, a lamp in a ball throws single bright specks.
     put pf 4 fmax get pf 4 0.09f32
     put pf 6 fmax get pf 6 0.09f32
+  end
+end
+
+fn dress_surface i ulong to void
+note The pattern that somebody chose for this object.
+  if eq get pattern i PATTERN_WATER
+    if gt get ps add PS_G 1 0.9f32
+      for k ulong 3 unroll
+        put pf k mul 0.30f32 get pf k
+      end
+      wet_surface
+    end
+    ret
   end
 end
 

@@ -66,6 +66,7 @@ fn find_ground to void
       end
     end
   end
+  hide_painted_rings
   grass_ground
   know_land
 end

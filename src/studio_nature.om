@@ -164,6 +164,12 @@ note The choices of the Around menu.
   if eq tag 362
     ret toggle_nature NAT_GRASS 2.0f64
   end
+  if eq tag 363
+    ret toggle_nature NAT_WATER 1.0f64
+  end
+  if eq tag 364
+    ret toggle_nature NAT_RAIN 0.5f64
+  end
   if eq tag 368
     ret toggle_nature NAT_WIND 1.0f64
   end

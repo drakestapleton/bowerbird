@@ -101,6 +101,23 @@ if [ -x "$scene" ]; then
   tail -c 18432 "$d/blades.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on a meadow"
   set -- $(written straw 'time day\nground earth\nball at=0,-2 size=0.3\ngrass dry\n')
   [ "$1" -gt "$2" ] && [ "$2" -gt "$3" ] || fail "dry grass is not the color of straw: $*"
+  # Water: rain makes rings, a boat that moves leaves a wake, a standing one does not, and the pond has it too.
+  sea='time day\nground water\nwater calm\nboat name=b at=0,0\n'
+  written pool "$sea" > /dev/null
+  written drops "${sea}rain heavy\n" > /dev/null
+  if cmp -s "$d/pool.ppm" "$d/drops.ppm"; then fail "rain makes no rings"; fi
+  real "$d/drops.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+  real "$d/drops.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+  tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on rain"
+  # Both boats are at the same place at picture 60. Only the way there differs.
+  written went 'time day\nground water\nwater calm\nboat name=b\nkey b 0 at=-1.5,0\nkey b 60 at=0,0\nkey b 120 at=0,0\n' > /dev/null
+  written stood 'time day\nground water\nwater calm\nboat name=b\nkey b 0 at=-1.5,0\nkey b 1 at=0,0\nkey b 60 at=0,0\nkey b 120 at=0,0\n' > /dev/null
+  for name in went stood; do real "$d/$name.omscene" - 96 64 62 1000 63 360 100 light=real samples=16 blur=0 > "$d/$name.rgb"; done
+  [ "$(cmp -l "$d/went.rgb" "$d/stood.rgb" | wc -l)" -gt 400 ] || fail "a boat leaves no wake"
+  pond='time day\nground grass\npond at=0,0'
+  written puddle "$pond\nrain heavy\n" > /dev/null
+  written mirror "$pond surface=water\nrain heavy\n" > /dev/null
+  if cmp -s "$d/puddle.ppm" "$d/mirror.ppm"; then fail "surface=water changes nothing"; fi
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
@@ -134,4 +151,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, 16 refusals"

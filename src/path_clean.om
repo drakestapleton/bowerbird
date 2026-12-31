@@ -3,22 +3,29 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note From samples to a picture: a filter that takes the noise away and keeps the edges, then a curve like that of film.
 note Every quantity has its own sheet, so that four pixels are worked on at once. A sheet has PQ_EDGE empty pixels on both sides.
 const PQ_EDGE ulong 40
+note Seven more sheets when something is out of focus or moves.
 const PQ_SHEETS ulong 20
 note 0 to 2 light without the surface color, 3 how unsure it is, 4 to 6 surface color, 7 to 9 direction, 10 distance,
-note 11 and 12 how distance changes to the right and down, 13 how much difference is only noise, 14 to 17 the next round of 0 to 3, 18 and 19 spare
+note 11 and 12 how distance changes to the right and down, 13 how much difference is only noise, 14 to 17 the next round of 0 to 3,
+note 18 and 19 how unsure brightness of the surface color and distance are where the lens or a movement blurs them
 global pq f32 *
 note 0 width, 1 height, 2 width of a sheet, 3 size of a sheet
 global pq_size ulong 4
-note What the samples of a pixel add up to: light 0, its square 3, surface color 4, brightness without color 7, direction 8, distance 11
-const PQ_SUM ulong 12
+note What the samples of a pixel add up to: light 0, its square 3, surface color 4, brightness without color 7, direction 8, distance 11,
+note the squares of the surface's brightness 12 and of the distance 13
+const PQ_SUM ulong 14
 global pq_sum f32 *
 
-fn reserve_picture w ulong h ulong to bool
+fn reserve_picture w ulong h ulong blurred bool to bool
   put pq_size 0 w
   put pq_size 1 h
   put pq_size 2 add w mul 2 PQ_EDGE
   put pq_size 3 mul h get pq_size 2
-  a = enlarge pq mul get pq_size 3 PQ_SHEETS
+  sheets = PQ_SHEETS
+  if blurred
+    sheets = add sheets 7
+  end
+  a = enlarge pq mul get pq_size 3 sheets
   b = enlarge pq_sum mul mul w h PQ_SUM
   ret eq or a b 0
 end
@@ -49,6 +56,10 @@ note Turn the sums of a row into the sheets.
     put pq add q mul size 3 mul fmax 0.0f32 v n
     place_direction add p 8 add q mul size 7
     put pq add q mul size 10 mul n get pq_sum add p 11
+    m = bright32 mul n get pq_sum add p 4 mul n get pq_sum add p 5 mul n get pq_sum add p 6
+    put pq add q mul size 18 mul n fmax 0.0f32 sub mul n get pq_sum add p 12 mul m m
+    m = get pq add q mul size 10
+    put pq add q mul size 19 mul n fmax 0.0f32 sub mul n get pq_sum add p 13 mul m m
   end
 end
 
@@ -281,14 +292,95 @@ fn filter_row y ulong step ulong to void
   end
 end
 
+note ---- Edges out of focus ----
+note Where the lens or a movement blurs an edge, the surface color itself is made of chance. Even it out among neighbors
+note that differ no more than chance explains. A sharp pixel is sure of its color and stays as it is.
+global pq_even f32 8
+const EVEN_FROM ulong 4
+const EVEN_TO ulong 20
+
+fn surface_bright q ulong to f32
+  size = get pq_size 3
+  ret bright32 get pq add q mul size 4 get pq add q mul size 5 get pq add q mul size 6
+end
+
+fn is_unsure q ulong a f32 to bool
+  size = get pq_size 3
+  z = get pq add q mul size 10
+  b = gt get pq add q mul size 18 mul 0.0004f32 fma a a 0.001f32
+  ret or b gt get pq add q mul size 19 mul 0.0004f32 mul z z
+end
+
+fn even_taps q ulong x ulong y ulong step ulong to f32
+  size = get pq_size 3
+  a = surface_bright q
+  total = 1.0f32
+  far = mul 2 step
+  for j ulong 25
+    px = add x mul step rem j 5
+    py = add y mul step div j 5
+    if or or lt px far ge px add far get pq_size 0 or lt py far ge py add far get pq_size 1
+      continue
+    end
+    if eq j 12
+      continue
+    end
+    p = add sheet_at 0 sub py far sub px far
+    d = sub a surface_bright p
+    w = div mul d d mul 4.0f32 add add get pq add q mul size 18 get pq add p mul size 18 0.000001f32
+    d = sub get pq add q mul size 10 get pq add p mul size 10
+    w = add w div mul d d mul 4.0f32 add add get pq add q mul size 19 get pq add p mul size 19 0.000001f32
+    w = fmax 0.0f32 sub 1.0f32 mul w 0.5f32
+    w = mul w w
+    if gt w 0.0f32
+      total = add total w
+      for k ulong 7 unroll
+        put pq_even k fma w get pq add p mul size add k EVEN_FROM get pq_even k
+      end
+    end
+  end
+  ret div 1.0f32 total
+end
+
+fn even_row y ulong step ulong to void
+  size = get pq_size 3
+  for x ulong get pq_size 0 bound 4096
+    q = add sheet_at 0 y x
+    for k ulong 7 unroll
+      put pq_even k get pq add q mul size add k EVEN_FROM
+    end
+    if is_unsure q surface_bright q
+      s = even_taps q x y step
+      for k ulong 7 unroll
+        put pq_even k mul s get pq_even k
+      end
+    end
+    for k ulong 7 unroll
+      put pq add q mul size add k EVEN_TO get pq_even k
+    end
+  end
+end
+
+fn even_edges to void
+  for round ulong 3
+    for y ulong get pq_size 1 bound 4096
+      even_row y shl ulong 1 round
+    end
+    copy_back EVEN_TO EVEN_FROM 7
+  end
+end
+
 note The whole filter: rounds with holes of 1, 2, 4, 8 and 16 pixels, so that few steps reach far (Dammertz and others).
-fn clean_picture samples ulong filtered bool to void
+fn clean_picture samples ulong filtered bool blurred bool to void
   h = get pq_size 1
   for y ulong h bound 4096
     spread_row y samples
   end
   if not filtered
     ret
+  end
+  if blurred
+    even_edges
   end
   for y ulong h bound 4096
     slopes y

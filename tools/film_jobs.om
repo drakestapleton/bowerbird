@@ -24,6 +24,8 @@ text mac_ffmpeg "/opt/homebrew/bin/ffmpeg"
 text e_mp4 "bowerbird: name the new film with .mp4 at the end.\n"
 text e_wide "bowerbird: a film is 128 to 1920 pixels on each side, even numbers, and not more than 1920x1080 in all.\n"
 text e_scene "bowerbird: could not draw that project. The assets folder must be next to the programs folder.\n"
+text e_look "bowerbird: samples=, aperture=, focus=, blur= and filter=off go with light=real.\n"
+text e_dark "bowerbird: could not draw the realistic look. There was not enough memory for it.\n"
 text e_ffmpeg "bowerbird: ffmpeg is missing, or it could not make the film.\n"
 text e_part "bowerbird: a part is clip.mp4, or clip.mp4@1-3.5 for a stretch of it, or a picture with its seconds, like card.png@3, card.png@3in or card.png@3out. Up to 40 parts.\n"
 text e_short "bowerbird: a clip is shorter than the stretch you asked for.\n"
@@ -362,8 +364,30 @@ note The bundled skies and textures: beside the programs folder, inside the Mac 
   arg2 homep get cnt 0 assets_home
 end
 
+note The words about the look, as they go to the program that draws.
+fn arg_word s view uchar * v ulong to void
+  p = arg_open
+  piece s
+  text_num v
+  arg_close p
+end
+
+fn pass_look to void
+  if eq get look_ask 0 0
+    ret
+  end
+  arg l_real
+  arg_word l_samples get look_ask 1
+  arg_word l_aperture get look_ask 2
+  arg_word l_focus get look_ask 3
+  arg_word l_blur get look_ask 4
+  if ne get look_ask 5 0
+    arg l_raw
+  end
+end
+
 fn shot to int
-  if or lt argcnt 5 gt argcnt 8
+  if or lt argcnt 5 gt argcnt 14
     say e_args
     ret 2
   end
@@ -378,6 +402,7 @@ fn shot to int
   put filmw 2 40
   put filmw 3 360
   put filmw 4 100
+  look_defaults
   if gt get filmw 1 get filmw 0
     note A standing picture sees less to the sides, so step back.
     put filmw 4 165
@@ -416,9 +441,16 @@ fn shot to int
       end
     end
     if not known
+      known = eq look_word extra n 1
+    end
+    if not known
       say e_args
       ret 2
     end
+  end
+  if not look_fits
+    say e_look
+    ret 2
   end
   total = mul get filmw 2 3
   team = processors
@@ -447,6 +479,7 @@ fn shot to int
       arg_num total
       arg_num get filmw 3
       arg_num get filmw 4
+      pass_look
       become
     end
     put kid i pid
@@ -511,12 +544,21 @@ fn shot to int
     z = fclose get rdfd i
   end
   drawn = true
+  dark = false
   for i ulong team bound 48
-    if ne finished get kid i 0
+    code = finished get kid i
+    if ne code 0
       drawn = false
+    end
+    if eq code 48
+      dark = true
     end
   end
   packed = finished packer
+  if dark
+    say e_dark
+    ret drop_new 48
+  end
   if or not good not drawn
     say e_scene
     ret drop_new 40

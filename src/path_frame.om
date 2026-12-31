@@ -8,7 +8,7 @@ note The number of the picture in its film.
 global real_time ulong 1
 global real_later_view f32 12
 global real_has_later ulong 1
-global real_row uchar 98304
+global real_row uchar 131072
 global real_jobs uchar 8192
 global real_ends int 128
 global real_kid long 64
@@ -16,7 +16,7 @@ global real_fds uchar 8
 global real_poll uchar 1024
 global real_fill ulong 64
 global real_mail uchar 6291456
-const REAL_MAIL ulong 98304
+const REAL_MAIL ulong 131072
 
 fn plain_look to void
   put real_look 0 0
@@ -111,12 +111,21 @@ fn add_sample p ulong to void
   put pq_sum add p 3 fma l l get pq_sum add p 3
   put pq_sum add p 7 add l get pq_sum add p 7
   put pq_sum add p 11 add get pc_guide 6 get pq_sum add p 11
+  l = bright32 get pc_guide 0 get pc_guide 1 get pc_guide 2
+  put pq_sum add p 12 fma l l get pq_sum add p 12
+  l = get pc_guide 6
+  put pq_sum add p 13 fma l l get pq_sum add p 13
 end
 
 fn draw_real_row y ulong to void
   for x ulong get pq_size 0 bound 4096
     draw_pixel x y
   end
+end
+
+note Is there anything out of focus or moving?
+fn real_blurs to bool
+  ret or gt get pc_view 26 0.0f32 ne get pc_rule 4 0.0f32
 end
 
 note Everything that has to be ready before the first ray.
@@ -132,7 +141,7 @@ fn real_ready w ulong h ulong to bool
   if ne get pt_size 1 0
     put pc_rule 4 1.0f32
   end
-  if not reserve_picture w h
+  if not reserve_picture w h real_blurs
     ret false
   end
   put pc_rule 0 14.0f32
@@ -145,7 +154,7 @@ fn real_exposure to f32
 end
 
 fn finish_picture to bool
-  clean_picture get real_look 1 eq get real_look 5 0
+  clean_picture get real_look 1 eq get real_look 5 0 real_blurs
   if not make_halo real_exposure
     ret false
   end

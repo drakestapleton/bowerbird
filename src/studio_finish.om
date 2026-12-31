@@ -48,6 +48,18 @@ fn set_finish i ulong k ulong amount f64 to bool
   ret true
 end
 
+note The amounts that the menu gives: well polished metal, clear glass, a lamp.
+fn usual_finish i ulong k ulong to void
+  amount = 0.9f64
+  if eq k FINISH_GLASS
+    amount = 1.0f64
+  end
+  if eq k FINISH_GLOW
+    amount = 8.0f64
+  end
+  done = set_finish i k amount
+end
+
 fn copy_finish i ulong dst ulong to void
   put finish dst get finish i
   put finish_amount dst get finish_amount i

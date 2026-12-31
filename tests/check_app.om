@@ -388,6 +388,21 @@ expect eq get art_mode 2 0 151
 w = write 1 checked_styles 0 len checked_styles
 end
 
+note Metal, glass and glow from the menu, a color takes them off again, and undo brings them back.
+fn check_finishes to void
+i = get active 0
+for k ulong 3
+dispatch add 330 k
+expect and eq get finish i add k 1 gt get finish_amount i 0.5f64 720
+end
+dispatch 58
+expect and eq get finish i 0 eq get preset i 2 721
+dispatch 38
+expect eq get finish i 3 722
+dispatch 38
+expect eq get finish i 2 723
+end
+
 fn check_artwork to void
 expect and eq object_count 6 eq get kind 0 4 94
 settle
@@ -2359,6 +2374,8 @@ click 92
 check_styles
 check_artwork
 check_project_io
+click 7
+check_finishes
 click 7
 check_gestures
 check_input

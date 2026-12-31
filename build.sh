@@ -248,7 +248,7 @@ case "${1:-}" in
   "" | --app | --render) ;;
   --codegen)
     for arch in a64linux x86linux; do
-      for suite in foundation studio blend; do
+      for suite in foundation studio blend finish; do
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
@@ -293,6 +293,8 @@ for suite in foundation studio; do
 done
 compile_video_test "$target" "$OUT_DIR/test_video"
 "$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
+compile_test "$target" finish "$OUT_DIR/test_finish"
+"$OUT_DIR/test_finish" < "$DIR/examples/Rigged.omscene"
 compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 "$OUT_DIR/test_sky"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"

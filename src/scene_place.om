@@ -19,6 +19,10 @@ const DROP_ROOT ulong 1
 const DROP_FLOOR ulong 2
 const ROW_BALLOON ulong 35
 const ROW_BOAT ulong 32
+note One more than the place of the pose with the arms before the body
+const HOLDS ulong 5
+const ROW_KITE ulong 103
+const ROW_TOYBALLOON ulong 135
 const ROW_FENCE ulong 26
 const ROW_ROWBOAT ulong 109
 const ROW_SOFA ulong 93
@@ -33,6 +37,9 @@ text no_member "\" is outside the group. Things in a group are placed beside or 
 
 note From which side the camera looks, in degrees, when the text does not say
 global side_turn f64 1
+note How much smaller each thing is made so that it can be held. The count is first how many, then whether one was too large just now.
+global held_fit f64 *
+global held_n ulong 2
 
 fn sc_matrix q ulong yaw f64 tilt f64 roll f64 to void
 note Nine numbers of a turning at th q: X first, then Z, then Y.
@@ -901,6 +908,62 @@ end
 sc_same_floor i t best_x best_z
 end
 
+fn sc_place_held i ulong t ulong to void
+note In the hands: before the body and a little to the side, and it goes along with whoever holds it.
+tall = sc_wide t 1
+if not sc_is_thing t KIND_FACE
+sc_place_beside i t REL_BESIDE
+ret
+end
+most = fmax sc_wide i 0 fmax sc_wide i 2 mul 0.6f64 sc_wide i 1
+fits = mul 0.38f64 tall
+if sc_is_thing i KIND_HANGS
+fits = mul 0.52f64 tall
+end
+if sc_is_thing i KIND_HANGS
+most = mul 0.6f64 most
+end
+if eq sc_num_of i T_ROW ROW_TOYBALLOON
+most = mul 0.5f64 most
+end
+if gt most mul 1.02f64 fits
+note As large as the hands can hold
+if and lt i get held_n 0 eq get held_fit i 1.0f64
+put held_fit i div fits most
+put held_n 1 1
+end
+end
+if and eq sc_num_of t T_POSE 0 not sc_is_thing i KIND_HANGS
+sc_set t T_POSE f64 HOLDS
+end
+a = fdeg2rad sc_get t T_YAW
+reach_z = fma 0.5f64 fmin sc_wide t 0 sc_wide t 2 mul 0.35f64 fmin sc_wide i 0 sc_wide i 2
+side = mul 0.22f64 sc_wide t 0
+y = sub mul 0.42f64 tall mul 0.4f64 sc_wide i 1
+if or eq sc_num_of i T_ROW ROW_TOYBALLOON sc_is_thing i KIND_HANGS
+note A balloon on its string
+side = mul 0.42f64 sc_wide t 0
+y = mul 0.36f64 tall
+if eq sc_num_of i T_ROW ROW_KITE
+side = mul 0.9f64 sc_wide t 0
+y = mul 0.9f64 tall
+end
+end
+if eq sc_num_of t T_POSE 8
+note Whoever sits is lower than when standing.
+y = sub y mul 0.17f64 tall
+end
+note Several things: one in each hand
+if eq and sc_num_of i T_INDEX 1 0
+side = neg side
+end
+x = fma reach_z fsin a fma side fcos a sc_get t T_POS
+z = fma reach_z fcos a fma neg side fsin a sc_get t add T_POS 2
+sc_stand i x add fmax 0.05f64 y sc_get t add T_POS 1 z
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+end
+
 fn sc_place_above i ulong t ulong to void
 sc_see t sc_get i T_GROUP
 x = mul 0.5f64 add get near_box 0 get near_box 3
@@ -1336,6 +1399,10 @@ if and ne rel 0 ge t 0.0f64
 k = ulong t
 if or eq rel REL_ON eq rel REL_IN
 sc_place_on i k
+ret
+end
+if eq rel REL_HELD
+sc_place_held i k
 ret
 end
 if eq rel REL_UNDER

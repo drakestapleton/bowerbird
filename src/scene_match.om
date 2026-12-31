@@ -8,15 +8,20 @@ global made uchar 131072
 note 0 letters in made, 1 things, 2 the bits of the settings seen, 3 the first thing of the list at hand, 4 the last word belongs to the next thing
 note 5 a place word that came before any thing, 6 leave the next thing out, 7 "the" came before the next thing
 note 8 the last word was a thing, 9 letters in missed
-global mt ulong 16
-note 10 to 12 are for characters
+note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
+global mt ulong 24
+note 10 to 12 are for characters, 13 to 15 for who goes where: how, who, and "away" was just said
 note Words that nothing was made of
 global missed uchar 1024
 note What waits for the next thing, and then one row for each thing: 0 kind, 1 count, 2 where the colour starts, 3 its letters,
 note 4 movement or NO_SLOT, 5 size, 6 relation, 7 the thing it belongs to, 8 it is in the old text already, 9 take it out
 note 10 to 18 are for characters, see scene_act.om
-const MR ulong 19
-global mr ulong 2432
+note What the wish says: 0 the settings that it names, as in mt 2, 1 that the matcher has read it for a new scene, 2 and 3 where the colour of the light is
+global asked ulong 4
+note 19 its number was guessed from an s at its end, 20 it goes toward something (1), away from it (2) or after it (3), 21 which thing that is
+note 22 who does something with it: "reads a book on a bench" puts the reader on the bench, not the book
+const MR ulong 23
+global mr ulong 2944
 const MOST_THINGS ulong 127
 text mw_numbers "a|one|two|three|four|five|six|seven|eight|nine|ten|"
 text mw_also "an|single|pair|few|both|several|half|many|dozen|dozens|twelve|"
@@ -76,6 +81,20 @@ text mw_the "the|this|that|my|"
 text mw_open "a|an|the|and|"
 text mw_plain "bus|glass|grass|"
 text l_is "="
+text mw_go "sneaks|slides|crawls|chases|follows|comes|rides|goes|strolls|wanders|marches|rushes|rolls|passes|chase|follow|slide|ride|sneak|come|chasing|following|sliding|riding|coming|escapes|flees|hurries|crosses|"
+text mw_verbs "slides|swings|flies|fly|watch|lights|lands|rocks|slide|swing|rings|love|loves|"
+text mw_toward "toward|towards|to|into|onto|"
+text mw_after "chases|follows|chase|follow|chasing|following|after|"
+text mw_away "away|escapes|flees|"
+text mw_from "from|"
+text mw_ordinal "another|second|third|fourth|fifth|"
+text mw_one "one|"
+text mw_hold "holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|wears|wearing|"
+text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|gives|picks|meets|greets|touches|feeds|smells|"
+text mw_flies "flies|flying|fly|"
+text mw_with "with|at|about|for|"
+text mw_lamp "light|lighting|"
+text mw_beach "beach|shore|"
 text mw_dash "-"
 text l_moon "ground moon\nsky stars\n"
 
@@ -269,6 +288,99 @@ end
 ret rel
 end
 
+fn match_compound last ulong old ulong row ulong to bool
+note A rowing boat, a street lamp, a baby elephant, a pirate ship: the last word says what it is, with a few exceptions.
+if or eq old row eq row 7
+ret false
+end
+if or and eq old 33 eq row 32 and eq old 109 eq row 32
+ret true
+end
+if and eq old 16 eq row 48
+mr_set last 0 27
+ret true
+end
+if and eq old 84 sc_is row KIND_FACE
+mr_set last 5 2
+end
+mr_set last 0 row
+ret true
+end
+
+fn match_goes_to i ulong to void
+note Thing i was named after "toward", "away from" or "chases".
+who = get mt 14
+if and and ne get mt 13 0 ne who 0 ne who i
+mr_set who 20 get mt 13
+mr_set who 21 i
+end
+put mt 13 0
+end
+
+fn match_verb p ulong n ulong to bool
+note Somebody does something with what is named next.
+who = get mt 1
+if or eq who 0 ne get mt 4 0
+ret false
+end
+if not sc_is mr_at who 0 KIND_FACE
+ret false
+end
+k = ulong 0
+if wish_has mw_hold p n
+k = 1
+end
+if wish_has mw_uses p n
+k = 2
+end
+if wish_has mw_flies p n
+k = 3
+end
+if ne k 0
+put mt 16 who
+put mt 17 k
+end
+ret eq k 1
+end
+
+fn match_object i ulong to void
+note Thing i is what somebody does something with.
+who = get mt 16
+k = get mt 17
+put mt 16 0
+put mt 17 0
+if or eq who 0 eq who i
+ret
+end
+row = mr_at i 0
+mr_set i 22 who
+if eq k 3
+note Who flies a kite stays on the ground.
+if eq mr_at who 4 4
+mr_set who 4 NO_SLOT
+end
+if eq row ROW_KITE
+k = 1
+end
+end
+if eq row ROW_KITE
+mr_set i 6 REL_HELD
+mr_set i 7 who
+ret
+end
+if or ne k 1 or sc_is row KIND_AHEAD sc_is row KIND_SKY
+ret
+end
+if and eq mr_at i 6 0 or and lt row 7 gt row 0 or and ge row 49 le row 55 or eq row 57 or eq row 98 and ge row 101 le row 104
+mr_set i 6 REL_HELD
+mr_set i 7 who
+end
+if and eq mr_at i 6 0 or eq row 1 or and ge row 119 le row 129 eq row 135
+mr_set i 6 REL_HELD
+mr_set i 7 who
+end
+end
+
 fn match_thing row ulong p ulong n ulong to void
 note A thing was named. It takes what was waiting, and it may be the place for the things before it.
 rel = mr_at 0 6
@@ -283,6 +395,10 @@ if and ne get mt 8 0 gt get mt 1 0
 note Two things in a row are one: a pine tree is a pine, an apple tree is a tree. A cup of coffee is one cup.
 last = get mt 1
 old = mr_at last 0
+if match_compound last old row
+match_forget
+ret
+end
 if or eq old row eq row 7
 if and eq row 7 not and ge old 8 le old 9
 mr_set last 0 row
@@ -302,6 +418,8 @@ if eq mr_at add j 1 0 row
 note "The pond" that was named before
 match_target rel row add j 1
 act_seen add j 1
+match_object add j 1
+match_goes_to add j 1
 match_forget
 ret
 end
@@ -317,12 +435,14 @@ mr_set i k mr_at 0 k
 end
 mr_set i 0 row
 mr_set i 6 0
+mr_set i 22 0
 mr_set i 8 get mt 7
 mr_set i 9 get mt 6
 count = mr_at i 1
 if and and gt n 3 eq src_low sub add p n 1 115 lt count 2
 if not wish_has mw_plain p n
 count = 3
+mr_set i 19 1
 end
 end
 many = wish_has mw_many p n
@@ -330,6 +450,7 @@ if many
 count = 9
 end
 mr_set i 1 count
+match_object i
 if and ne get mt 5 0 gt i 1
 note "On the table there is a cup": the place came first.
 mr_set i 6 match_fit get mt 5 mr_at 1 0
@@ -349,6 +470,7 @@ mr_set i 7 sub i 1
 end
 end
 act_seen i
+match_goes_to i
 match_forget
 end
 
@@ -363,6 +485,14 @@ for j ulong 128
 q = add first_one j
 if ge q upto
 break
+end
+if ne mr_at q 22 0
+holder = mr_at q 22
+if and ne holder i eq mr_at holder 6 0
+mr_set holder 6 match_fit rel row
+mr_set holder 7 i
+end
+continue
 end
 if and ne q i eq mr_at q 6 0
 mr_set q 6 match_fit rel row
@@ -394,6 +524,14 @@ end
 fn match_word p ulong n ulong to void
 note One word of the wish.
 things = get mt 1
+was = get mt 18
+put mt 18 0
+if and ne was 0 ne sc_find_row p n NO_SLOT
+note On a park bench: the setting was only a part of the name.
+if eq mr_at 0 6 0
+mr_set 0 6 was
+end
+end
 match_one p n
 if ne get mt 1 things
 put mt 8 1
@@ -424,7 +562,81 @@ end
 put mt 9 add m n
 end
 
+fn match_way p ulong n ulong to bool
+note Who goes where, and words that are a thing in one sentence and a deed in another.
+who = get mt 1
+if and and ne who 0 wish_has mw_it p n ne get mt 13 0
+if ne who 1
+match_goes_to 1
+end
+ret true
+end
+if and wish_has mw_ordinal p n ne who 0
+put mt 15 2
+ret true
+end
+if and wish_has mw_one p n eq get mt 15 2
+mr_set who 1 add 1 fmaxu 1 mr_at who 1
+mr_set who 19 0
+put mt 4 0
+put mt 15 0
+ret true
+end
+if and wish_has mw_from p n eq get mt 15 1
+put mt 13 2
+put mt 14 who
+put mt 15 0
+ret true
+end
+put mt 15 0
+if wish_has mw_away p n
+put mt 15 1
+end
+if and wish_has mw_lamp p n gt mr_at 0 3 0
+note Blue light is the light, not a blue lamp.
+put asked 2 mr_at 0 2
+put asked 3 mr_at 0 3
+match_forget
+ret true
+end
+if wish_has mw_beach p n
+match_forget
+put mt 5 0
+z = match_line 4 l_sand
+ret true
+end
+if or eq who 0 ne get mt 4 0
+ret false
+end
+if wish_has mw_go p n
+if eq mr_at who 4 NO_SLOT
+mr_set who 4 4
+end
+if wish_has mw_after p n
+put mt 13 3
+put mt 14 who
+end
+ret true
+end
+if wish_has mw_verbs p n
+match_little p n
+ret true
+end
+if and and wish_has mw_toward p n eq mr_at 0 6 0 and ne mr_at who 4 NO_SLOT ge mr_at who 4 4
+put mt 13 1
+put mt 14 who
+ret true
+end
+ret false
+end
+
 fn match_one p ulong n ulong to void
+if or ne match_relation p n 0 wish_has mw_with p n
+put mt 16 0
+end
+if match_verb p n
+ret
+end
 if and and wish_has mw_it p n ne mr_at 0 6 0 gt get mt 1 1
 note "With a forest around it": the last thing belongs to the first one of the scene.
 i = get mt 1
@@ -433,6 +645,9 @@ mr_set i 6 match_fit mr_at 0 6 mr_at 1 0
 mr_set i 7 1
 end
 mr_set 0 6 0
+ret
+end
+if match_way p n
 ret
 end
 if act_word p n
@@ -519,6 +734,7 @@ end
 if match_setting p n
 note In the snow, at night: the place word and the article belonged to this.
 put mt 4 0
+put mt 18 mr_at 0 6
 mr_set 0 6 0
 put mt 5 0
 ret
@@ -538,6 +754,14 @@ put mt 9 0
 put mt 10 0
 put mt 11 0
 put mt 12 0
+put mt 13 0
+put mt 14 0
+put mt 15 0
+put mt 16 0
+put mt 17 0
+put mt 18 0
+put asked 2 0
+put asked 3 0
 match_forget
 n = get src_n 0
 start = ulong 0
@@ -551,6 +775,10 @@ continue
 end
 if gt i start
 match_word start sub i start
+end
+if eq c 44
+note A cat, a dog: two things.
+put mt 8 0
 end
 if or eq c 46 eq c 59
 note A new sentence starts a new list.

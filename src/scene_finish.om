@@ -1,0 +1,853 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The last step: what the wish names and the scene lacks is written into the scene text, one thing at a time. Each change stays only
+note when the scene can still be built and more of the wish is in it than before.
+global best_worth f64 1
+note Where a line of src_text begins and ends
+global fx_line ulong 2
+note The best scene text of all tries, and what it was worth
+global top_text uchar *
+global top_n ulong 1
+global top_worth f64 1
+text k_under_word "under"
+text k_above_word "above"
+text k_left_word "left"
+text k_right_word "right"
+text k_behind_word "behind"
+text k_around_word "around"
+text k_held_word "held"
+text f_digit_comma ","
+text f_look_at " look="
+text f_front " front="
+text f_yes_talk " talk=yes"
+text f_first " 0 at="
+text f_last " 100 at="
+text f_seen "This is what the camera sees now, from left to right:\n"
+text f_lacks "\nHeld against the user's words, this is missing or wrong:\n"
+text f_words "\nThe user's words again: "
+text f_send "\nSend the whole scene text again with only these things put right. Keep every other line.\n"
+text f_item "- "
+text f_sides "at the left|in the middle|at the right|"
+text f_comma ", "
+text f_partly "partly hidden by the "
+text f_nothing "cannot be seen"
+text f_moving "moves"
+text f_on "on the "
+text f_by "with the "
+text f_large "very large"
+text f_tiny "very small"
+
+fn fx_find_line line ulong to bool
+n = get src_n 0
+start = ulong 0
+number = ulong 1
+for i ulong add n 1 bound 4294967296
+stop = eq i n
+if not stop
+stop = eq get src_text i 10
+end
+if not stop
+continue
+end
+if eq number line
+put fx_line 0 start
+put fx_line 1 i
+ret true
+end
+number = add number 1
+start = add i 1
+end
+ret false
+end
+
+fn fx_insert p ulong s view uchar * a ulong n ulong to void
+note Letters into src_text at p.
+m = get src_n 0
+r = enlarge src_text add add m n 1
+if ne r 0
+ret
+end
+for i ulong sub m p bound 4294967296
+put src_text sub sub add m n 1 i get src_text sub sub m 1 i
+end
+for i ulong n bound 65536
+put src_text add p i get s add a i
+end
+put src_n 0 add m n
+end
+
+fn fx_cut line ulong key view uchar * to void
+note Take key=... out of a line.
+if not fx_find_line line
+ret
+end
+p = get fx_line 0
+e = get fx_line 1
+k = len key
+i = p
+while lt i e bound 65536
+if and le get src_text i 32 lt add add i k 1 e
+if and src_is add i 1 k key eq get src_text add add i k 1 61
+b = add add i k 2
+while lt b e bound 65536
+if le get src_text b 32
+break
+end
+b = add b 1
+end
+md_take_out i b
+ret
+end
+end
+i = add i 1
+end
+end
+
+fn fx_no_place line ulong to void
+fx_cut line k_at
+fx_cut line k_on_word
+fx_cut line k_in_word
+fx_cut line k_beside
+fx_cut line k_near
+fx_cut line k_held_word
+for k ulong 7
+if eq k 0
+fx_cut line k_under_word
+end
+if eq k 1
+fx_cut line k_above_word
+end
+if eq k 2
+fx_cut line k_left_word
+end
+if eq k 3
+fx_cut line k_right_word
+end
+if eq k 4
+fx_cut line k_behind_word
+end
+if eq k 5
+fx_cut line k_front_word
+end
+if eq k 6
+fx_cut line k_around_word
+end
+end
+end
+
+fn fx_write line ulong to void
+note What stands in made goes to the end of the line.
+if fx_find_line line
+fx_insert get fx_line 1 made 0 get mt 0
+end
+end
+
+fn fx_new_line to void
+note What stands in made becomes the last line.
+n = get src_n 0
+if gt n 0
+if ne get src_text sub n 1 10
+fx_insert n g_nl 0 1
+end
+end
+note_all g_nl
+fx_insert get src_n 0 made 0 get mt 0
+end
+
+fn fx_name j ulong to void
+note The name by which other lines can speak of thing j.
+m = get mt 0
+n = sc_num_of j T_LETTERS
+if gt add m n len made
+ret
+end
+for i ulong n bound 65536
+put made add m i get src_text add sc_num_of j T_NAME i
+end
+put mt 0 add m n
+end
+
+fn fx_keep to bool
+note This text is the best until now.
+n = get src_n 0
+r = enlarge kept_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 4294967296
+put kept_text i get src_text i
+end
+put kept_n 0 n
+put best_worth 0 ck_worth
+ret true
+end
+
+fn fx_back to bool
+note The best text again.
+n = get kept_n 0
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 4294967296
+put src_text i get kept_text i
+end
+put src_n 0 n
+if not sc_build
+ret false
+end
+ret ck_all
+end
+
+fn fx_judge to bool
+note Keep the change when it helps, else take it back.
+if sc_build
+if ck_all
+if gt ck_worth add get best_worth 0 0.002f64
+ret fx_keep
+end
+end
+end
+z = fx_back
+ret false
+end
+
+fn fx_setting word view uchar * to void
+note Take the line of a setting out.
+for line ulong 400
+if not fx_find_line add line 1
+ret
+end
+p = get fx_line 0
+e = get fx_line 1
+if and gt sub e p len word eq get src_text add p len word 32
+if src_is p len word word
+if lt e get src_n 0
+e = add e 1
+end
+md_take_out p e
+ret
+end
+end
+end
+end
+
+fn fx_settings to void
+want = NO_SLOT
+if wish_says mw_day
+want = 0
+end
+if wish_says mw_dawn
+want = 1
+end
+if wish_says mw_dusk
+want = 2
+end
+if wish_says ck_nights
+want = 3
+end
+if and ne want NO_SLOT ne get sc_env ENV_TIME want
+fx_setting word_time
+put mt 0 0
+note_all l_time
+note_entry sc_times want
+fx_new_line
+z = fx_judge
+end
+want = ck_wish_ground
+if and ne want NO_SLOT ne get sc_env ENV_GROUND want
+fx_setting word_ground
+put mt 0 0
+note_all l_ground
+note_entry sc_grounds want
+fx_new_line
+z = fx_judge
+end
+want = NO_SLOT
+if wish_says mw_storm
+want = 3
+end
+if wish_says mw_cloudy
+want = 2
+end
+if and ne want NO_SLOT and ne get sc_env ENV_SKY want ne get sc_env ENV_SKY 3
+fx_setting word_sky
+put mt 0 0
+note_all l_sky
+note_entry sc_skies want
+fx_new_line
+z = fx_judge
+end
+if and ne get asked 3 0 eq get sc_env ENV_TINT 0
+fx_setting word_light
+put mt 0 0
+note_all l_light
+note_text wish get asked 2 get asked 3
+fx_new_line
+z = fx_judge
+end
+end
+
+fn fx_absent i ulong to void
+note A thing of the wish that is not there gets its line.
+if ne ck_first i NO_SLOT
+ret
+end
+if and eq mr_at i 0 15 eq get sc_env ENV_GROUND 4
+ret
+end
+for with_place ulong 2
+put mt 0 0
+p = sc_column mr_at i 0 TC_NAME
+note_text sc_table p sub sc_column_end p p
+note_looks i
+if and eq with_place 0 ne mr_at i 6 0
+t = ck_first mr_at i 7
+if ne t NO_SLOT
+note_all l_space
+note_entry sc_relations mr_at i 6
+note_all l_is
+fx_name t
+end
+end
+fx_new_line
+if fx_judge
+ret
+end
+end
+end
+
+fn fx_line_of i ulong nth ulong to ulong
+note The nth line that makes things for i.
+found = ulong 0
+last = NO_SLOT
+for j ulong sc_things bound 4294967296
+if or ne get ck_of j i eq sc_num_of j T_LINE last
+continue
+end
+last = sc_num_of j T_LINE
+if eq found nth
+ret j
+end
+found = add found 1
+end
+ret NO_SLOT
+end
+
+fn fx_number i ulong to void
+note Too few or too many.
+row = mr_at i 0
+have = ulong 0
+more = ulong 0
+extra = NO_SLOT
+for k ulong sc_things bound 4294967296
+if eq get ck_of k i
+have = add have 1
+end
+if and eq get ck_of k 0 eq sc_num_of k T_ROW row
+more = add more 1
+extra = k
+end
+end
+need = ck_need i
+if and ne mr_at i 19 0 ge add have more 2
+ret
+end
+if and ge need 9 ge add have more 4
+ret
+end
+j = fx_line_of i 0
+if or eq j NO_SLOT and eq have need eq more 0
+ret
+end
+line = sc_num_of j T_LINE
+if and lt have need eq fx_line_of i 1 NO_SLOT
+fx_cut line k_count
+put mt 0 0
+note_all l_count
+note_number need
+fx_write line
+z = fx_judge
+ret
+end
+if lt have need
+put mt 0 0
+p = sc_column row TC_NAME
+note_text sc_table p sub sc_column_end p p
+note_all l_count
+note_number sub need have
+t = NO_SLOT
+if ne mr_at i 6 0
+t = ck_first mr_at i 7
+end
+if ne t NO_SLOT
+note_all l_space
+note_entry sc_relations mr_at i 6
+note_all l_is
+fx_name t
+else
+note_all l_beside
+fx_name j
+end
+fx_new_line
+z = fx_judge
+ret
+end
+if and gt sc_get j T_COUNT 1.0f64 eq sc_num_of j T_LINE sc_num_of extra T_LINE
+fx_cut line k_count
+if gt need 1
+put mt 0 0
+note_all l_count
+note_number need
+fx_write line
+end
+z = fx_judge
+ret
+end
+for n ulong 6
+extra = NO_SLOT
+for k ulong sc_things bound 4294967296
+if and eq get ck_of k 0 eq sc_num_of k T_ROW row
+extra = k
+end
+end
+if eq extra NO_SLOT
+ret
+end
+fx_drop_line sc_num_of extra T_LINE
+if not fx_judge
+ret
+end
+end
+end
+
+fn fx_drop_line line ulong to void
+if not fx_find_line line
+ret
+end
+note An empty line keeps the numbers of the others.
+md_take_out get fx_line 0 get fx_line 1
+end
+
+fn fx_say line ulong key view uchar * front view uchar * list view uchar * k ulong to void
+note key=... on this line becomes entry k of the list.
+fx_cut line key
+put mt 0 0
+note_all front
+note_entry list k
+fx_write line
+z = fx_judge
+end
+
+fn fx_acts i ulong to void
+j = fx_line_of i 0
+if eq j NO_SLOT
+ret
+end
+if sc_is mr_at i 0 KIND_FACE
+for n ulong 2
+second = fx_line_of i n
+mood = mr_at i add 10 mul 4 n
+if and ne mood 0 not ck_any_word i T_MOOD K_MOOD mood
+if ne second NO_SLOT
+fx_say sc_num_of second T_LINE k_mood l_mood sc_moods sub mood 1
+else
+fx_later j l_mood sc_moods sub mood 1
+end
+end
+pose = mr_at i add 11 mul 4 n
+if and gt pose 1 not ck_any_word i T_POSE K_POSE pose
+if ne second NO_SLOT
+fx_say sc_num_of second T_LINE k_pose l_pose sc_poses sub pose 1
+else
+fx_later j l_pose sc_poses sub pose 1
+end
+end
+end
+look = mr_at i 12
+if gt look 1
+t = ck_first sub look 2
+if and ne t NO_SLOT not ck_looks i sub look 2
+line = sc_num_of j T_LINE
+put mt 0 0
+note_all f_look_at
+fx_name t
+fx_cut line k_look
+fx_write line
+z = fx_judge
+end
+end
+if and ne mr_at i 13 0 not ck_any_word i T_TALK K_TALK 2
+line = sc_num_of j T_LINE
+fx_cut line k_talk
+put mt 0 0
+note_all l_talk
+fx_write line
+z = fx_judge
+end
+end
+rgb = ck_wish_colour i
+if ne rgb NO_SLOT
+if not ck_near_colour rgb sc_num_of j T_COLOUR
+line = sc_num_of j T_LINE
+fx_cut line k_colour
+fx_cut line k_color
+put mt 0 0
+note_all l_colour
+note_text wish mr_at i 2 mr_at i 3
+fx_write line
+z = fx_judge
+end
+end
+end
+
+fn fx_later j ulong front view uchar * list view uchar * k ulong to void
+note Later in the film, on a key line.
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_seventy
+note_all front
+note_entry list k
+fx_new_line
+z = fx_judge
+end
+
+fn fx_where i ulong to void
+note The place that the wish gives.
+rel = mr_at i 6
+if eq rel 0
+ret
+end
+t = ck_first mr_at i 7
+j = fx_line_of i 0
+if or eq t NO_SLOT eq j NO_SLOT
+ret
+end
+if ck_related i
+ret
+end
+line = sc_num_of j T_LINE
+put mt 0 0
+note_all l_space
+note_entry sc_relations rel
+note_all l_is
+fx_name t
+fx_no_place line
+fx_write line
+if fx_judge
+ret
+end
+note Its way may be what keeps it from there.
+if not sc_has_keys j K_AT
+ret
+end
+put mt 0 0
+note_all l_space
+note_entry sc_relations rel
+note_all l_is
+fx_name t
+fx_stay j
+fx_no_place line
+fx_write line
+z = fx_judge
+end
+
+fn fx_stay j ulong to void
+note Take the places out of the key lines of thing j.
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if eq get ky q f64 j
+line = ulong fabs get ky add q K_LINE
+fx_no_place line
+if fx_find_line line
+note A key that says nothing any more goes.
+words = ulong 0
+ink = false
+for i ulong sub get fx_line 1 get fx_line 0 bound 65536
+now = gt get src_text add get fx_line 0 i 32
+if and now not ink
+words = add words 1
+end
+ink = now
+end
+if le words 3
+fx_drop_line line
+end
+end
+end
+end
+end
+
+fn fx_number_at x f64 to void
+note A place with one digit after the point.
+v = x
+if lt v 0.0f64
+note_all mw_dash
+v = neg v
+end
+n = ulong fma v 10.0f64 0.5f64
+note_number div n 10
+note_all say_dot
+note_number rem n 10
+end
+
+fn fx_ways i ulong to void
+note Who goes, goes: toward something, away from it, after it, or across the picture.
+j = fx_line_of i 0
+if eq j NO_SLOT
+ret
+end
+line = sc_num_of j T_LINE
+which = mr_at i 20
+if ne which 0
+t = ck_first mr_at i 21
+if and ne t NO_SLOT ne t j
+if not ck_direction j t which
+fx_go j t which
+end
+end
+end
+how = mr_at i 4
+if and ne how NO_SLOT ne how 0
+if not ck_moves i how
+fx_say line k_do l_do sc_moves how
+end
+end
+end
+
+fn fx_go j ulong t ulong which ulong to void
+line = sc_num_of j T_LINE
+note On the side where there is more room
+side = 1.0f64
+if gt sc_get t T_POS 0.05f64
+side = -1.0f64
+end
+if ge sub sc_get j T_POS sc_get t T_POS 0.3f64
+side = 1.0f64
+end
+if le sub sc_get j T_POS sc_get t T_POS -0.3f64
+side = -1.0f64
+end
+near = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.15f64
+far = add near 1.8f64
+if eq which 3
+note After it: a little behind, and along with it.
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+put mt 0 0
+note_all l_behind
+fx_name t
+fx_write line
+if fx_judge
+ret
+end
+ret
+end
+z = fma 0.3f64 add sc_wide j 2 sc_wide t 2 sc_get t add T_POS 2
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+for n ulong 2
+put mt 0 0
+note_all l_key
+fx_name j
+x = far
+if ne eq n 0 eq which 1
+x = near
+end
+if eq n 0
+note_all f_first
+else
+note_all f_last
+end
+fx_number_at fma side x sc_get t T_POS
+note_all f_digit_comma
+fx_number_at z
+fx_new_line
+end
+ok = fx_judge
+end
+
+fn fx_uncover i ulong to void
+note Somebody who is hidden: what stands before it goes behind it, or it comes to the front itself.
+if gt ck_best_view i 0.28f64
+ret
+end
+j = fx_line_of i 0
+if eq j NO_SLOT
+ret
+end
+h = -1.0f64
+for f ulong 3
+if ge seen_at j f 4 0.0f64
+h = seen_at j f 4
+end
+end
+if lt h 0.0f64
+ret
+end
+t = ulong h
+if or not sc_is_thing t KIND_FACE sc_backdrop t
+line = sc_num_of t T_LINE
+put mt 0 0
+note_all l_behind
+fx_name j
+fx_no_place line
+fx_write line
+if fx_judge
+ret
+end
+end
+if eq mr_at i 6 REL_BEHIND
+ret
+end
+j = fx_line_of i 0
+line = sc_num_of j T_LINE
+put mt 0 0
+note_all f_front
+fx_name t
+fx_no_place line
+fx_write line
+z = fx_judge
+end
+
+fn fx_all to bool
+note Make the scene in src_text, which is built, as good as the program can. False only when nothing can be built any more.
+if not ck_all
+ret false
+end
+if not fx_keep
+ret false
+end
+if ge get best_worth 0 0.999f64
+ret true
+end
+fx_settings
+for n ulong get mt 1 bound 128
+if ck_wished add n 1
+fx_absent add n 1
+end
+end
+for round ulong 2
+if ge get best_worth 0 0.999f64
+break
+end
+for n ulong get mt 1 bound 128
+i = add n 1
+if or not ck_wished i eq ck_first i NO_SLOT
+continue
+end
+fx_number i
+fx_acts i
+fx_where i
+fx_ways i
+fx_uncover i
+end
+end
+ret true
+end
+
+fn fx_offer more f64 to bool
+note The scene at hand against the best of the other tries. It has to be better by more than this.
+if and gt get top_n 0 0 le get best_worth 0 add get top_worth 0 more
+ret false
+end
+n = get kept_n 0
+r = enlarge top_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 4294967296
+put top_text i get kept_text i
+end
+put top_n 0 n
+put top_worth 0 get best_worth 0
+ret true
+end
+
+fn fx_top to bool
+note Build the best scene of all tries.
+n = get top_n 0
+if eq n 0
+ret false
+end
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 4294967296
+put src_text i get top_text i
+end
+put src_n 0 n
+if not sc_build
+ret false
+end
+ret ck_all
+end
+
+note ---- Said back ----
+fn describe to void
+note A short plain list of what the camera sees, for the language model.
+put mt 0 0
+for side ulong 3
+for j ulong sc_things bound 4294967296
+if or eq sc_num_of j T_ROW GROUP_ROW gt sc_num_of j T_INDEX 1
+continue
+end
+x = seen_at j 1 2
+mine = ulong 1
+if lt x -0.25f64
+mine = 0
+end
+if gt x 0.25f64
+mine = 2
+end
+if ne mine side
+continue
+end
+note_all f_item
+if gt sc_get j T_COUNT 1.0f64
+note_number sc_num_of j T_COUNT
+note_all l_space
+end
+p = sc_column sc_num_of j T_ROW TC_NAME
+note_text sc_table p sub sc_column_end p p
+note_all f_comma
+note_entry f_sides side
+v = fmax sc_clear_view j 1 fmax sc_clear_view j 0 sc_clear_view j 2
+if lt v 0.05f64
+note_all f_comma
+note_all f_nothing
+else
+if and lt v 0.6f64 ge seen_at j 1 4 0.0f64
+note_all f_comma
+note_all f_partly
+p = sc_column sc_num_of ulong seen_at j 1 4 T_ROW TC_NAME
+note_text sc_table p sub sc_column_end p p
+end
+if gt seen_at j 1 1 3500.0f64
+note_all f_comma
+note_all f_large
+end
+if lt seen_at j 1 1 40.0f64
+note_all f_comma
+note_all f_tiny
+end
+end
+t = sc_get j T_UPON
+if ge t 0.0f64
+note_all f_comma
+note_all f_on
+p = sc_column sc_num_of ulong t T_ROW TC_NAME
+note_text sc_table p sub sc_column_end p p
+end
+if gt ck_gone j 0.4f64
+note_all f_comma
+note_all f_moving
+end
+note_all g_nl
+end
+end
+end

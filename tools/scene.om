@@ -440,11 +440,78 @@ ret 1
 end
 if mend_and_build eq try 2
 put pn 2 add try 1
+if changed
 ret 0
+end
+ret better_scene with_setting
 end
 next_question
 end
 ret 2
+end
+
+fn better_scene with_setting bool to int
+note A scene is there. Now it is held against the wish, once by the program and once by the model, and the best one is taken.
+put top_n 0 0
+if not fx_all
+ret 0
+end
+z = fx_offer 0.0f64
+if lt get top_worth 0 0.97f64
+correct_question
+if ask_for_text with_setting
+put pn 2 add get pn 2 1
+if mend_and_build false
+if fx_all
+z = fx_offer 0.004f64
+end
+end
+end
+if lt get top_worth 0 0.97f64
+note What the plain words alone would make
+if match_new
+if use_text made get mt 0
+if sc_build
+if fx_all
+z = fx_offer 0.05f64
+end
+end
+end
+end
+end
+end
+put md_left_n 0 0
+if fx_top
+ret 0
+end
+ret 2
+end
+
+fn correct_question to void
+note Tell the model what its scene looks like and what is missing.
+put net_at 6 0
+ask_bytes chat 0 get chat_at 0
+ask_text j_reply
+put mt 0 0
+n = get src_n 0
+if gt n len made
+n = len made
+end
+for i ulong n bound 4294967296
+put made i get src_text i
+end
+guide made 0 n
+ask_text j_user
+guide_text f_seen
+describe
+guide made 0 get mt 0
+if gt get gaps_n 0 0
+guide_text f_lacks
+guide gaps 0 get gaps_n 0
+end
+guide_text f_words
+guide wish 0 get wish_n 0
+guide_text f_send
 end
 
 fn say_why code int to void
@@ -494,6 +561,12 @@ if not sc_build
 complain s_match_fails
 complain_told
 ret 51
+end
+if not changed
+put asked 1 1
+if not fx_all
+ret 51
+end
 end
 ret 0
 end

@@ -14,9 +14,6 @@ text ms_forward "forward"
 text ms_road "road"
 text ms_close "close|closeup|zoom|zooms|above|camera|angle|near|view|viewed|face|macro|"
 text k_front_word "front"
-note What the wish says: 0 the settings that it names, as in mt 2, 1 that the matcher has read it for a new scene
-global asked ulong 2
-
 fn wish_says list view uchar * to bool
 note Is one of these words in the wish?
 word = new uchar 32 0

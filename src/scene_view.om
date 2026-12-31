@@ -11,12 +11,16 @@ note The eye, then right, up and forward
 global vw_eye f64 12
 global vw_pts f64 *
 note For each thing and each of three frames: 0 pixels of its own, 1 pixels that are seen, 2 and 3 its middle from -1 to 1, 4 what hides most of it or -1,
-note 5 its depth. After the three: 18 the part of its box that is outside of the picture, 19 has it gone some way, 20 and 21 how far to the right and toward the viewer
-const SV ulong 24
+note 5 its depth. After the three: for each frame where it stands, along X and Z, and how high
+const SV ulong 28
 global seen f64 *
 
 fn seen_at i ulong f ulong k ulong to f64
 ret get seen add mul i SV add mul 6 f k
+end
+
+fn seen_spot i ulong f ulong k ulong to f64
+ret get seen add mul i SV add 18 add mul 3 f k
 end
 
 fn seen_put i ulong f ulong k ulong v f64 to void
@@ -206,6 +210,10 @@ seen_put i f 1 add 1.0f64 seen_at i f 1
 end
 end
 for i ulong n bound 4294967296
+q = add mul i TH T_NOW
+put seen add mul i SV add 18 mul 3 f get th add q 9
+put seen add mul i SV add 19 mul 3 f get th add q 11
+put seen add mul i SV add 20 mul 3 f get th add q 10
 vw_sum i f
 end
 end

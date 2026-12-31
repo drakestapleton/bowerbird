@@ -3,7 +3,9 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note One picture on the chip: first the samples, in several short launches, then the filter, the halo and the curve of film in one go.
 note The scene, its tree and the sky are made by the processor, as always.
 note How long one launch should take, in nanoseconds. Others use the chip too.
-const CHIP_SHORT ulong 30000000
+const CHIP_SHORT ulong 50000000
+note The most samples of a pixel in one launch
+const CHIP_SAMPLES ulong 32
 note Nanoseconds for one row of the last launch
 global chip_pace ulong 1
 
@@ -63,24 +65,30 @@ note Fill pq_sum on the chip. real_ready has to come first.
     ret false
   end
   take_turn
-  y = ulong 0
+  note A launch has to fill the chip: 48 units with 11 teams each, and four times as many teams so that few units wait at the end.
+  least = mul 4 div add 2112 div add w 7 8 div add w 7 8
+  done = ulong 0
+  all = get real_look 1
   put chip_pace 0 0
-  while lt y h bound 4096
-    note The first launch is a small one. It shows how long the others may be.
-    rows = ulong 16
-    if ne get chip_pace 0 0
-      rows = and div CHIP_SHORT get chip_pace 0 4092
-      if lt rows 4
-        rows = 4
+  while lt done all bound 65536
+    some = least_count CHIP_SAMPLES sub all done
+    put cp_rows 2 done
+    put cp_rows 3 add done some
+    y = ulong 0
+    while lt y h bound 4096
+      rows = least
+      if ne get chip_pace 0 0
+        rows = fmax_count rows and div CHIP_SHORT get chip_pace 0 4092
       end
+      rows = least_count rows sub h y
+      start = get chip_count 4
+      if not chip_rows y rows
+        ret false
+      end
+      put chip_pace 0 add 1 div sub get chip_count 4 start rows
+      y = add y rows
     end
-    rows = least_count rows sub h y
-    start = get chip_count 4
-    if not chip_rows y rows
-      ret false
-    end
-    put chip_pace 0 add 1 div sub get chip_count 4 start rows
-    y = add y rows
+    done = add done some
   end
   ret true
 end

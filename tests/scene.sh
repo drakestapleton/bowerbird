@@ -39,6 +39,7 @@ with() {
       sleep 0.05
     done
     grep -aq '^READY' ../asked && break
+    kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; server=
     [ "$tries" -lt 20 ] || fail "the stand-in server did not start"
   done
   job=$1; shift; got=0

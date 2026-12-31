@@ -1202,6 +1202,8 @@ i = get made b
 if eq get made add b 6 1
 thin_keys i NONE
 end
+note Straight lines between keys, for everything that this object does.
+put tween_mode i 2
 if weights_move get made add b 2
 for s ulong get shape_count i bound 4294967296
 thin_keys i s

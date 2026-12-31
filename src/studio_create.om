@@ -43,6 +43,7 @@ text ask_voice "What should the voice say?"
 text ask_voice_note "One or more English sentences. The recording is saved next to your films."
 text make_filming "Making the film, "
 text make_reading "Reading the words aloud, "
+text model_working "Working on the model, "
 text made_film "The film is in "
 text made_film_end ". Export or keep cutting."
 text made_voice "Saved the recording next to your films. Open a film, move the playhead, then Video > Add a voice or music."
@@ -434,6 +435,10 @@ end
 
 fn create_failed code ulong to void
 put making MAKE_RESULT code
+if ge get making MAKE_KIND 7
+model_failed get making MAKE_KIND code
+ret
+end
 if and ge get making MAKE_KIND 4 le get making MAKE_KIND 6
 note What a stopped job leaves behind is a file this app named itself a moment ago.
 unused = send2 send0 cls ns_fm default_fm remove_file get making MAKE_PATH 0
@@ -492,6 +497,10 @@ end
 fn create_done to void
 kind_now = get making MAKE_KIND
 path = get making MAKE_PATH
+if ge kind_now 7
+model_done kind_now
+ret
+end
 if eq kind_now 6
 create_note made_voice
 ret
@@ -552,6 +561,9 @@ msg_str make_filming
 end
 if eq get making MAKE_KIND 6
 msg_str make_reading
+end
+if ge get making MAKE_KIND 7
+msg_str model_working
 end
 msg_num div n 2
 msg_str make_seconds

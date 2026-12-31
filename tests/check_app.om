@@ -2287,6 +2287,42 @@ end
 expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 2 706
 end
 
+fn wait_model to void
+for j ulong 200
+if eq get making MAKE_TASK 0
+break
+end
+pump 0.1f64
+end
+expect eq get making MAKE_TASK 0 710
+end
+
+text model_check_ok "PASS glTF menu items: saved the scene, opened it again, undo, and no second file over the first\n"
+fn check_models to void
+note Save the scene as a .glb and open that file, both through the File menu.
+click 74
+before = object_count
+dispatch 341
+wait_model
+expect ne send1 cls ns_data data_from home_path check_model 0 711
+expect eq object_count before 712
+note The file is there now, so a second one is refused.
+dispatch 341
+wait_model
+expect eq get making MAKE_RESULT 3 713
+click 86
+expect ne object_count before 714
+dispatch 340
+wait_model
+expect eq object_count before 715
+expect ne name_length 0 0 716
+expect and eq get kind 0 3 eq get model_scene 0 0 717
+wait_render
+click 38
+expect ne object_count before 718
+w = write 1 model_check_ok 0 len model_check_ok
+end
+
 text part_a "BOWERBIRD_CHECK_A"
 text part_b "BOWERBIRD_CHECK_B"
 text part_c "BOWERBIRD_CHECK_C"
@@ -2354,6 +2390,7 @@ end
 check_alpha
 check_film
 check_create
+check_models
 check_sky
 click 92
 check_styles

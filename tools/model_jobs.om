@@ -1,0 +1,26 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The model part of the bowerbird program: open a glTF model as a project, and save a project as a .glb.
+note The work is done by bowerbird-model, which gets the same words and speaks for itself.
+text c_open "open"
+text c_export "export"
+text w_model "bowerbird-model"
+
+fn model_command n ulong to int
+note Do the job that the first word names. -1 when it is not one of these.
+  if not or same_word extra n c_open same_word extra n c_export
+    ret -1
+  end
+  program_at selfp get cnt 4 w_model
+  for k ulong sub ulong argcnt 1 bound 255
+    r = argread add k 1 words 0 len words
+    if or le r 0 ge k 200
+      say e_args
+      ret 2
+    end
+    arg_start ulong r
+    arg_bytes words ulong r
+  end
+  become
+  ret 72
+end

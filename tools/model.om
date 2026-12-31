@@ -8,7 +8,6 @@ note The reading happens in this program of its own. A damaged file can stop it,
 global new_path uchar 4096
 global new_size ulong 1
 global option uchar 1024
-global glb_bytes uchar *
 text model_usage "bowerbird open MODEL.glb|MODEL.gltf NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]\nbowerbird export PROJECT.omscene NEW.glb\n"
 text do_open "open"
 text do_export "export"
@@ -237,7 +236,88 @@ end
 ret code
 end
 
+fn load_project size ulong to ulong
+note The project named in path_buf becomes the scene. 0 when it is not one.
+n = ulong 0
+fd = int fopen path_buf 0 size 0 0
+if lt fd 0
+ret 0
+end
+while true bound 17179869184
+if lt sub len project_bytes n 65536
+r2 = enlarge project_bytes room len project_bytes add n 65536
+if ne r2 0
+no_memory
+end
+end
+r = read fd project_bytes n 65536
+if le r 0
+break
+end
+n = add n ulong r
+end
+z = fclose fd
+if eq n 0
+ret 0
+end
+if eq restore_project n 0
+ret 0
+end
+ret n
+end
+
+fn run_export to int
+if or not model_name 2 ne argcnt 4
+tell model_usage
+ret 2
+end
+if not new_name 3 end_glb
+tell w_glb_name
+ret 2
+end
+n = load_project get path_size 0
+if eq n 0
+tell w_not_project
+ret 40
+end
+if not free_name
+tell w_there
+ret 3
+end
+size = save_model n
+code = save_bytes size false
+if eq code 0
+report_save size
+end
+ret code
+end
+text end_object " object"
+text end_objects " objects"
+text said_saved "Saved the model: "
+text said_moving ", with its movement of 4 seconds"
+text n_frozen "Cloth, nodes and simple bend bones do not fit in this kind of file. Those objects have the shape that they have now.\n"
+
+fn report_save size ulong to void
+tell_out said_saved
+number_out get save_count 0
+if eq get save_count 0 1
+tell_out end_object
+else
+tell_out end_objects
+end
+if gt get move_count 0 0
+tell_out said_moving
+end
+tell_out line_end
+if ne get frozen 0 0
+tell_out n_frozen
+end
+end
+
 fn main to int
+if and ge argcnt 4 arg_is 1 do_export
+ret run_export
+end
 if and ge argcnt 4 arg_is 1 do_open
 ret run_open
 end

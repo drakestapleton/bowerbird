@@ -93,6 +93,8 @@ command_item files menu_meshes empty_label 122
 command_item files menu_export_scene empty_label 123
 command_item files usd_menu empty_label 172
 command_item files usd_motion_menu empty_label 173
+command_item files model_open_menu empty_label 340
+command_item files model_save_menu empty_label 341
 command_item files menu_arms empty_label 216
 command_item files menu_animated_arms empty_label 234
 ed = new_menu bar menu_edit

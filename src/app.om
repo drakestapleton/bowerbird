@@ -508,6 +508,10 @@ end
 end
 
 fn dispatch tag ulong to void
+if or eq tag 340 eq tag 341
+model_action tag
+ret
+end
 if and ge tag 300 le tag 310
 create_action tag
 ret

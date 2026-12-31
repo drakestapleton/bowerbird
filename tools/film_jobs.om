@@ -116,7 +116,6 @@ text g_both_sides ":a]pan=stereo|c0=c0|c1=c0,aresample=48000,aformat=sample_fmts
 text g_mix_clips ";[clips]"
 text g_track_name "[t"
 text g_amix "amix=inputs="
-text g_mixed ":duration=first:normalize=0,alimiter=limit=0.95:level=0[heard]"
 text g_clips_anull_heard ";[clips]anull[heard]"
 text a_map "-map"
 text a_picture "[picture]"
@@ -1066,7 +1065,7 @@ fn film_args count ulong sounds ulong to void
       else
         piece g_track
       end
-      text_num mul 10 get tracks add mul j TRACK 1
+      text_num add all_wait mul 10 get tracks add mul j TRACK 1
       track_end j
     end
     steps_back sounds
@@ -1078,7 +1077,7 @@ fn film_args count ulong sounds ulong to void
     end
     piece g_amix
     text_num add sounds 1
-    piece g_mixed
+    mix_end
   else
     piece g_clips_anull_heard
   end

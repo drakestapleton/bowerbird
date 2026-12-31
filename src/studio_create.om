@@ -7,6 +7,8 @@ const MAKE_PATH ulong 2
 const MAKE_TICKS ulong 3
 const MAKE_RESULT ulong 4
 const MAKE_STOPPED ulong 5
+const MAKE_SOUND ulong 6
+note What a job of kind 6 makes: 0 a voice, 1 music, 2 one small sound.
 global making ulong 8
 text create_menu "Create"
 text create_picture_menu "New picture from words..."
@@ -17,6 +19,8 @@ text create_stop_menu "Stop creating"
 text create_upright_menu "Upright film of the 3D scene, 1080 x 1920"
 text create_wide_menu "Wide film of the 3D scene, 1920 x 1080"
 text create_voice_menu "Read words aloud..."
+text create_music_menu "New music..."
+text create_effect_menu "New sound effect..."
 text add_part_menu "Add a clip or a picture at the end..."
 text add_faded_menu "Add a clip or a picture with a cross-fade..."
 text fade_ends_menu "Fade in from black, and out at the end"
@@ -37,7 +41,19 @@ text end_record ".record"
 text starts_at "@"
 text starts_dot "."
 text sound_first "sound="
+text word_music "music"
+text word_sound "sound"
+text long_music " seconds="
 text make_film "/film-"
+text make_music "/music-"
+text make_effect "/sound-"
+text ask_music "What should the music feel like?"
+text ask_music_note "One of these: lonely, tender, warm, playful, wonder, calm, tense, bright. It gets as long as the open video, or 45 seconds."
+text ask_effect "Which sound?"
+text ask_effect_note "whoosh pop click chime ding bell sparkle thud boom riser knock heartbeat clock shutter typing footsteps drip bubbles stream rain thunder wind sea fire birdsong crickets applause robot"
+text make_playing "Making the sound, "
+text made_music "Saved it next to your films. Open a film, move the playhead, then Video > Add a voice or music."
+text make_no_mood "That is not one of the words in the list."
 text make_voice "/voice-"
 text make_scene "/scene-"
 text end_mp4 ".mp4"
@@ -437,6 +453,54 @@ ret
 end
 path = film_name make_voice end_wav
 list = send1 send1 first_word word_say array_more path array_more words_ns
+put making MAKE_SOUND 0
+begin_film 6 list path
+end
+
+fn music_seconds to ulong
+note As long as the open video, from 5 seconds to half an hour. Without a video it is 45 seconds.
+if eq get video V_OPEN 0
+ret 45
+end
+whole = add timeline_span sub TICK_RATE 1
+ret ulong_between ulong div whole TICK_RATE 5 1800
+end
+
+fn ulong_between v ulong low ulong high ulong to ulong
+if lt v low
+ret low
+end
+if gt v high
+ret high
+end
+ret v
+end
+
+fn film_music effect bool to void
+words_ns = ulong 0
+if effect
+words_ns = ask_words ask_effect ask_effect_note
+else
+words_ns = ask_words ask_music ask_music_note
+end
+if eq words_ns 0
+create_note file_cancel
+ret
+end
+path = ulong 0
+list = ulong 0
+if effect
+path = film_name make_effect end_wav
+list = send1 send1 first_word word_sound array_more path array_more words_ns
+put making MAKE_SOUND 2
+else
+path = film_name make_music end_wav
+msg_start
+msg_str long_music
+msg_num music_seconds
+list = send1 send1 first_word word_music array_more path array_more send1 words_ns append_string msg_ns
+put making MAKE_SOUND 1
+end
 begin_film 6 list path
 end
 
@@ -476,7 +540,11 @@ if eq code 2
 if eq get making MAKE_KIND 5
 create_note make_no_fade
 else
+if and eq get making MAKE_KIND 6 ne get making MAKE_SOUND 0
+create_note make_no_mood
+else
 create_note make_words
+end
 end
 ret
 end
@@ -531,7 +599,11 @@ model_done kind_now
 ret
 end
 if eq kind_now 6
+if eq get making MAKE_SOUND 0
 create_note made_voice
+else
+create_note made_music
+end
 ret
 end
 if or eq kind_now 4 eq kind_now 5
@@ -589,7 +661,11 @@ if or eq get making MAKE_KIND 4 eq get making MAKE_KIND 5
 msg_str make_filming
 end
 if eq get making MAKE_KIND 6
+if eq get making MAKE_SOUND 0
 msg_str make_reading
+else
+msg_str make_playing
+end
 end
 if ge get making MAKE_KIND 7
 msg_str model_working
@@ -660,6 +736,10 @@ ret
 end
 if eq tag 310
 film_voice
+ret
+end
+if or eq tag 345 eq tag 346
+film_music eq tag 346
 ret
 end
 start_drawing eq tag 301

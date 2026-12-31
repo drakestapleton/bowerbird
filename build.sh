@@ -5,6 +5,7 @@
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
 
@@ -349,10 +350,25 @@ light_tests() {
   sh "$DIR/tests/light.sh" "$1" "$DIR"
 }
 
+# music_tests PROGRAMS: music and small sounds, measured by a program that shares nothing with the one that made them.
+music_tests() {
+  # shellcheck disable=SC2086
+  { printf 'target %s\nom2\n' "$target"; grep -v '^om2$' "$DIR/tests/test_music.om"; } | "$OMC" $CHIP --out "$OUT_DIR/test_music"
+  chmod +x "$OUT_DIR/test_music"
+  sh "$DIR/tests/music.sh" "$1" "$OUT_DIR/test_music"
+}
+
 PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-music bowerbird-scene"
 
 case "${1:-}" in
   "" | --app | --render) ;;
+  --music)
+    sh "$DIR/engine/programs.sh" "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
+    compile_film "$target" "$OUT_DIR/programs/bowerbird-film"
+    compile_music "$target" "$OUT_DIR/programs/bowerbird-music"
+    music_tests "$OUT_DIR/programs"
+    exit 0
+    ;;
   --codegen)
     for arch in a64linux x86linux; do
       for suite in foundation studio blend finish; do
@@ -424,6 +440,7 @@ sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
+music_tests "$OUT_DIR/programs"
 compile_sum "$target" "$OUT_DIR/test_sum"
 sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
 sh "$DIR/tests/camera.sh" "$OUT_DIR/programs" "$DIR"

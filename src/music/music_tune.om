@@ -528,8 +528,8 @@ note Three notes that walk to home from above or from below.
   bits = get chords add chord_at beat 3
   if up
     add_note beat one chord_near sub key 5 bits true
-    add_note add beat one one scale_near nearest_white sub key 3 bits
-    add_note add beat mul 2.0f64 one one lead_below key row
+    add_note add beat one one sixth_below key get chords add chord_at add beat one 3
+    add_note add beat mul 2.0f64 one one lead_below key get chords add chord_at add beat mul 2.0f64 one 3
   else
     add_note beat one chord_near add key 7 bits true
     add_note add beat one one scale_near add nearest_white add key 4 0 bits
@@ -537,8 +537,23 @@ note Three notes that walk to home from above or from below.
   end
 end
 
-fn lead_below key long row ulong to long
-note The leading note under home. In the dark moods it is raised, as the chord before home has it.
+fn sixth_below key long bits ulong to long
+note On the chord that leads home the sixth is raised, as singers do in a dark key: E, F sharp, G sharp, A. Else it stays in the scale.
+  if in_chord sub key 1 bits
+    ret sub key 3
+  end
+  if in_chord key bits
+    note Home is in that chord already, so the tune waits on one of its other tones.
+    ret chord_near sub key 3 bits false
+  end
+  ret scale_near nearest_white sub key 3 bits
+end
+
+fn lead_below key long bits ulong to long
+note The leading note under home, or the one above it when the chord holds home itself and would rub against it.
+  if in_chord key bits
+    ret add key 2
+  end
   ret sub key 1
 end
 

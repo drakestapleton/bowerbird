@@ -19,10 +19,11 @@ text g_key_name "[k"
 text g_keys ";"
 text g_mix_keys "amix=inputs="
 text g_keys_done ":duration=longest:normalize=0,"
-text g_clips_key ";[clips]asplit=2[parts][k0]"
+text g_clips_key ";[clips]asplit=2[first][k0];[first]adelay=450:all=1[parts]"
 note The voice is heard almost half a second early, so that the music is out of the way when the first word comes.
 note The gate takes perfect silence for an open door, so silence gets a trace of something that nobody hears.
-text g_early "atrim=start=0.45,asetpts=PTS-STARTPTS,apad,aeval=val(0)+0.00001|val(1)+0.00001,asplit="
+text g_ahead "atrim=start=0.45,asetpts=PTS-STARTPTS,"
+text g_early "apad,aeval=val(0)+0.00001|val(1)+0.00001,asplit="
 text g_said_name "[said"
 text g_level ";aevalsrc=1|1:c=stereo:s=48000[one"
 text g_level_in "];[one"
@@ -31,6 +32,9 @@ text g_gate "]sidechaingate=range=0:threshold=0.02:ratio=4:attack=20:release=900
 text g_music_two "];[m"
 text g_level_name "][level"
 text g_take "]amultiply[t"
+text g_mixed ":duration=first:normalize=0,alimiter=limit=0.95:level=0[heard]"
+note The sound of the clips cannot be heard before it is there. So everything else waits for it, and the wait is cut off at the end.
+text g_mixed_later ":duration=first:normalize=0,alimiter=limit=0.95:level=0,atrim=start=0.45,asetpts=PTS-STARTPTS[heard]"
 text g_mix_parts ";[parts]"
 note Who is listened to: 0 nobody, 1 the recordings with one channel, 2 every recording without duck, 3 the sound of the clips
 global voice_from ulong 1
@@ -188,6 +192,9 @@ note All voices together, a little early, once for every piece of music that lis
     text_num voices
     piece g_keys_done
   end
+  if ne get voice_from 0 3
+    piece g_ahead
+  end
   piece g_early
   text_num steps
   for j ulong sounds bound MOST_SOUNDS
@@ -231,5 +238,21 @@ note The sound of the clips goes under another name when the music listens to it
     piece g_mix_parts
   else
     piece g_mix_clips
+  end
+end
+
+fn all_wait to ulong
+note Thousandths of a second that every recording waits.
+  if eq get voice_from 0 3
+    ret 450
+  end
+  ret 0
+end
+
+fn mix_end to void
+  if eq get voice_from 0 3
+    piece g_mixed_later
+  else
+    piece g_mixed
   end
 end

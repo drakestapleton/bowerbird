@@ -13,7 +13,9 @@ text t_minor " minor\n"
 text t_seed "seed "
 text t_long "seconds "
 text t_sections "\nsections: second, beats, beats in a minute, mood, words\n"
-text t_chords "\nchords: second, beats, name, bass and four voices\n"
+text t_chords "\nchords: second, beats, name, bass and four voices (in brackets where one is silent)\n"
+text t_open "("
+text t_shut ")"
 text t_tune "\ntune: second, seconds long, note\n"
 text w_build " build"
 text w_hit " hit"
@@ -229,6 +231,12 @@ fn note_section s ulong to void
   ink page_nl
 end
 
+fn ink_silent key ulong to void
+  ink t_open
+  ink_key key
+  ink t_shut
+end
+
 fn note_chord k ulong to void
   row = mul k CH
   ink_places time_of f64 get chords row 3
@@ -237,10 +245,23 @@ fn note_chord k ulong to void
   ink_space
   ink_chord row
   ink_space
-  ink_key get chords add row 7
+  what = get chords add row 14
+  if ne and what 16 0
+    ink_key get chords add row 7
+  else
+    if ne and what 32 0
+      ink_key add 12 get chords add row 7
+    else
+      ink_silent get chords add row 7
+    end
+  end
   for i ulong 4
     ink_space
-    ink_key get chords add add row 8 i
+    if ne and what shl 1 i 0
+      ink_key get chords add add row 8 i
+    else
+      ink_silent get chords add add row 8 i
+    end
   end
   ink page_nl
 end

@@ -686,7 +686,7 @@ end
 
 fn set_place row ulong bar ulong phrase ulong to void
   put chords add row 13 rem bar 4
-  put chords add row 14 phrase
+  put chords add row 14 0
 end
 
 fn all_chords to void

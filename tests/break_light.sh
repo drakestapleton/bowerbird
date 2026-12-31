@@ -48,4 +48,8 @@ broken no-wake 1 src/path_water.om "  put pw_rings 0 add n 1" "  put pw_rings 0 
 broken pattern-is-stretched 72 src/path_skin.om "      put sk_six add mul add s 3 3 k mul 0.5f32 add a b" "      put sk_six add mul add s 3 3 k fma 0.3f32 a mul 0.7f32 b"
 broken pattern-swims 71 src/path_skin.om "  ret fma v get sk_cut add p 1 get sk_cut add add p 2 from" "  ret fma v get sk_cut add p 1 f32 get tx mul 5 i"
 broken surface-is-forgotten 1 src/scene_air.om "  put sc_skin i k" "  put sc_skin i 0"
-[ $bad = 0 ] && echo "PASS each of the 23 broken versions was caught by its own test" || exit 1
+broken mist-makes-light 75 src/path_mist.om "fma sub 1.0f32 t fmin 2.0f32" "fma sub 1.1f32 t fmin 2.0f32"
+broken mist-depth-is-wrong 76 src/path_mist.om "  k = mul mul 0.693147181f32 PM_FAR_HEIGHT get pm_ray 4" "  k = mul PM_FAR_HEIGHT get pm_ray 4"
+broken glow-is-too-strong 77 src/path_mist.om "  s = div 0.0698303f32 mul q fsqrt q" "  s = div 0.0795775f32 mul q fsqrt q"
+broken helpers-lose-the-mist 1 src/path_frame.om "    put pm_sum add p k bitcast f32" "    v = bitcast f32"
+[ $bad = 0 ] && echo "PASS each of the 27 broken versions was caught by its own test" || exit 1

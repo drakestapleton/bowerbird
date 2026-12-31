@@ -5,15 +5,15 @@ note The number of the picture in its film.
 global real_time ulong 1
 global real_later_view f32 12
 global real_has_later ulong 1
-global real_row uchar 131072
+global real_row uchar 147456
 global real_jobs uchar 8192
 global real_ends int 128
 global real_kid long 64
 global real_fds uchar 8
 global real_poll uchar 1024
 global real_fill ulong 64
-global real_mail uchar 6291456
-const REAL_MAIL ulong 131072
+global real_mail uchar 7077888
+const REAL_MAIL ulong 147456
 
 fn plain_look to void
   put real_look 0 0
@@ -88,11 +88,18 @@ fn draw_pixel x ulong y ulong to void
   end
   seed_pixel x y get real_time 0
   put pc_before 6 0.0f32
+  misty = ne get pm_rule 0 0.0f32
   put pc_looks 0 FIRST_LOOKS
   for s ulong get real_look 1 bound 65536
     seed_sample s
     camera_ray x y w get pq_size 1
+    if misty
+      keep_ray
+    end
     follow_path
+    if misty
+      mist_over mul PM_NUMBERS add mul y w x
+    end
     add_sample p
   end
 end
@@ -172,6 +179,10 @@ fn real_ready w ulong h ulong to bool
   cut_grass
   ready_water div f32 get real_time 0 30.0f32
   ready_wakes get real_time 0
+  ready_mist div f32 get real_time 0 30.0f32
+  if not reserve_mist w h
+    ret false
+  end
   if ne get pw_rule 0 0.0f32
     put pc_rule 5 25.0f32
     put pc_rule 6 0.008f32
@@ -187,6 +198,7 @@ end
 
 fn finish_picture to bool
   clean_picture get real_look 1 eq get real_look 5 0 real_blurs
+  lay_mist get real_look 1 eq get real_look 5 0
   if not make_halo real_exposure
     ret false
   end
@@ -197,13 +209,27 @@ fn finish_picture to bool
 end
 
 note ---- One picture shared by several programs ----
+fn row_size to ulong
+note How many bytes a row has: its number, the sums of its pixels, and the light in the air when there is mist.
+  n = PQ_SUM
+  if ne get pm_rule 0 0.0f32
+    n = add n PM_NUMBERS
+  end
+  ret add 4 mul mul get pq_size 0 n 4
+end
+
 fn row_out fd int y ulong to bool
 note A row goes over as its number and its sums.
-  n = mul mul get pq_size 0 PQ_SUM 4
+  n = sub row_size 4
   put uint real_row 0 uint y
   p = mul mul y get pq_size 0 PQ_SUM
-  for k ulong div n 4 bound 65536
+  m = mul get pq_size 0 PQ_SUM
+  for k ulong m bound 65536
     put uint real_row add 4 mul k 4 bitcast uint get pq_sum add p k
+  end
+  p = mul mul y get pq_size 0 PM_NUMBERS
+  for k ulong sub div n 4 m bound 65536
+    put uint real_row add 4 mul add m k 4 bitcast uint get pm_sum add p k
   end
   done = ulong 0
   while lt done add n 4 bound 100000
@@ -275,22 +301,27 @@ end
 
 fn row_in i ulong to bool
 note A whole row has come from helper i.
-  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  size = row_size
   from = mul i REAL_MAIL
   y = ulong get uint real_mail from
   if ge y get pq_size 1
     ret false
   end
   p = mul mul y get pq_size 0 PQ_SUM
-  for k ulong sub div size 4 1 bound 65536
+  m = mul get pq_size 0 PQ_SUM
+  for k ulong m bound 65536
     put pq_sum add p k bitcast f32 get uint real_mail add from add 4 mul k 4
+  end
+  p = mul mul y get pq_size 0 PM_NUMBERS
+  for k ulong sub sub div size 4 1 m bound 65536
+    put pm_sum add p k bitcast f32 get uint real_mail add from add 4 mul add m k 4
   end
   put real_fill i 0
   ret true
 end
 
 fn wait_helpers team ulong to bool
-  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  size = row_size
   open_ends = team
   rows = ulong 0
   while gt open_ends 0 bound 4294967295

@@ -82,6 +82,8 @@ end
 
 note ---- What was met ----
 note 0 a surface: 1 a triangle, 2 the floor. 1 the object. 2 1 when seen from inside
+note The ray from the camera: place 0 to 2, direction 3 to 5. How far the first surface is 6
+global pm_ray f32 7
 global pc_met ulong 4
 global pc_corner f32 9
 
@@ -730,6 +732,12 @@ fn one_bounce bounce ulong last f32 guided bool to f32
   set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
   d = floor_ahead
   put pc_leaf 0 0.0f32
+  if eq bounce 0
+    put pm_ray 6 get pt_hit 0
+    if gt d 0.0f32
+      put pm_ray 6 d
+    end
+  end
   if ne get pg_rule 0 0.0f32
     if blade_first d
       ret meet_blade bounce guided
@@ -785,6 +793,7 @@ fn meet_blade bounce ulong guided bool to f32
   put pc_met 0 1
   load_blade
   if eq bounce 0
+    put pm_ray 6 get pg_hit 0
     put pc_guide 6 get pg_hit 0
   end
   ret go_on bounce guided

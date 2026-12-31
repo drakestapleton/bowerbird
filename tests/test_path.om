@@ -14,6 +14,7 @@ text t_under "PASS black blades leave a plate as much light as there is open sky
 text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
 text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
 text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
+text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -749,6 +750,109 @@ fn skin_answers to int
   ret 0
 end
 
+fn from_eye x f32 y f32 z f32 dx f32 dy f32 dz f32 to void
+  aim x y z dx dy dz
+  keep_ray
+end
+
+fn mist_answers to int
+  reset_scene
+  alone 1 0.0f64 1.0f64
+  ok = set_nature NAT_FAR 1.0f64
+  ok = set_nature NAT_LOW 1.0f64
+  ok = set_nature NAT_BEAMS 1.0f64
+  if not start_scene 1 64
+    ret 75
+  end
+  made 1 1.0f32
+  surface_is 1 0.0f32 0.6f32 0.0f32 0.1f32
+  note The light of a path and the light in the air together are the light of the sky, wherever one looks.
+  worst = 0.0f64
+  for k ulong 8
+    for j ulong 4
+      put pm_sum j 0.0f32
+    end
+    s = 0.0f64
+    seed_pixel k 9 0
+    for n ulong 4096
+      seed_sample n
+      from_eye mul 0.3f32 f32 k 0.05f32 4.0f32 0.0f32 fma -0.05f32 f32 k 0.1f32 -1.0f32
+      follow_path
+      mist_over 0
+      s = add s f64 get ps PS_L
+    end
+    s = div add s f64 get pm_sum 0 4096.0f64
+    worst = fmax worst fabs sub s 1.0f64
+  end
+  if gt worst 0.012f64
+    show worst
+    ret 75
+  end
+  other = 0.0f64
+  for k ulong 9
+    from_eye 0.0f32 fma f32 k 0.4f32 -1.0f32 0.0f32 1.0f32 fma f32 k 0.13f32 -0.5f32 0.3f32
+    d = 7.3f32
+    if lt get pm_ray 4 0.0f32
+      d = fmin d mul 0.999f32 div add get pm_ray 1 1.0f32 neg get pm_ray 4
+    end
+    s = 0.0f64
+    for j ulong 4000
+      s = add s f64 far_mist fma mul d mul 0.00025f32 add f32 j 0.5f32 get pm_ray 4 get pm_ray 1
+    end
+    s = mul s mul 0.00025f64 f64 d
+    other = fmax other fabs sub s f64 far_depth d
+  end
+  if gt other 0.0005f64
+    show other
+    ret 76
+  end
+  note A ball of radius 0.18 that shines with 40, seen from the air at distance 1.5 to the side. Only the air is there. Its light from each
+  note place is 2 pi (1 - the cosine of its rim), and the sum along the ray is made in 4000 steps.
+  if not plate_scene 2 40.0f32 0.0f64
+    ret 77
+  end
+  put tx 1 -30.0f64
+  put tx 8 0.2f64
+  ok = set_nature NAT_BEAMS 1.0f64
+  if not start_scene 2 2048
+    ret 77
+  end
+  for j ulong 4
+    put pm_sum j 0.0f32
+  end
+  seed_pixel 3 3 0
+  for n ulong 65536
+    seed_sample n
+    from_eye -4.0f32 1.0f32 1.5f32 1.0f32 0.0f32 0.0f32
+    air_asks 0 9.0f32
+  end
+  a = div f64 get pm_sum 0 65536.0f64
+  b = 0.0f64
+  for j ulong 4000
+    x = fma add f64 j 0.5f64 0.00225f64 -4.0f64
+    q = fma x x 2.25f64
+    c = div neg x fsqrt q
+    w = fsqrt sub 1.0f64 div 0.0324f64 q
+    e = sub 1.1225f64 mul 0.7f64 c
+    b = fma mul mul 6.283185307f64 sub 1.0f64 w div 0.0698303f64 mul e fsqrt e 0.00225f64 b
+  end
+  b = mul mul b 40.0f64 f64 get pm_rule 3
+  clear_nature
+  put pm_rule 0 0.0f32
+  if gt fabs sub div a b 1.0f64 0.02f64
+    show a
+    show b
+    ret 77
+  end
+  z = write 1 t_mist 0 len t_mist
+  show worst
+  show other
+  show a
+  show b
+  line_end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -769,7 +873,11 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret skin_answers
+  r = skin_answers
+  if ne r 0
+    ret r
+  end
+  ret mist_answers
   end
   z = write 1 t_even 0 len t_even
   r = even_light
@@ -812,5 +920,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret skin_answers
+  r = skin_answers
+  if ne r 0
+    ret r
+  end
+  ret mist_answers
 end

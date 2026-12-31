@@ -23,6 +23,7 @@
 | `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
+| `src/path_mist.om` | Mist, and light seen in the air |
 | `src/path_frame.om` | One whole picture, shared by several programs |
 | `src/studio_finish.om` | Metal, glass and glow in a project |
 | `src/studio_nature.om` | Patterns, grass, wind, water, mist and light in the air in a project |
@@ -89,6 +90,21 @@ The color of the object is multiplied by the pattern. `natural_inks` has the usu
 
 **On a GPU.** `sk_corner` and `sk_cut` are read only. `sk`, `sk_at`, `sk_way` and `sk_flat` belong to one path. The ten `sk_*` pattern functions only use `cloud`, `sk_dot` and `ease`. Water is pattern 11 and goes to `wet_surface`.
 
+## Mist and light in the air
+
+Only the way from the camera to the first surface goes through mist. `mist_over` runs when a path has ended. It weakens the light of the path and adds the light of the mist.
+
+- Far mist gets thinner with height. Its depth has an exact formula.
+- Ground mist lies in banks that drift. It is looked at in six places on the way.
+- Both give the light of the sky just above the horizon, so the far ground runs into the sky.
+- Light in the air: one place on the way asks one lamp, or the sun, as a surface would. Near a lamp, places close to it are more likely (Kulla and Fajardo). So lamps get a glow, and windows and trees cut beams. The sun counts a sixth of what it should, or one setting could not serve both.
+
+This light has no surface color, so the filter for surfaces would harm it. It has four sums of its own and four rounds of a simple mean that respects distance. `lay_mist` adds it before the halo.
+
+What is seen in mirrors and behind glass has no mist.
+
+**On a GPU.** `pm_rule` is read only. `pm_ray` belongs to one path. `pm_sum` is one more output for each pixel. `mist_over` comes after the last bounce and uses the random pairs that follow.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -115,6 +131,8 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pg_known`, `pg_cell` | cell | 1 and 8: numbers of cells already met in this picture. Only saves time |
 | `pw_wave`, `pw_rule` | picture | 28 and 8: seven waves; time, rain, color |
 | `pw_ring` | ring of a wake | 5: middle x and z, radius, slope, width. At most 768, made for each picture |
+| `pm_rule`, `pm_ray` | picture, path | 8 and 7: how thick each mist is; the ray from the camera and where it ended |
+| `pm_sum` | pixel | 4: light in the air, distance. Only when there is mist |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
@@ -151,6 +169,9 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | Slope of water in heavy rain, over 0.0005 units and over a hundredth of a picture | changes by at most 0.05 and 0.02 |
 | Patterns on a ball: longest against shortest side of a triangle, pattern over scene | 2 percent |
 | Patterns after the thing was moved and turned | the same numbers |
+| Even white mist in even white light cannot be seen | 1.2 percent |
+| Depth of far mist against a sum of 4000 steps | 0.0005 |
+| Glow of a lamp in the air against a sum of 4000 steps | 2 percent |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks 23 things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 27 things, one at a time, and shows that the check for each one fails.

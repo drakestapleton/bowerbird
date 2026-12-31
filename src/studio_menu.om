@@ -21,6 +21,9 @@ text dry_menu "Dry grass, on or off"
 text wind_menu "Wind, on or off"
 text water_menu "Water instead of the floor, on or off"
 text rain_menu "Rain on the water, on or off"
+text far_menu "Mist far away, on or off"
+text low_menu "Mist on the ground, on or off"
+text beam_menu "Light seen in the air, on or off"
 text menu_item_class "NSMenuItem"
 text add_item "addItem:"
 text set_menu "setMainMenu:"
@@ -165,6 +168,9 @@ command_item around dry_menu empty_label 362
 command_item around wind_menu empty_label 368
 command_item around water_menu empty_label 363
 command_item around rain_menu empty_label 364
+command_item around far_menu empty_label 365
+command_item around low_menu empty_label 366
+command_item around beam_menu empty_label 367
 movies = new_menu bar video_menu
 command_item movies video_open_menu shortcut_open_video 257
 command_item movies video_export_menu shortcut_export 267

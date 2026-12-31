@@ -129,6 +129,21 @@ if [ -x "$scene" ]; then
   real "$d/s-brick.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
   real "$d/s-brick.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
   tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on bricks"
+  # Mist hides what is far and not what is near, lies low, a lamp glows in the air, and helpers bring that light along.
+  written clear 'time day\nground grass\nhouse at=0,-1\n' > /dev/null
+  for m in far low both; do
+    written "m-$m" "time day\nground grass\nhouse at=0,-1\nmist $m\n" > /dev/null
+    if cmp -s "$d/clear.ppm" "$d/m-$m.ppm"; then fail "mist $m changes nothing"; fi
+  done
+  written dim 'time night\nground earth\nlamp at=0,0\n' > /dev/null
+  written glow 'time night\nground earth\nlamp at=0,0\nbeams strong\n' > /dev/null
+  light_of() { tail -c 18432 "$1" | od -An -v -tu1 -w3 | awk '{ s += $1 + $2 + $3 } END { printf "%d", s / 1000 }'; }
+  [ "$(light_of "$d/glow.ppm")" -gt "$(light_of "$d/dim.ppm")" ] || fail "a lamp has no glow in the air"
+  for name in glow m-both; do
+    real "$d/$name.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+    real "$d/$name.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+    tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on $name"
+  done
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
@@ -162,4 +177,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, 16 refusals"

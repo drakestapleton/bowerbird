@@ -87,6 +87,7 @@ PATH_UNITS="
   $DIR/src/path_trace.om
   $DIR/src/path_wear.om
   $DIR/src/path_clean.om
+  $DIR/src/path_mist.om
   $DIR/src/path_frame.om
 "
 

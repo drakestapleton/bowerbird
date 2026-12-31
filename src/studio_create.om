@@ -18,6 +18,8 @@ text create_upright_menu "Upright film of the 3D scene, 1080 x 1920"
 text create_wide_menu "Wide film of the 3D scene, 1920 x 1080"
 text create_voice_menu "Read words aloud..."
 text add_part_menu "Add a clip or a picture at the end..."
+text add_faded_menu "Add a clip or a picture with a cross-fade..."
+text fade_ends_menu "Fade in from black, and out at the end"
 text add_sound_menu "Add a voice or music at the playhead..."
 text add_titles_menu "Put captions on the picture..."
 text word_shot "shot"
@@ -30,6 +32,9 @@ text wide_size "1920x1080"
 text shot_long "seconds=8"
 text shot_turn "turn=24"
 text part_seconds "@3"
+text part_fade "fade=0.5"
+text ends_black "black=1"
+text end_record ".record"
 text starts_at "@"
 text starts_dot "."
 text sound_first "sound="
@@ -49,6 +54,7 @@ text made_voice "Saved the recording next to your films. Open a film, move the p
 text make_no_ffmpeg "Could not make the film. It needs ffmpeg on this computer."
 text make_no_scene "Could not draw the scene for the film."
 text make_no_clip "Could not read one of the clips."
+text make_no_fade "Could not make the film. Its parts must be longer than the fade."
 text make_no_titles "There are no captions in that file. Choose an .srt."
 text make_export_first "Export your cuts or text first, then open the new file and go on from there."
 text ask_class "NSAlert"
@@ -368,6 +374,14 @@ msg_num rem t 10
 ret msg_ns
 end
 
+fn film_ends to void
+note The open film again, coming out of black for a second and going back into it.
+path = film_name make_film end_mp4
+list = send1 send1 send1 first_word word_film array_more path array_more ns word_same array_more ns ends_black
+list = send1 send1 list array_more source_path array_more ns ends_black
+begin_film 5 list path
+end
+
 fn film_change tag ulong to void
 note Add to the open film. The result is a new file, so the open one stays as it is.
 if or ne get photo I_UNSAVED 0 and ne get video V_OPEN 0 ne get video V_UNSAVED 0
@@ -377,6 +391,14 @@ end
 if and eq get video V_OPEN 0 ne tag 307
 create_note make_no_video
 ret
+end
+if eq tag 319
+film_ends
+ret
+end
+faded = eq tag 318
+if faded
+tag = 307
 end
 picked = choose_file tag
 if eq picked 0
@@ -398,6 +420,9 @@ list = send1 list array_more send1 send1 ns sound_first append_string picked app
 else
 if eq and is_video_path picked 1 0
 picked = send1 picked append_string ns part_seconds
+end
+if faded
+list = send1 list array_more ns part_fade
 end
 list = send1 list array_more picked
 end
@@ -437,13 +462,18 @@ put making MAKE_RESULT code
 if and ge get making MAKE_KIND 4 le get making MAKE_KIND 6
 note What a stopped job leaves behind is a file this app named itself a moment ago.
 unused = send2 send0 cls ns_fm default_fm remove_file get making MAKE_PATH 0
+unused = send2 send0 cls ns_fm default_fm remove_file send1 get making MAKE_PATH append_string ns end_record 0
 end
 if ne get making MAKE_STOPPED 0
 create_note make_stopped
 ret
 end
 if eq code 2
+if eq get making MAKE_KIND 5
+create_note make_no_fade
+else
 create_note make_words
+end
 ret
 end
 if eq code 3
@@ -613,7 +643,7 @@ if or eq tag 305 eq tag 306
 film_scene eq tag 306
 ret
 end
-if and ge tag 307 le tag 309
+if or and ge tag 307 le tag 309 ge tag 318
 film_change tag
 ret
 end

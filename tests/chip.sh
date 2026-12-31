@@ -1,0 +1,113 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+# The realistic look on the graphics chip of an NVIDIA GB10: the picture of the processor, the same bytes every time, less noise with more samples,
+# and a plain sentence whenever the processor has to do the work. Without such a chip only the last part runs.
+# usage: chip.sh PROGRAMS_FOLDER REPOSITORY
+set -eu
+still="$1/bowerbird-still"; repo=$2
+d="$(mktemp -d "${TMPDIR:-/tmp}/bowerbird-chip.XXXXXX")"
+trap 'rm -rf "$d"' EXIT INT TERM
+fail() { echo "FAIL graphics chip: $1" >&2; exit 1; }
+draw() { p=$1; shift; "$still" "$repo/assets" "$p" - "$@"; }
+numbers() { od -An -v -tu1 -w3 "$1"; }
+# apart A B: mean difference of two pictures in thousandths of a step, and how many of 10000 pixels differ by more than 3 steps of 255
+apart() {
+  numbers "$1" > "$d/a"; numbers "$2" > "$d/b"
+  paste "$d/a" "$d/b" | awk '{ m = 0; for (k = 1; k < 4; k++) { x = $k - $(k + 3); if (x < 0) x = -x; s += x; if (x > m) m = x } if (m > 3) n++ } END { printf "%d %d", 1000 * s / (3 * NR), 10000 * n / NR }'
+}
+# like NAME A B: at most 20 thousandths of a step on average, and 10 of 10000 pixels
+like() {
+  # shellcheck disable=SC2046
+  set -- "$1" $(apart "$2" "$3")
+  echo "  $1: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3 steps" >> "$d/numbers"
+  [ "$2" -le 20 ] && [ "$3" -le 10 ] || fail "$1 is not the picture of the processor: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3"
+}
+
+glass="$repo/examples/Glass.omscene"
+if ! "$still" chip; then
+  # No chip: on=chip says so and gives the processor's picture. Without a word nothing is said.
+  draw "$glass" 96 64 light=real samples=4 on=processor > "$d/cpu"
+  draw "$glass" 96 64 light=real samples=4 on=chip > "$d/chip" 2> "$d/said"
+  cmp -s "$d/cpu" "$d/chip" || fail "without a chip the picture is not the processor's"
+  grep -q "no graphics chip" "$d/said" || fail "it does not say that there is no chip"
+  draw "$glass" 96 64 light=real samples=4 > "$d/chip" 2> "$d/said"
+  cmp -s "$d/cpu" "$d/chip" && [ ! -s "$d/said" ] || fail "without a chip and without a word it should be quiet"
+  echo "PASS realistic look without a graphics chip: the processor draws it and says so. NOT_RUN on this computer: pictures on the chip"
+  exit 0
+fi
+
+# pair NAME PROJECT WORDS...: both ways, and nothing is said
+pair() {
+  name=$1; p=$2; shift 2
+  draw "$p" "$@" on=chip > "$d/$name.chip" 2> "$d/said" || fail "$name was not drawn on the chip"
+  [ ! -s "$d/said" ] || fail "$name: $(cat "$d/said")"
+  draw "$p" "$@" on=processor > "$d/$name.cpu"
+  [ -s "$d/$name.chip" ] || fail "$name is empty"
+  like "$name" "$d/$name.chip" "$d/$name.cpu"
+}
+real="light=real samples=16"
+# shellcheck disable=SC2086
+{
+pair glass "$glass" 240 136 $real
+pair night "$repo/examples/Flight.omscene" 240 136 $real
+pair sea "$repo/examples/Sunset.omscene" 240 136 $real
+pair soft-focus "$repo/examples/Neon.omscene" 240 136 $real aperture=40 focus=80
+pair unfiltered "$repo/examples/Rigged.omscene" 240 136 $real filter=off
+pair odd-size "$repo/examples/Shapes.omscene" 101 67 $real sky=40 bright=150
+}
+# Six kinds of light and material, then a film: things and the camera move while the shutter is open.
+film() { draw "$repo/examples/Rigged.omscene" 160 96 "$1" "$2" 4 400 100 light=real samples=16 aperture=20 blur=90 "$3"; }
+film 0 1 on=chip > "$d/film.chip"; film 0 1 on=processor > "$d/film.cpu"
+like moving "$d/film.chip" "$d/film.cpu"
+film 1 2 on=chip > "$d/odd"; film 0 2 on=chip > "$d/even"
+s=46080
+{ head -c $s "$d/even"; head -c $s "$d/odd"; tail -c $s "$d/even"; tail -c $s "$d/odd"; } | cmp -s - "$d/film.chip" || fail "one program and two programs do not agree on a film"
+
+# Written scenes: metal and lamps at night, the smallest scene there is, and one with many things.
+scene="$1/bowerbird-scene"
+if [ -x "$scene" ]; then
+  write() { printf "$2" > "$d/$1.txt"; "$scene" build "$d/$1.omscene" "$d/$1.txt" > /dev/null || fail "$1 was not built"; }
+  write lamps 'time night\nground wood\nglobe\nlamp at=0.5,0.4\ncandle at=-0.6,0.5\nball at=0,0.9 size=0.4 made=metal colour=gold\nball at=1.2,0.2 size=0.4 made=glass\n'
+  write one 'ball\n'
+  { printf 'time day\nground grass\n'; for x in -4 -3 -2 -1 0 1 2 3 4; do for z in -4 -3 -2 -1 0 1; do echo "tree at=$x,$z size=0.6"; done; done; } > "$d/wood.txt"
+  "$scene" build "$d/wood.omscene" "$d/wood.txt" > /dev/null || fail "the wood was not built"
+  # shellcheck disable=SC2086
+  for name in lamps one wood; do pair $name "$d/$name.omscene" 160 96 $real; done
+fi
+
+# The same command gives the same bytes, and without a word the chip is used.
+draw "$glass" 240 136 light=real samples=16 > "$d/again"
+cmp -s "$d/again" "$d/glass.chip" || fail "the same command gave other bytes"
+
+# Twice as good with four times the samples, on both, against 4096 samples from the processor.
+draw "$glass" 64 64 light=real samples=4096 filter=off on=processor > "$d/true"
+wrong() { draw "$glass" 64 64 light=real samples="$1" filter=off on="$2" > "$d/try"; apart "$d/try" "$d/true" | cut -d' ' -f1; }
+last=1000000
+for n in 4 16 64 256; do
+  c=$(wrong $n chip); p=$(wrong $n processor)
+  echo "  $n samples: $c thousandths of a step from the truth on the chip, $p on the processor" >> "$d/numbers"
+  [ $((c * 100)) -lt $((last * 75)) ] || fail "more samples do not help: $c after $last"
+  [ $((c * 100)) -le $((p * 105)) ] && [ $((p * 100)) -le $((c * 105)) ] || fail "$n samples: $c on the chip, $p on the processor"
+  last=$c
+done
+
+# When the chip cannot be used the processor draws the very same picture as with on=processor, and says so.
+if command -v bwrap >/dev/null 2>&1 && bwrap --dev-bind / / --dev /dev true 2>/dev/null; then
+  hidden() { bwrap --dev-bind / / --dev /dev "$still" "$repo/assets" "$glass" - 240 136 light=real samples=16 "$@"; }
+  hidden on=chip > "$d/try" 2> "$d/said"
+  cmp -s "$d/try" "$d/glass.cpu" || fail "without the chip the picture is not the processor's"
+  grep -q "no graphics chip" "$d/said" || fail "it does not say that there is no chip"
+  hidden > "$d/try" 2> "$d/said"
+  cmp -s "$d/try" "$d/glass.cpu" && [ ! -s "$d/said" ] || fail "without the chip and without a word it should be quiet"
+  gone="hidden chip"
+else
+  gone="NOT_RUN hidden chip"
+fi
+refuse() { got=0; draw "$glass" 96 64 "$@" > "$d/out" 2>/dev/null || got=$?; [ "$got" = 2 ] && [ ! -s "$d/out" ] || fail "not refused: $*"; }
+refuse light=real on=
+refuse light=real on=moon
+refuse on=chip
+[ -z "${CHIP_NUMBERS:-}" ] || cp "$d/numbers" "$CHIP_NUMBERS"
+cat "$d/numbers"
+echo "PASS realistic look on the graphics chip: 10 kinds of scenes like the processor's, the same bytes every time, noise falls alike, $gone, 3 refusals"

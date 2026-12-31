@@ -11,7 +11,11 @@ d="$(mktemp -d "${TMPDIR:-/tmp}/bowerbird-light.XXXXXX")"
 trap 'rm -rf "$d"' EXIT INT TERM
 fail() { echo "FAIL realistic look: $1" >&2; exit 1; }
 glass="$repo/examples/Glass.omscene"
-real() { "$still" "$repo/assets" "$@"; }
+# The processor draws here. tests/chip.sh compares the graphics chip with it.
+real() {
+  case " $* " in *" light=real "*) set -- "$@" on=processor ;; esac
+  "$still" "$repo/assets" "$@"
+}
 
 # Three kinds of light: a studio with glass and lamps, the night sky, the sea at sunset.
 for name in Glass Flight Sunset; do
@@ -25,7 +29,7 @@ real "$glass" - 96 64 0 1 1 360 100 light=real samples=8 blur=0 > "$d/one.rgb"
 tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree"
 if command -v taskset >/dev/null 2>&1; then
   cpu=$(taskset -cp $$ | sed 's/.*: //; s/[,-].*//')
-  taskset -c "$cpu" "$still" "$repo/assets" "$glass" - 96 64 light=real samples=8 blur=0 | cmp -s - "$d/many.ppm" || fail "one processor and many do not agree"
+  taskset -c "$cpu" "$still" "$repo/assets" "$glass" - 96 64 light=real samples=8 blur=0 on=processor | cmp -s - "$d/many.ppm" || fail "one processor and many do not agree"
 fi
 
 # A film of 4 pictures with a moving camera and an open lens: drawn by one program, or by four in any order.

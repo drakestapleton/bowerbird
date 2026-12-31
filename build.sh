@@ -5,6 +5,7 @@
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --chip       run only the tests of the realistic look on the graphics chip. tests/break_chip.sh shows that they can fail
 # sh build.sh --materials  run only the tests of metal, glass and lamps in glTF models. tests/break_materials.sh shows that they can fail
 # sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
@@ -442,6 +443,13 @@ case "${1:-}" in
     light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
+  --chip)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_scene "$target" "$DIR/tools/scene.om" "$OUT_DIR/programs/bowerbird-scene"
+    sh "$DIR/tests/chip.sh" "$OUT_DIR/programs" "$DIR"
+    exit 0
+    ;;
   --materials)
     mkdir -p "$OUT_DIR/programs"
     compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
@@ -485,6 +493,7 @@ build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 light_tests "$OUT_DIR/programs/bowerbird-still"
+sh "$DIR/tests/chip.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
 sh "$DIR/tests/film_write.sh" "$OUT_DIR/programs" "$DIR"

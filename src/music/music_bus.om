@@ -1,0 +1,401 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The mixing desk: where notes are added together, the room they ring in, the loudness, and the finished WAV file.
+note Two sides of the piece itself, and two of what goes into the room.
+global mix_l f32 *
+global mix_r f32 *
+global wet_l f32 *
+global wet_r f32 *
+note How many samples the piece has.
+global piece ulong 1
+note One note on its own, before it goes to the desk. The longest is 21 seconds.
+const NOTE_MAX ulong 1048576
+global tone_l f64 1048576
+global tone_r f64 1048576
+note How the next note goes to the desk: 0 strength, 1 place from -1 left to 1 right, 2 share for the room, 3 seconds to rise,
+note 4 width from 0 to 1, 5 seconds it is held, 6 seconds to die away after that, 7 seconds of the whole tone.
+global desk f64 8
+
+fn open_desk n ulong to bool
+  put piece 0 n
+  a = enlarge mix_l n
+  b = enlarge mix_r n
+  c = enlarge wet_l n
+  d = enlarge wet_r n
+  ret and and eq a 0 eq b 0 and eq c 0 eq d 0
+end
+
+fn clear_tone n ulong to void
+  for i ulong n bound NOTE_MAX
+    put tone_l i 0.0f64
+    put tone_r i 0.0f64
+  end
+end
+
+fn samples_of seconds f64 to ulong
+  ret ulong add mul seconds RATE_F 0.5f64
+end
+
+note How long the next tone is, so that it fits the piece.
+fn tone_length begin ulong seconds f64 to ulong
+  n = ulong fmin mul seconds RATE_F 1048576.0f64
+  if ge begin get piece 0
+    ret 0
+  end
+  if gt n sub get piece 0 begin
+    n = sub get piece 0 begin
+  end
+  ret n
+end
+
+fn add_side side ulong begin ulong n ulong mine f64 other f64 to void
+note mine and other say how much of each side of the tone this side of the desk gets.
+  s = get desk 2
+  if eq side 0
+    for i ulong n bound NOTE_MAX
+      v = add mul mine get tone_l i mul other get tone_r i
+      j = add begin i
+      put mix_l j add get mix_l j f32 v
+      put wet_l j add get wet_l j f32 mul s v
+    end
+    ret
+  end
+  for i ulong n bound NOTE_MAX
+    v = add mul mine get tone_r i mul other get tone_l i
+    j = add begin i
+    put mix_r j add get mix_r j f32 v
+    put wet_r j add get wet_r j f32 mul s v
+  end
+end
+
+fn shape_tone n ulong to void
+note The rise at the beginning, the damping when the key goes up, and an end without a click.
+  rise = samples_of get desk 3
+  if gt rise n
+    rise = n
+  end
+  for i ulong rise bound NOTE_MAX
+    g = sub 0.5f64 mul 0.5f64 wave_cos div mul 0.5f64 f64 i f64 rise
+    put tone_l i mul g get tone_l i
+    put tone_r i mul g get tone_r i
+  end
+  held = samples_of get desk 5
+  if lt held n
+    fall = fall_in get desk 6
+    g = 1.0f64
+    for i ulong sub n held bound NOTE_MAX
+      j = add held i
+      g = mul g fall
+      put tone_l j mul g get tone_l j
+      put tone_r j mul g get tone_r j
+    end
+  end
+  last = ulong 480
+  if gt last n
+    last = n
+  end
+  for i ulong last
+    g = sub 0.5f64 mul 0.5f64 wave_cos div f64 i 960.0f64
+    j = sub sub n 1 i
+    put tone_l j mul g get tone_l j
+    put tone_r j mul g get tone_r j
+  end
+end
+
+fn to_desk begin ulong n ulong to void
+note Even power from left to right.
+  if eq n 0
+    ret
+  end
+  shape_tone n
+  p = mul add get desk 1 1.0f64 0.125f64
+  near = sub 1.0f64 mul 0.5f64 sub 1.0f64 get desk 4
+  far = sub 1.0f64 near
+  g = mul 1.414213562373095 get desk 0
+  l = mul g wave_cos p
+  r = mul g wave p
+  add_side 0 begin n mul l near mul l far
+  add_side 1 begin n mul r near mul r far
+end
+
+note ---- Filters ----
+note What a filter needs to know: 0 to 2 the new sample and the two before, 3 and 4 its own last two.
+global bq f64 5
+
+fn bq_set b0 f64 b1 f64 b2 f64 a0 f64 a1 f64 a2 f64 to void
+  put bq 0 div b0 a0
+  put bq 1 div b1 a0
+  put bq 2 div b2 a0
+  put bq 3 div a1 a0
+  put bq 4 div a2 a0
+end
+
+fn low_pass hz f64 q f64 to void
+  w = div fmin hz 21000.0f64 RATE_F
+  c = wave_cos w
+  a = div wave w mul 2.0f64 q
+  h = mul 0.5f64 sub 1.0f64 c
+  bq_set h mul 2.0f64 h h add 1.0f64 a mul -2.0f64 c sub 1.0f64 a
+end
+
+fn high_pass hz f64 q f64 to void
+  w = div hz RATE_F
+  c = wave_cos w
+  a = div wave w mul 2.0f64 q
+  h = mul 0.5f64 add 1.0f64 c
+  bq_set h mul -2.0f64 h h add 1.0f64 a mul -2.0f64 c sub 1.0f64 a
+end
+
+note A little more or less around one pitch, as the wood of an instrument does.
+fn body_peak hz f64 q f64 db f64 to void
+  w = div hz RATE_F
+  c = wave_cos w
+  g = two_up mul db 0.083048202372184
+  a = div wave w mul 2.0f64 q
+  m = mul -2.0f64 c
+  bq_set add 1.0f64 mul a g m sub 1.0f64 mul a g add 1.0f64 div a g m sub 1.0f64 div a g
+end
+
+fn filter_tone n ulong to void
+note Both sides of the tone through the filter that was set last.
+  b0 = get bq 0
+  b1 = get bq 1
+  b2 = get bq 2
+  a1 = get bq 3
+  a2 = get bq 4
+  x1 = 0.0f64
+  x2 = 0.0f64
+  y1 = 0.0f64
+  y2 = 0.0f64
+  for i ulong n bound NOTE_MAX
+    x = get tone_l i
+    y = sub add add mul b0 x mul b1 x1 mul b2 x2 add mul a1 y1 mul a2 y2
+    x2 = x1
+    x1 = x
+    y2 = y1
+    y1 = y
+    put tone_l i y
+  end
+  x1 = 0.0f64
+  x2 = 0.0f64
+  y1 = 0.0f64
+  y2 = 0.0f64
+  for i ulong n bound NOTE_MAX
+    x = get tone_r i
+    y = sub add add mul b0 x mul b1 x1 mul b2 x2 add mul a1 y1 mul a2 y2
+    x2 = x1
+    x1 = x
+    y2 = y1
+    y1 = y
+    put tone_r i y
+  end
+end
+
+fn filter_pool which ulong to void
+note One whole side of the desk (0 and 1) or of what goes into the room (2 and 3).
+  b0 = get bq 0
+  b1 = get bq 1
+  b2 = get bq 2
+  a1 = get bq 3
+  a2 = get bq 4
+  x1 = 0.0f64
+  x2 = 0.0f64
+  y1 = 0.0f64
+  y2 = 0.0f64
+  for i ulong get piece 0 bound 4294967296
+    x = pool_at which i
+    y = sub add add mul b0 x mul b1 x1 mul b2 x2 add mul a1 y1 mul a2 y2
+    x2 = x1
+    x1 = x
+    y2 = y1
+    y1 = y
+    pool_put which i y
+  end
+end
+
+fn pool_at which ulong i ulong to f64
+  if eq which 0
+    ret f64 get mix_l i
+  end
+  if eq which 1
+    ret f64 get mix_r i
+  end
+  if eq which 2
+    ret f64 get wet_l i
+  end
+  ret f64 get wet_r i
+end
+
+fn pool_put which ulong i ulong v f64 to void
+  if eq which 0
+    put mix_l i f32 v
+  end
+  if eq which 1
+    put mix_r i f32 v
+  end
+  if eq which 2
+    put wet_l i f32 v
+  end
+  if eq which 3
+    put wet_r i f32 v
+  end
+end
+
+note ---- The room ----
+note Four short echoes on each side make the sound thick, then eight long ones run into each other and slowly lose their high notes.
+const LINE ulong 4096
+global lines f64 32768
+global line_state f64 32
+note For each long echo: its length in samples, and where its slow drift is.
+global line_long ulong 8
+global thick f64 8192
+global thick_long ulong 8
+global into f64 8
+
+fn set_room seconds f64 bright f64 to void
+note seconds: how long until the room is 60 dB quieter. bright: how much of the high notes stays, 0 to 1.
+  put line_long 0 1687
+  put line_long 1 1933
+  put line_long 2 2137
+  put line_long 3 2389
+  put line_long 4 2713
+  put line_long 5 3001
+  put line_long 6 3347
+  put line_long 7 3727
+  put thick_long 0 229
+  put thick_long 1 173
+  put thick_long 2 613
+  put thick_long 3 449
+  put thick_long 4 241
+  put thick_long 5 179
+  put thick_long 6 587
+  put thick_long 7 467
+  for i ulong 32768
+    put lines i 0.0f64
+  end
+  for i ulong 8192
+    put thick i 0.0f64
+  end
+  for i ulong 8
+    long_s = div f64 get line_long i RATE_F
+    put line_state i two_up div mul -9.96578428466209 long_s seconds
+    put line_state add 8 i 0.0f64
+    put line_state add 16 i bright
+    put line_state add 24 i div f64 i 8.0f64
+  end
+end
+
+fn thicken first ulong x f64 t ulong to f64
+note Four all-pass echoes in a row.
+  v = x
+  for k ulong 4
+    j = add first k
+    m = get thick_long j
+    p = add mul j 1024 and t 1023
+    q = add mul j 1024 and sub add t 1024 m 1023
+    d = get thick q
+    g = 0.7f64
+    if ge k 2
+      g = 0.6f64
+    end
+    w = sub v mul g d
+    put thick p w
+    v = add d mul g w
+  end
+  ret v
+end
+
+fn line_out j ulong t ulong to f64
+note One long echo. Four of the eight drift slowly by a few samples, so that the room never rings like metal.
+  m = get line_long j
+  base = mul j LINE
+  x = 0.0f64
+  if ge j 4
+    a = get line_state add 24 j
+    u = mul 6.0f64 add 1.0f64 wave a
+    k = ulong u
+    r = sub u f64 k
+    q = sub add add t LINE k m
+    v = get lines add base and q 4095
+    w = get lines add base and add q 1 4095
+    x = add v mul r sub w v
+  else
+    x = get lines add base and sub add t LINE m 4095
+  end
+  note The high notes die first.
+  s = get line_state add 8 j
+  s = add s mul get line_state add 16 j sub x s
+  put line_state add 8 j s
+  ret mul s get line_state j
+end
+
+fn cross_lines to void
+note Every echo feeds every other one, and nothing is gained or lost on the way.
+  step = ulong 4
+  for k ulong 3
+    for i ulong 8
+      if eq and i step 0
+        a = get into i
+        b = get into add i step
+        put into i add a b
+        put into add i step sub a b
+      end
+    end
+    step = shr step 1
+  end
+end
+
+fn room late f64 to void
+note late: seconds before the room answers.
+  n = get piece 0
+  quiet_n = samples_of late
+  for t ulong n bound 4294967296
+    if eq and t 63 0
+      for j ulong 8
+        if ge j 4
+          a = add get line_state add 24 j mul f64 add 5 j 0.000121f64
+          put line_state add 24 j sub a floor_f a
+        end
+      end
+    end
+    x = 0.0f64
+    y = 0.0f64
+    if ge t quiet_n
+      x = f64 get wet_l sub t quiet_n
+      y = f64 get wet_r sub t quiet_n
+    end
+    x = thicken 0 x t
+    y = thicken 4 y t
+    l = mul 0.35f64 x
+    r = mul 0.35f64 y
+    for j ulong 8
+      v = line_out j t
+      put into j v
+      if eq and j 1 0
+        if lt j 4
+          l = add l v
+        else
+          l = sub l v
+        end
+      else
+        if lt j 4
+          r = add r v
+        else
+          r = sub r v
+        end
+      end
+    end
+    cross_lines
+    for j ulong 8
+      v = mul 0.353553390593274 get into j
+      if eq and j 1 0
+        v = add v mul 0.5f64 x
+      else
+        v = add v mul 0.5f64 y
+      end
+      put lines add mul j LINE and t 4095 v
+    end
+    put mix_l t add get mix_l t f32 mul 0.5f64 l
+    put mix_r t add get mix_r t f32 mul 0.5f64 r
+  end
+end

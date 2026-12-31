@@ -1,0 +1,316 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What the small sounds are made of: moving air, drops and bubbles, chirps, and things that are struck.
+
+fn drift t f64 which ulong to f64
+note A value from 0 to 1 that wanders slowly: a new aim at every whole t, and a smooth way between. It depends on t and which only.
+  k = floor_f t
+  a = drift_aim ulong k which
+  b = drift_aim add ulong k 1 which
+  u = sub t k
+  u = mul mul u u sub 3.0f64 mul 2.0f64 u
+  ret add a mul u sub b a
+end
+
+fn drift_aim k ulong which ulong to f64
+  s = stir add mul k 7919 add mul which 104729 get dice 1
+  ret mul f64 shr s 11 0.000000000000000111022302462516
+end
+
+note ---- Air ----
+const A_WHOOSH ulong 0
+const A_WIND ulong 1
+const A_WHISTLE ulong 2
+const A_SEA ulong 3
+const A_FIRE ulong 4
+const A_THUNDER ulong 5
+const A_RISER ulong 6
+const A_BED ulong 7
+const A_CROWD ulong 8
+note 0 the pitch where the filter stands now, 1 how strong it is
+global air_now f64 2
+
+fn air_shape shape ulong u f64 t f64 side ulong base f64 to void
+note u goes from 0 to 1 over the whole sound, t counts seconds. base is the pitch it plays around.
+  f = base
+  v = 1.0f64
+  if eq shape A_WHOOSH
+    note Fast towards the ear and past it: from left to right, highest in the middle.
+    a = div u 0.45f64
+    if gt u 0.45f64
+      a = div sub 1.0f64 u 0.55f64
+    end
+    v = mul mul a a sub 3.0f64 mul 2.0f64 a
+    v = mul v v
+    f = mul base two_up mul 2.6f64 sub v 0.4f64
+    p = sub mul 1.6f64 u 0.8f64
+    if eq side 0
+      p = neg p
+    end
+    v = mul v add 0.55f64 mul 0.45f64 p
+  end
+  if eq shape A_WIND
+    a = drift mul 0.45f64 t 1
+    b = drift add mul 1.7f64 t f64 side 2
+    v = add 0.18f64 mul mul a a add 0.6f64 mul 0.4f64 b
+    f = mul base two_up mul 1.7f64 sub add mul 0.75f64 a mul 0.25f64 b 0.5f64
+  end
+  if eq shape A_WHISTLE
+    a = drift mul 0.45f64 t 1
+    v = mul mul a a a
+    f = mul base two_up mul 0.8f64 sub add mul 0.7f64 a mul 0.3f64 drift mul 0.9f64 t 5 0.5f64
+  end
+  if eq shape A_SEA
+    v = sea_level t side
+    f = mul base two_up mul 2.4f64 sub v 0.4f64
+  end
+  if eq shape A_FIRE
+    a = drift mul 9.0f64 t add 6 side
+    b = drift mul 1.3f64 t 8
+    v = add 0.25f64 mul 0.75f64 mul a b
+    f = mul base add 0.7f64 mul 0.6f64 a
+  end
+  if eq shape A_THUNDER
+    v = thunder_level u t side
+    f = mul base two_up mul -2.2f64 fmin 1.0f64 mul 1.6f64 u
+  end
+  if eq shape A_RISER
+    v = mul u u
+    f = mul base two_up mul 5.0f64 u
+  end
+  if eq shape A_CROWD
+    v = add 0.6f64 mul 0.4f64 drift mul 2.0f64 t add 3 side
+  end
+  put air_now 0 f
+  put air_now 1 v
+end
+
+fn sea_level t f64 side ulong to f64
+note Waves of about seven seconds: they swell, break, and run back over the sand.
+  s = 0.08f64
+  for k ulong 2
+    x = div add add t mul 3.9f64 f64 k mul 0.12f64 f64 side add 7.0f64 f64 k
+    w = sub x floor_f x
+    a = 0.0f64
+    if lt w 0.38f64
+      a = div w 0.38f64
+      a = mul a mul a a
+    else
+      a = two_up mul -5.5f64 sub w 0.38f64
+    end
+    s = add s mul sub 0.85f64 mul 0.4f64 f64 k mul a add 0.8f64 mul 0.4f64 drift mul 3.0f64 t add 11 side
+  end
+  ret fmin 1.3f64 s
+end
+
+fn thunder_level u f64 t f64 side ulong to f64
+note It rolls: one crack, then echoes from farther and farther away.
+  v = two_up mul -9.0f64 t
+  for k ulong 6
+    begin = mul 0.55f64 add f64 k mul 0.8f64 drift_aim k 21
+    if gt t begin
+      x = sub t begin
+      rise = fmin 1.0f64 mul 7.0f64 x
+      v = add v mul mul rise two_up mul -2.1f64 x sub 0.8f64 mul 0.09f64 f64 k
+    end
+  end
+  flutter = add 0.35f64 mul 0.65f64 drift mul 11.0f64 t add 30 side
+  ret mul mul v flutter sub 1.0f64 mul u u
+end
+
+fn air begin ulong seconds f64 shape ulong base f64 narrow f64 kind ulong strong f64 to void
+note Noise through a filter whose pitch and strength move with the shape. Up to 20 seconds at once, so long sounds take several calls.
+  n = samples_of seconds
+  p = ulong 0
+  while lt p n bound 100000
+    m = sub n p
+    if gt m 960000
+      m = 960000
+    end
+    if ge add begin p get piece 0
+      break
+    end
+    if gt m sub get piece 0 add begin p
+      m = sub get piece 0 add begin p
+    end
+    clear_tone m
+    put gust_how 2 narrow
+    put gust_how 3 f64 kind
+    for side ulong 2
+      air_side side p m n shape base
+    end
+    add_plain add begin p m strong
+    p = add p m
+  end
+end
+
+global air_keep f64 8
+
+fn air_side side ulong p ulong m ulong n ulong shape ulong base f64 to void
+note The filter and the strength go on where the stretch before ended.
+  k = mul side 4
+  if eq p 0
+    for j ulong 4
+      put air_keep add k j 0.0f64
+    end
+  end
+  put gust_mem 0 get air_keep k
+  put gust_mem 1 get air_keep add k 1
+  before = get air_keep add k 2
+  i = ulong 0
+  while lt i m bound NOTE_MAX
+    c = sub m i
+    if gt c 32
+      c = 32
+    end
+    t = div f64 add p i RATE_F
+    air_shape shape div f64 add p i f64 n t side base
+    w = div fmin fmax get air_now 0 20.0f64 19000.0f64 mul 2.0f64 RATE_F
+    gust_run side i c div wave w wave_cos w div 1.0f64 get gust_how 2
+    now = get air_now 1
+    air_scale side i c before now
+    before = now
+    i = add i c
+  end
+  put air_keep k get gust_mem 0
+  put air_keep add k 1 get gust_mem 1
+  put air_keep add k 2 before
+end
+
+fn air_scale side ulong i ulong c ulong before f64 now f64 to void
+  d = div sub now before f64 c
+  v = before
+  for j ulong c bound 32
+    v = add v d
+    if eq side 0
+      put tone_l add i j mul v get tone_l add i j
+    else
+      put tone_r add i j mul v get tone_r add i j
+    end
+  end
+end
+
+fn add_plain begin ulong m ulong strong f64 to void
+  s = get desk 2
+  for i ulong m bound NOTE_MAX
+    j = add begin i
+    l = mul strong get tone_l i
+    r = mul strong get tone_r i
+    put mix_l j add get mix_l j f32 l
+    put mix_r j add get mix_r j f32 r
+    put wet_l j add get wet_l j f32 mul s l
+    put wet_r j add get wet_r j f32 mul s r
+  end
+end
+
+note ---- Small round tones straight to the desk ----
+fn drop_tone begin ulong hz f64 bend f64 fall f64 strong f64 where f64 to void
+note A bubble or a drop: one tone whose pitch bends while it dies. bend 0.3 ends a third higher.
+  n = ulong mul mul fall 1.2f64 RATE_F
+  if ge begin get piece 0
+    ret
+  end
+  if gt n sub get piece 0 begin
+    n = sub get piece 0 begin
+  end
+  p = mul add where 1.0f64 0.125f64
+  a = mul strong wave_cos p
+  b = mul strong wave p
+  g = 1.0f64
+  k = fall_in fall
+  s = get desk 2
+  x = 0.0f64
+  step = div hz RATE_F
+  more = div mul step bend mul 0.4f64 mul fall RATE_F
+  for i ulong n bound NOTE_MAX
+    v = mul g wave x
+    if lt i 32
+      v = mul v div f64 i 32.0f64
+    end
+    left = sub n i
+    if lt left 64
+      v = mul v div f64 left 64.0f64
+    end
+    j = add begin i
+    put mix_l j add get mix_l j f32 mul a v
+    put mix_r j add get mix_r j f32 mul b v
+    put wet_l j add get wet_l j f32 mul s mul a v
+    put wet_r j add get wet_r j f32 mul s mul b v
+    x = add x step
+    step = add step more
+    g = mul g k
+  end
+end
+
+note For a chirp: 0 to 2 its pitch at the beginning, in the middle and at the end, 3 seconds, 4 how much it trembles, 5 trembles in a second, 6 colour
+global chirp_how f64 7
+
+fn chirp_set a f64 b f64 c f64 seconds f64 depth f64 pace f64 colour f64 to void
+  put chirp_how 0 a
+  put chirp_how 1 b
+  put chirp_how 2 c
+  put chirp_how 3 seconds
+  put chirp_how 4 depth
+  put chirp_how 5 pace
+  put chirp_how 6 colour
+end
+
+fn chirp begin ulong strong f64 where f64 to void
+note A whistle whose pitch goes along a curve, as a bird or a small robot does.
+  n = tone_length begin get chirp_how 3
+  if eq n 0
+    ret
+  end
+  a = log_two get chirp_how 0
+  b = log_two get chirp_how 1
+  c = log_two get chirp_how 2
+  x = 0.0f64
+  colour = get chirp_how 6
+  for i ulong n bound NOTE_MAX
+    u = div f64 i f64 n
+    h = sub u 0.5f64
+    e = sub u 1.0f64
+    q = mul a mul mul 2.0f64 h e
+    q = add q mul b mul mul -4.0f64 u e
+    q = add q mul c mul mul 2.0f64 u h
+    q = add q mul get chirp_how 4 wave mul mul get chirp_how 5 u get chirp_how 3
+    x = add x div two_up q RATE_F
+    v = wave mul 0.5f64 u
+    v = mul v add wave x mul colour wave mul 2.0f64 x
+    put tone_l i v
+    put tone_r i v
+  end
+  put desk 0 strong
+  put desk 1 where
+  put desk 3 0.004f64
+  put desk 4 0.0f64
+  put desk 5 30.0f64
+  put desk 6 1.0f64
+  to_desk begin n
+end
+
+note ---- Struck things ----
+fn struck begin ulong n_parts ulong hz f64 low f64 high f64 noise_strong f64 noise_fall f64 strong f64 to void
+note The parts set before, and the knock itself. desk 1 is the place, desk 2 the room.
+  n = tone_length begin 6.0f64
+  if eq n 0
+    ret
+  end
+  clear_tone n
+  ring_all n n_parts hz 2.0f64
+  thump n low high noise_strong noise_fall
+  put desk 0 strong
+  put desk 3 0.0006f64
+  put desk 4 0.35f64
+  put desk 5 30.0f64
+  put desk 6 1.0f64
+  to_desk begin n
+end
+
+fn crack begin ulong hz f64 fall f64 strong f64 where f64 to void
+note A dry snap: noise around one pitch for a few thousandths of a second.
+  put desk 0 strong
+  put desk 1 where
+  put desk 4 0.3f64
+  burst begin hz mul 0.8f64 hz 0.9f64 1 0.0004f64 fall
+end

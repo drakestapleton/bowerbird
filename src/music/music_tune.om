@@ -1,0 +1,554 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The tune. A short figure of two bars is thrown with dice many times, and the one that sings best is kept.
+note It comes back all through the piece: as it was, answered, turned over, decorated, or slow and alone.
+note Eight-note places in two bars: where each note of a rhythm begins. 16 ends the row.
+text rhythms "a d e g i m q a c d e i m q c d e g i l q a b c e i k q a e g i l m q a c e h i m q a d g i k m q c e g i m o q "
+const RHYTHMS ulong 8
+note For the first figure and for the answer in the other part: how many notes, then for each its place, its length, and its step.
+global fig_n ulong 2
+global fig_on ulong 24
+global fig_long ulong 24
+global fig_step long 24
+global try_step long 12
+global try_key long 12
+note The step where the tune begins: 0 is middle C, 7 the C above.
+global tune_from long 1
+note Every note of the tune: 0 beat, 1 length in beats, and its key, kept for the players and for the written notes.
+global tune_f f64 *
+global tune_k ulong *
+global tune_n ulong 1
+
+fn step_key d long to long
+note The white key of a step.
+  o = div add d 700 7
+  r = rem add d 700 7
+  k = add 60 mul 12 sub o 100
+  w = long 0
+  if ge r 1
+    w = 2
+  end
+  if ge r 2
+    w = 4
+  end
+  if ge r 3
+    w = 5
+  end
+  if ge r 4
+    w = 7
+  end
+  if ge r 5
+    w = 9
+  end
+  if ge r 6
+    w = 11
+  end
+  ret add k w
+end
+
+fn in_chord key long bits ulong to bool
+  ret ne and shr bits rem ulong key 12 1 0
+end
+
+fn chord_near key long bits ulong up bool to long
+note The nearest key of the chord. When two are as near, the one the tune is heading for.
+  for d long 7
+    a = add key d
+    b = sub key d
+    if up
+      if in_chord a bits
+        ret a
+      end
+      if in_chord b bits
+        ret b
+      end
+    else
+      if in_chord b bits
+        ret b
+      end
+      if in_chord a bits
+        ret a
+      end
+    end
+  end
+  ret key
+end
+
+fn white key long to bool
+note C major: 0 2 4 5 7 9 11 as bits.
+  ret ne and shr ulong 2741 rem ulong key 12 1 0
+end
+
+fn scale_near key long bits ulong to long
+note A passing note keeps to the scale, but gives way where the chord has a black key next to it.
+  if in_chord key bits
+    ret key
+  end
+  if and in_chord add key 1 bits not white add key 1
+    ret add key 1
+  end
+  if and in_chord sub key 1 bits not white sub key 1
+    ret sub key 1
+  end
+  ret key
+end
+
+note ---- The figure ----
+fn take_rhythm which ulong row ulong to void
+note Letters from a are eight-notes from 0. The row ends with q.
+  p = ulong 0
+  k = row
+  while gt k 0 bound 64
+    if eq get rhythms p 113
+      k = sub k 1
+    end
+    p = add p 1
+    if eq get rhythms p 32
+      p = add p 1
+    end
+  end
+  n = ulong 0
+  while ne get rhythms p 113 bound 16
+    put fig_on add mul which 12 n ulong sub get rhythms p 97
+    n = add n 1
+    p = add p 2
+  end
+  put fig_n which n
+  for i ulong n bound 12
+    j = add mul which 12 i
+    until = ulong 16
+    if lt add i 1 n
+      until = get fig_on add j 1
+    end
+    put fig_long j sub until get fig_on j
+  end
+end
+
+fn abs_l a long to long
+  if lt a 0
+    ret neg a
+  end
+  ret a
+end
+
+fn throw_steps n ulong to void
+note Mostly to the next step, sometimes a leap.
+  put try_step 0 0
+  s = long 0
+  for i ulong sub n 1 bound 12
+    r = pick 1 20
+    d = long 1
+    if ge r 6
+      d = -1
+    end
+    if ge r 13
+      d = 2
+    end
+    if ge r 15
+      d = -2
+    end
+    if ge r 17
+      d = 0
+    end
+    if eq r 18
+      d = 4
+    end
+    if eq r 19
+      d = 3
+    end
+    s = add s d
+    put try_step add i 1 s
+  end
+end
+
+fn sings n ulong to long
+note Points for a figure: one leap that is filled again, one highest note in the middle, no turning on the spot, room for a voice.
+  low = long 0
+  high = long 0
+  top = ulong 0
+  leaps = long 0
+  same = long 0
+  turns = long 0
+  points = long 0
+  for i ulong sub n 1 bound 12
+    a = get try_step add i 1
+    d = sub a get try_step i
+    if gt a high
+      high = a
+      top = add i 1
+    end
+    if lt a low
+      low = a
+    end
+    if eq d 0
+      same = add same 1
+    end
+    if ge abs_l d 3
+      leaps = add leaps 1
+      if lt add i 2 n
+        after = sub get try_step add i 2 a
+        if and lt mul after d 0 le abs_l after 2
+          points = add points 4
+        else
+          points = sub points 6
+        end
+      end
+    end
+    if ge i 1
+      if lt mul d sub get try_step i get try_step sub i 1 0
+        turns = add turns 1
+      end
+    end
+  end
+  range = sub high low
+  if and ge range 4 le range 6
+    points = add points 6
+  end
+  if gt range 7
+    points = sub points 10
+  end
+  if lt range 3
+    points = sub points 8
+  end
+  if eq leaps 1
+    points = add points 5
+  end
+  if gt leaps 2
+    points = sub points 6
+  end
+  points = sub points mul 3 same
+  if and ge turns 1 le turns 3
+    points = add points 4
+  else
+    points = sub points 4
+  end
+  if and gt top 0 lt top sub n 1
+    points = add points 5
+  end
+  ends = get try_step sub n 1
+  if and ne ends 0 le abs_l ends 4
+    points = add points 2
+  end
+  ret points
+end
+
+fn fits_chords n ulong which ulong start long to long
+note Fewer notes that must move to reach the chord, more points. Judged on the first two chords of the tune.
+  points = long 0
+  for i ulong n bound 12
+    j = add mul which 12 i
+    on = get fig_on j
+    row = mul div on 8 CH
+    key = step_key add start get try_step i
+    bits = get chords add row 3
+    if in_chord key bits
+      points = add points 1
+    else
+      if or eq rem on 4 0 ge get fig_long j 3
+        points = sub points 3
+      end
+    end
+  end
+  ret points
+end
+
+fn make_figure which ulong tries ulong start long to void
+  n = get fig_n which
+  best = long -1000
+  for k ulong tries bound 100000
+    throw_steps n
+    p = add mul 4 sings n mul 3 fits_chords n which start
+    p = add p long pick 1 4
+    if gt p best
+      best = p
+      for i ulong n bound 12
+        put fig_step add mul which 12 i get try_step i
+      end
+    end
+  end
+end
+
+fn make_figures to void
+note The first figure begins on a tone of the first chord, in the middle of what a voice can sing.
+  row = pick 1 RHYTHMS
+  take_rhythm 0 row
+  take_rhythm 1 rem add add row 1 pick 1 sub RHYTHMS 1 RHYTHMS
+  start = long 4
+  if eq pick 1 2 0
+    start = 7
+  end
+  while gt add step_key start get key_of 0 79 bound 4
+    start = sub start 3
+  end
+  while lt add step_key start get key_of 0 65 bound 4
+    start = add start 3
+  end
+  put tune_from 0 start
+  make_figure 0 3000 start
+  make_figure 1 3000 add start 2
+end
+
+note ---- The figure on its chords ----
+fn chord_at beat f64 to ulong
+note The row of the chord that sounds then.
+  n = get chord_n 0
+  k = n
+  while gt k 0 bound 1048576
+    k = sub k 1
+    if le f64 get chords mul k CH beat
+      break
+    end
+  end
+  ret mul k CH
+end
+
+fn add_note beat f64 long_b f64 key long to void
+  n = get tune_n 0
+  a = enlarge tune_f mul 2 add n 1
+  b = enlarge tune_k add n 1
+  put tune_f mul 2 n beat
+  put tune_f add mul 2 n 1 long_b
+  put tune_k n ulong key
+  put tune_n 0 add n 1
+end
+
+const AS_IT_IS ulong 0
+const ANSWER ulong 1
+const TURNED ulong 2
+const DECORATED ulong 3
+const HEAD ulong 4
+const CADENCE ulong 5
+
+fn figure_note which ulong i ulong way ulong to long
+note The step of note i in one of the ways the figure can come back.
+  n = get fig_n which
+  s = get fig_step add mul which 12 i
+  if eq way TURNED
+    ret neg s
+  end
+  if eq way ANSWER
+    note The second half goes the other way at its end.
+    if ge mul 2 i n
+      ret sub s 1
+    end
+  end
+  ret s
+end
+
+fn say_figure which ulong way ulong beat f64 stretch f64 until f64 start long to void
+note Put the figure into the piece from a beat on. stretch is 1, or 2 when the tune goes slowly. until is where the section ends.
+  n = get fig_n which
+  if eq way HEAD
+    n = ulong 3
+  end
+  last = tune_from_last start
+  for i ulong n bound 12
+    j = add mul which 12 i
+    on = add beat mul mul 0.5f64 stretch f64 get fig_on j
+    long_b = mul mul 0.5f64 stretch f64 get fig_long j
+    if ge add on 0.24f64 until
+      break
+    end
+    if gt add on long_b until
+      long_b = sub until on
+    end
+    if and eq way HEAD eq i 2
+      long_b = fmin mul 4.0f64 stretch sub until on
+    end
+    s = add start figure_note which i way
+    last = put_step s on long_b last way get fig_long j eq add i 1 n
+  end
+end
+
+fn tune_from_last start long to long
+note The key that was sung last, so that the next one can lead on from it.
+  n = get tune_n 0
+  if eq n 0
+    ret step_key start
+  end
+  ret long get tune_k sub n 1
+end
+
+fn put_step s long on f64 long_b f64 last long way ulong size ulong ends bool to long
+  row = chord_at on
+  bits = get chords add row 3
+  key = step_key s
+  strong = or ge size 3 eq floor_f mul on 0.5f64 mul on 0.5f64
+  if strong
+    key = chord_near key bits gt key last
+  else
+    key = scale_near key bits
+  end
+  if and ends eq way CADENCE
+    note A line that closes comes to rest on the root or the third of its chord.
+    root = get chords add row 2
+    key = chord_near key or shl ulong 1 root and bits shl ulong 1 rem add root 4 12 false
+  end
+  while gt sub key last 9 bound 4
+    key = sub key 12
+  end
+  while gt sub last key 9 bound 4
+    key = add key 12
+  end
+  if and and eq way DECORATED ge size 2 ge abs_l sub key last 3
+    note A quick note on the way to a leap.
+    middle = scale_near nearest_white div add key last 2 bits
+    add_note on mul 0.25f64 long_b middle
+    add_note add on mul 0.25f64 long_b mul 0.75f64 long_b key
+  else
+    add_note on long_b key
+  end
+  ret key
+end
+
+fn nearest_white key long to long
+  if white key
+    ret key
+  end
+  ret sub key 1
+end
+
+fn section_tune s ulong phrase ulong to ulong
+note The tune of one section, two bars at a time, or four when it goes slowly.
+  p = mul s SEC
+  first = f64 get sec p
+  until = add first f64 get sec add p 1
+  mood = get sec add p 2
+  stretch = f64 get sec add p 4
+  words = get sec add p 3
+  from = get tune_from 0
+  ph = phrase
+  if ne and words M_HUSH 0
+    ret ph
+  end
+  beat = first
+  size = mul 8.0f64 stretch
+  while lt add beat 1.9f64 until bound 1048576
+    way = AS_IT_IS
+    which = ulong 0
+    start = from
+    k = rem ph 8
+    if eq k 1
+      way = CADENCE
+    end
+    if eq k 2
+      which = 1
+      start = add from 2
+    end
+    if eq k 3
+      which = 1
+      way = ANSWER
+      start = add from 1
+    end
+    if eq k 4
+      way = DECORATED
+    end
+    if eq k 5
+      way = CADENCE
+    end
+    if eq k 6
+      way = TURNED
+      start = add from 2
+    end
+    if eq k 7
+      way = ANSWER
+      start = sub from 1
+    end
+    if and ne and words M_QUIET 0 ge get sec_f add mul s 4 2 0.0f64
+      note In quiet places only the beginning of the figure is heard, with room after it.
+      if and ne mood TENDER ne mood WARM
+        way = HEAD
+      end
+      if eq s 0
+        way = HEAD
+      end
+    end
+    if eq mood TENSE
+      way = HEAD
+      if eq and ph 1 1
+        way = TURNED
+      end
+    end
+    if or eq mood LONELY ne and words M_BUILD 0
+      if lt sub until beat size
+        way = HEAD
+      end
+    end
+    say_figure which way beat stretch until start
+    beat = add beat size
+    ph = add ph 1
+  end
+  ret ph
+end
+
+fn last_words to void
+note Before home the beginning of the figure is heard once more, and its last note is home itself.
+  s = sub get sec_n 0 1
+  p = mul s SEC
+  home = f64 get beat_n 0
+  first = f64 get sec p
+  b = f64 get sec add p 1
+  room_b = fmin 3.0f64 b
+  if ge b 2.0f64
+    note Take away what the tune still had there.
+    while gt get tune_n 0 0 bound 1048576
+      k = sub get tune_n 0 1
+      on = get tune_f mul 2 k
+      if lt on sub home room_b
+        left = sub sub home room_b on
+        if gt get tune_f add mul 2 k 1 left
+          put tune_f add mul 2 k 1 left
+        end
+        break
+      end
+      put tune_n 0 k
+    end
+    last_steps sub home room_b div room_b 3.0f64
+  end
+  row = mul sub get chord_n 0 1 CH
+  root = long get chords add row 2
+  key = add 72 root
+  last = tune_from_last get tune_from 0
+  while gt sub key last 7 bound 4
+    key = sub key 12
+  end
+  add_note home 4.0f64 key
+end
+
+fn last_steps beat f64 one f64 to void
+note Three notes that walk to home from above or from below.
+  row = mul sub get chord_n 0 1 CH
+  root = long get chords add row 2
+  up = lt get fig_step 1 0
+  key = add 72 root
+  last = tune_from_last get tune_from 0
+  while gt sub key last 8 bound 4
+    key = sub key 12
+  end
+  bits = get chords add chord_at beat 3
+  if up
+    add_note beat one chord_near sub key 5 bits true
+    add_note add beat one one scale_near nearest_white sub key 3 bits
+    add_note add beat mul 2.0f64 one one lead_below key row
+  else
+    add_note beat one chord_near add key 7 bits true
+    add_note add beat one one scale_near add nearest_white add key 4 0 bits
+    add_note add beat mul 2.0f64 one one add key 2
+  end
+end
+
+fn lead_below key long row ulong to long
+note The leading note under home. In the dark moods it is raised, as the chord before home has it.
+  ret sub key 1
+end
+
+fn whole_tune to void
+  phrase = ulong 0
+  for s ulong get sec_n 0 bound 1048576
+    if or eq get sec add mul s SEC 5 s ne and get sec add mul s SEC 3 M_FULL 0
+      phrase = 0
+    end
+    phrase = section_tune s phrase
+  end
+  last_words
+end

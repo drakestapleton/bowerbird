@@ -341,6 +341,10 @@ else
 if and and ne rel 0 gt i 1 eq mr_at i 6 0
 note "A cat on a table next to a lamp": the lamp goes to the table, seen from the other side.
 mr_set i 6 match_mirror rel
+if many
+note "In a forest": the trees stand behind, so that they hide nothing.
+mr_set i 6 REL_BEHIND
+end
 mr_set i 7 sub i 1
 end
 end

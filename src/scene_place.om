@@ -1008,9 +1008,97 @@ sc_set i T_UPON f64 found
 end
 end
 
+fn sc_crosses i ulong to bool
+note Goes straight across the picture and was given no place of its own.
+ret and and eq sc_do i 4 not sc_flag i T_AT eq sc_num_of i T_REL 0
+end
+
+fn sc_hangs_on j ulong i ulong to bool
+note Is the place of j given by i, directly or through others?
+t = sc_get j T_TARGET
+for n ulong sc_things bound 4294967296
+if lt t 0.0f64
+ret false
+end
+if eq ulong t i
+ret true
+end
+t = sc_get ulong t T_TARGET
+end
+ret false
+end
+
+fn sc_waits_to_cross i ulong to bool
+note The way across is chosen when all that may stand in it has its place.
+if not sc_crosses i
+ret false
+end
+for j ulong sc_things bound 4294967296
+if or or eq i j sc_flag j T_PLACED sc_crosses j
+continue
+end
+if and eq sc_get j T_GROUP sc_get i T_GROUP not sc_hangs_on j i
+ret true
+end
+end
+ret false
+end
+
+fn sc_way_clear i ulong x f64 z f64 to bool
+note Can i go its whole way with its middle at x, z, without driving through something?
+a = fdeg2rad sc_get i T_YAW
+half = mul 1.6f64 sc_get i T_REACH
+steps = add 2 ulong mul 14.0f64 half
+for n ulong steps bound 4096
+d = mul half fma 2.0f64 div f64 n f64 sub steps 1 -1.0f64
+u = fma d fsin a x
+w = fma d fcos a z
+y = sc_try_height i u w
+if sc_clash i u y w NO_SLOT
+ret false
+end
+base = sub 0.02f64 sc_get i add T_BOX 1
+for j ulong sc_things bound 4294967296
+if or or eq i j not sc_flag j T_PLACED ne sc_get j T_GROUP sc_get i T_GROUP
+continue
+end
+if and sc_is_thing j KIND_LAND ne sc_num_of j T_ROW 16
+note A road is made to be driven on. An island or a pond is not.
+if sc_boxes_meet i j u base w
+ret false
+end
+end
+end
+end
+ret true
+end
+
+fn sc_place_way i ulong to void
+note The nearest free way, from the middle toward the viewer.
+a = fdeg2rad sc_get i T_YAW
+nx = fcos a
+nz = neg fsin a
+if lt nz 0.0f64
+nx = neg nx
+nz = neg nz
+end
+s = 0.0f64
+for n ulong 40
+s = mul 0.15f64 f64 n
+if sc_way_clear i mul s nx mul s nz
+break
+end
+end
+sc_settle i mul s nx mul s nz
+end
+
 fn sc_place_free i ulong to void
 note No place was given: next to each other from the middle outward. Land goes behind, the sky has its own places.
 row = sc_num_of i T_ROW
+if and and sc_crosses i eq sc_get i T_COUNT 1.0f64 not sc_flies i
+sc_place_way i
+ret
+end
 if and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD
 u = 1.7f64
 if eq row 17
@@ -1130,6 +1218,9 @@ if not sc_flag ulong g T_PLACED
 ret false
 end
 end
+end
+if sc_waits_to_cross i
+ret false
 end
 note Hills and roads go first, for others may stand on them.
 if and sc_is_thing i KIND_LAND lt t 0.0f64

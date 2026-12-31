@@ -139,7 +139,12 @@ if [ -x "$scene" ]; then
   written glow 'time night\nground earth\nlamp at=0,0\nbeams strong\n' > /dev/null
   light_of() { tail -c 18432 "$1" | od -An -v -tu1 -w3 | awk '{ s += $1 + $2 + $3 } END { printf "%d", s / 1000 }'; }
   [ "$(light_of "$d/glow.ppm")" -gt "$(light_of "$d/dim.ppm")" ] || fail "a lamp has no glow in the air"
-  for name in glow m-both; do
+  # A room lets the sun in through its window, closes the view, and the time of day changes it.
+  for t in day sunset night; do written "room-$t" "time $t\nroom sunlit\nchair at=0,-1\n" > /dev/null; done
+  written noroom 'time day\nchair at=0,-1\n' > /dev/null
+  if cmp -s "$d/noroom.ppm" "$d/room-day.ppm"; then fail "a room changes nothing"; fi
+  [ "$(light_of "$d/room-day.ppm")" -gt "$(light_of "$d/room-night.ppm")" ] || fail "a room is not darker at night"
+  for name in glow m-both room-day; do
     real "$d/$name.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
     real "$d/$name.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
     tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on $name"
@@ -177,4 +182,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, 16 refusals"

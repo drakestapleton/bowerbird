@@ -216,6 +216,9 @@ note The choices of the Around menu.
   if eq tag 367
     ret toggle_nature NAT_BEAMS 0.5f64
   end
+  if eq tag 369
+    ret toggle_nature NAT_ROOM 1.0f64
+  end
   if eq tag 368
     ret toggle_nature NAT_WIND 1.0f64
   end

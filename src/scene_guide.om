@@ -13,6 +13,7 @@ text g_water "  water WORD      real water instead of the ground, in the realist
 text g_rain "  rain WORD       drops make rings on the water, and on a pond with surface=water. One of: "
 text g_mist "  mist WORD       far hides what is far away, low lies on the ground, both does both. Only in the realistic look. much=0.5 is thinner. One of: "
 text g_beams "  beams WORD      lamps get a glow in the air around them, and sunlight through a gap or window is seen as a beam. One of: "
+text g_room "  room WORD       puts a room with a window around the scene, between 2.9 to the left and right. Sunlight falls in from behind. Only in the realistic look. One of: "
 text g_camera "  camera turn=DEGREES height=DEGREES zoom=NUMBER look=NAME   best left out: the camera finds the things by itself. zoom=1.5 goes closer.\n\nPlace of a thing. Give at most one place word. A place word needs no numbers: things touch by themselves and never overlap.\n  on=NAME in=NAME under=NAME above=NAME beside=NAME left=NAME right=NAME behind=NAME front=NAME around=NAME\n    NAME is the name= of another line, or its kind. on= also carries: what stands on a boat goes with it. around= with count= makes a ring.\n  at=X,Z          on the ground. X goes from -2.5 left to 2.5 right, Z from -3 far to 2 near. A hill or an island below is used by itself.\n  at=X,HEIGHT,Z   in the air.\n  With neither, the things stand next to each other.\n  high=NUMBER     height above the ground, or the gap for above=\n\nLook of a thing:\n  name=WORD       needed when two lines have the same kind and another line names one of them\n  size=NUMBER     1 is normal, 2 is twice as large. size=X,Y,Z stretches.\n  colour=NAME or #rrggbb, trim=COLOUR for its second colour, shine=0 to 1\n  made=WORD       metal and glass are silver and clear without a colour=. shine= says how polished or clear. glow makes a lamp of it. One of: "
 text g_skin "  surface=WORD    what the thing is made of on the outside, with grain, joints and small bumps, only in the realistic look. Without colour= it has the usual colour of that stuff. Also after ground. One of: "
 text g_glow "  glow=NUMBER     only for things that give light: 2 is twice as bright, 0 is off. Lamps, candles, fires, stars, the moon, and windows in the evening glow by themselves.\n                  Metal, glass and light are real in the realistic look, light=real. The other looks show their plain colour.\n  turn=DEGREES    0 looks at the viewer, 90 to the right, 180 away, -90 to the left. tilt= and roll= lean it.\n  facing=NAME, or facing=viewer, left, right or away\n  count=NUMBER    several of them, spread naturally. spread=2 puts them further apart.\n\nMovement. The film has frames 0 to 120, which is four seconds. Wings, wheels, legs, sails, flames and flags move by themselves.\n  do=WORD         one of: "
@@ -175,6 +176,8 @@ guide_text g_mist
 guide_list air_mist
 guide_text g_beams
 guide_list air_beams
+guide_text g_room
+guide_list air_room
 guide_text g_camera
 guide_list sc_mades
 guide_text g_skin

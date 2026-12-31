@@ -8,6 +8,9 @@ note 7 how strong the sky and the far lamps are and 8 how bright the picture com
 global real_look ulong 9
 note 1 for a written scene at night: its lamps have to be brighter than the moon.
 global night_scene ulong 1
+note 0 1 when there is a room, 1 to 3 the way to the sun, 4 to 6 its light, 7 how bright the sky is, 8 1 in the evening, 2 at night, 9 1 when no spots may be asked (for tests),
+note 10 1 while a camera behind the room looks in
+global rm_rule f32 12
 const PK_WIDE ulong 512
 const PK_HIGH ulong 256
 note Red, green, blue of every cell, in light and not in screen values.
@@ -104,6 +107,10 @@ fn sky_strength to void
 end
 
 fn sky_plain x f32 y f32 z f32 to void
+  if ne get rm_rule 0 0.0f32
+    room_sky x y z
+    ret
+  end
   if ne get pk_ready 1 0
     even = f32 eq_one get pk_ready 1
     if and eq get pk_ready 1 3 gt y 0.9765625f32

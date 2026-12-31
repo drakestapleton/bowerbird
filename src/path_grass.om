@@ -70,8 +70,8 @@ end
 fn ready_grass when f32 pixel f32 to void
 note Call it for each picture. pixel is the angle of one point of the picture.
   k = nature_is NAT_GRASS
-  if ne nature_is NAT_WATER 0
-    note Water lies where it would grow.
+  if or ne nature_is NAT_WATER 0 ne nature_is NAT_ROOM 0
+    note Not in water and not in a room
     k = 0
   end
   put pg_rule 0 f32 fmin_u k 1
@@ -577,7 +577,7 @@ end
 note Grass chosen in a scene that has no ground of its own: the floor becomes a wide meadow. A meadow takes the ground's color.
 fn grass_ground to void
   k = nature_is NAT_GRASS
-  if or eq k 0 ne nature_is NAT_WATER 0
+  if or eq k 0 or ne nature_is NAT_WATER 0 ne nature_is NAT_ROOM 0
     ret
   end
   if eq get own_ground 0 0

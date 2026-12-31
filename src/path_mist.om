@@ -156,6 +156,10 @@ end
 
 fn air_asks p ulong d f32 to void
 note One place on the first d of the ray asks one light.
+  if ne get rm_rule 0 0.0f32
+    air_in_room p d
+    ret
+  end
   sky = chance_of_sky
   if and gt get pl_count 0 0 ne get night_scene 0 0
     note At night the lamps count, not the stars.
@@ -207,6 +211,22 @@ note One place on the first d of the ray asks one light.
   air_gives p t mul mul chance sub 1.0f32 sky a
 end
 
+fn air_in_room p ulong d f32 to void
+note In the room the sun makes the beams.
+  next_pair
+  t = mul get pr_pair 0 d
+  air_at t
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+    put pt_ray add k 3 get rm_rule add k 1
+    put pk_rgb k mul PM_SUN get rm_rule add k 4
+  end
+  put pt_ray 7 PT_BIG
+  if gt window_chance 0.0f32
+    air_gives p t div 1.0f32 fmax 0.0001f32 d
+  end
+end
+
 fn air_gives p ulong t f32 chance f32 to void
 note Light from pk_rgb along pt_ray meets the air at distance t.
   if le chance 0.0f32
@@ -218,7 +238,7 @@ note Light from pk_rgb along pt_ray meets the air at distance t.
     ret
   end
   c = fma get pt_ray 3 get pm_ray 3 fma get pt_ray 4 get pm_ray 4 mul get pt_ray 5 get pm_ray 5
-  if or way_blocked grass_in_way
+  if or way_blocked else_in_way
     ret
   end
   note Air throws light mostly onward (Henyey and Greenstein, 0.35).

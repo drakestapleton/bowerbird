@@ -15,6 +15,7 @@ text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in o
 text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
 text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
 text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
+text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -853,6 +854,63 @@ fn mist_answers to int
   ret 0
 end
 
+global in_room f64 4
+fn look_in_room k ulong many ulong to void
+note Mean light of ray k into the room, into in_room 0, and how far one sample strays from it, 1.
+  s = 0.0f64
+  q = 0.0f64
+  seed_pixel k 21 0
+  for n ulong many bound 4194304
+    seed_sample n
+    from_eye 0.4f32 0.1f32 2.0f32 sub mul 0.27f32 f32 k 1.1f32 sub mul 0.31f32 f32 rem mul k 5 7 0.9f32 -1.0f32
+    follow_path
+    v = f64 add get ps PS_L add get ps add PS_L 1 get ps add PS_L 2
+    s = add s v
+    q = fma v v q
+  end
+  s = div s f64 many
+  put in_room 0 s
+  put in_room 1 fsqrt fmax 0.0f64 sub div q f64 many mul s s
+end
+
+fn room_answers to int
+  reset_scene
+  alone 1 0.0f64 0.5f64
+  ok = set_nature NAT_ROOM 1.0f64
+  if not start_scene 1 64
+    ret 78
+  end
+  note This room has its floor.
+  put pc_rule 2 0.0f32
+  worst = 0.0f64
+  with = 0.0f64
+  without = 0.0f64
+  for k ulong 8
+    put rm_rule 9 0.0f32
+    look_in_room k 60000
+    a = get in_room 0
+    with = add with div get in_room 1 a
+    put rm_rule 9 1.0f32
+    look_in_room k 400000
+    b = get in_room 0
+    without = add without div get in_room 1 b
+    e = fabs sub div a b 1.0f64
+    worst = fmax worst e
+  end
+  put rm_rule 9 0.0f32
+  put rm_rule 0 0.0f32
+  clear_nature
+  if gt worst 0.03f64
+    show worst
+    ret 78
+  end
+  z = write 1 t_room 0 len t_room
+  show worst
+  show mul 0.0001f64 div without with
+  line_end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -877,7 +935,11 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret mist_answers
+  r = mist_answers
+  if ne r 0
+    ret r
+  end
+  ret room_answers
   end
   z = write 1 t_even 0 len t_even
   r = even_light
@@ -924,5 +986,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret mist_answers
+  r = mist_answers
+  if ne r 0
+    ret r
+  end
+  ret room_answers
 end

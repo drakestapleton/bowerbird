@@ -1,0 +1,291 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A sunlit room around the scene, without triangles: a box with a window in its back wall. The camera may stand outside, it looks in
+note through the wall in front of it. For light all walls are closed, so what is bright inside came through the window.
+const RM_LEFT f32 -2.9
+const RM_RIGHT f32 2.9
+const RM_LOW f32 -1.0
+const RM_HIGH f32 1.9
+const RM_BACK f32 -3.1
+const RM_FRONT f32 3.4
+const RM_WIN_LEFT f32 0.10
+const RM_WIN_RIGHT f32 1.90
+const RM_WIN_LOW f32 -0.20
+const RM_WIN_HIGH f32 1.40
+const RM_WIN_AREA f32 2.88
+note The field through which the sun is sent
+const RM_FIELD_WIDE f32 2.02
+const RM_FIELD_HIGH f32 1.80
+note What a ray met: which part 0, its direction 1 to 3. Parts: 1 floor, 2 ceiling, 3 left, 4 right, 5 back, 6 front, from 7 on the boxes
+global rm_hit f32 4
+note Boxes: least and most x, y, z. First the seven of the window, then the board along the foot of three walls
+const RM_BOXES ulong 10
+const RM_WINDOW_BOXES ulong 7
+global rm_box f32 60
+note Places that the sun lights, for light that comes back from them: place 0, direction 3, color 6. All of them carry the same light.
+const RM_SPOTS ulong 4096
+global rm_spot f32 36864
+note For the path in work: the last place that asked such a spot 0 to 2, 3 1 when there is one
+global rm_last f32 4
+note A spot nearer than this is left to the path itself, as its light grows without end when one comes close.
+const RM_NEAR f32 0.8
+
+fn rm_make_box j ulong x f32 xx f32 y f32 yy f32 z f32 zz f32 to void
+  p = mul 6 j
+  put rm_box p x
+  put rm_box add p 1 xx
+  put rm_box add p 2 y
+  put rm_box add p 3 yy
+  put rm_box add p 4 z
+  put rm_box add p 5 zz
+end
+
+fn rm_sun x f32 y f32 z f32 r f32 g f32 b f32 bright f32 to void
+  l = div 1.0f32 fsqrt fma x x fma y y mul z z
+  put rm_rule 1 mul l x
+  put rm_rule 2 mul l y
+  put rm_rule 3 mul l z
+  s = mul bright mul 0.01f32 f32 get real_look 7
+  put rm_rule 4 mul s r
+  put rm_rule 5 mul s g
+  put rm_rule 6 mul s b
+end
+
+fn ready_room to void
+note Before anything else of the picture: it decides what the sky is.
+  put rm_rule 0 0.0f32
+  if eq nature_is NAT_ROOM 0
+    ret
+  end
+  put rm_rule 0 1.0f32
+  a = RM_WIN_LEFT
+  b = RM_WIN_RIGHT
+  c = RM_WIN_LOW
+  d = RM_WIN_HIGH
+  e = RM_BACK
+  rm_make_box 0 a add a 0.06f32 c d sub e 0.15f32 add e 0.03f32
+  rm_make_box 1 sub b 0.06f32 b c d sub e 0.15f32 add e 0.03f32
+  rm_make_box 2 a b sub d 0.06f32 d sub e 0.15f32 add e 0.03f32
+  rm_make_box 3 a b c add c 0.06f32 sub e 0.15f32 add e 0.03f32
+  m = mul 0.5f32 add a b
+  rm_make_box 4 sub m 0.022f32 add m 0.022f32 c d sub e 0.10f32 sub e 0.05f32
+  m = mul 0.5f32 add c d
+  rm_make_box 5 a b sub m 0.022f32 add m 0.022f32 sub e 0.10f32 sub e 0.05f32
+  rm_make_box 6 sub a 0.10f32 add b 0.10f32 sub c 0.045f32 c sub e 0.15f32 add e 0.17f32
+  rm_make_box 7 RM_LEFT RM_RIGHT RM_LOW add RM_LOW 0.13f32 e add e 0.014f32
+  rm_make_box 8 RM_LEFT add RM_LEFT 0.014f32 RM_LOW add RM_LOW 0.13f32 e RM_FRONT
+  rm_make_box 9 sub RM_RIGHT 0.014f32 RM_RIGHT RM_LOW add RM_LOW 0.13f32 e RM_FRONT
+  put rm_rule 8 0.0f32
+  put rm_rule 7 mul 0.050f32 f32 get real_look 7
+  rm_sun 0.36f32 0.52f32 -0.72f32 1.0f32 0.93f32 0.82f32 62.0f32
+  if eq get art_mode 0 2
+    put rm_rule 8 1.0f32
+    put rm_rule 7 mul 0.017f32 f32 get real_look 7
+    rm_sun 0.42f32 0.33f32 -0.80f32 1.0f32 0.60f32 0.30f32 34.0f32
+  end
+  if eq get art_mode 0 3
+    put rm_rule 8 2.0f32
+    put rm_rule 7 mul 0.0004f32 f32 get real_look 7
+    rm_sun 0.36f32 0.52f32 -0.72f32 0.55f32 0.72f32 1.0f32 1.3f32
+  end
+end
+
+fn room_sky x f32 y f32 z f32 to void
+note What is outside of the window, into pk_rgb: a sky that is pale low down, and soft green land. Without the sun.
+  s = get rm_rule 7
+  t = fmin 1.0f32 mul 1.7f32 fmax 0.0f32 y
+  t = sub 1.0f32 mul sub 1.0f32 t sub 1.0f32 t
+  r = fma t -0.62f32 0.92f32
+  g = fma t -0.36f32 0.95f32
+  b = fma t 0.02f32 0.98f32
+  if eq get rm_rule 8 1.0f32
+    r = fma t -0.55f32 1.0f32
+    g = fma t -0.28f32 0.62f32
+    b = fma t 0.20f32 0.40f32
+  end
+  if lt y 0.0f32
+    u = fmin 1.0f32 mul -9.0f32 y
+    r = fma u sub 0.20f32 r r
+    g = fma u sub 0.27f32 g g
+    b = fma u sub 0.13f32 b b
+  end
+  put pk_rgb 0 mul s r
+  put pk_rgb 1 mul s g
+  put pk_rgb 2 mul s b
+end
+
+fn room_sky_and_sun x f32 y f32 z f32 to void
+  room_sky x y z
+  c = fma x get rm_rule 1 fma y get rm_rule 2 mul z get rm_rule 3
+  if gt c 0.9997f32
+    for k ulong 3 unroll
+      put pk_rgb k add mul 3.0f32 get rm_rule add k 4 get pk_rgb k
+    end
+  end
+end
+
+note ---- Where a ray goes ----
+fn rm_leave from f32 way f32 low f32 high f32 to f32
+note How far until it leaves the room in one direction.
+  if gt way 0.0000001f32
+    ret div sub high from way
+  end
+  if lt way -0.0000001f32
+    ret div sub low from way
+  end
+  ret PT_BIG
+end
+
+fn rm_enter from f32 way f32 low f32 high f32 to f32
+  if and gt from high lt way 0.0f32
+    ret div sub high from way
+  end
+  if and lt from low gt way 0.0f32
+    ret div sub low from way
+  end
+  if and ge from low le from high
+    ret 0.0f32
+  end
+  ret PT_BIG
+end
+
+fn at_window x f32 y f32 to bool
+  ret and and gt x RM_WIN_LEFT lt x RM_WIN_RIGHT and gt y RM_WIN_LOW lt y RM_WIN_HIGH
+end
+
+fn rm_says part_of f32 x f32 y f32 z f32 to void
+  put rm_hit 0 part_of
+  put rm_hit 1 x
+  put rm_hit 2 y
+  put rm_hit 3 z
+end
+
+fn rm_meets_box j ulong limit f32 to f32
+note Where pt_ray enters box j before limit, or limit when it does not.
+  p = mul 6 j
+  near = 0.0f32
+  far = limit
+  axis = ulong 3
+  for k ulong 3
+    o = get pt_ray k
+    d = get pt_ray add k 3
+    if lt fabs d 0.0000001f32
+      d = 0.0000001f32
+    end
+    a = div sub get rm_box add p mul 2 k o d
+    b = div sub get rm_box add p add mul 2 k 1 o d
+    m = fmin a b
+    if gt m near
+      near = m
+      axis = k
+    end
+    far = fmin far fmax a b
+  end
+  if or ge near far eq axis 3
+    ret limit
+  end
+  rm_says f32 add 7 j 0.0f32 0.0f32 0.0f32
+  s = 1.0f32
+  if gt get pt_ray add axis 3 0.0f32
+    s = -1.0f32
+  end
+  put rm_hit add axis 1 s
+  ret near
+end
+
+fn room_ahead limit f32 to f32
+note How far pt_ray goes until it meets a wall or the window's frame before limit. 0 when it does not. What it met goes into rm_hit.
+  x = get pt_ray 0
+  y = get pt_ray 1
+  z = get pt_ray 2
+  dx = get pt_ray 3
+  dy = get pt_ray 4
+  dz = get pt_ray 5
+  a = rm_leave x dx RM_LEFT RM_RIGHT
+  b = rm_leave y dy RM_LOW RM_HIGH
+  c = rm_leave z dz RM_BACK RM_FRONT
+  into = fmax rm_enter x dx RM_LEFT RM_RIGHT fmax rm_enter y dy RM_LOW RM_HIGH rm_enter z dz RM_BACK RM_FRONT
+  t = fmin a fmin b c
+  most = limit
+  if and gt t 0.0f32 and lt into t lt t limit
+    if eq t b
+      if lt dy 0.0f32
+        rm_says 1.0f32 0.0f32 1.0f32 0.0f32
+      else
+        rm_says 2.0f32 0.0f32 -1.0f32 0.0f32
+      end
+      most = t
+    else
+      if eq t a
+        if lt dx 0.0f32
+          rm_says 3.0f32 1.0f32 0.0f32 0.0f32
+        else
+          rm_says 4.0f32 -1.0f32 0.0f32 0.0f32
+        end
+        most = t
+      else
+        if gt dz 0.0f32
+          rm_says 6.0f32 0.0f32 0.0f32 -1.0f32
+          most = t
+        else
+          if not at_window fma t dx x fma t dy y
+            rm_says 5.0f32 0.0f32 0.0f32 1.0f32
+            most = t
+          end
+        end
+      end
+    end
+  end
+  ret room_boxes limit most
+end
+
+fn room_boxes limit f32 most f32 to f32
+  t = most
+  note The frame is only near the back wall, the boards only near the floor.
+  z = get pt_ray 2
+  ends = fma fmin t 1000.0f32 get pt_ray 5 z
+  if and lt fmin z ends add RM_BACK 0.18f32 eq get rm_rule 10 0.0f32
+    for j ulong RM_WINDOW_BOXES
+      t = rm_meets_box j t
+    end
+  end
+  y = get pt_ray 1
+  ends = fma fmin t 1000.0f32 get pt_ray 4 y
+  if lt fmin y ends add RM_LOW 0.14f32
+    for j ulong 3
+      t = rm_meets_box add j RM_WINDOW_BOXES t
+    end
+  end
+  if ge t limit
+    ret 0.0f32
+  end
+  ret fmax t 0.0000001f32
+end
+
+fn room_in_way to bool
+  if eq get rm_rule 0 0.0f32
+    ret false
+  end
+  ret gt room_ahead mul 0.9999f32 fmin 1000.0f32 get pt_ray 7 0.0f32
+end
+
+fn else_in_way to bool
+note What stands in the way of light besides triangles.
+  ret or room_in_way grass_in_way
+end
+
+fn window_chance to f32
+note The chance, per part of the sphere, that a place in the window chosen at random lies along pt_ray. 0 when the ray misses the window.
+  d = get pt_ray 5
+  if gt d -0.00001f32
+    ret 0.0f32
+  end
+  t = div sub RM_BACK get pt_ray 2 d
+  if le t 0.0f32
+    ret 0.0f32
+  end
+  if not at_window fma t get pt_ray 3 get pt_ray 0 fma t get pt_ray 4 get pt_ray 1
+    ret 0.0f32
+  end
+  ret div mul t t mul neg d RM_WIN_AREA
+end

@@ -145,7 +145,7 @@ end
 
 fn skin_on_floor to bool
 note The floor wears a pattern of its own.
-  k = nature_is NAT_FLOOR
+  k = floor_kind
   if eq k 0
     ret false
   end
@@ -166,6 +166,7 @@ note The floor wears a pattern of its own.
   for j ulong 3
     put pf j f32 get sk_ink add mul 3 k j
   end
+  room_boards
   put pf 3 0.0f32
   put pf 17 0.04f32
   x = get sk_at 0
@@ -180,6 +181,7 @@ note The floor wears a pattern of its own.
     tone = ground_tiles x z 0.30f32 2.6f32 0.34f32
   end
   sk_dress k 1
+  quiet_boards
   for j ulong 3
     put pf j mul tone get pf j
   end

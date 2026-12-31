@@ -1,0 +1,312 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Light in the sunlit room of path_room.om. Three questions at each place: does the sun shine here, what does the sky send through the
+note window, and what comes back from one of the places that the sun lights. The third is what makes a room bright, and a path
+note alone would find it only by luck. The places are worked out once for each picture, the same in every program (after Keller).
+
+fn floor_kind to ulong
+note The pattern of the floor. A room has boards when the scene says nothing else.
+  k = nature_is NAT_FLOOR
+  what = get own_ground 1
+  if and and eq k 0 ne get rm_rule 0 0.0f32 or eq get own_ground 0 0 and ne what 30575 ne what 29556
+    ret PATTERN_WOOD
+  end
+  ret k
+end
+
+fn room_boards to void
+note Pale oak, when the room chose the boards itself.
+  if and ne get rm_rule 0 0.0f32 eq nature_is NAT_FLOOR 0
+    wall_color 0.60f32 0.425f32 0.265f32
+  end
+end
+
+fn quiet_boards to void
+note Seen across a room, strong grain looks like thin strips. So the boards of the room keep only a part of it.
+  if and ne get rm_rule 0 0.0f32 eq nature_is NAT_FLOOR 0
+    put pf 0 fma 0.40f32 get pf 0 0.306f32
+    put pf 1 fma 0.40f32 get pf 1 0.217f32
+    put pf 2 fma 0.40f32 get pf 2 0.135f32
+  end
+end
+
+fn wall_color r f32 g f32 b f32 to void
+  put pf 0 r
+  put pf 1 g
+  put pf 2 b
+end
+
+fn load_wall to void
+note The wall or the window's frame that rm_hit tells of, at PS_P.
+  what = get rm_hit 0
+  put pf 3 0.0f32
+  put pf 5 0.0f32
+  put pf 17 0.04f32
+  if ge what 7.0f32
+    wall_color 0.84f32 0.83f32 0.80f32
+    put pf 4 0.12f32
+    ret
+  end
+  if eq what 2.0f32
+    wall_color 0.86f32 0.85f32 0.82f32
+    put pf 4 1.0f32
+    ret
+  end
+  wall_color 0.80f32 0.765f32 0.69f32
+  put pf 4 0.9f32
+  for j ulong 3 unroll
+    put sk_at j get ps add PS_P j
+    put sk_at add j 3 0.0f32
+    put sk_at add j 6 0.0f32
+    put sk_way j 0.0f32
+    put sk_way add j 3 0.0f32
+    put sk_at add j 9 get rm_hit add j 1
+  end
+  put sk_at 7 1.0f32
+  put sk_way 4 1.0f32
+  a = ulong 0
+  if lt what 4.5f32
+    a = 2
+  end
+  put sk_at add 3 a 1.0f32
+  put sk_way a 1.0f32
+  sk_dress PATTERN_PLASTER 1
+  note Painted plaster: only half as uneven in color as bare plaster
+  put pf 0 fma 0.5f32 get pf 0 0.386f32
+  put pf 1 fma 0.5f32 get pf 1 0.369f32
+  put pf 2 fma 0.5f32 get pf 2 0.333f32
+end
+
+fn stand_on_wall t f32 to void
+  for k ulong 3 unroll
+    put ps add PS_P k fma t get pt_ray add k 3 get pt_ray k
+    a = get rm_hit add k 1
+    put ps add PS_N k a
+    put ps add PS_G k a
+  end
+  load_wall
+end
+
+fn meet_wall bounce ulong guided bool t f32 to f32
+  put pc_met 0 3
+  if eq bounce 0
+    put pc_guide 6 t
+    put pm_ray 6 t
+  end
+  stand_on_wall t
+  ret go_on bounce guided
+end
+
+note ---- The places that the sun lights ----
+fn light_spots to void
+note Send the sun at 64 by 64 places of the frame's outer side and keep what it meets first. The field is a little larger than the window,
+note because the frame reaches out through the wall and light falls on its sides. What would go through the wall is left out.
+  if eq get rm_rule 0 0.0f32
+    ret
+  end
+  put pc_rule 3 1.0f32
+  put pt_ray 6 0.0f32
+  for j ulong RM_SPOTS
+    p = mul 9 j
+    for k ulong 9
+      put rm_spot add p k 0.0f32
+    end
+    u = mul 0.015625f32 add f32 and j 63 pg_dot add 40000 mul 2 j
+    v = mul 0.015625f32 add f32 shr j 6 pg_dot add 40001 mul 2 j
+    x = fma u RM_FIELD_WIDE sub RM_WIN_LEFT 0.10f32
+    y = fma v RM_FIELD_HIGH sub RM_WIN_LOW 0.05f32
+    put pt_ray 0 fma 0.5f32 get rm_rule 1 x
+    put pt_ray 1 fma 0.5f32 get rm_rule 2 y
+    put pt_ray 2 fma 0.5f32 get rm_rule 3 sub RM_BACK 0.15f32
+    t = div 0.15f32 fmax 0.001f32 neg get rm_rule 3
+    inside = at_window sub x mul t get rm_rule 1 sub y mul t get rm_rule 2
+    for k ulong 3
+      put pt_ray add k 3 neg get rm_rule add k 1
+      put ps add PS_W k get rm_rule add k 1
+    end
+    put pt_ray 7 PT_BIG
+    if and spot_here or inside lt get ps add PS_P 2 RM_BACK
+      for k ulong 3
+        put rm_spot add p k fma 0.0005f32 get ps add PS_G k get ps add PS_P k
+        put rm_spot add add p k 3 get ps add PS_N k
+        put rm_spot add add p k 6 mul get pf k sub 1.0f32 get pf 3
+      end
+    end
+  end
+  put pc_rule 3 0.0f32
+end
+
+fn spot_here to bool
+note The first surface along pt_ray, loaded as if it were seen from the sun. False when it is glass or a lamp or nothing.
+  met = cast_near
+  t = room_ahead get pt_hit 0
+  if gt t 0.0f32
+    if eq get rm_hit 0 1.0f32
+      for k ulong 3
+        put ps add PS_P k fma t get pt_ray add k 3 get pt_ray k
+      end
+      set3 PS_N 0.0f32 1.0f32 0.0f32
+      set3 PS_G 0.0f32 1.0f32 0.0f32
+      load_floor
+      ret true
+    end
+    stand_on_wall t
+    ret true
+  end
+  if not met
+    ret false
+  end
+  meet_triangle
+  i = get pc_met 1
+  if or gt get pt_made add mul i PM PM_GLOW 0.0f32 ne get pt_made add mul i PM PM_GLASS 0.0f32
+    ret false
+  end
+  load_surface i
+  ret true
+end
+
+note ---- What a place asks ----
+fn light_alone known bool bounce ulong to void
+note Light from pk_rgb along pt_ray that no path can find by itself, so it does not share the credit.
+  set3 PS_H get pt_ray 3 get pt_ray 4 get pt_ray 5
+  if le dot3 PS_H PS_G 0.0f32
+    ret
+  end
+  to_surface PS_H PS_IN
+  weigh_surface
+  if le get ps PS_CHANCE 0.0f32
+    ret
+  end
+  if known
+    note A spot gives back light like chalk. The asking place has that part already, so only the shine is missing.
+    c = mul mul 0.318309886f32 get ps add PS_IN 2 sub 1.0f32 get pf 3
+    for k ulong 3 unroll
+      put ps add PS_F k sub get ps add PS_F k mul c get pf k
+    end
+  end
+  if or way_blocked else_in_way
+    ret
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul get pt_pass k mul get pk_rgb k get ps add PS_F k
+  end
+  add_light 1.0f32 bounce
+end
+
+fn fresh_ray to void
+  step_off 1.0f32
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+  end
+  put pt_ray 7 PT_BIG
+end
+
+fn sun_asked known bool bounce ulong to void
+  next_pair
+  fresh_ray
+  r = mul 0.011f32 fsqrt get pr_pair 0
+  turn_of get pr_pair 1
+  a = mul r get pr_turn 0
+  b = mul r get pr_turn 1
+  note Two directions across the sun are enough to make it a disc.
+  x = add get rm_rule 1 a
+  y = fma -0.55f32 a add get rm_rule 2 b
+  z = fma 0.55f32 b get rm_rule 3
+  l = div 1.0f32 fsqrt fma x x fma y y mul z z
+  put pt_ray 3 mul l x
+  put pt_ray 4 mul l y
+  put pt_ray 5 mul l z
+  note The frame reaches out through the wall. Out there no wall is in the way of the sun.
+  if and gt get pt_ray 2 RM_BACK le window_chance 0.0f32
+    ret
+  end
+  for k ulong 3 unroll
+    put pk_rgb k get rm_rule add k 4
+  end
+  light_alone known bounce
+end
+
+fn window_asked bounce ulong to void
+  next_pair
+  fresh_ray
+  x = sub fma get pr_pair 0 sub RM_WIN_RIGHT RM_WIN_LEFT RM_WIN_LEFT get pt_ray 0
+  y = sub fma get pr_pair 1 sub RM_WIN_HIGH RM_WIN_LOW RM_WIN_LOW get pt_ray 1
+  z = sub RM_BACK get pt_ray 2
+  l = div 1.0f32 fsqrt fmax 1.0e-12f32 fma x x fma y y mul z z
+  put pt_ray 3 mul l x
+  put pt_ray 4 mul l y
+  put pt_ray 5 mul l z
+  chance = window_chance
+  if le chance 0.0f32
+    ret
+  end
+  room_sky get pt_ray 3 get pt_ray 4 get pt_ray 5
+  light_arrives chance bounce
+end
+
+fn spot_asked bounce ulong to void
+  next_pair
+  fresh_ray
+  p = mul 9 ulong fmin 4095.0f32 mul 4096.0f32 get pr_pair 0
+  if le get rm_spot add p 6 0.0f32
+    ret
+  end
+  s = 0.0f32
+  for k ulong 3 unroll
+    d = sub get rm_spot add p k get pt_ray k
+    put pt_ray add k 3 d
+    s = fma d d s
+  end
+  if lt s mul RM_NEAR RM_NEAR
+    ret
+  end
+  far = fsqrt s
+  c = 0.0f32
+  for k ulong 3 unroll
+    d = div get pt_ray add k 3 far
+    put pt_ray add k 3 d
+    c = sub c mul d get rm_spot add add p k 3
+  end
+  if le c 0.0f32
+    ret
+  end
+  put pt_ray 7 mul far 0.999f32
+  note All light of the sun in the window, spread by the spot into every direction
+  flux = mul mul mul RM_FIELD_WIDE RM_FIELD_HIGH neg get rm_rule 3 mul 0.318309886f32 div c s
+  for k ulong 3 unroll
+    put pk_rgb k mul mul flux get rm_rule add k 4 get rm_spot add add p k 6
+  end
+  light_alone false bounce
+end
+
+fn room_asked bounce ulong to void
+note The questions that a place in the room asks. The path came from rm_last: when that place asked the spots and is far enough away,
+note it already has most of the sunlight that falls here, and that must not count twice.
+  a = sub get ps PS_P get rm_last 0
+  b = sub get ps add PS_P 1 get rm_last 1
+  c = sub get ps add PS_P 2 get rm_last 2
+  known = and ne get rm_last 3 0.0f32 ge fma a a fma b b mul c c mul RM_NEAR RM_NEAR
+  sun_asked known bounce
+  window_asked bounce
+  if and gt get pf 4 0.02f32 eq get rm_rule 9 0.0f32
+    spot_asked bounce
+    for k ulong 3 unroll
+      put rm_last k get ps add PS_P k
+    end
+    put rm_last 3 1.0f32
+  else
+    put rm_last 3 0.0f32
+  end
+end
+
+fn leave_room bounce ulong last f32 to void
+note The path went out through the window.
+  if eq last 0.0f32
+    room_sky_and_sun get pt_ray 3 get pt_ray 4 get pt_ray 5
+    add_light 1.0f32 0
+    ret
+  end
+  chance = window_chance
+  room_sky get pt_ray 3 get pt_ray 4 get pt_ray 5
+  add_light even_odds last chance bounce
+end

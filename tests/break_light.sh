@@ -52,4 +52,8 @@ broken mist-makes-light 75 src/path_mist.om "fma sub 1.0f32 t fmin 2.0f32" "fma 
 broken mist-depth-is-wrong 76 src/path_mist.om "  k = mul mul 0.693147181f32 PM_FAR_HEIGHT get pm_ray 4" "  k = mul PM_FAR_HEIGHT get pm_ray 4"
 broken glow-is-too-strong 77 src/path_mist.om "  s = div 0.0698303f32 mul q fsqrt q" "  s = div 0.0795775f32 mul q fsqrt q"
 broken helpers-lose-the-mist 1 src/path_frame.om "    put pm_sum add p k bitcast f32" "    v = bitcast f32"
-[ $bad = 0 ] && echo "PASS each of the 27 broken versions was caught by its own test" || exit 1
+broken sun-counts-twice 78 src/path_inside.om "  sun_asked known bounce" "  sun_asked false bounce"
+broken frame-stays-dark 78 src/path_inside.om "  if and gt get pt_ray 2 RM_BACK le window_chance 0.0f32" "  if le window_chance 0.0f32"
+broken spots-are-too-bright 78 src/path_inside.om "mul 0.318309886f32 div c s" "mul 0.35f32 div c s"
+broken room-is-forgotten 1 src/path_room.om "  if eq nature_is NAT_ROOM 0" "  if ne nature_is NAT_ROOM 99"
+[ $bad = 0 ] && echo "PASS each of the 31 broken versions was caught by its own test" || exit 1

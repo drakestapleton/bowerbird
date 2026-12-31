@@ -366,6 +366,10 @@ fn lamps_count to bool
 end
 
 fn chance_of_sky to f32
+  if and ne get rm_rule 0 0.0f32 gt get pl_count 0 0
+    note room_asked has asked the sky. Here only lamps are left.
+    ret 0.0f32
+  end
   if eq get pl_count 0 0
     ret 1.0f32
   end
@@ -470,7 +474,7 @@ note The light is behind the leaf at hand, and shines through it.
     ret
   end
   step_off -1.0f32
-  if or way_blocked grass_in_way
+  if or way_blocked else_in_way
     ret
   end
   for k ulong 3 unroll
@@ -490,7 +494,7 @@ fn light_arrives chance f32 bounce ulong to void
   if le get ps PS_CHANCE 0.0f32
     ret
   end
-  if or way_blocked grass_in_way
+  if or way_blocked else_in_way
     ret
   end
   s = div even_odds mul get pk_asks 0 chance get ps PS_CHANCE chance
@@ -553,6 +557,10 @@ fn backdrop_through_lens to void
 end
 
 fn leave_scene bounce ulong last f32 share f32 to void
+  if ne get rm_rule 0 0.0f32
+    leave_room bounce last
+    ret
+  end
   x = get pt_ray 3
   y = get pt_ray 4
   z = get pt_ray 5
@@ -732,6 +740,20 @@ fn one_bounce bounce ulong last f32 guided bool to f32
   set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
   d = floor_ahead
   put pc_leaf 0 0.0f32
+  if ne get rm_rule 0 0.0f32
+    if eq bounce 0
+      put rm_last 3 0.0f32
+      note A camera behind the room looks past the window's frame, as it does past the wall.
+      if lt get pt_ray 2 RM_BACK
+        put rm_rule 10 1.0f32
+      end
+    end
+    d = room_ahead get pt_hit 0
+    put rm_rule 10 0.0f32
+    if and gt d 0.0f32 ne get rm_hit 0 1.0f32
+      ret meet_wall bounce guided d
+    end
+  end
   if eq bounce 0
     put pm_ray 6 get pt_hit 0
     if gt d 0.0f32
@@ -830,6 +852,12 @@ end
 
 fn ask_for_light bounce ulong guided bool to void
   put pk_asks 0 1.0f32
+  if ne get rm_rule 0 0.0f32
+    room_asked bounce
+    if eq get pl_count 0 0
+      ret
+    end
+  end
   if or guided not lamps_count
     light_here bounce
     ret

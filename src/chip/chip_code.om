@@ -492,6 +492,7 @@ note Turn one step into an instruction.
     put en 21 1
   end
   if eq o OP_LOAD_CELL
+    want_all ulong get sk i
     put en 0 31618
     put_first register_of ulong get s1 i
     put_dst register_of i
@@ -525,6 +526,17 @@ global cl_used uint *
 fn cell_wanted c ulong to ulong
   put cl_used c 1
   ret cell_place c
+end
+
+fn want_all c ulong to void
+note A place that is only known on the chip: every number of the array that begins with cell c may be fetched.
+  for a ulong get kt_n 5 bound 4294967295
+    if eq ulong get ka_cell a c
+      for k ulong ulong get ka_count a bound 65536
+        put cl_used add c k 1
+      end
+    end
+  end
 end
 
 fn cell_place c ulong to ulong

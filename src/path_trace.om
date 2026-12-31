@@ -85,6 +85,8 @@ note 0 a surface: 1 a triangle, 2 the floor. 1 the object. 2 1 when seen from in
 note The ray from the camera: place 0 to 2, direction 3 to 5. How far the first surface is 6
 global pm_ray f32 7
 global pc_met ulong 4
+note 1 when the pixel in work shows glass
+global pc_glassy ulong 1
 global pc_corner f32 9
 
 fn corner_at t ulong to void
@@ -285,6 +287,9 @@ fn load_surface i ulong to void
   end
   if ne get pattern i 0
     dress_surface i
+  end
+  if in_the_vault i
+    paint_vault
   end
   if ne get pc_rule 3 0.0f32
     note Seen from a matte place, a polished one is a little less polished. Without this, a lamp in a ball throws single bright specks.
@@ -797,6 +802,9 @@ fn one_bounce bounce ulong last f32 guided bool to f32
     a = get pr_pair 0
     b = get pr_pair 1
     next_pair
+    if eq bounce 0
+      put pc_glassy 0 1
+    end
     if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
       frosted_guide
     end

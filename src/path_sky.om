@@ -26,6 +26,8 @@ global pk_lamp f32 32
 global pk_lamps ulong 1
 note 0 the map is ready for this lighting, 1 for tests: 1 one even white light, 2 no light at all, 3 only a bright round patch overhead
 global pk_ready ulong 2
+note 1 while rays look at the sky themselves, 0 while its light is gathered into the map
+global pk_look ulong 1
 note Colors of the studio's backdrop: near the ground, high up. Then the floor's color, how rough it is, and how bright the picture comes out.
 global pk_stage f32 12
 
@@ -64,16 +66,60 @@ fn add_lamps x f32 y f32 z f32 to void
 end
 
 note A screen value as light. The picture was cut off at white, so its brightest parts are given back some of what they lost.
+global pk_soft f32 4
+global pk_down f32 4
 fn picture_light c uint gain f32 lift f32 to void
   r = mul f32 and shr c 16 255 0.00392156863f32
   g = mul f32 and shr c 8 255 0.00392156863f32
   b = mul f32 and c 255 0.00392156863f32
+  picture_shines r g b gain lift
+end
+
+fn picture_shines r f32 g f32 b f32 gain f32 lift f32 to void
   most = fmax r fmax g b
   t = hold32 mul sub most 0.80f32 5.0f32 0.0f32 1.0f32
   s = mul gain fma mul mul t t t lift 1.0f32
   put pk_rgb 0 mul s mul r r
   put pk_rgb 1 mul s mul g g
   put pk_rgb 2 mul s mul b b
+end
+
+fn soft_share t f32 to void
+note Shares of four places in a row for a place t after the second, without any edge (cubic B-spline). Into pk_soft.
+  u = sub 1.0f32 t
+  put pk_soft 0 mul 0.166666667f32 mul u mul u u
+  put pk_soft 3 mul 0.166666667f32 mul t mul t t
+  put pk_soft 1 fma mul t t fma 0.5f32 t -1.0f32 0.666666667f32
+  put pk_soft 2 sub sub sub 1.0f32 get pk_soft 0 get pk_soft 1 get pk_soft 3
+end
+
+fn dusk_smooth u f32 v f32 to void
+note The evening picture has grain and 256 steps for each color, and the glow is so wide that both show as streaks.
+note So take 16 places, three pixels apart, and mix them in fine numbers.
+  across = mul 682.6666667f32 sub u floor_of u
+  down = mul 340.6666667f32 v
+  x = floor_of across
+  y = floor_of down
+  soft_share sub down y
+  for j ulong 4 unroll
+    put pk_down j get pk_soft j
+  end
+  soft_share sub across x
+  r = 0.0f32
+  g = 0.0f32
+  b = 0.0f32
+  for j ulong 4
+    row = ulong hold32 mul 3.0f32 sub add y f32 j 1.0f32 0.0f32 1023.0f32
+    for i ulong 4
+      col = and ulong fma 3.0f32 sub add x f32 i 1.0f32 2048.0f32 2047
+      s = mul get pk_down j get pk_soft i
+      p = mul 3 add mul 2048 row col
+      r = fma s f32 get sky_dusk p r
+      g = fma s f32 get sky_dusk add p 1 g
+      b = fma s f32 get sky_dusk add p 2 b
+    end
+  end
+  picture_shines mul 0.00392156863f32 r mul 0.00392156863f32 g mul 0.00392156863f32 b get pk_stage 9 get pk_stage 10
 end
 
 fn outdoors to bool
@@ -123,8 +169,12 @@ fn sky_plain x f32 y f32 z f32 to void
   end
   if and eq get art_mode 0 2 not own_sky_on
     note The quick look hides the glow of the evening below the ground. Here the picture's horizon lies on the horizon.
-    v = fma f64 fmax 0.0f32 y -0.46f64 0.462f64
-    picture_light panorama view sky_dusk f64 add 0.32f32 turns_of x z v get pk_stage 9 get pk_stage 10
+    if ne get pk_look 0 0
+      dusk_smooth add 0.32f32 turns_of x z fma fmax 0.05f32 y -0.46f32 0.462f32
+    else
+      v = fma f64 fmax 0.0f32 y -0.46f64 0.462f64
+      picture_light panorama view sky_dusk f64 add 0.32f32 turns_of x z v get pk_stage 9 get pk_stage 10
+    end
     behind_the_scene x y z
     add_lamps x y z
     ret
@@ -327,6 +377,7 @@ fn ready_sky to void
     ret
   end
   choose_stage
+  put pk_look 0 0
   for j ulong PK_HIGH
     for i ulong PK_WIDE
       cell_light i j
@@ -339,6 +390,7 @@ fn ready_sky to void
     sum_cells
   end
   mark_starts
+  put pk_look 0 1
   put pk_ready 0 key
 end
 

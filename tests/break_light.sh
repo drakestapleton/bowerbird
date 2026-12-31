@@ -56,4 +56,7 @@ broken sun-counts-twice 78 src/path_inside.om "  sun_asked known bounce" "  sun_
 broken frame-stays-dark 78 src/path_inside.om "  if and gt get pt_ray 2 RM_BACK le window_chance 0.0f32" "  if le window_chance 0.0f32"
 broken spots-are-too-bright 78 src/path_inside.om "mul 0.318309886f32 div c s" "mul 0.35f32 div c s"
 broken room-is-forgotten 1 src/path_room.om "  if eq nature_is NAT_ROOM 0" "  if ne nature_is NAT_ROOM 99"
-[ $bad = 0 ] && echo "PASS each of the 31 broken versions was caught by its own test" || exit 1
+broken evening-has-streaks 79 src/path_sky.om "    if ne get pk_look 0 0" "    if eq get pk_look 0 5"
+broken day-sky-has-steps 1 src/path_trace.om "  if in_the_vault i" "  if and in_the_vault i eq i 100000"
+broken glass-sparkles 1 src/path_frame.om "  if ne get pc_glassy 0 0" "  if gt get pc_glassy 0 1"
+[ $bad = 0 ] && echo "PASS each of the 34 broken versions was caught by its own test" || exit 1

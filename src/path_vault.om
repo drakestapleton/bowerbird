@@ -1,0 +1,89 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The painted sky of a written scene is made of strips, each of one color and bent a little for the quick look's lamps. In the
+note realistic look the strips would show as steps. Here color and tilt go over smoothly from the middle of one strip to the next.
+const PV_MOST ulong 32
+note How many strips there are, and the object of the first
+global pv_strips ulong 2
+note For each strip: height of its middle, color 1 to 3
+global pv_row f32 128
+
+fn ready_vault to void
+note The strips have to be as they were made: one after the other, upright and in their place. Otherwise they stay as they are.
+  put pv_strips 0 0
+  if eq get own_ground 3 0
+    ret
+  end
+  n = ulong 0
+  for i ulong slot_count bound 4294967295
+    if not is_scenery i own_sky_name
+      continue
+    end
+    if eq n 0
+      put pv_strips 1 i
+    end
+    if or or eq n PV_MOST ne i add n get pv_strips 1 or moved_strip i ne get pattern i 0
+      ret
+    end
+    low = 1000.0f64
+    high = -1000.0f64
+    for v ulong get nv i bound 4294967295
+      y = get local_v add add get vertex_base i mul 3 v 1
+      low = fmin low y
+      high = fmax high y
+    end
+    if and eq n 0 lt low sub high 2.0f64
+      note The first strip goes on below the horizon.
+      low = sub high 0.75f64
+    end
+    high = fmin high add low 2.2f64
+    put pv_row mul 4 n f32 mul 0.5f64 add low high
+    for k ulong 3
+      put pv_row add add mul 4 n k 1 get pt_made add mul i PM k
+    end
+    if gt n 0
+      if le get pv_row mul 4 n get pv_row sub mul 4 n 4
+        ret
+      end
+    end
+    n = add n 1
+  end
+  put pv_strips 0 n
+end
+
+fn moved_strip i ulong to bool
+  p = mul 5 i
+  far = fmax fabs get tx p fmax fabs get tx add p 1 fabs get tx add p 2
+  ret gt fmax far fmax fabs sub get tx add p 3 1.0f64 fabs get tx add p 4 0.0001f64
+end
+
+fn in_the_vault i ulong to bool
+  ret and ge i get pv_strips 1 lt i add get pv_strips 1 get pv_strips 0
+end
+
+fn paint_vault to void
+note Color and direction of the painted sky at PS_P.
+  y = get ps add PS_P 1
+  last = sub get pv_strips 0 1
+  j = ulong 0
+  for k ulong last bound 32
+    if ge y get pv_row mul 4 k
+      j = k
+    end
+  end
+  p = mul 4 j
+  q = mul 4 ulong fmin f64 add j 1 f64 last
+  t = hold32 div sub y get pv_row p fmax 0.001f32 sub get pv_row q get pv_row p 0.0f32 1.0f32
+  for k ulong 3 unroll
+    a = get pv_row add add p k 1
+    put pf k fma t sub get pv_row add add q k 1 a a
+  end
+  x = get ps PS_G
+  z = get ps add PS_G 2
+  l = div 0.8f32 fsqrt fmax 1.0e-12f32 fma x x mul z z
+  s = 0.6f32
+  if lt get ps add PS_G 1 0.0f32
+    s = -0.6f32
+  end
+  set3 PS_N mul l x s mul l z
+end

@@ -149,6 +149,16 @@ if [ -x "$scene" ]; then
     real "$d/$name.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
     tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on $name"
   done
+  # The painted sky of a day has no steps. Compare the mean of each row with that of the row above it.
+  written sky 'time day\nground grass\nbook at=0,0 size=0.5\ncamera height=2\n' > /dev/null
+  real "$d/sky.omscene" - 96 400 light=real samples=4 > "$d/sky.ppm"
+  tail -c 115200 "$d/sky.ppm" | od -An -v -tu1 -w288 | awk 'NR < 160 { s = 0; for (i = 1; i <= NF; i += 3) s += $i; s = 3 * s / NF; if (NR > 1) { e = s > p ? s - p : p - s; if (e > m) m = e } p = s } END { exit !(NR == 400 && m < 2.5) }' || fail "the sky of a day has steps"
+  # Glass that stands still does not sparkle: from one picture to the next few pixels jump (397 with the usual samples, 228 now).
+  written still 'time studio\nring at=0,0 size=1.6 made=glass\n' > /dev/null
+  real "$d/still.omscene" - 96 64 0 1 2 360 100 light=real samples=16 blur=0 > "$d/still.rgb"
+  head -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.a"
+  tail -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.b"
+  paste "$d/still.a" "$d/still.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { exit !(NR == 6144 && n < 310) }' || fail "glass sparkles"
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
@@ -182,4 +192,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, a smooth sky, steady glass, 16 refusals"

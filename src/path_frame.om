@@ -88,6 +88,7 @@ fn draw_pixel x ulong y ulong to void
   end
   seed_pixel x y get real_time 0
   put pc_before 6 0.0f32
+  put pc_glassy 0 0
   misty = ne get pm_rule 0 0.0f32
   put pc_looks 0 FIRST_LOOKS
   for s ulong get real_look 1 bound 65536
@@ -101,6 +102,38 @@ fn draw_pixel x ulong y ulong to void
       mist_over mul PM_NUMBERS add mul y w x
     end
     add_sample p
+  end
+  if ne get pc_glassy 0 0
+    more_looks x y p misty
+  end
+end
+
+const GLASS_LOOKS ulong 3
+fn more_looks x ulong y ulong p ulong misty bool to void
+note A lamp shines in glass as a tiny glint that only a few samples meet, and from picture to picture they are others. That sparkles.
+note So a pixel that shows glass gets three times as many samples. Its sums are brought back to the usual number.
+  n = get real_look 1
+  for s ulong mul n sub GLASS_LOOKS 1 bound 262144
+    seed_sample add n s
+    camera_ray x y get pq_size 0 get pq_size 1
+    if misty
+      keep_ray
+    end
+    follow_path
+    if misty
+      mist_over mul PM_NUMBERS add mul y get pq_size 0 x
+    end
+    add_sample p
+  end
+  s = div 1.0f32 f32 GLASS_LOOKS
+  for k ulong PQ_SUM
+    put pq_sum add p k mul s get pq_sum add p k
+  end
+  if misty
+    q = mul PM_NUMBERS add mul y get pq_size 0 x
+    for k ulong PM_NUMBERS
+      put pm_sum add q k mul s get pm_sum add q k
+    end
   end
 end
 
@@ -165,6 +198,7 @@ fn real_ready w ulong h ulong to bool
   if not reserve_picture w h real_blurs
     ret false
   end
+  ready_vault
   put pc_rule 5 5.5f32
   put pc_rule 6 0.142857f32
   put pc_rule 7 0.0f32

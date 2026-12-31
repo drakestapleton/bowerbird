@@ -23,6 +23,7 @@
 | `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
+| `src/path_vault.om` | Smooth colors for the painted sky of a written scene |
 | `src/path_room.om` | The sunlit room: where rays meet its walls, window and boards, and what is outside |
 | `src/path_inside.om` | Light in that room, and the places the sun lights |
 | `src/path_mist.om` | Mist, and light seen in the air |
@@ -125,6 +126,14 @@ At night the lens is opened 3.6 times.
 
 **On a GPU.** `rm_rule`, `rm_box` and `rm_spot` are read only once `light_spots` has run. It can stay on the processor: it follows 4096 rays. `rm_hit` and `rm_last` belong to one path. `room_ahead` has no table to walk through and no loop longer than ten.
 
+## Smooth skies and steady glass
+
+- The painted sky of a day is made of 14 strips, each with one color. `paint_vault` lets color and tilt go over from the middle of one strip to the next. A sky whose strips were moved stays as it is.
+- The evening sky is a picture with 256 steps for each color. `dusk_smooth` mixes 16 places in fine numbers, for rays that look at the sky. The light it gives is gathered as before.
+- A lamp in glass is a tiny glint that few samples meet. A pixel whose first surface is glass, in any of its samples, gets three times the samples. Then its sums are brought back to the usual number, so the filter does not notice.
+
+**On a GPU.** `pv_row` is read only. `sky_dusk` was read before already. The extra samples are a second round over the marked pixels only.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -155,6 +164,8 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `rm_rule`, `rm_box` | picture | 12 and 60: sun and sky outside, the ten boxes of frame and skirting |
 | `rm_spot` | picture | 36864: 4096 places the sun lights, each place 3, direction 3, color 3 |
 | `rm_hit`, `rm_last` | path | 4 and 4: which wall was met; the last place that asked a spot |
+| `pv_row`, `pv_strips` | picture | 128 and 2: height and color of each strip of the painted sky |
+| `pc_glassy` | pixel | 1 when it shows glass |
 | `pm_sum` | pixel | 4: light in the air, distance. Only when there is mist |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
@@ -196,6 +207,9 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | Depth of far mist against a sum of 4000 steps | 0.0005 |
 | Glow of a lamp in the air against a sum of 4000 steps | 2 percent |
 | A sunlit room with its table of spots against plain paths without, in 8 directions | 3 percent |
+| Slope of the evening sky from one direction to the next | 0.0004 |
+| Sky of a day, step from row to row at 400 rows | 2.5 of 255 |
+| Still glass, pixels that jump from picture to picture | 310 of 6144 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks 31 things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 34 things, one at a time, and shows that the check for each one fails.

@@ -16,6 +16,7 @@ text t_water "PASS rain rings and waves have no edge in space and no jump in tim
 text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
 text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
 text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
+text t_dusk "PASS the evening sky has no steps from one direction to the next, in millionths, biggest change of its slope: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -911,6 +912,46 @@ fn room_answers to int
   ret 0
 end
 
+fn dusk_answers to int
+note A sky that gets lighter very slowly, with grain. Seen in steps of a sixteenth of its pixels, its slope may not jump.
+  for y ulong 1024
+    for x ulong 2048
+      v = add 90 add div x 40 rem ulong shr mix_bits uint add mul 2048 y x 7 2
+      p = mul 3 add mul 2048 y x
+      for k ulong 3
+        put sky_dusk add p k uchar v
+      end
+    end
+  end
+  was = get art_mode 0
+  put art_mode 0 2
+  put pk_ready 1 0
+  put far_land 0 0
+  put pk_stage 9 1.0f32
+  put pk_lamps 0 0
+  a = 0.0f32
+  b = 0.0f32
+  worst = 0.0f32
+  for k ulong 1600
+    turn_of fma f32 k 0.0000305175781f32 0.35f32
+    sky_seen get pr_turn 0 0.3f32 get pr_turn 1
+    c = get pk_rgb 1
+    if gt k 1
+      worst = fmax worst fabs add sub a mul 2.0f32 b c
+    end
+    a = b
+    b = c
+  end
+  put art_mode 0 was
+  z = write 1 t_dusk 0 len t_dusk
+  show f64 worst
+  line_end
+  if gt worst 0.0004f32
+    ret 79
+  end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -939,7 +980,11 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret room_answers
+  r = room_answers
+  if ne r 0
+    ret r
+  end
+  ret dusk_answers
   end
   z = write 1 t_even 0 len t_even
   r = even_light
@@ -990,5 +1035,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret room_answers
+  r = room_answers
+  if ne r 0
+    ret r
+  end
+  ret dusk_answers
 end

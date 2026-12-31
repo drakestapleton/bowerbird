@@ -476,6 +476,37 @@ note How many bytes a number takes on the chip.
   ret 4
 end
 
+fn may_dip v ulong deep ulong to bool
+note May this whole number go below zero before a plain part is added? The chip adds the parts of an address in 64 bits, so there
+note a number below zero in 32 bits would be a very large one.
+  o = get so v
+  if gt deep 12
+    ret true
+  end
+  if eq o OP_CONST
+    ret ge get sk v 2147483648
+  end
+  if or eq o OP_NEG eq o OP_MERGE
+    ret eq o OP_NEG
+  end
+  if or eq o OP_ADD eq o OP_MUL
+    if may_dip ulong get s1 v add deep 1
+      ret true
+    end
+    ret may_dip ulong get s2 v add deep 1
+  end
+  if eq o OP_SHL
+    ret may_dip ulong get s1 v add deep 1
+  end
+  if eq o OP_PICK
+    if may_dip ulong get s2 v add deep 1
+      ret true
+    end
+    ret may_dip ulong get s3 v add deep 1
+  end
+  ret false
+end
+
 note The plain part of the last address.
 global ad_plain ulong 1
 fn address_of index ulong size ulong to ulong
@@ -487,8 +518,10 @@ note Split a place in an array into a value and a plain part.
     ret plain 0
   end
   if and eq get so v OP_ADD is_plain ulong get s2 v
-    put ad_plain 0 ulong get sk ulong get s2 v
-    ret ulong get s1 v
+    if not may_dip ulong get s1 v 0
+      put ad_plain 0 ulong get sk ulong get s2 v
+      ret ulong get s1 v
+    end
   end
   ret v
 end

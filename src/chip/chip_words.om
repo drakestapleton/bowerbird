@@ -363,6 +363,7 @@ note Notes, empty lines and texts are left out. Every other line keeps its numbe
 end
 
 note A line "note CHIP MEMORY names" keeps those arrays in memory because the chip writes them, "note CHIP STACK names" in shared memory.
+note "note CHIP COUNT array times size place" says that only times get size place numbers of an array that can grow are in use.
 global kt_wish ulong 256
 global kt_wishes ulong 1
 fn keep_wish p ulong to void
@@ -612,7 +613,38 @@ fn learn_function l ulong to void
   end
 end
 
+note How much of an array is in use: the words behind COUNT, 4 for each, and for an array the one that speaks of it.
+global kt_use uint 256
+global kt_uses ulong 1
+global ka_use uint *
+
+fn follow_count from ulong to void
+  n = get kt_uses 0
+  p = from
+  for k ulong 5
+    while eq get kt_text p 32 bound 4096
+      p = add p 1
+    end
+    q = p
+    while not or eq get kt_text q 32 eq get kt_text q 10 bound 4096
+      q = add q 1
+    end
+    if eq q p
+      give_up kt_wish_bad
+    end
+    if gt k 0
+      put kt_use sub add mul n 4 k 1 name_of p sub q p
+    end
+    p = q
+  end
+  put kt_uses 0 add n 1
+end
+
 fn follow_wish from ulong to void
+  if eq get kt_text from 67
+    follow_count from
+    ret
+  end
   p = from
   place = uint 2
   if eq get kt_text p 83

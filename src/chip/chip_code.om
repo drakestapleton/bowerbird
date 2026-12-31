@@ -495,7 +495,7 @@ note Turn one step into an instruction.
     put en 0 31618
     put_first register_of ulong get s1 i
     put_dst register_of i
-    put en 1 shl cell_place ulong get sk i 6
+    put en 1 shl cell_wanted ulong get sk i 6
     put en 2 2048
     put en 20 GO_SLOW
   end
@@ -517,6 +517,14 @@ note Turn one step into an instruction.
   if eq o OP_ATOM
     give_up cd_later
   end
+end
+
+note Which plain values the finished program really fetches.
+global cl_used uint *
+
+fn cell_wanted c ulong to ulong
+  put cl_used c 1
+  ret cell_place c
 end
 
 fn cell_place c ulong to ulong
@@ -1060,7 +1068,7 @@ note Fetch the places of the tables and the plain values that every ray uses int
   for c ulong get ev_n 1 bound 65536
     u = get ur_cell c
     if ne u NONE
-      add_words or 4278220716 shl ulong u 16 shl cell_place c 5 134219776 or 926720 shl rem n 6 14
+      add_words or 4278220716 shl ulong u 16 shl cell_wanted c 5 134219776 or 926720 shl rem n 6 14
       n = add n 1
     end
   end
@@ -1073,6 +1081,8 @@ fn write_program to void
   grown = enlarge bl_place add blocks 1
   need_room grown
   grown = enlarge bl_bare add blocks 1
+  need_room grown
+  grown = enlarge cl_used add get ev_n 1 1
   need_room grown
   grown = enlarge jn_place add joins 1
   need_room grown

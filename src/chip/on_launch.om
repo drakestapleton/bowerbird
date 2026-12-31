@@ -1,0 +1,239 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Bringing arrays and instructions to the chip, starting it and waiting for it. It uses the driver files in engine/support/gpu/nvidia/native.
+note Everything here answers false when something is wrong. Then the picture is drawn by the processor.
+
+fn chip_open to bool
+note Reserve the chip once for this program.
+  if ne get chip_state 0 0
+    ret eq get chip_state 0 1
+  end
+  put chip_state 0 2
+  if gt mul CHIP_WORDS 4 len chip_code
+    ret false
+  end
+  if not gbopen 1
+    ret false
+  end
+  if not gbbopen
+    ret false
+  end
+  note The code and the constant bank need more room than the first launch of the driver files.
+  size = add mul CHIP_WORDS 4 4096
+  m = nvalloc size true
+  if le m 0
+    ret false
+  end
+  put chip_maps 0 m
+  put gbmem 4 m
+  chip_code_all
+  r = mapwrite m 0 chip_code 0 mul CHIP_WORDS 4
+  if ne r long mul CHIP_WORDS 4
+    ret false
+  end
+  m = nvalloc 65536 false
+  if le m 0
+    ret false
+  end
+  put chip_maps 1 m
+  put gbmem 1 m
+  put chip_count 0 0
+  put chip_state 0 1
+  ret true
+end
+
+fn chip_lost to bool
+  put chip_state 0 3
+  ret false
+end
+
+fn chip_room to bool
+note Give every table its place. A little more than now needed, so that the next picture of a film fits as well.
+  fits = ne get chip_count 0 0
+  for t ulong CHIP_TABLES
+    if gt mul chip_table_long t chip_table_wide t get chip_space t
+      fits = false
+    end
+  end
+  if fits
+    ret true
+  end
+  total = ulong 0
+  for t ulong CHIP_TABLES
+    size = mul chip_table_long t chip_table_wide t
+    if chip_table_own t
+      size = add size 4096
+    else
+      size = add size add 4096 shr size 2
+    end
+    size = and add size 4095 1152921504606842880
+    put chip_from t total
+    put chip_space t size
+    total = add total size
+  end
+  if gt total 5368709120
+    ret false
+  end
+  if ne get chip_count 0 0
+    put chip_count 0 0
+    if not nvdrop get chip_maps 2
+      ret chip_lost
+    end
+  end
+  m = nvalloc total true
+  if le m 0
+    if ne get nvfault 0 0
+      ret chip_lost
+    end
+    ret false
+  end
+  put chip_maps 2 m
+  put chip_count 0 total
+  ret true
+end
+
+fn chip_send t ulong to bool
+note One table goes over.
+  wide = chip_table_wide t
+  all = chip_table_long t
+  step = div CHIP_PACK_BYTES wide
+  done = ulong 0
+  while lt done all bound 4294967295
+    n = sub all done
+    if gt n step
+      n = step
+    end
+    chip_fill_table t done n
+    r = mapwrite get chip_maps 2 add get chip_from t mul done wide chip_pack 0 mul n wide
+    if ne r long mul n wide
+      ret false
+    end
+    done = add done n
+  end
+  put chip_count 2 add get chip_count 2 mul all wide
+  ret true
+end
+
+fn chip_fetch t ulong to bool
+note One table that the chip has written comes back.
+  wide = chip_table_wide t
+  all = chip_table_long t
+  step = div CHIP_PACK_BYTES wide
+  done = ulong 0
+  while lt done all bound 4294967295
+    n = sub all done
+    if gt n step
+      n = step
+    end
+    r = mapread get chip_maps 2 add get chip_from t mul done wide chip_pack 0 mul n wide
+    if ne r long mul n wide
+      ret false
+    end
+    chip_take_table t done n
+    done = add done n
+  end
+  ret true
+end
+
+fn chip_send_all to bool
+  if not chip_room
+    ret false
+  end
+  for t ulong CHIP_TABLES
+    if not chip_table_own t
+      if not chip_send t
+        ret false
+      end
+    end
+  end
+  put chip_count 1 add get chip_count 1 1
+  ret true
+end
+
+fn chip_fetch_all to bool
+  for t ulong CHIP_TABLES
+    if chip_table_own t
+      if not chip_fetch t
+        ret false
+      end
+    end
+  end
+  ret true
+end
+
+fn chip_begin_launches n ulong to bool
+  ret gbbegin n
+end
+
+fn chip_add_launch wide ulong high ulong to bool
+note One launch of wide times high groups of 32 rays. The plain values are taken as they are now.
+  chip_fill_cells
+  base = mapaddr get chip_maps 2
+  for t ulong CHIP_TABLES
+    put ulong chip_bank add 896 mul t 8 add base get chip_from t
+  end
+  gbqmd 1
+  put gbq1 34 uint 65568
+  regs = and add CHIP_REGISTERS 10 504
+  put gbq1 35 or uint 131073 shl uint regs 8
+  beside = get chip_count 5
+  if lt beside 8
+    beside = 8
+  end
+
+  put gbq1 36 or uint 78923776 uint beside
+  put gbq1 37 0
+  put gbq1 39 uint wide
+  put gbq1 40 uint high
+  put gbq1 41 1
+  cb = mapaddr get gbmem 1
+  words = add mul CHIP_TABLES 2 CHIP_CELLS
+  bytes = and add add 896 mul words 4 255 4294967040
+  put gbq1 43 or uint and shr cb 38 524287 shl uint div bytes 16 19
+  put gbcb 216 32
+  put gbcb 220 uint wide
+  put gbcb 221 uint high
+  put gbcb 222 1
+  last = add cb add 896 mul words 4
+  put gbcb 212 gbhi last
+  put gbcb 213 gblo last
+  put gbused 0 0
+  gbsetup
+  note What the chip remembers of the processor's memory is old now.
+  gbmth 0 40 4
+  gbemit 0
+  gbemit 0
+  gbemit 0
+  gbemit 2281701376
+  gbdma cb 224
+  for j ulong 224
+    gbemit get gbcb j
+  end
+  gbdma add cb 896 uint words
+  for j ulong words bound 8192
+    gbemit get uint chip_bank add 896 mul j 4
+  end
+  q = mapaddr get gbmem 2
+  gbinline q false
+  gbdma add q 8192 1
+  gbemit 1
+  gbinline add q 4096 true
+  put chip_count 3 add get chip_count 3 1
+  ret gbappend get gbst 1 get gbst 1
+end
+
+fn chip_run to bool
+note Start what was added and wait until all of it is done.
+  start = monons
+  if not gbbsubmit 4000000000
+    ret chip_lost
+  end
+  put chip_count 4 add get chip_count 4 ulong sub monons start
+  ret true
+end
+
+fn chip_close to void
+  if ne get nvstate 0 0
+    fine = nvstop
+  end
+end

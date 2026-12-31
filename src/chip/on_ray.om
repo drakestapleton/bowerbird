@@ -49,7 +49,7 @@ note The children that the ray enters, nearest first. A child it misses gets the
     for k ulong 3 unroll
       p = add add o get cn_side k add mul k 8 j
       lo = fmax lo mul sub get pt_node p get pt_ray k get cn_over k
-      p = sub add o add mul k 8 add 4 j get cn_side k
+      p = add add o xor uint 4 get cn_side k add mul k 8 j
       hi = fmin hi mul sub get pt_node p get pt_ray k get cn_over k
     end
     in = le lo fmin mul hi 1.000001f32 most

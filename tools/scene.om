@@ -1,0 +1,682 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Make an ordinary 3D project from a scene text, or from words through a language model that writes such a text.
+note bowerbird-scene build NEW.omscene SCENE.txt
+note bowerbird-scene scene WRITER NEW.omscene "words"
+note bowerbird-scene change WRITER OLD.omscene NEW.omscene "words"
+note bowerbird-scene things
+note WRITER is the address of a server that speaks the OpenAI chat form. Exit codes: DEVELOPING.md.
+global path_a uchar 2304
+global path_b uchar 2304
+global path_c uchar 2304
+global path_d uchar 2304
+note Letters in the four: a the new project, b its scene text, c the text or project that is read, d the text beside that project
+global pn ulong 4
+global tio uchar 65536
+text a_build "build"
+text a_scene "scene"
+text a_change "change"
+text a_things "things"
+text end_project ".omscene"
+text end_text ".scene.txt"
+text s_usage "bowerbird-scene: check the arguments. Run bowerbird help.\n"
+text s_ends "bowerbird: name the new project with .omscene at the end.\n"
+text s_there "bowerbird: that project or its scene text is already there, or the folder is missing. Choose a new name.\n"
+text s_read "bowerbird: could not read that scene text.\n"
+text s_none "bowerbird: there is no scene text beside that project. Only scenes made with build or scene can be changed with words.\n"
+text s_write "bowerbird: could not write the new files. Is the disk full?\n"
+text s_refused "bowerbird: this scene text cannot be built. "
+text s_words "bowerbird: describe the scene in up to 4000 letters, without line breaks.\n"
+text s_address "bowerbird: the address of the language model must look like http://127.0.0.1:18091. https is not supported.\n"
+text s_nobody "No language model answered at "
+text s_late "The language model took too long at "
+text s_odd "The language model sent something that cannot be used, at "
+text s_plain ".\nI placed the things that I know from your words instead, with plain word matching.\n"
+text s_unknown "bowerbird: no language model helped, and I found no thing that I know in those words. Run bowerbird things for the list.\n"
+text s_tried "The language model wrote a scene that cannot be built, three times. The last reason: "
+text s_missed "These words said nothing to me: "
+text s_match_fails "bowerbird: the plain word matching made no scene that can be built. "
+text s_made "Made "
+text s_count " things from "
+text s_lines " lines, in "
+text s_objects " objects.\n"
+text s_project "Project:    "
+text s_side "Scene text: "
+text s_try "Tries: "
+text s_model "Written by "
+text s_seconds "BOWERBIRD_WRITER_SECONDS="
+
+fn show_text s view uchar * to void
+r = write 1 s 0 len s
+end
+
+fn complain s view uchar * to void
+r = write 2 s 0 len s
+end
+
+fn complain_told to void
+note The sentence of the reader, with a line end.
+tell_byte 10
+r = write 2 told 0 get sc_at 0
+end
+
+fn take_path k ulong slot ulong to bool
+r = argread k tio 0 2100
+if or lt r 1 gt r 2000
+ret false
+end
+for i ulong ulong r bound 2100
+c = get tio i
+if eq slot 0
+put path_a i c
+else
+put path_c i c
+end
+end
+if eq slot 0
+put pn 0 ulong r
+else
+put pn 2 ulong r
+end
+ret true
+end
+
+fn side_paths to bool
+note NAME.omscene gives NAME.scene.txt.
+n = get pn 0
+if le n len end_project
+ret false
+end
+m = sub n len end_project
+for i ulong len end_project
+if ne get path_a add m i get end_project i
+ret false
+end
+end
+for i ulong m bound 2304
+put path_b i get path_a i
+end
+for i ulong len end_text
+put path_b add m i get end_text i
+end
+put pn 1 add m len end_text
+ret true
+end
+
+fn old_side to bool
+n = get pn 2
+if le n len end_project
+ret false
+end
+m = sub n len end_project
+for i ulong len end_project
+if ne get path_c add m i get end_project i
+ret false
+end
+end
+for i ulong m bound 2304
+put path_d i get path_c i
+end
+for i ulong len end_text
+put path_d add m i get end_text i
+end
+put pn 3 add m len end_text
+ret true
+end
+
+fn there a view uchar * n ulong to bool
+fd = fopen a 0 n 0 0
+if lt fd 0
+ret false
+end
+z = fclose int fd
+ret true
+end
+
+fn same_path to bool
+note Is the text that is read the very file that would be saved beside the project?
+if ne get pn 1 get pn 2
+ret false
+end
+for i ulong get pn 1 bound 2304
+if ne get path_b i get path_c i
+ret false
+end
+end
+ret true
+end
+
+fn new_names keep_text bool to bool
+note Both names must be free, and the folder must be there. Nothing is left behind.
+if and not keep_text there path_b get pn 1
+ret false
+end
+fd = fopen path_a 0 get pn 0 193 420
+if lt fd 0
+ret false
+end
+z = fclose int fd
+r = unlink path_a 0 get pn 0
+ret true
+end
+
+fn write_from which ulong fd int n ulong to bool
+note 0 the project, 1 the scene text
+p = ulong 0
+while lt p n bound 4294967296
+m = sub n p
+if gt m len tio
+m = len tio
+end
+for i ulong m bound 65536
+if eq which 0
+put tio i get project_bytes add p i
+else
+put tio i get src_text add p i
+end
+end
+q = ulong 0
+while lt q m bound 65537
+r = write fd tio q sub m q
+if le r 0
+ret false
+end
+q = add q ulong r
+end
+p = add p m
+end
+ret true
+end
+
+fn save keep_text bool to int
+note The project and its text, or neither of them.
+n = pack_scene
+if eq n 0
+complain s_write
+ret 70
+end
+fd = fopen path_a 0 get pn 0 193 420
+if lt fd 0
+complain s_there
+ret 3
+end
+ok = write_from 0 int fd n
+z = fclose int fd
+if and ok not keep_text
+fd = fopen path_b 0 get pn 1 193 420
+if lt fd 0
+r = unlink path_a 0 get pn 0
+complain s_there
+ret 3
+end
+ok = write_from 1 int fd get src_n 0
+z = fclose int fd
+if not ok
+r = unlink path_b 0 get pn 1
+end
+end
+if not ok
+r = unlink path_a 0 get pn 0
+complain s_write
+ret 70
+end
+put sc_at 0 0
+tell s_made
+tell_number count_things
+tell s_count
+tell_number sc_text_lines
+tell s_lines
+tell_number object_count
+tell s_objects
+r = write 1 told 0 get sc_at 0
+show_text s_project
+r = write 1 path_a 0 get pn 0
+show_text g_nl
+show_text s_side
+r = write 1 path_b 0 get pn 1
+show_text g_nl
+ret 0
+end
+
+fn count_things to ulong
+n = ulong 0
+for i ulong sc_things bound 4294967296
+if ne sc_num_of i T_ROW GROUP_ROW
+n = add n 1
+end
+end
+ret n
+end
+
+fn sc_text_lines to ulong
+n = ulong 0
+used = false
+for i ulong get src_n 0 bound 4294967296
+c = get src_text i
+if eq c 10
+if used
+n = add n 1
+end
+used = false
+else
+if gt c 32
+used = true
+end
+end
+end
+if used
+n = add n 1
+end
+ret n
+end
+
+fn read_text a view uchar * n ulong to bool
+note A whole text file into src_text. Its size is limited by memory alone.
+fd = fopen a 0 n 0 0
+if lt fd 0
+ret false
+end
+m = ulong 0
+good = true
+while true bound 1048576
+r = read int fd tio 0 len tio
+if eq r 0
+break
+end
+if lt r 0
+good = false
+break
+end
+g = enlarge src_text add m ulong r
+if or ne g 0 gt m 67108864
+good = false
+break
+end
+for i ulong ulong r bound 65536
+put src_text add m i get tio i
+end
+m = add m ulong r
+end
+z = fclose int fd
+put src_n 0 m
+ret and good gt m 0
+end
+
+fn build_file to int
+if ne argcnt 4
+complain s_usage
+ret 2
+end
+if or not take_path 2 0 not take_path 3 1
+complain s_usage
+ret 2
+end
+if not side_paths
+complain s_ends
+ret 2
+end
+keep_text = same_path
+if not new_names keep_text
+complain s_there
+ret 3
+end
+if not read_text path_c get pn 2
+complain s_read
+ret 2
+end
+if not sc_build
+complain s_refused
+complain_told
+ret 50
+end
+ret save keep_text
+end
+
+note ---- With words ----
+fn take_wish k ulong to bool
+note The words are text for the model and for the matcher. Nothing else is done with them.
+r = argread k tio 0 4097
+if or lt r 1 gt r 4000
+ret false
+end
+ink = false
+for i ulong ulong r bound 4097
+c = get tio i
+if or lt c 32 eq c 127
+ret false
+end
+if gt c 32
+ink = true
+end
+put label_buf 0 0
+put wish i c
+end
+put wish_n 0 ulong r
+ret and ink good_letters ulong r
+end
+
+fn good_letters n ulong to bool
+note Whole UTF-8 letters only, checked in pieces with the app's own check.
+start = ulong 0
+while lt start n bound 4097
+m = sub n start
+if gt m 250
+m = 250
+while gt m 240 bound 11
+if ne and get wish add start m 192 128
+break
+end
+m = sub m 1
+end
+end
+for i ulong m bound 256
+put label_buf i get wish add start i
+end
+if not valid_label m
+ret false
+end
+start = add start m
+end
+ret true
+end
+
+fn use_text s view uchar * n ulong to bool
+note This text becomes the scene text.
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 131072
+put src_text i get s i
+end
+put src_n 0 n
+ret true
+end
+
+fn use_answer to bool
+if not use_text answer get answer_n 0
+ret false
+end
+if eq get src_n 0 0
+ret true
+end
+if ne get src_text sub get src_n 0 1 10
+put src_text get src_n 0 10
+put src_n 0 add get src_n 0 1
+end
+ret true
+end
+
+fn first_question changed bool to void
+note The guide, then the wish. With a change the old scene text stands before it.
+if not measure_things
+ret
+end
+put net_at 6 0
+put guide_to 0 0
+ask_text j_messages
+guide_text g_role
+guide_all
+guide_text g_advice
+ask_text j_user
+if changed
+guide_text g_change
+guide old_text 0 get old_n 0
+guide_text g_wish
+end
+guide wish 0 get wish_n 0
+chat_keep
+end
+
+fn next_question to void
+note Give the refused text back with the exact reason.
+put net_at 6 0
+ask_bytes chat 0 get chat_at 0
+ask_text j_reply
+ask_quoted answer 0 get answer_n 0
+ask_text j_user
+guide_text g_refused
+guide told 0 get sc_at 0
+guide_text g_again
+chat_keep
+end
+
+fn from_model changed bool to int
+note Up to three tries. 0 when a scene was built, 1 when no model helped, 2 when its scenes were refused.
+if not find_model
+ret 1
+end
+first_question changed
+with_setting = true
+for try ulong 3
+ok = ask_for_text with_setting
+if and not ok and eq get net_at 13 NET_SAYS_NO eq get net_at 10 400
+note Some servers know only the plain form of the question.
+with_setting = false
+ok = ask_for_text false
+end
+if not ok
+ret 1
+end
+z = use_answer
+if sc_build
+put pn 2 add try 1
+ret 0
+end
+next_question
+end
+ret 2
+end
+
+fn say_why code int to void
+note Why the model did not help, in one sentence.
+if eq code 2
+complain s_tried
+complain_told
+ret
+end
+why = get net_at 13
+if or eq why NET_NOBODY eq why NET_ADDRESS
+complain s_nobody
+else
+if eq why NET_LATE
+complain s_late
+else
+complain s_odd
+end
+end
+r = write 2 writer 0 get net_at 0
+end
+
+fn from_words changed bool to int
+note The plain word matcher.
+z = use_text wish get wish_n 0
+ok = false
+if changed
+ok = match_change
+else
+ok = match_new
+end
+if not ok
+complain s_unknown
+ret 51
+end
+if gt get mt 9 0
+complain s_missed
+r = write 2 missed 0 get mt 9
+complain g_nl
+end
+z = use_text made get mt 0
+if not sc_build
+complain s_match_fails
+complain_told
+ret 51
+end
+ret 0
+end
+
+fn take_writer to bool
+r = argread 2 writer 0 500
+if or lt r 1 gt r 400
+ret false
+end
+put net_at 0 ulong r
+put net_at 11 180
+for j ulong ulong envcnt bound 2097152
+r = envread j tio 0 len tio
+if le r long len s_seconds
+continue
+end
+same = true
+for i ulong len s_seconds
+if ne get tio i get s_seconds i
+same = false
+break
+end
+end
+if same
+v = ulong 0
+for i ulong sub ulong r len s_seconds bound 5
+c = get tio add len s_seconds i
+if and ge c 48 le c 57
+v = add mul v 10 ulong sub c 48
+end
+end
+if gt v 0
+put net_at 11 v
+end
+end
+end
+ret true
+end
+
+fn scene_from_words changed bool to int
+want = ulong 5
+if changed
+want = 6
+end
+if ne ulong argcnt want
+complain s_usage
+ret 2
+end
+if not take_writer
+complain s_address
+ret 2
+end
+if not read_writer
+complain s_address
+ret 2
+end
+ok = true
+if changed
+ok = take_path 3 1
+ok = and ok take_path 4 0
+else
+ok = take_path 3 0
+end
+if not ok
+complain s_usage
+ret 2
+end
+if not side_paths
+complain s_ends
+ret 2
+end
+if not take_wish sub want 1
+complain s_words
+ret 2
+end
+if changed
+if not old_side
+complain s_none
+ret 52
+end
+if not read_text path_d get pn 3
+complain s_none
+ret 52
+end
+if gt get src_n 0 len old_text
+complain s_none
+ret 52
+end
+put old_n 0 get src_n 0
+for i ulong get src_n 0 bound 131072
+put old_text i get src_text i
+end
+end
+if not new_names false
+complain s_there
+ret 3
+end
+code = from_model changed
+if eq code 0
+put sc_at 0 0
+tell s_model
+for i ulong get model_n 0 bound 256
+c = get model_name i
+if and ge c 32 ne c 127
+tell_byte c
+end
+end
+tell say_dot
+tell_byte 32
+tell s_try
+tell_number get pn 2
+tell say_dot
+tell_byte 10
+r = write 1 told 0 get sc_at 0
+ret save false
+end
+say_why code
+complain s_plain
+code = from_words changed
+if ne code 0
+ret code
+end
+ret save false
+end
+
+fn main to int
+if lt argcnt 2
+complain s_usage
+ret 2
+end
+n = argread 1 tio 0 64
+if le n 0
+complain s_usage
+ret 2
+end
+if arg_is ulong n a_build
+ret build_file
+end
+if arg_is ulong n a_scene
+ret scene_from_words false
+end
+if arg_is ulong n a_change
+ret scene_from_words true
+end
+if and arg_is ulong n a_things eq argcnt 2
+if not measure_things
+ret 70
+end
+put guide_to 0 1
+guide_all
+show_text g_looks
+ret 0
+end
+complain s_usage
+ret 2
+end
+
+fn arg_is n ulong s view uchar * to bool
+if ne n len s
+ret false
+end
+for i ulong len s
+if ne get tio i get s i
+ret false
+end
+end
+ret true
+end

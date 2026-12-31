@@ -776,6 +776,11 @@ if sc_flag i T_AT
 x = add x sc_get i T_X
 z = add z sc_get i add T_X 2
 end
+if and gt sc_get i T_COUNT 1.0f64 or eq rel REL_FRONT eq rel REL_BEHIND
+note Several of them stand in a row along the thing.
+pace = fmax add sc_wide i 0 gap div sub get box 3 get box 0 sc_get i T_COUNT
+x = fma pace sub sub sc_get i T_INDEX 1.0f64 mul 0.5f64 sub sc_get i T_COUNT 1.0f64 x
+end
 if not sc_clash i x fmax base 0.0f64 z NO_SLOT
 sc_same_floor i t x z
 ret

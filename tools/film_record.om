@@ -63,13 +63,13 @@ global seen_n ulong 1
 global pathb uchar 8192
 global pathc uchar 8192
 note For every argument: where the path in it begins and ends, and 1 when it names a file that went in.
-global paths ulong 336
-global path_sum uchar 3584
+global paths ulong 576
+global path_sum uchar 6144
 global path_ok ulong 1
 global tool_sum uchar 32
 global scan uchar 1048576
 note Where check found each input: 0 not here, 1 beside the film, 2 in this folder, 3 and on the folders that were named.
-global found_in ulong 96
+global found_in ulong 192
 global frame_a uchar 3110400
 global frame_b uchar 3110400
 global blocks ulong 128
@@ -133,7 +133,7 @@ fn same_path_before k ulong to ulong
 note An earlier argument that names the same file, or k. A film often takes many stretches of one long clip.
   a0 = get paths mul k 3
   n = sub get paths add mul k 3 1 a0
-  for j ulong k bound 112
+  for j ulong k bound 192
     if eq get paths add mul j 3 2 1
       b0 = get paths mul j 3
       if eq n sub get paths add mul j 3 1 b0
@@ -157,7 +157,7 @@ end
 fn hash_inputs to void
 note Done while ffmpeg works, so it costs no time of its own.
   put path_ok 0 1
-  for k ulong ulong argcnt bound 112
+  for k ulong ulong argcnt bound 192
     if eq get paths add mul k 3 2 1
       n = path_arg k
       j = same_path_before k
@@ -430,7 +430,7 @@ note What the record says about the film comes from the finished file: its pictu
   rec_text r_first
   rec_from destp base_name get cnt 5
   rec_line
-  for k ulong sub ulong argcnt 1 bound 112
+  for k ulong sub ulong argcnt 1 bound 192
     rec_word add k 1
   end
   if not hash_file destp get cnt 5

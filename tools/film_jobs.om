@@ -144,9 +144,9 @@ global parts ulong 281
 note Every part: argument number, 1 for a picture, hundredths of a second, has sound, letters in its name, and two more.
 note For a clip they are where to begin and where to end, in hundredths, 0 for its end. For a picture the last is 1 to move closer, 2 to move back.
 note The last number of all is how long the newest clip is.
-const MOST_SOUNDS ulong 8
+const MOST_SOUNDS ulong 32
 const TRACK ulong 6
-global tracks ulong 48
+global tracks ulong 192
 note Every recording: argument number, hundredths of a second before it starts, letters in its name, 1 when it is a WAV with one channel,
 note its strength in hundredths or 0 when nothing was said, and 1 when it steps back for a voice. sound_mix.om reads the last two.
 global words_in uchar 1048576
@@ -757,7 +757,7 @@ note What stands after the @ of a part: 3, 3in or 3out for a picture, 3 or 1-3.5
 end
 
 fn film to int
-  if or lt argcnt 5 gt argcnt 109
+  if or lt argcnt 5 gt argcnt 181
     say e_args
     ret 2
   end

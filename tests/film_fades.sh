@@ -97,11 +97,11 @@ set -- $(tone 0 1.17); [ "$2" -lt 20 ] || fail "a voice placed at 1.2 is heard b
 set -- $(tone 1.22 1.68); [ "$1" -gt 7000 ] || fail "a voice placed at 1.2 is not heard there"
 set -- $(tone 1.74 2.5); [ "$2" -lt 20 ] || fail "a voice of half a second is too long"
 
-# The largest film there may be: 40 parts, a transition at every place and eight recordings.
+# The largest film there may be: 40 parts, a transition at every place and 32 recordings.
 set -- black=0.2
 i=0; while [ $i -lt 39 ]; do set -- "$@" dark.png@0.5 fade=0.2; i=$((i + 1)); done
 set -- "$@" pale.png@0.5 black=0.2
-i=0; while [ $i -lt 8 ]; do set -- "$@" "sound=voice.wav@$i.5"; i=$((i + 1)); done
+i=0; while [ $i -lt 32 ]; do set -- "$@" "sound=voice.wav@$((i % 17)).5" volume=30; i=$((i + 1)); done
 film 160x128 "$@"; long 366
 
 bad=0

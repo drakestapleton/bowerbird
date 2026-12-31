@@ -274,6 +274,10 @@ note A truth as the number 0 or 1.
   if eq get so v OP_MERGE
     ret known_as v
   end
+  if eq get so v OP_TO_TRUTH
+    note A step in another block has already asked for it. The number that it was made from is still there.
+    ret ulong get s1 v
+  end
   n = get nm_number v
   if eq n NONE
     give_up pl_way

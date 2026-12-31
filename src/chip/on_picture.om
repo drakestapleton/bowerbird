@@ -1,0 +1,71 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A whole picture on the chip. Every ray of a team of 32 has one pixel and draws all its samples: as soon as one path ends, the next begins.
+note CHIP MEMORY pq_sum
+note CHIP COUNT pt_node 24 pt_size 2
+note CHIP COUNT pt_child 4 pt_size 2
+note CHIP COUNT pt_block 36 pt_size 3
+note CHIP COUNT pt_ids 4 pt_size 3
+note The sums of the pixel in work.
+global cp_sum f32 14
+note 0 the first row of this launch, 1 the row after its last
+global cp_rows ulong 2
+
+fn sum_sample to void
+note As add_sample in src/path_frame.om, but the sums stay with the ray.
+  l = bright32 get ps PS_L get ps add PS_L 1 get ps add PS_L 2
+  if not lt l 1.0e30f32
+    ret
+  end
+  for k ulong 3 unroll
+    put cp_sum k add get ps add PS_L k get cp_sum k
+    put cp_sum add k 4 add get pc_guide k get cp_sum add k 4
+    put cp_sum add k 8 add get pc_guide add k 3 get cp_sum add k 8
+  end
+  g = bright32 get pc_guide 0 get pc_guide 1 get pc_guide 2
+  l = div l g
+  put cp_sum 3 fma l l get cp_sum 3
+  put cp_sum 7 add l get cp_sum 7
+  d = get pc_guide 6
+  put cp_sum 11 add d get cp_sum 11
+  put cp_sum 12 fma g g get cp_sum 12
+  put cp_sum 13 fma d d get cp_sum 13
+end
+
+fn chip_begin to void
+  x = add mul chip_block 8 and chip_lane 7
+  y = add add mul chip_row 4 shr chip_lane 3 get cp_rows 0
+  w = get pq_size 0
+  if or ge x w ge y get cp_rows 1
+    ret
+  end
+  for k ulong 14 unroll
+    put cp_sum k 0.0f32
+  end
+  seed_pixel x y get real_time 0
+  put pc_before 6 0.0f32
+  put pc_looks 0 FIRST_LOOKS
+  put cp_last 0 0.0f32
+  s = ulong 0
+  bounce = ulong 0
+  most = ulong get pc_rule 0
+  while lt s get real_look 1
+    if eq bounce 0
+      seed_sample s
+      camera_ray x y w get pq_size 1
+      begin_path
+    end
+    chip_bounce bounce
+    bounce = add bounce 1
+    if or eq get cp_go 0 0 ge bounce most
+      same_guide
+      sum_sample
+      s = add s 1
+      bounce = 0
+    end
+  end
+  p = mul add mul y w x PQ_SUM
+  for k ulong 14 unroll
+    put pq_sum add p k get cp_sum k
+  end
+end

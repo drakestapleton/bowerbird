@@ -1,0 +1,62 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Draw the samples of one picture on the chip. Everything around it, from the scene to the noise filter, is the same as on the processor.
+note How long one launch should take, in nanoseconds. Others use the chip too, so a picture is drawn in several short launches.
+const CHIP_SHORT ulong 30000000
+note Nanoseconds for one row of the last launch
+global chip_pace ulong 1
+
+fn chip_rows first ulong rows ulong to bool
+  put cp_rows 0 first
+  put cp_rows 1 least_count get pq_size 1 add first rows
+  if not chip_begin_launches 1
+    ret chip_lost
+  end
+  if not chip_add_launch div add get pq_size 0 7 8 div add rows 3 4
+    ret chip_lost
+  end
+  ret chip_run
+end
+
+fn least_count a ulong b ulong to ulong
+  if lt a b
+    ret a
+  end
+  ret b
+end
+
+fn chip_samples to bool
+note Fill pq_sum. real_ready has to come first. False when the chip cannot do it: then pq_sum has to be drawn anew.
+  need = stack_need
+  if or eq need 0 gt need 128
+    ret false
+  end
+  put chip_count 5 mul 2 need
+  if not chip_open
+    ret false
+  end
+  if not chip_send_all
+    ret false
+  end
+  high = get pq_size 1
+  y = ulong 0
+  put chip_pace 0 0
+  while lt y high bound 4096
+    note The first launch is a small one. It shows how long the others may be.
+    rows = ulong 16
+    if ne get chip_pace 0 0
+      rows = and div CHIP_SHORT get chip_pace 0 4092
+      if lt rows 4
+        rows = 4
+      end
+    end
+    rows = least_count rows sub high y
+    start = get chip_count 4
+    if not chip_rows y rows
+      ret false
+    end
+    put chip_pace 0 add 1 div sub get chip_count 4 start rows
+    y = add y rows
+  end
+  ret chip_fetch_all
+end

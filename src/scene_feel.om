@@ -103,6 +103,7 @@ fn sc_no_face line ulong word view uchar * to void
 if not sc_begin_no line
 ret
 end
+put sc_bad 2 1
 tell say_quote
 tell word
 tell no_face

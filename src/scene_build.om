@@ -38,12 +38,32 @@ end
 put making_it 3 n
 end
 
+fn sc_is_furniture row ulong to bool
+ret or and ge row 45 le row 47 and ge row 57 le row 58
+end
+
 fn sc_make_thing i ulong to bool
 note Build the meshes of one thing at the origin. Several plants or stones each get their own size.
 put making_it 0 sc_num_of i T_COLOUR
 put making_it 1 sc_num_of i T_TRIM
+if and eq sc_num_of i T_ROW 11 eq sc_num_of i T_COLOUR NO_SLOT
+note A hill is made of the ground it rises from: snow, sand, earth, the moon.
+k = get sc_env ENV_GROUND
+if or and ge k 2 le k 3 or eq k 7 eq k 8
+put making_it 0 sc_ink sc_ground_inks mul k 7
+end
+end
 put making_it 2 i
 put making_it 4 get sc_env ENV_STYLE
+if and eq sc_num_of i T_REL REL_UNDER and not sc_flag i T_SIZED ge sc_get i T_TARGET 0.0f64
+note What goes under furniture is made to fit there.
+t = sc_num_of i T_TARGET
+if sc_is_furniture sc_num_of t T_ROW
+for k ulong 3
+sc_set i add T_SIZE k mul 0.6f64 sc_get t add T_SIZE 1
+end
+end
+end
 grow = 1.0f64
 if and sc_wild i gt sc_get i T_COUNT 1.0f64
 grow = fma 0.36f64 sc_chance i 3 0.80f64
@@ -77,7 +97,7 @@ fn sc_outdoors to bool
 note Is there anything here that belongs under the sky?
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
-if or eq row 56 and ge row 7 le row 44
+if or and ge row 56 le row 57 and ge row 7 le row 44
 if not or eq row 38 eq row 43
 ret true
 end
@@ -194,7 +214,8 @@ b = fmax 0.0f64 div fma nx 0.78f64 fma ny 0.38f64 mul nz -0.52f64 1.01154832f64
 ret add fma ny 0.08f64 0.145f64 fma mul 0.9f64 a key_c mul mul 0.36f64 b rim_c
 end
 
-fn sc_set_scenery i ulong rgb ulong nx f64 ny f64 nz f64 dark f64 to void
+fn sc_set_scenery i ulong given ulong nx f64 ny f64 nz f64 dark f64 to void
+rgb = sc_lit given
 r = sc_light_of rgb 16 sc_gain nx ny nz 0 dark
 g = sc_light_of rgb 8 sc_gain nx ny nz 1 dark
 b = sc_light_of rgb 0 sc_gain nx ny nz 2 dark
@@ -211,9 +232,9 @@ end
 
 fn sc_sky_ink which ulong t f64 to ulong
 if lt t 0.42f64
-ret sc_blend sc_inks_at which 0 sc_inks_at which 1 div fmax 0.0f64 t 0.42f64
+ret sc_lit sc_blend sc_inks_at which 0 sc_inks_at which 1 div fmax 0.0f64 t 0.42f64
 end
-ret sc_blend sc_inks_at which 1 sc_inks_at which 2 fmin 1.0f64 div sub t 0.42f64 0.58f64
+ret sc_lit sc_blend sc_inks_at which 1 sc_inks_at which 2 fmin 1.0f64 div sub t 0.42f64 0.58f64
 end
 
 fn sc_lean_gain lean f64 c ulong to f64
@@ -407,6 +428,11 @@ if eq light 4
 mood = 0
 end
 end
+if and and ne get light_tint 0 0 eq which 9 ne mood 3
+note Coloured light needs walls and a floor that show it.
+which = 2
+dark = 0.8f64
+end
 put art_mode 0 mood
 put art_mode 2 0
 if ne which 9
@@ -419,6 +445,9 @@ ret false
 end
 end
 k = get sc_env ENV_GROUND
+if and and ne get light_tint 0 0 eq k 9 ne mood 3
+k = 5
+end
 note The app's own night floor is a calm mirror, which makes better water than a painted ground.
 if and ne k 9 not and eq mood 3 eq k 4
 rgb = get sc_env ENV_COLOUR
@@ -570,6 +599,7 @@ if not sc_read
 ret false
 end
 sc_settle_mood
+put light_tint 0 get sc_env ENV_TINT
 ok = sc_empty_project
 for i ulong sc_things bound 4294967296
 if eq sc_num_of i T_ROW GROUP_ROW

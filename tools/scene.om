@@ -46,6 +46,7 @@ text s_project "Project:    "
 text s_side "Scene text: "
 text s_try "Tries: "
 text s_model "Written by "
+text s_left "I left out what cannot be built: "
 text s_seconds "BOWERBIRD_WRITER_SECONDS="
 
 fn show_text s view uchar * to void
@@ -382,33 +383,6 @@ end
 ret true
 end
 
-fn use_text s view uchar * n ulong to bool
-note This text becomes the scene text.
-r = enlarge src_text add n 1
-if ne r 0
-ret false
-end
-for i ulong n bound 131072
-put src_text i get s i
-end
-put src_n 0 n
-ret true
-end
-
-fn use_answer to bool
-if not use_text answer get answer_n 0
-ret false
-end
-if eq get src_n 0 0
-ret true
-end
-if ne get src_text sub get src_n 0 1 10
-put src_text get src_n 0 10
-put src_n 0 add get src_n 0 1
-end
-ret true
-end
-
 fn first_question changed bool to void
 note The guide, then the wish. With a change the old scene text stands before it.
 if not measure_things
@@ -460,8 +434,7 @@ end
 if not ok
 ret 1
 end
-z = use_answer
-if sc_build
+if mend_and_build eq try 2
 put pn 2 add try 1
 ret 0
 end
@@ -631,6 +604,11 @@ tell_number get pn 2
 tell say_dot
 tell_byte 10
 r = write 1 told 0 get sc_at 0
+if gt get md_left_n 0 0
+r = write 1 s_left 0 len s_left
+r = write 1 md_left 0 get md_left_n 0
+r = write 1 g_nl 0 1
+end
 ret save false
 end
 say_why code

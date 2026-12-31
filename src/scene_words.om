@@ -24,9 +24,13 @@ const ENV_FRAME ulong 9
 const ENV_LINE ulong 10
 note One bit for each setting that the text gave
 const ENV_GIVEN ulong 11
+note The colour of the light, one higher, 0 for none
+const ENV_TINT ulong 12
 global sc_env ulong 16
 note Camera: 0 turn, 1 height in degrees, 2 zoom, and 3 to 5 say which of them were given
 global sc_cam f64 6
+note Where the last refusal points: 0 its line, 1 where its word stands or NO_SLOT, 2 is 1 when a thing without a face should feel
+global sc_bad ulong 4
 note ---- Things ----
 const TH ulong 128
 global th f64 *
@@ -150,6 +154,10 @@ text sc_grounds "auto|grass|sand|snow|water|stone|wood|earth|moon|none|"
 text sc_ground_inks "000000|6fa64a|e6cc91|eef4fa|2f86ad|a39c92|b07a48|8a6242|a9a7a5|000000|"
 text sc_relations "-|on|under|above|beside|left|right|behind|front|-|around|in|"
 text sc_colours "red d8382e|orange ee7f2d|yellow f6c832|gold e3ac35|green 4b9a3f|lime 9ccc3c|teal 2b9a94|blue 2f78c4|navy 26406f|purple 7d4bb0|pink f08fb0|brown 7d5230|beige e6d3b0|white faf8f3|grey 9a9da1|gray 9a9da1|silver c9ced4|black 24262b|cream f7ecd2|cyan 45c3d8|violet 9a63c9|turquoise 3fbfb2|maroon 7c2431|olive 7f8636|tan cda777|"
+note Names that are understood but not listed in the guide
+text sc_more_colours "crimson b3202f|scarlet e02a1f|rose e8768f|peach ffc2a1|coral ff7f61|magenta c8389a|lavender b9a5e0|lilac c3a6dc|mint a5dcc0|ivory f6f0dc|bronze 9c6b34|copper b8693c|amber f0a030|wood a5713f|wooden a5713f|golden e3ac35|indigo 3f3f8f|charcoal 3a3c42|khaki b7a878|aqua 45c3d8|"
+note The first two make darker, the others lighter, each less than the one before.
+text sc_shades "dark|deep|pale|light|soft|bright|"
 
 text no_word "I do not know the word \""
 text no_word_end "\". A line begins with a thing from the list, or with time, sky, ground, style, light, camera, group or key."
@@ -280,6 +288,9 @@ ret false
 end
 put sc_at 6 1
 put sc_at 0 0
+put sc_bad 0 line
+put sc_bad 1 NO_SLOT
+put sc_bad 2 0
 if ne line 0
 tell say_line
 tell_number line
@@ -296,6 +307,7 @@ end
 
 fn sc_no_word line ulong a view uchar * p ulong n ulong b view uchar * to void
 if sc_begin_no line
+put sc_bad 1 p
 tell a
 m = n
 if gt m 40
@@ -569,6 +581,7 @@ for k ulong count bound 4
 v = get sc_num k
 if not and ge v low le v high
 if sc_begin_no get sc_at 1
+put sc_bad 1 get word_at 0
 tell say_quote
 tell_source get word_at 0 add 1 add get word_at 1 get word_at 3
 tell no_range
@@ -609,6 +622,7 @@ fn sc_choice list view uchar * p ulong n ulong to ulong
 k = sc_pick_from list p n
 if eq k NO_SLOT
 if sc_begin_no get sc_at 1
+put sc_bad 1 p
 tell say_quote
 tell_source p n
 tell no_value
@@ -655,31 +669,91 @@ end
 ret v
 end
 
-fn sc_colour p ulong n ulong to ulong
-note A colour by name or as #rrggbb. NO_SLOT when it is neither, without a refusal.
-if eq n 7
-if eq get src_text p 35
-ret sc_hex add p 1 6
-end
-end
+fn sc_colour_in list view uchar * p ulong n ulong to ulong
+note A colour by its name in one of the two tables.
 start = ulong 0
-for i ulong len sc_colours bound 4096
-if ne get sc_colours i 124
+for i ulong len list bound 4096
+if ne get list i 124
 continue
 end
 name_n = sub sub i start 7
 if eq name_n n
 same = true
 for j ulong n bound 64
-if ne get sc_colours add start j src_low add p j
+if ne get list add start j src_low add p j
 same = false
 break
 end
 end
 if same
-ret sc_ink sc_colours add start add n 1
+ret sc_ink list add start add n 1
 end
 end
+start = add i 1
+end
+ret NO_SLOT
+end
+
+fn sc_colour_name p ulong n ulong to ulong
+c = sc_colour_in sc_colours p n
+if eq c NO_SLOT
+c = sc_colour_in sc_more_colours p n
+end
+ret c
+end
+
+fn sc_mixed rgb ulong with ulong t f64 to ulong
+v = ulong 0
+for k ulong 3
+s = mul 8 sub 2 k
+x = flerp f64 and shr rgb s 255 f64 and shr with s 255 t
+v = add mul v 256 ulong add x 0.5f64
+end
+ret v
+end
+
+fn sc_colour p ulong n ulong to ulong
+note A colour by name, as #rrggbb, or as dark-green and lightblue. NO_SLOT when it is none of them, without a refusal.
+if eq n 7
+if eq get src_text p 35
+ret sc_hex add p 1 6
+end
+end
+c = sc_colour_name p n
+if ne c NO_SLOT
+ret c
+end
+shade = ulong 0
+start = ulong 0
+for i ulong len sc_shades
+if ne get sc_shades i 124
+continue
+end
+m = sub i start
+if gt n add m 2
+same = true
+for j ulong m bound 16
+if ne get sc_shades add start j src_low add p j
+same = false
+break
+end
+end
+if same
+q = add p m
+d = get src_text q
+if or or eq d 45 eq d 95 eq d 32
+q = add q 1
+end
+c = sc_colour_name q sub add p n q
+if ne c NO_SLOT
+if lt shade 2
+ret sc_mixed c 0 fma f64 shade -0.15f64 0.42f64
+end
+ret sc_mixed c 16777215 fma f64 sub shade 2 -0.12f64 0.52f64
+end
+end
+end
+shade = add shade 1
 start = add i 1
 end
 ret NO_SLOT
@@ -1295,6 +1369,14 @@ tell_list list
 end
 ret
 end
+if eq slot ENV_LIGHT
+note light purple
+c = sc_colour get word_at 0 get word_at 1
+if ne c NO_SLOT
+put sc_env ENV_TINT add c 1
+ret
+end
+end
 put sc_env slot sc_choice list get word_at 0 get word_at 1
 put sc_env ENV_GIVEN or get sc_env ENV_GIVEN shl ulong 1 slot
 while sc_next_word bound 4294967296
@@ -1304,6 +1386,13 @@ end
 known = false
 if and eq slot ENV_GROUND or word_is k_colour word_is k_color
 put sc_env ENV_COLOUR sc_need_colour
+known = true
+end
+if and eq slot ENV_LIGHT or word_is k_colour word_is k_color
+c = sc_need_colour
+if ne c NO_SLOT
+put sc_env ENV_TINT add c 1
+end
 known = true
 end
 if and eq slot ENV_STYLE word_is k_palette
@@ -1528,6 +1617,35 @@ end
 ret true
 end
 
+fn sc_top_of_stack i ulong same_kind bool to void
+note box, then box on=box, then box on=box: each one stands on the last, and what is on=box stands on top. box-1 is always the first.
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if or or ne rel REL_ON lt t 0.0f64 sc_flag i T_AT
+ret
+end
+b = ulong t
+if ne sc_num_of i T_TO_N sc_num_of b T_LETTERS
+ret
+end
+mine = src_same sc_num_of i T_NAME sc_num_of i T_LETTERS sc_num_of b T_NAME sc_num_of b T_LETTERS
+if or ne mine same_kind gt sc_get b T_COUNT 1.0f64
+ret
+end
+for j ulong sc_things bound 4294967296
+if and same_kind ge j i
+break
+end
+if or or eq j i ne sc_get j T_TARGET f64 b ne sc_num_of j T_REL REL_ON
+continue
+end
+if and src_same sc_num_of j T_NAME sc_num_of j T_LETTERS sc_num_of b T_NAME sc_num_of b T_LETTERS eq sc_get j T_COUNT 1.0f64
+b = j
+end
+end
+sc_set i T_TARGET f64 b
+end
+
 fn sc_bind_names to bool
 for i ulong sc_things bound 4294967296
 line = sc_num_of i T_LINE
@@ -1540,6 +1658,7 @@ if sc_flag i T_REL
 if not sc_bind_relation i line
 ret false
 end
+sc_top_of_stack i true
 end
 if sc_flag i T_FACE
 p = sc_num_of i T_FACE_AT
@@ -1560,6 +1679,9 @@ end
 sc_set i T_FACE_AT t
 end
 end
+end
+for i ulong sc_things bound 4294967296
+sc_top_of_stack i false
 end
 for j ulong get sc_at 5 bound 4294967296
 q = mul j KY

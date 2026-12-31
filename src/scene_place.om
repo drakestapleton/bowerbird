@@ -722,7 +722,11 @@ fn sc_side_step rel ulong n ulong k ulong to f64
 note Which way to go for try n: k 0 is along x, 1 along z, -1 to 1. Beside tries six ways.
 way = ulong 0
 if eq rel REL_BESIDE
+note First a few steps outward to the right and the left, so that nothing stands in front of the thing.
 way = rem n 6
+if lt n 8
+way = rem n 2
+end
 end
 if eq rel REL_LEFT
 way = 1
@@ -769,6 +773,9 @@ for n ulong 60
 outward = f64 n
 if eq rel REL_BESIDE
 outward = f64 div n 6
+if lt n 8
+outward = f64 div n 2
+end
 end
 x = sc_edge i view box 0 sc_side_step rel n 0 gap outward
 z = sc_edge i view box 2 sc_side_step rel n 1 gap outward
@@ -882,15 +889,46 @@ sc_see t sc_get i T_GROUP
 x = mul 0.5f64 add get near_box 0 get near_box 3
 z = mul 0.5f64 add get near_box 2 get near_box 5
 r = mul 0.5f64 fmax sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
-n = sc_get i T_COUNT
+note All that stand round the same thing share the ring, on one line or on several.
+n = 0.0f64
+turn = 0.0f64
+taller = ulong 0
+tall = sc_wide i 1
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_REL REL_AROUND eq sc_get j T_TARGET f64 t
+n = add n 1.0f64
+if le j i
+turn = add turn 1.0f64
+end
+high = sc_wide j 1
+if or gt high tall and eq high tall lt j i
+taller = add taller 1
+end
+end
+end
 mine = mul 0.62f64 fmax sc_wide i 0 sc_wide i 2
 r = add r add mine 0.12f64
 note Room for all of them next to each other
-r = fmax r div mul n mul 1.75f64 mine TAU
+r = fmax r div mul sc_get i T_COUNT mul 1.75f64 mine TAU
 r = mul r mul sc_get i T_SPREAD sc_get i T_REACH
-a = div mul TAU sub sc_get i T_INDEX 0.5f64 n
+a = div mul TAU sub turn 0.5f64 n
 if eq n 1.0f64
 a = 0.7f64
+end
+if gt n sc_get i T_COUNT
+note The tallest stand at the back, the smallest in front, and nothing right before the middle.
+a = div mul TAU add 0.5f64 f64 div taller 2 n
+if eq and taller 1 1
+a = neg a
+end
+a = add a mul 0.5f64 TAU
+note Large and small ones side by side: go outward until there is room.
+for k ulong 20
+if not sc_clash i fma r fsin a x fmax get near_box 1 0.0f64 fma r fcos a z NO_SLOT
+break
+end
+r = mul r 1.08f64
+end
 end
 sc_same_floor i t fma r fsin a x fma r fcos a z
 end
@@ -1151,9 +1189,41 @@ end
 sc_settle i x -2.2f64
 end
 
+fn sc_island_for i ulong to ulong
+note In the sea: the island that carries what has roots, NO_SLOT for none.
+if or ne get sc_env ENV_GROUND 4 or not sc_is_thing i KIND_ROOT sc_is_thing i KIND_FLOAT
+ret NO_SLOT
+end
+for j ulong sc_things bound 4294967296
+if and and eq sc_num_of j T_ROW 13 sc_flag j T_PLACED and ne i j eq sc_get j T_GROUP sc_get i T_GROUP
+ret j
+end
+end
+ret NO_SLOT
+end
+
+fn sc_place_ashore i ulong k ulong to void
+note Around an island in the sea means round its middle, on land.
+x = sc_get k T_POS
+z = sc_get k add T_POS 2
+a = div mul TAU sub sc_get i T_INDEX 0.5f64 sc_get i T_COUNT
+sc_settle i fma mul 0.22f64 sc_wide k 0 fsin a x fma mul 0.22f64 sc_wide k 2 fcos a z
+end
+
 fn sc_place i ulong to void
 rel = sc_num_of i T_REL
 t = sc_get i T_TARGET
+if and ge t 0.0f64 and ge rel REL_BESIDE le rel REL_AROUND
+k = ulong t
+if and eq sc_num_of k T_ROW 13 ne sc_island_for i NO_SLOT
+if eq rel REL_AROUND
+sc_place_ashore i k
+else
+sc_place_on i k
+end
+ret
+end
+end
 if and ne rel 0 ge t 0.0f64
 k = ulong t
 if or eq rel REL_ON eq rel REL_IN
@@ -1176,6 +1246,11 @@ sc_place_beside i k rel
 ret
 end
 if not sc_flag i T_AT
+k = sc_island_for i
+if and ne k NO_SLOT not sc_flies i
+sc_place_on i k
+ret
+end
 sc_place_free i
 ret
 end
@@ -1183,6 +1258,10 @@ x = sc_get i T_X
 z = sc_get i add T_X 2
 if eq sc_num_of i T_AT 3
 y = sc_get i add T_X 1
+if not sc_is_thing i KIND_LAND
+note Never inside a hill.
+y = fmax y sc_on_land i x z
+end
 n = sc_get i T_COUNT
 x = fma add sc_wide i 0 0.12f64 mul sc_get i T_SPREAD sub sub sc_get i T_INDEX 1.0f64 mul 0.5f64 sub n 1.0f64 x
 sc_stand i x y z
@@ -1221,6 +1300,18 @@ end
 end
 if sc_waits_to_cross i
 ret false
+end
+if eq sc_num_of i T_REL REL_BESIDE
+note Beside is any free side, so those with a side of their own go first.
+for j ulong sc_things bound 4294967296
+if or or eq i j sc_flag j T_PLACED ne sc_get j T_TARGET t
+continue
+end
+k = sc_num_of j T_REL
+if and and ge k REL_LEFT le k REL_FRONT not sc_hangs_on j i
+ret false
+end
+end
 end
 note Hills and roads go first, for others may stand on them.
 if and sc_is_thing i KIND_LAND lt t 0.0f64

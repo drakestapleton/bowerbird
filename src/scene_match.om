@@ -461,7 +461,7 @@ if wish_has mw_small p n
 mr_set 0 5 2
 ret
 end
-if ne sc_colour p n NO_SLOT
+if and ne sc_colour p n NO_SLOT eq sc_colour_in sc_more_colours p n NO_SLOT
 if match_paints_last
 mr_set get mt 1 2 p
 mr_set get mt 1 3 n

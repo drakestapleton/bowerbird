@@ -741,7 +741,14 @@ end
 ask_head false u_models
 ask_text h_line
 if not call way_model
+if not server_waits
 ret false
+end
+note It is there, but busy or still loading its model. That may take a while.
+start_clock
+if not call_in_turn way_model
+ret false
+end
 end
 n = get answer_n 0
 if or eq n 0 gt n len model_name
@@ -775,14 +782,18 @@ end
 put chat_at 0 n
 end
 
+fn server_waits to bool
+note Did the server say 503 or 429, which means later?
+ret and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
+end
+
 fn call_in_turn ways view uchar * to bool
 note A server that is busy with others says 503 or 429. Ask again every three seconds while there is time.
 while true bound 100000
 if call ways
 ret true
 end
-busy = and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
-if not busy
+if not server_waits
 ret false
 end
 if le time_left 3000000000

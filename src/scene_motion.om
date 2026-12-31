@@ -30,6 +30,12 @@ end
 fn sc_do i ulong to ulong
 note The movement of i, with the ones that things have without being asked.
 if ge sc_get i T_DO 0.0f64
+if and ge sc_num_of i T_DO 4 le sc_num_of i T_DO 5
+note Key lines say the whole way. They count, not forward or circle as well.
+if sc_has_keys i K_AT
+ret 0
+end
+end
 ret sc_num_of i T_DO
 end
 row = sc_num_of i T_ROW
@@ -125,8 +131,10 @@ z = get spot 2
 end
 else
 if eq get ky add q K_AT 3.0f64
-y = get ky add q add K_X 1
-if gt y add 0.02f64 sc_on_land i x z
+note Never inside a hill.
+hill = sc_on_land i x z
+y = fmax hill get ky add q add K_X 1
+if gt y add 0.02f64 hill
 air = 1.0f64
 end
 else
@@ -894,11 +902,98 @@ end
 end
 end
 
+fn sc_travels i ulong to bool
+note Does i go along the ground from key to key, and only with at=X,Z?
+if or or not sc_is_thing i KIND_AHEAD ge sc_get i T_GROUP 0.0f64 sc_flies i
+ret false
+end
+count = ulong 0
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if ne get ky q f64 i
+continue
+end
+if or ne get ky add q K_REL 0.0f64 eq get ky add q K_AT 3.0f64
+ret false
+end
+if ne get ky add q K_AT 0.0f64
+count = add count 1
+end
+end
+ret ge count 2
+end
+
+fn sc_road_clear i ulong s f64 to bool
+note Can i follow its keys, moved by s toward the viewer, without going through something that stands still?
+for n ulong 41
+f = mul 3.0f64 f64 n
+x = sc_local i 0 f
+z = add s sc_local i 2 f
+y = sc_try_height i x z
+for j ulong sc_things bound 4294967296
+if or eq i j not sc_flag j T_PLACED
+continue
+end
+if or or ge sc_get j T_GROUP 0.0f64 sc_hangs_on j i or sc_has_keys j K_AT ne sc_do j 0
+if not sc_is_thing j KIND_LAND
+continue
+end
+end
+if sc_is_thing j KIND_LAND
+if and sc_is_thing i KIND_FLOAT not sc_is_thing j KIND_WATER
+if sc_boxes_meet i j x sub 0.02f64 sc_get i add T_BOX 1 z
+ret false
+end
+end
+continue
+end
+if not sc_boxes_meet i j x sub y sc_get i add T_BOX 1 z
+continue
+end
+put near_n 0 0
+sc_load j sc_get i T_GROUP
+if sc_blocked_from 0 i x y z
+ret false
+end
+end
+end
+ret true
+end
+
+fn sc_clear_roads to void
+note Nobody walks or drives through a house. A whole way that is not free moves toward the viewer until it is.
+for i ulong sc_things bound 4294967296
+if not sc_travels i
+continue
+end
+s = 0.0f64
+found = false
+for n ulong 44
+s = mul 0.15f64 f64 n
+if sc_road_clear i s
+found = true
+break
+end
+end
+if or not found eq s 0.0f64
+continue
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if and eq get ky q f64 i ne get ky add q K_AT 0.0f64
+put ky add q add K_X 2 add s get ky add q add K_X 2
+sc_resolve_key q i
+end
+end
+end
+end
+
 fn sc_move_all to bool
 note The whole movement: once to see how much room it takes, once more to write the keys.
 if not sc_resolve_keys
 ret false
 end
+sc_clear_roads
 sc_note_lively
 sc_room
 if not sc_grow_for_close

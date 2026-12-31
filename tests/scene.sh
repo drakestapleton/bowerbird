@@ -32,7 +32,7 @@ with() {
   tries=0
   while :; do
     port=$((port + 1)); tries=$((tries + 1))
-    "$fake" "$port" < ../replies > ../asked & server=$!
+    : > ../asked; "$fake" "$port" < ../replies > ../asked & server=$!
     for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
       grep -aq '^READY' ../asked && break
       kill -0 "$server" 2>/dev/null || break
@@ -122,27 +122,62 @@ begin; model; raw 'HTTP/1.1 200 OK\r\n\r\n\n@endless'; odd 'a reply without end'
 started=$(date +%s)
 begin; model; body '503 Service Unavailable' '{"error":"busy"}'; says 'cat\n'
 with scene a.omscene 'a cat'; expect 0 'a server that was busy once'; said 'Tries: 1.'; clean
+begin; body '503 Service Unavailable' '{"error":{"message":"Loading model","code":503}}'; model; says 'cat\n'
+with scene a.omscene 'a cat'; expect 0 'a server that is still loading'; said 'Tries: 1.'; clean
 begin; model; body '429 Too Many Requests' '{}'
 with scene a.omscene 'a cat'; stepped_in 'a server that stays busy' 'was busy with other work'
 begin; model; raw '@hang'
 with scene a.omscene 'a cat'; stepped_in 'no reply' 'took too long'
-[ $(($(date +%s) - started)) -lt 30 ] || fail 'waiting for a silent server took too long'
+[ $(($(date +%s) - started)) -lt 40 ] || fail 'waiting for a silent server took too long'
 
 # Scene texts that try something
 bad() { begin; model; says "$1"; with scene a.omscene 'a cat'; stepped_in "$2" 'three times'; [ ! -e ../evil ] || fail "$2 made a file"; }
-bad 'cat name=../evil\n' 'a path for a name'
+# These have a part that can be used. The rest is left out, which the user is told, and it never becomes a file.
+partly() { # ANSWER RESULT TRIES WHAT
+  begin; model; says "$1"; with scene a.omscene 'a cat'
+  expect 0 "$4"; said "Tries: $3."; said 'I left out what cannot be built'
+  only 'a.omscene a.scene.txt '; [ "$(cat a.scene.txt)" = "$2" ] || fail "$4 became: $(cat a.scene.txt)"
+  [ ! -e ../evil ] || fail "$4 made a file"; clean
+}
+partly 'cat name=../evil\n' 'cat' 3 'a path for a name'
+partly 'cat colour=$(touch ../evil)\n' 'cat' 1 'a command for a colour'
+partly 'tree count=99999999999\n' 'tree' 3 'too many trees'
+partly 'cat\n\u0000\u001b[2J\u0001\n' 'cat' 3 'signs that are not text'
+grep -q '[[:cntrl:]]' ../said && fail 'strange signs reached the screen'
+partly 'cat size=1e300\n' 'cat' 3 'an endless cat'
 bad '../evil.omscene\n' 'a path for a thing'
 bad 'cat; touch ../evil\n' 'a command'
-bad 'cat colour=$(touch ../evil)\n' 'a command for a colour'
-bad 'cat\n\u0000\u0001' 'signs that are not text'
-bad 'tree count=99999999999\n' 'too many trees'
-bad 'cat size=1e300\n' 'an endless cat'
 bad '' 'an empty scene'
 bad 'I am sorry, I cannot do that.' 'only talk'
 begin; body '200 OK' '{"data":[{"id":"x\",\"stream\":true,\"y\":\"../../evil\n"}]}'; says 'cat\n'
 with scene a.omscene 'a cat'; expect 0 'a strange model name'
 grep -aqF '{"model":"x\",\"stream\":true' ../asked || fail 'the model name was not sent back as text'
 clean
+
+# Near misses that models make. The saved text is ordinary scene text, and the strict reader takes it.
+means() { # ANSWER LINE...
+  begin; model; says "$1"; text=$1; shift
+  with scene a.omscene 'a cat'; expect 0 "$text"; said 'Tries: 1.'
+  for line in "$@"; do printf '%s\n' "$line"; done | cmp -s - a.scene.txt || fail "the answer '$text' became: $(cat a.scene.txt)"
+  "$scene" build b.omscene a.scene.txt > /dev/null || fail "the strict reader refused what '$text' became"
+  cmp a.omscene b.omscene || fail 'the saved text gives another project'
+  clean
+}
+means 'time: evening\nground=beach\ncat\n' 'time sunset' 'ground sand' 'cat'
+means '- cat at = 1, 2, size=2,\n2. dog at=(0,1)\n' 'cat at=1,2 size=2' 'dog at=0,1'
+means 'ball colour=dark green\nbox color=rusty red\ncone yellow\n' 'ball colour=dark-green' 'box color=red' 'cone colour=yellow'
+means 'flower name=rosie colour=red\ntable\nflower rosie on=table\n' 'flower name=rosie colour=red on=table' 'table'
+means 'flower rosie\nkey 0 rosie at=0,0\nkey rosie frame=40.5 at=1,0\nkey rosie 150 at=1,1\n' 'flower name=rosie' 'key rosie 0 at=0,0' 'key rosie 40 at=1,0' 'key rosie 120 at=1,1'
+means 'tree1 at=0,0\ntree2 at=2,0\n' 'tree at=0,0 name=tree1' 'tree at=2,0 name=tree2'
+means 'table\ncat on table\n' 'table' 'cat on=table'
+means 'balloon colour=red\nballoon do=rising\ntree size=1\ntree at=1,1\n' 'balloon colour=red do=rise' 'tree size=1' 'tree at=1,1'
+means 'car name=car\nkey car 0 at=0,0\nkey car 90 at=1,0\ncar do=forward\n' 'car name=car do=forward' 'key car 0 at=0,0' 'key car 90 at=1,0'
+means 'pip mood=frightened pose=standing look=camera talk=true\n' 'pip mood=scared pose=auto look=viewer talk=yes'
+means 'bench\npip pose=sit\n' 'bench' 'pip pose=sit on=bench'
+means 'pip at=1,0.5,0\nbird at=1,0.5,0\n' 'pip at=1,0' 'bird at=1,0.5,0'
+means 'cat\nkey cat 0 at=0,0,0\nkey cat 40 at=0,1,0\nkey cat 80 at=0,0,0\n' 'cat' 'key cat 0 at=0,0,0' 'key cat 40 at=0,1,0' 'key cat 80 at=0,0,0'
+partly 'cat mood=sleepy material=wool\nkey cat 40 mood=happy\n' 'cat' 1 'feelings of a cat'
+partly 'cat\ndog on=dragon\nkey dragon 0 at=1,1\nbird\n' "$(printf 'cat\ndog\nbird')" 3 'a thing that is not there'
 
 # A change begins with the saved text.
 printf 'table\ncat on=table colour=red\n' > old.txt; "$scene" build old.omscene old.txt > /dev/null

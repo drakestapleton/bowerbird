@@ -34,6 +34,26 @@ text c_house "house"
 text c_tree "tree"
 text c_island "island"
 text ok_cross "PASS scene crossing: what drives across goes through nothing, at any frame\n"
+text t_drive "house\nboat\ncar do=forward\nkey car 0 at=-2,0\nkey car 120 at=2,0\n"
+text t_stack "box\nbox on=box\nbox on=box\nball on=box\n"
+text t_mixed_ring "campfire\ntree around=campfire count=2\ncat around=campfire\nmushroom around=campfire\n"
+text t_shore "ground water\nisland\npalm around=island count=3\nlighthouse\n"
+text t_sides "house\ntree beside=house\nrock right=house\n"
+text t_fits "table\ngift under=table\n"
+text t_plain "light bright\nball colour=white\n"
+text t_purple "light purple\nball colour=white\n"
+text t_shades "ball colour=dark-green\ncone colour=lightblue\n"
+text c_box "box"
+text c_ball "ball"
+text c_cone "cone"
+text c_cat "cat"
+text c_mushroom "mushroom"
+text c_palm "palm"
+text c_light "lighthouse"
+text c_rock "rock"
+text c_table "table"
+text c_gift "gift"
+text ok_kind "PASS scene good sense: driving round a house, a stack, a shared ring, plants on the island, free sides, room under a table, coloured light and shades\n"
 text t_glad "pip mood=happy\n"
 text t_glum "pip mood=sad\n"
 text t_turns "pip mood=calm look=left\nkey pip 40 mood=sad look=right\nball at=1.5,0\n"
@@ -597,6 +617,134 @@ end
 ret 0
 end
 
+fn meet_now a view uchar * na ulong b view uchar * nb ulong to bool
+note Do the boxes of two things cut into each other?
+find_box a na
+for k ulong 6
+put car_box k get bounds k
+end
+find_box b nb
+for k ulong 3
+if or ge add get bounds k 0.004f64 get car_box add k 3 ge add get car_box k 0.004f64 get bounds add k 3
+ret false
+end
+end
+ret true
+end
+
+fn mean_colour name view uchar * k ulong to f64
+note One colour channel of the first piece of a thing.
+for slot ulong slot_count bound 4294967295
+if is_named slot name 0
+ret get mats add mul slot 7 k
+end
+end
+ret -1.0f64
+end
+
+fn test_good_sense to int
+if not build_it t_drive
+ret 151
+end
+for f ulong 31
+at_frame mul 4 f
+if meet_now c_car 0 c_house 0
+ret 152
+end
+end
+if not build_it t_stack
+ret 154
+end
+top = -2.0f64
+for n ulong 3
+find_box c_box add n 1
+if le get bounds 1 sub top 0.01f64
+ret 155
+end
+top = get bounds 4
+end
+find_box c_ball 0
+if gt fabs sub get bounds 1 top 0.02f64
+ret 156
+end
+if not build_it t_mixed_ring
+ret 157
+end
+if or meet_now c_cat 0 c_mushroom 0 or meet_now c_cat 0 c_tree 0 meet_now c_mushroom 0 c_tree 0
+ret 158
+end
+find_box c_cat 0
+z = get bounds 2
+find_box c_tree 0
+if gt get bounds 2 z
+ret 159
+end
+if not build_it t_shore
+ret 160
+end
+find_box c_island 0
+for k ulong 6
+put car_box k get bounds k
+end
+for n ulong 4
+if lt n 3
+find_box c_palm add n 1
+else
+find_box c_light 0
+end
+x = mul 0.5f64 add get bounds 0 get bounds 3
+z = mul 0.5f64 add get bounds 2 get bounds 5
+if or or lt x get car_box 0 gt x get car_box 3 or lt z get car_box 2 gt z get car_box 5
+ret 161
+end
+end
+if not build_it t_sides
+ret 162
+end
+find_box c_house 0
+x = get bounds 0
+z = get bounds 3
+find_box c_tree 0
+if gt get bounds 3 add x 0.05f64
+ret 163
+end
+find_box c_rock 0
+if lt get bounds 0 sub z 0.05f64
+ret 164
+end
+if not build_it t_fits
+ret 165
+end
+find_box c_table 0
+for k ulong 6
+put car_box k get bounds k
+end
+find_box c_gift 0
+if or lt get bounds 0 get car_box 0 gt get bounds 3 get car_box 3
+ret 166
+end
+if gt get bounds 5 get car_box 5
+ret 167
+end
+if not build_it t_plain
+ret 168
+end
+white = mean_colour c_ball 1
+if not build_it t_purple
+ret 169
+end
+if or ge mean_colour c_ball 1 mul 0.8f64 white ge mean_colour c_ball 1 mean_colour c_ball 2
+ret 170
+end
+if not build_it t_shades
+ret 171
+end
+if or ge mean_colour c_ball 1 0.20f64 le mean_colour c_cone 2 0.5f64
+ret 172
+end
+ret 0
+end
+
 fn test_feelings to int
 if not build_it t_glad
 ret 121
@@ -843,6 +991,11 @@ if ne r 0
 ret report r
 end
 w = write 1 ok_cross 0 len ok_cross
+r = test_good_sense
+if ne r 0
+ret report r
+end
+w = write 1 ok_kind 0 len ok_kind
 r = test_feelings
 if ne r 0
 ret report r

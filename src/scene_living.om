@@ -687,6 +687,14 @@ if eq row 55
 thing_cake
 ret true
 end
+if eq row 57
+thing_bench
+ret true
+end
+if eq row 58
+thing_round_table
+ret true
+end
 ret false
 end
 

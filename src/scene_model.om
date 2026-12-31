@@ -1,0 +1,855 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Ask a language model, over plain HTTP, to write the scene text. Whatever comes back is only text for the scene reader.
+note It is never used as a path, a command or a setting, and its size and its time are limited.
+global writer uchar 512
+note 0 letters in writer, 1 where the host begins, 2 its end, 3 the port, 4 where the path begins, 5 letters in it
+note 6 bytes in ask, 7 bytes in reply, 8 the first byte of its body, 9 the end of the answer, 10 the status
+note 11 seconds that all of it may take, 12 the time when it must be done, in nanoseconds, 13 why it failed
+global net_at ulong 16
+global net_addr uchar 16
+global ask uchar *
+global reply uchar 4260096
+note What goes over the wire passes through here.
+global wire uchar 65536
+global answer uchar 131072
+note Letters in answer
+global answer_n ulong 1
+global model_name uchar 256
+global model_n ulong 1
+global host_table uchar 65536
+const REPLY_MOST ulong 4194304
+const ANSWER_MOST ulong 65536
+note Why the last call failed
+const NET_FINE ulong 0
+const NET_ADDRESS ulong 1
+const NET_NOBODY ulong 2
+const NET_LATE ulong 3
+const NET_LONG ulong 4
+const NET_ODD ulong 5
+const NET_SAYS_NO ulong 6
+text u_http "http://"
+text u_local "localhost"
+text u_v1 "/v1"
+text u_models "/models"
+text u_chat "/chat/completions"
+text u_hosts "/etc/hosts"
+text h_get "GET "
+text h_post "POST "
+text h_version " HTTP/1.1\r\nHost: "
+text h_rest "\r\nAccept: application/json\r\nUser-Agent: bowerbird\r\nConnection: close\r\n"
+text h_length "Content-Type: application/json\r\nContent-Length: "
+text h_end "\r\n\r\n"
+text h_line "\r\n"
+text h_size "content-length:"
+text h_chunked "transfer-encoding: chunked"
+text j_model "{\"model\":\""
+text j_settings "\",\"temperature\":0.3,\"max_tokens\":4000,\"stream\":false,"
+text j_no_thinking "\"chat_template_kwargs\":{\"enable_thinking\":false},"
+text j_messages "\"messages\":[{\"role\":\"system\",\"content\":\""
+text j_user "\"},{\"role\":\"user\",\"content\":\""
+text j_reply "\"},{\"role\":\"assistant\",\"content\":\""
+text j_close "\"}]}"
+text way_model "data/0/id/"
+text way_answer "choices/0/message/content/"
+text t_thought "</think>"
+text t_fence "```"
+
+fn net_no why ulong to bool
+put net_at 13 why
+ret false
+end
+
+note ---- The address ----
+fn writer_is p ulong s view uchar * to bool
+if gt add p len s get net_at 0
+ret false
+end
+for i ulong len s
+c = get writer add p i
+if and ge c 65 le c 90
+c = add c 32
+end
+if ne c get s i
+ret false
+end
+end
+ret true
+end
+
+fn read_writer to bool
+note http://HOST, http://HOST:PORT or either with a path such as /v1 behind it.
+n = get net_at 0
+if not writer_is 0 u_http
+ret net_no NET_ADDRESS
+end
+p = len u_http
+e = p
+while lt e n bound 512
+c = get writer e
+if or eq c 58 eq c 47
+break
+end
+ok = or or and ge c 48 le c 57 and ge c 97 le c 122 or and ge c 65 le c 90 or eq c 45 or eq c 46 eq c 95
+if not ok
+ret net_no NET_ADDRESS
+end
+e = add e 1
+end
+if or eq e p gt sub e p 200
+ret net_no NET_ADDRESS
+end
+put net_at 1 p
+put net_at 2 e
+port = ulong 80
+if lt e n
+if eq get writer e 58
+port = 0
+e = add e 1
+start = e
+while lt e n bound 512
+c = get writer e
+if or lt c 48 gt c 57
+break
+end
+port = add mul port 10 ulong sub c 48
+if gt port 65535
+ret net_no NET_ADDRESS
+end
+e = add e 1
+end
+if or eq e start eq port 0
+ret net_no NET_ADDRESS
+end
+end
+end
+put net_at 3 port
+if lt e n
+if ne get writer e 47
+ret net_no NET_ADDRESS
+end
+end
+while gt n e bound 512
+if ne get writer sub n 1 47
+break
+end
+n = sub n 1
+end
+for i ulong sub n e bound 512
+c = get writer add e i
+if or le c 32 ge c 127
+ret net_no NET_ADDRESS
+end
+end
+put net_at 4 e
+put net_at 5 sub n e
+ret true
+end
+
+fn dotted src view uchar * p ulong n ulong to bool
+note Four numbers with dots into the address.
+k = ulong 0
+v = ulong 0
+digits = ulong 0
+for i ulong add n 1 bound 64
+c = ulong 46
+if lt i n
+c = ulong get src add p i
+end
+if eq c 46
+if or or eq digits 0 gt v 255 gt k 3
+ret false
+end
+put net_addr add 4 k uchar v
+k = add k 1
+v = 0
+digits = 0
+continue
+end
+if or or lt c 48 gt c 57 gt digits 2
+ret false
+end
+v = add mul v 10 sub c 48
+digits = add digits 1
+end
+ret eq k 4
+end
+
+fn find_host to bool
+note An address in numbers, localhost, or a name from /etc/hosts.
+p = get net_at 1
+n = sub get net_at 2 p
+if le n 15
+if dotted writer p n
+ret true
+end
+end
+if and eq n len u_local writer_is p u_local
+put net_addr 4 127
+put net_addr 5 0
+put net_addr 6 0
+put net_addr 7 1
+ret true
+end
+fd = fopen u_hosts 0 len u_hosts 0 0
+if lt fd 0
+ret false
+end
+r = read int fd host_table 0 len host_table
+z = fclose int fd
+size = ulong fmax 0.0f64 f64 r
+line = ulong 0
+for i ulong size bound 65536
+if eq get host_table i 10
+if host_line line i p n
+ret true
+end
+line = add i 1
+end
+end
+ret false
+end
+
+fn host_line from ulong e ulong p ulong n ulong to bool
+note One line of /etc/hosts: an address, then names.
+start = from
+first_end = NO_TIME
+for i ulong sub e from bound 65536
+q = add from i
+c = get host_table q
+if eq c 35
+break
+end
+if gt c 32
+continue
+end
+if gt q start
+if eq first_end NO_TIME
+first_end = q
+else
+if host_word start q p n
+ret dotted host_table from sub first_end from
+end
+end
+end
+start = add q 1
+end
+if and ne first_end NO_TIME gt e start
+if host_word start e p n
+ret dotted host_table from sub first_end from
+end
+end
+ret false
+end
+
+fn host_word a ulong b ulong p ulong n ulong to bool
+if ne sub b a n
+ret false
+end
+for i ulong n bound 256
+if ne get host_table add a i get writer add p i
+ret false
+end
+end
+ret true
+end
+
+note ---- Writing the request ----
+fn ask_bytes s view uchar * p ulong n ulong to void
+m = get net_at 6
+r = enlarge ask add add m n 64
+if ne r 0
+ret
+end
+for i ulong n bound 4294967296
+put ask add m i get s add p i
+end
+put net_at 6 add m n
+end
+
+fn ask_text s view uchar * to void
+ask_bytes s 0 len s
+end
+
+fn ask_number v ulong to void
+unit = ulong 1
+while le mul unit 10 v bound 20
+unit = mul unit 10
+end
+while gt unit 0 bound 21
+put net_addr 15 uchar add 48 rem div v unit 10
+ask_bytes net_addr 15 1
+unit = div unit 10
+end
+end
+
+fn ask_quoted s view uchar * p ulong n ulong to void
+note Text inside a JSON string.
+hex = new uchar 6 48
+put hex 0 92
+put hex 1 117
+for i ulong n bound 4294967296
+c = get s add p i
+if or eq c 34 eq c 92
+ask_bytes hex 0 1
+end
+if ge c 32
+ask_bytes s add p i 1
+else
+put hex 4 uchar add 48 shr c 4
+low = and c 15
+if lt low 10
+put hex 5 uchar add 48 low
+else
+put hex 5 uchar add 87 low
+end
+ask_bytes hex 0 6
+end
+end
+end
+
+note ---- Sending and receiving ----
+fn time_left to long
+now = ulong monons
+if ge now get net_at 12
+ret 0
+end
+ret long sub get net_at 12 now
+end
+
+fn dial to long
+note A connection that never waits longer than the time that is left. Linux takes the extra flags, a Mac does not.
+put net_addr 0 2
+put net_addr 1 0
+put net_addr 2 uchar shr get net_at 3 8
+put net_addr 3 uchar and get net_at 3 255
+fd = socknew 2 526337 0
+if lt fd 0
+put net_addr 0 16
+put net_addr 1 2
+fd = socknew 2 1 0
+end
+if lt fd 0
+ret fd
+end
+r = connect int fd net_addr 0 16
+if or eq r -115 eq r -36
+w = waitio int fd 4 time_left
+if le w 0
+z = fclose int fd
+ret -1
+end
+r = connect int fd net_addr 0 16
+if or eq r -106 eq r -56
+r = 0
+end
+end
+if ne r 0
+z = fclose int fd
+ret -1
+end
+ret fd
+end
+
+fn send_ask fd int to bool
+p = ulong 0
+n = get net_at 6
+while lt p n bound 16777216
+if le time_left 0
+ret net_no NET_LATE
+end
+m = sub n p
+if gt m len wire
+m = len wire
+end
+for i ulong m bound 65536
+put wire i get ask add p i
+end
+r = send fd wire 0 m 0
+if gt r 0
+p = add p ulong r
+continue
+end
+if or eq r -11 eq r -35
+w = waitio fd 4 time_left
+continue
+end
+if ne r -4
+ret net_no NET_NOBODY
+end
+end
+ret true
+end
+
+fn take_reply fd int to bool
+note Read until the other side closes, or until the length that it named has come.
+put net_at 7 0
+put net_at 8 0
+goal = NO_TIME
+while true bound 16777216
+n = get net_at 7
+if and ne goal NO_TIME ge n goal
+break
+end
+if ge n REPLY_MOST
+ret net_no NET_LONG
+end
+if le time_left 0
+ret net_no NET_LATE
+end
+got = recv fd wire 0 len wire 0
+for i ulong ulong fmax 0.0f64 f64 got bound 65536
+put reply add n i get wire i
+end
+if eq got 0
+break
+end
+if gt got 0
+put net_at 7 add n ulong got
+if eq get net_at 8 0
+goal = reply_goal
+if eq goal 0
+ret net_no NET_LONG
+end
+end
+continue
+end
+if or eq got -11 eq got -35
+w = waitio fd 1 time_left
+continue
+end
+if ne got -4
+break
+end
+end
+if eq get net_at 8 0
+ret net_no NET_ODD
+end
+if and ne goal NO_TIME lt get net_at 7 goal
+ret net_no NET_ODD
+end
+put net_at 9 get net_at 7
+if ne goal NO_TIME
+put net_at 9 goal
+end
+if reply_header h_chunked
+ret unchunk
+end
+ret true
+end
+
+fn reply_goal to ulong
+note When the head is there: where the body ends. NO_TIME when that is not known yet or not named, 0 when it is too long.
+n = get net_at 7
+for i ulong n bound 4194304
+if ge add i 3 n
+if gt n 65536
+ret 0
+end
+ret NO_TIME
+end
+if ne get reply i 10
+continue
+end
+note An empty line ends the head. Some servers leave out the return signs.
+if eq get reply add i 1 10
+put net_at 8 add i 2
+break
+end
+if and eq get reply add i 1 13 eq get reply add i 2 10
+put net_at 8 add i 3
+break
+end
+end
+if eq get net_at 8 0
+ret NO_TIME
+end
+p = header_at h_size
+if eq p NO_TIME
+ret NO_TIME
+end
+v = ulong 0
+for i ulong 24
+c = get reply add p i
+if and eq c 32 eq v 0
+continue
+end
+if or lt c 48 gt c 57
+break
+end
+v = add mul v 10 ulong sub c 48
+if gt v REPLY_MOST
+ret 0
+end
+end
+ret add get net_at 8 v
+end
+
+fn header_at s view uchar * to ulong
+note Where the value after this small-letter header begins.
+for i ulong get net_at 8 bound 4194304
+if gt add i len s get net_at 8
+break
+end
+if gt i 0
+if ne get reply sub i 1 10
+continue
+end
+end
+same = true
+for j ulong len s
+c = get reply add i j
+if and ge c 65 le c 90
+c = add c 32
+end
+if ne c get s j
+same = false
+break
+end
+end
+if same
+ret add i len s
+end
+end
+ret NO_TIME
+end
+
+fn reply_header s view uchar * to bool
+ret ne header_at s NO_TIME
+end
+
+fn unchunk to bool
+note Put the parts of a chunked body together in place.
+p = get net_at 8
+e = get net_at 7
+w = p
+while lt p e bound 4194304
+size = ulong 0
+some = false
+while lt p e bound 32
+c = ulong get reply p
+d = ulong 16
+if and ge c 48 le c 57
+d = sub c 48
+end
+if and ge or c 32 97 le or c 32 102
+d = sub or c 32 87
+end
+if gt d 15
+break
+end
+size = add mul size 16 d
+some = true
+if gt size REPLY_MOST
+ret net_no NET_ODD
+end
+p = add p 1
+end
+while lt p e bound 65536
+if eq get reply p 10
+break
+end
+p = add p 1
+end
+p = add p 1
+if or not some gt add p size e
+ret net_no NET_ODD
+end
+if eq size 0
+put net_at 9 w
+ret true
+end
+for i ulong size bound 4194304
+put reply add w i get reply add p i
+end
+w = add w size
+p = add add p size 2
+end
+ret net_no NET_ODD
+end
+
+fn call ways view uchar * to bool
+note Send ask, take the reply, and look at its status and its form.
+put net_at 13 NET_FINE
+fd = dial
+if lt fd 0
+if le time_left 0
+ret net_no NET_LATE
+end
+ret net_no NET_NOBODY
+end
+ok = send_ask int fd
+if ok
+ok = take_reply int fd
+end
+z = fclose int fd
+if not ok
+ret false
+end
+note HTTP/1.1 200
+if lt get net_at 7 12
+ret net_no NET_ODD
+end
+status = ulong 0
+for i ulong 3
+c = get reply add 9 i
+if or lt c 48 gt c 57
+ret net_no NET_ODD
+end
+status = add mul status 10 ulong sub c 48
+end
+put net_at 10 status
+if ne status 200
+ret net_no NET_SAYS_NO
+end
+ret read_reply ways
+end
+
+fn read_reply ways view uchar * to bool
+note The body as JSON, and from it the one string at the end of the names in ways. The string goes to answer.
+p = get net_at 8
+n = sub get net_at 9 p
+if eq n 0
+ret net_no NET_ODD
+end
+note The reader starts at the first byte, so the body moves there.
+for i ulong n bound 4260096
+put reply i get reply add p i
+end
+note Room for 16384 pieces of JSON. A reply with more of them is not an answer to these questions.
+tape = new uint 65552 uint 0
+if lt js_init edit tape 4294967295 64 0
+ret net_no NET_ODD
+end
+if le js_parse reply edit tape n 0
+ret net_no NET_ODD
+end
+t = ulong 0
+start = ulong 0
+for i ulong len ways bound 64
+if ne get ways i 47
+continue
+end
+t = follow view tape t ways start i
+if eq t jsnone
+ret net_no NET_ODD
+end
+start = add i 1
+end
+if ne js_type view tape t jsstr
+ret net_no NET_ODD
+end
+if gt js_slen view tape t len answer
+ret net_no NET_LONG
+end
+plain = new uchar 131072 0
+got = js_sget reply js_off view tape t edit plain
+if lt got 0
+ret net_no NET_ODD
+end
+for i ulong ulong got bound 131072
+put answer i get plain i
+end
+put answer_n 0 ulong got
+ret true
+end
+
+fn follow tape view uint * t ulong ways view uchar * a ulong b ulong to ulong
+note One step into the reply: 0 is the first of a list, anything else is a name.
+if eq get ways a 48
+if ne js_type tape t jsarr
+ret jsnone
+end
+ret js_first tape t
+end
+if ne js_type tape t jsobj
+ret jsnone
+end
+k = js_first tape t
+while ne k jsnone bound 16384
+if named_so js_off tape k js_slen tape k ways a b
+ret add k 1
+end
+k = js_mnext tape k
+end
+ret jsnone
+end
+
+fn named_so off ulong n ulong ways view uchar * a ulong b ulong to bool
+note Is the name in the reply the letters a to b of ways?
+if ne n sub b a
+ret false
+end
+for i ulong n bound 64
+if ne get reply add add off 1 i get ways add a i
+ret false
+end
+end
+ret true
+end
+
+note ---- The two questions ----
+fn ask_head post bool path view uchar * to void
+put net_at 6 0
+if post
+ask_text h_post
+else
+ask_text h_get
+end
+if gt get net_at 5 0
+ask_bytes writer get net_at 4 get net_at 5
+else
+ask_text u_v1
+end
+ask_text path
+ask_text h_version
+ask_bytes writer get net_at 1 sub get net_at 2 get net_at 1
+if ne get net_at 3 80
+put net_addr 15 58
+ask_bytes net_addr 15 1
+ask_number get net_at 3
+end
+ask_text h_rest
+end
+
+fn start_clock to void
+put net_at 12 add ulong monons mul get net_at 11 1000000000
+end
+
+fn find_model to bool
+note Which model answers there. Its name goes back to it in each request, and nowhere else.
+put net_at 13 NET_ADDRESS
+if not read_writer
+ret false
+end
+if not find_host
+ret net_no NET_NOBODY
+end
+start_clock
+note Whether somebody is there is known soon.
+if gt get net_at 11 15
+put net_at 12 add ulong monons 15000000000
+end
+ask_head false u_models
+ask_text h_line
+if not call way_model
+ret false
+end
+n = get answer_n 0
+if or eq n 0 gt n len model_name
+ret net_no NET_ODD
+end
+for i ulong n bound 256
+put model_name i get answer i
+end
+put model_n 0 n
+ret true
+end
+
+global chat uchar 1048576
+note 0 bytes in chat, 1 the server takes the no-thinking setting
+global chat_at ulong 2
+
+fn chat_open to void
+note The part of the request that grows is kept as JSON, ready to be sent again with one more message.
+put chat_at 0 0
+end
+
+fn chat_keep to void
+note Keep what is in ask.
+n = get net_at 6
+if gt n len chat
+n = 0
+end
+for i ulong n bound 16777216
+put chat i get ask i
+end
+put chat_at 0 n
+end
+
+fn ask_for_text with_setting bool to bool
+note Send the messages in chat. The text of the answer goes to answer.
+put net_at 6 0
+ask_text j_model
+ask_quoted model_name 0 get model_n 0
+ask_text j_settings
+if with_setting
+ask_text j_no_thinking
+end
+ask_bytes chat 0 get chat_at 0
+ask_text j_close
+body = get net_at 6
+if gt body len reply
+ret net_no NET_LONG
+end
+for i ulong body bound 16777216
+put reply i get ask i
+end
+ask_head true u_chat
+ask_text h_length
+ask_number body
+ask_text h_end
+ask_bytes reply 0 body
+start_clock
+if not call way_answer
+ret false
+end
+tidy_answer
+if gt get answer_n 0 ANSWER_MOST
+ret net_no NET_LONG
+end
+ret true
+end
+
+note ---- From an answer to scene text ----
+fn answer_find s view uchar * from ulong to ulong
+n = get answer_n 0
+for i ulong n bound 131072
+p = add from i
+if gt add p len s n
+break
+end
+same = true
+for j ulong len s
+if ne get answer add p j get s j
+same = false
+break
+end
+end
+if same
+ret p
+end
+end
+ret NO_TIME
+end
+
+fn answer_cut a ulong b ulong to void
+note Keep only a to b.
+for i ulong sub b a bound 131072
+put answer i get answer add a i
+end
+put answer_n 0 sub b a
+end
+
+fn tidy_answer to void
+note Take off the thinking and the fences that models like to put round a text.
+p = answer_find t_thought 0
+if ne p NO_TIME
+answer_cut add p len t_thought get answer_n 0
+end
+p = answer_find t_fence 0
+if ne p NO_TIME
+a = add p 3
+while lt a get answer_n 0 bound 131072
+a = add a 1
+if eq get answer sub a 1 10
+break
+end
+end
+q = answer_find t_fence a
+if eq q NO_TIME
+q = get answer_n 0
+end
+answer_cut a q
+end
+end

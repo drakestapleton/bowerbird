@@ -1,0 +1,970 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note How things move over the 120 frames: key lines, do= words, riding along, and the small movements of each piece.
+global mapped f64 3
+note 0 the size of the whole scene, 1 to 6 the box of the subjects over time
+global sc_whole f64 8
+note 0 to 5: the box round everything
+const LAST_FRAME ulong 120
+
+fn sc_mark i ulong f ulong yes bool to void
+if yes
+sc_set i f 1.0f64
+else
+sc_set i f 0.0f64
+end
+end
+
+fn sc_moves_with i ulong to ulong
+note The thing that carries i, or its group, or NO_SLOT.
+t = sc_get i T_PARENT
+if lt t 0.0f64
+t = sc_get i T_GROUP
+end
+if lt t 0.0f64
+ret NO_SLOT
+end
+ret ulong t
+end
+
+fn sc_do i ulong to ulong
+note The movement of i, with the ones that things have without being asked.
+if ge sc_get i T_DO 0.0f64
+ret sc_num_of i T_DO
+end
+row = sc_num_of i T_ROW
+if eq row 17
+ret 8
+end
+if sc_has_keys i K_AT
+ret 0
+end
+wet = and sc_is_thing i KIND_FLOAT not sc_flag i T_AIR
+t = sc_get i T_UPON
+if ge t 0.0f64
+wet = and wet sc_is_thing ulong t KIND_WATER
+else
+wet = and wet eq get sc_env ENV_GROUND 4
+end
+if or wet and sc_flag i T_AIR or sc_is_thing i KIND_HANGS and sc_is_thing i KIND_SKY sc_is_thing i KIND_AHEAD
+ret 2
+end
+ret 0
+end
+
+fn sc_has_keys i ulong what ulong to bool
+note Does i have key lines with this field? A place with on= counts as a place.
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if ne get ky q f64 i
+continue
+end
+if ne get ky add q what 0.0f64
+ret true
+end
+if and eq what K_AT ne get ky add q K_REL 0.0f64
+ret true
+end
+end
+ret false
+end
+
+note ---- Key lines become places ----
+fn sc_resolve_keys to bool
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+i = ulong get ky q
+sc_resolve_key q i
+if sc_refused
+ret false
+end
+end
+ret true
+end
+
+fn sc_resolve_key q ulong i ulong to void
+note K_POS holds x, y, z of the thing's own middle, then 1, then 1 when it is in the air there.
+line = ulong get ky add q K_LINE
+x = get ky add q K_X
+z = get ky add q add K_X 2
+y = 0.0f64
+air = 0.0f64
+if and eq get ky add q K_AT 0.0f64 eq get ky add q K_REL 0.0f64
+ret
+end
+t = get ky add q K_TO
+if and ne get ky add q K_REL 0.0f64 ge t 0.0f64
+sc_see ulong t sc_get i T_GROUP
+u = sc_seat_x ulong t 0 sc_get i T_GROUP
+v = sc_seat_x ulong t 1 sc_get i T_GROUP
+if eq get ky add q K_AT 0.0f64
+x = 0.0f64
+z = 0.0f64
+end
+if gt get ky add q K_REL 2.0f64
+air = 1.0f64
+y = add get near_box 4 0.35f64
+x = add x u
+z = add z v
+else
+if not sc_try_on i ulong t add x u add z v false
+if not sc_try_on i ulong t x z false
+sc_no_word line no_stand sc_num_of ulong t T_NAME sc_num_of ulong t T_LETTERS no_stand_end
+ret
+end
+end
+if eq get ky add q K_AT 0.0f64
+note Stand where there is room among those who are there at rest.
+if not sc_find_on i ulong t u v
+air = 0.0f64
+end
+end
+x = get spot 0
+y = get spot 1
+z = get spot 2
+end
+else
+if eq get ky add q K_AT 3.0f64
+y = get ky add q add K_X 1
+if gt y add 0.02f64 sc_on_land i x z
+air = 1.0f64
+end
+else
+y = sc_try_height i x z
+if sc_flies i
+air = 1.0f64
+end
+end
+end
+put ky add q K_POS x
+put ky add q add K_POS 1 sub y sc_get i add T_BOX 1
+put ky add q add K_POS 2 z
+put ky add q add K_POS 3 1.0f64
+put ky add q add K_POS 4 air
+end
+
+fn sc_near_key i ulong has ulong f f64 later bool skip ulong to ulong
+note The key at or before frame f that has this field, or the first one after it. skip passes over that many. NO_SLOT for none.
+lost = NO_SLOT
+limit = f
+for n ulong add skip 1 bound 8
+lost = NO_SLOT
+best = -1.0f64
+if later
+best = 1000.0f64
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if or ne get ky q f64 i eq get ky add q has 0.0f64
+continue
+end
+g = get ky add q K_FRAME
+fits = and le g limit gt g best
+if later
+fits = and gt g limit lt g best
+end
+if fits
+lost = q
+best = g
+end
+end
+if eq lost NO_SLOT
+ret lost
+end
+limit = best
+if not later
+limit = sub limit 0.5f64
+end
+end
+ret lost
+end
+
+fn sc_slope a f64 b f64 c f64 ta f64 tb f64 tc f64 to f64
+note The slope at b of a smooth path that never swings past its points.
+u = div sub b a sub tb ta
+v = div sub c b sub tc tb
+if le mul u v 0.0f64
+ret 0.0f64
+end
+ret div mul 2.0f64 mul u v add u v
+end
+
+fn sc_channel_at i ulong has ulong cell ulong given f64 f f64 to f64
+note One number of the key lines at frame f. Before the first key it starts from the value at rest at frame 0.
+a = sc_near_key i has f false 0
+b = sc_near_key i has f true 0
+if eq b NO_SLOT
+if eq a NO_SLOT
+ret given
+end
+ret get ky add a cell
+end
+t0 = 0.0f64
+v0 = given
+if ne a NO_SLOT
+t0 = get ky add a K_FRAME
+v0 = get ky add a cell
+end
+t1 = get ky add b K_FRAME
+v1 = get ky add b cell
+m0 = 0.0f64
+m1 = 0.0f64
+if ne a NO_SLOT
+before = sc_near_key i has f false 1
+if ne before NO_SLOT
+m0 = sc_slope get ky add before cell v0 v1 get ky add before K_FRAME t0 t1
+else
+if gt t0 0.0f64
+m0 = sc_slope given v0 v1 0.0f64 t0 t1
+end
+end
+end
+after = sc_near_key i has f true 1
+if ne after NO_SLOT
+m1 = sc_slope v0 v1 get ky add after cell t0 t1 get ky add after K_FRAME
+end
+ret sc_curve v0 v1 mul m0 sub t1 t0 mul m1 sub t1 t0 div sub f t0 sub t1 t0
+end
+
+fn sc_curve a f64 b f64 m0 f64 m1 f64 u f64 to f64
+v = mul u u
+w = mul v u
+h = fma 2.0f64 w fma -3.0f64 v 1.0f64
+p = fma -2.0f64 v add w u
+ret fma h a fma p m0 fma sub 1.0f64 h b mul sub w v m1
+end
+
+note ---- do= words ----
+fn sc_phase i ulong to f64
+ret mul TAU sc_chance i 9
+end
+
+fn sc_shift i ulong k ulong f f64 to f64
+note How far a do= word moves the thing along x, y or z at frame f.
+how = sc_do i
+u = div f 120.0f64
+reach = sc_get i T_REACH
+if eq how 2
+if ne k 1
+ret 0.0f64
+end
+size = 0.045f64
+if sc_flag i T_AIR
+size = 0.09f64
+end
+ret mul mul size reach fsin fma mul 2.0f64 TAU u sc_phase i
+end
+if eq how 4
+if eq k 1
+ret 0.0f64
+end
+d = mul mul 3.2f64 reach sub u 0.5f64
+a = fdeg2rad sc_get i T_YAW
+if eq k 0
+ret mul d fsin a
+end
+ret mul d fcos a
+end
+if eq how 5
+ret sc_circle i k u reach
+end
+if and eq how 6 eq k 1
+ret mul mul 0.4f64 mul reach fmin 1.0f64 sc_wide i 1 fabs fsin mul mul 2.0f64 TAU u
+end
+if and eq how 7 eq k 1
+ret mul mul 2.6f64 reach mul u u
+end
+if and eq how 8 eq k 0
+ret mul mul 0.4f64 reach fsin fma TAU u sc_phase i
+end
+ret 0.0f64
+end
+
+fn sc_circle i ulong k ulong u f64 reach f64 to f64
+note Round the thing of around=, or round its own place.
+if eq k 1
+ret 0.0f64
+end
+a = mul TAU u
+if and eq sc_num_of i T_REL REL_AROUND ge sc_get i T_TARGET 0.0f64
+t = sc_num_of i T_TARGET
+x = sub sc_get i T_POS sc_get t T_POS
+z = sub sc_get i add T_POS 2 sc_get t add T_POS 2
+if eq k 0
+ret sub fma x fcos a mul z fsin a x
+end
+ret sub fma z fcos a neg mul x fsin a z
+end
+r = mul 1.3f64 reach
+if eq k 0
+ret mul r fsin a
+end
+ret mul r fcos a
+end
+
+fn sc_local i ulong k ulong f f64 to f64
+note The place of i along one axis at frame f, before anything carries it.
+v = sc_channel_at i add K_POS 3 add K_POS k sc_get i add T_POS k f
+ret add v sc_shift i k f
+end
+
+fn sc_heads i ulong to bool
+note Does i look where it goes?
+if or not sc_is_thing i KIND_AHEAD sc_flag i T_FACE
+ret false
+end
+if or sc_flag i T_TURNED sc_has_keys i K_TURNED
+ret false
+end
+ret or sc_has_keys i K_AT eq sc_do i 5
+end
+
+fn sc_go i ulong f f64 k ulong to f64
+note How fast i goes along one axis at frame f.
+a = fmax 0.0f64 sub f 0.5f64
+b = fmin 120.0f64 add f 0.5f64
+ret sub sc_local i k b sc_local i k a
+end
+
+fn sc_heading i ulong f f64 to f64
+note The way it goes, averaged over a few frames so that corners are turned softly.
+x = 0.0f64
+z = 0.0f64
+for n ulong 11
+g = add f fma f64 n 1.2f64 -6.0f64
+if or lt g 0.0f64 gt g 120.0f64
+continue
+end
+u = sc_go i g 0
+v = sc_go i g 2
+s = fsqrt fma u u mul v v
+if gt s 0.0004f64
+w = div sub 1.1f64 mul 0.18f64 fabs sub f64 n 5.0f64 s
+x = fma u w x
+z = fma v w z
+end
+end
+if gt fma x x mul z z 0.000001f64
+ret frad2deg fatan2 x z
+end
+note It stands: look the way it came, or else the way it will go.
+for n ulong 60
+g = f64 mul 2 add n 1
+for side ulong 2
+h = sub f g
+if eq side 1
+h = add f g
+end
+if or lt h 0.0f64 gt h 120.0f64
+continue
+end
+u = sc_go i h 0
+v = sc_go i h 2
+if gt fma u u mul v v 0.00000016f64
+ret frad2deg fatan2 u v
+end
+end
+end
+ret sc_get i T_YAW
+end
+
+fn sc_flying i ulong f f64 to f64
+note 1 while a bird is in the air, 0 while it stands, and in between when it lands or starts.
+air = sc_get i T_AIR
+if not sc_has_keys i K_AT
+ret air
+end
+a = sc_near_key i add K_POS 3 f false 0
+b = sc_near_key i add K_POS 3 f true 0
+t0 = 0.0f64
+if ne a NO_SLOT
+air = get ky add a add K_POS 4
+t0 = get ky add a K_FRAME
+end
+if eq b NO_SLOT
+ret air
+end
+note Does it stay where it is until the next key?
+still = true
+for k ulong 3
+v = sc_get i add T_POS k
+if ne a NO_SLOT
+v = get ky add a add K_POS k
+end
+if gt fabs sub v get ky add b add K_POS k 0.001f64
+still = false
+end
+end
+if still
+ret air
+end
+r = 1.0f64
+if eq air 0.0f64
+r = fmin r div sub f t0 5.0f64
+end
+if eq get ky add b add K_POS 4 0.0f64
+r = fmin r div sub get ky add b K_FRAME f 5.0f64
+end
+ret r
+end
+
+note ---- Where everything is at one frame ----
+fn sc_carry i ulong x f64 y f64 z f64 to void
+note A point near i at rest, taken along by what carries i. The result is in mapped.
+put mapped 0 x
+put mapped 1 y
+put mapped 2 z
+t = sc_moves_with i
+if eq t NO_SLOT
+ret
+end
+if sc_flag i T_PARENT_YES
+g = sc_get t T_GROUP
+if and ge g 0.0f64 lt sc_get i T_GROUP 0.0f64
+sc_back add mul ulong g TH T_REST
+end
+sc_back add mul t TH T_REST
+end
+q = add mul t TH T_NOW
+a = sc_through q 0 get mapped 0 get mapped 1 get mapped 2
+b = sc_through q 1 get mapped 0 get mapped 1 get mapped 2
+c = sc_through q 2 get mapped 0 get mapped 1 get mapped 2
+put mapped 0 a
+put mapped 1 b
+put mapped 2 c
+end
+
+fn sc_back q ulong to void
+note The point in mapped as seen from the pose at th q, whose size is one.
+x = sub get mapped 0 get th add q 9
+y = sub get mapped 1 get th add q 10
+z = sub get mapped 2 get th add q 11
+for k ulong 3
+put mapped k fma get th add q k x fma get th add q add 3 k y mul get th add q add 6 k z
+end
+end
+
+fn sc_now i ulong f f64 to void
+note The pose of i at frame f into T_NOW. What carries it must be done already.
+yaw = sc_channel_at i K_TURNED K_TURN sc_get i T_YAW f
+tilt = sc_channel_at i K_HAS_TILT K_TILT sc_get i T_TILT f
+roll = sc_channel_at i K_HAS_ROLL K_ROLL sc_get i T_ROLL f
+size = sc_channel_at i K_SIZED K_SIZE 1.0f64 f
+how = sc_do i
+if sc_heads i
+yaw = sc_heading i f
+if or sc_is_thing i KIND_SKY and sc_is_thing i KIND_HANGS sc_has_keys i K_AT
+note Climbing lifts the nose.
+u = sc_go i f 0
+v = sc_go i f 2
+s = fsqrt fma u u mul v v
+if gt s 0.0004f64
+tilt = add tilt mul -0.5f64 frad2deg fatan2 sc_go i f 1 s
+end
+end
+end
+u = div f 120.0f64
+if eq how 1
+yaw = fma 360.0f64 u yaw
+end
+if or eq how 3 and eq how 2 eq sc_num_of i T_ROW ROW_BOAT
+roll = fma mul 3.5f64 sc_get i T_REACH fsin fma mul 2.0f64 TAU u sc_phase i roll
+end
+q = add mul i TH T_NOW
+sc_matrix q yaw tilt roll
+for k ulong 3
+put th add add q 9 k sc_local i k f
+end
+put th add q 12 size
+sc_set i T_YAW_NOW yaw
+sc_mark i T_PLAIN and eq tilt 0.0f64 eq roll 0.0f64
+if ne sc_moves_with i NO_SLOT
+sc_ride i q
+end
+end
+
+fn sc_ride i ulong q ulong to void
+note Carry the place and the three directions along.
+p = new f64 3 0.0f64
+m = new f64 9 0.0f64
+x = get th add q 9
+y = get th add q 10
+z = get th add q 11
+sc_carry i x y z
+for k ulong 3
+put p k get mapped k
+end
+size = 1.0f64
+for c ulong 3
+sc_carry i add x get th add q c add y get th add q add 3 c add z get th add q add 6 c
+if eq c 0
+a = sub get mapped 0 get p 0
+b = sub get mapped 1 get p 1
+d = sub get mapped 2 get p 2
+size = fsqrt fma a a fma b b mul d d
+end
+for k ulong 3
+put m add mul 3 k c div sub get mapped k get p k size
+end
+end
+for k ulong 9
+put th add q k get m k
+end
+for k ulong 3
+put th add add q 9 k get p k
+end
+put th add q 12 mul size get th add q 12
+sc_set i T_PLAIN 0.0f64
+if lt fmax fabs get m 3 fmax fabs get m 5 fmax fabs get m 1 fabs get m 7 0.000000001f64
+sc_set i T_PLAIN 1.0f64
+sc_set i T_YAW_NOW frad2deg fatan2 get m 2 get m 0
+end
+end
+
+fn sc_all_now f f64 to void
+note Everything at frame f: first what carries, then what is carried.
+stamp = add f 1.0f64
+for i ulong sc_things bound 4294967296
+sc_set i T_FRAME -1.0f64
+end
+left = sc_things
+while gt left 0 bound 4294967296
+for i ulong sc_things bound 4294967296
+if eq sc_get i T_FRAME stamp
+continue
+end
+t = sc_moves_with i
+if ne t NO_SLOT
+if ne sc_get t T_FRAME stamp
+continue
+end
+end
+sc_now i f
+sc_track i f
+sc_set i T_FRAME stamp
+left = sub left 1
+end
+end
+end
+
+fn sc_track i ulong f f64 to void
+note The way that wheels and legs have gone, and how lively the legs are.
+if eq f 0.0f64
+sc_set i T_DIST 0.0f64
+sc_set i T_WALK 0.0f64
+else
+q = add mul i TH T_NOW
+s = 0.0f64
+for k ulong 3
+s = fma sub get th add add q 9 k sc_get i add T_LAST k get th add q add 2 mul 3 k s
+end
+sc_set i T_DIST add sc_get i T_DIST s
+sc_set i T_WALK flerp sc_get i T_WALK fmin 1.0f64 div fabs s 0.012f64 0.3f64
+end
+for k ulong 3
+sc_set i add T_LAST k get th add add mul i TH add T_NOW 9 k
+end
+end
+
+note ---- Pieces ----
+fn sc_piece_move p ulong i ulong f f64 to void
+note What a piece does by itself at frame f. All of it comes round after 120 frames.
+for k ulong 4
+put own_move k 0.0f64
+end
+for k ulong 3
+put own_move add 4 k 1.0f64
+end
+how = ulong get piece add mul PC p 4
+much = get piece add mul PC p 5
+if or eq how MOVE_NONE eq sc_get i T_DO 0.0f64
+ret
+end
+u = mul TAU div f 120.0f64
+ph = sc_phase i
+if eq how MOVE_WING
+sc_wing much sc_flying i f u
+end
+if eq how MOVE_ROLL
+put own_move 0 frad2deg div sc_get i T_DIST mul fmax 0.01f64 much sc_get i add T_SIZE 1
+end
+if eq how MOVE_SAIL
+put own_move 2 mul -3.0f64 f
+end
+if eq how MOVE_TURN
+put own_move 1 mul 3.0f64 f
+end
+if eq how MOVE_SWAY
+put own_move 2 mul mul 3.5f64 much fsin fma 2.0f64 u ph
+end
+if eq how MOVE_WAG
+put own_move 1 mul mul 13.0f64 much fsin fma 4.0f64 u ph
+end
+if eq how MOVE_FLAME
+put own_move 5 fma mul 0.16f64 much fsin mul 7.0f64 u 1.0f64
+put own_move 5 fma 0.10f64 fsin mul 11.0f64 u get own_move 5
+put own_move 1 mul 14.0f64 fsin mul 3.0f64 u
+end
+if eq how MOVE_WAVE
+put own_move 2 fma 16.0f64 fsin fma 5.0f64 u ph 6.0f64
+end
+if eq how MOVE_STEP
+put own_move 0 mul mul mul 24.0f64 much sc_get i T_WALK fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
+end
+if eq how MOVE_PROP
+put own_move 2 mul 21.0f64 f
+end
+if eq how MOVE_STEAM
+put own_move 5 fma 0.18f64 fsin mul 3.0f64 u 1.0f64
+put own_move 1 mul 25.0f64 fsin mul 2.0f64 u
+put own_move 3 mul 0.012f64 fsin mul 3.0f64 u
+end
+end
+
+fn sc_wing s f64 fly f64 u f64 to void
+note Folded along the body when it stands, beating twice a second when it flies.
+flap = fma 34.0f64 fsin mul 10.0f64 u 9.0f64
+put own_move 0 mul -58.0f64 sub 1.0f64 fly
+put own_move 1 mul s mul 82.0f64 sub 1.0f64 fly
+put own_move 2 mul s fma flap fly mul -4.0f64 sub 1.0f64 fly
+put own_move 4 fma 0.36f64 fly 0.64f64
+end
+
+fn sc_write_piece p ulong i ulong before f64 to void
+note Put the piece where it is now. before is the frame of its last key, or -1.
+slot = ulong get piece mul PC p
+q = add mul i TH T_NOW
+g = get sc_whole 0
+x = get piece add mul PC p 1
+y = add get piece add mul PC p 2 mul get own_move 3 sc_get i add T_SIZE 1
+z = get piece add mul PC p 3
+b = mul 5 slot
+for k ulong 3
+put tx add b k mul g sc_through q k x y z
+end
+put tx add b 1 sub get tx add b 1 1.0f64
+put tx add b 3 mul g get th add q 12
+for k ulong 3
+put axes add b k get own_move add 4 k
+end
+if ge get piece add mul PC p 4 f64 RIG_BODY
+sc_write_rigged slot q i before
+ret
+end
+if sc_flag i T_PLAIN
+sc_angles slot get own_move 0 get own_move 2 add sc_get i T_YAW_NOW get own_move 1 before false
+ret
+end
+note Its own turning first, then that of the whole thing
+mk_lean get own_move 0 get own_move 1 get own_move 2
+m = new f64 9 0.0f64
+for r ulong 3
+for c ulong 3
+v = mul get th add q mul 3 r get pen c
+v = fma get th add q add 1 mul 3 r get pen add 3 c v
+v = fma get th add q add 2 mul 3 r get pen add 6 c v
+put m add mul 3 r c v
+end
+end
+mk_lean 0.0f64 0.0f64 0.0f64
+h = fclamp get m 3 -1.0f64 1.0f64
+az = frad2deg fatan2 h fsqrt sub 1.0f64 mul h h
+sc_angles slot frad2deg fatan2 neg get m 5 get m 4 az frad2deg fatan2 neg get m 6 get m 0 before true
+end
+
+fn sc_write_rigged slot ulong q ulong i ulong before f64 to void
+note A piece of a character: its place and turning come from the rig.
+g = get sc_whole 0
+b = mul 5 slot
+for k ulong 3
+put tx add b k mul g sc_through q k get rig 27 get rig 28 get rig 29
+end
+put tx add b 1 sub get tx add b 1 1.0f64
+m = new f64 9 0.0f64
+for r ulong 3
+for c ulong 3
+v = mul get th add q mul 3 r get rig add 18 c
+v = fma get th add q add 1 mul 3 r get rig add 21 c v
+v = fma get th add q add 2 mul 3 r get rig add 24 c v
+put m add mul 3 r c v
+end
+end
+h = fclamp get m 3 -1.0f64 1.0f64
+az = frad2deg fatan2 h fsqrt sub 1.0f64 mul h h
+sc_angles slot frad2deg fatan2 neg get m 5 get m 4 az frad2deg fatan2 neg get m 6 get m 0 before true
+end
+
+fn sc_feels i ulong to bool
+note Has a key line that changes how it feels?
+ret or or sc_has_keys i K_MOOD sc_has_keys i K_POSE or sc_has_keys i K_TALK sc_has_keys i K_LOOKS
+end
+
+fn sc_angles slot ulong ax f64 az f64 ay f64 before f64 other bool to void
+note Write the three angles near those of the last key, so that nothing spins back between two keys.
+b = mul 5 slot
+if lt before 0.0f64
+put axes add b 3 ax
+put axes add b 4 az
+put tx add b 4 ay
+ret
+end
+p = pose_pos slot ulong before
+x0 = get axis_keys add p 3
+z0 = get axis_keys add p 4
+y0 = get poses add p 4
+u = nearest_angle ax x0
+v = nearest_angle az z0
+w = nearest_angle ay y0
+if other
+u2 = nearest_angle add ax 180.0f64 x0
+v2 = nearest_angle sub 180.0f64 az z0
+w2 = nearest_angle add ay 180.0f64 y0
+if lt sc_apart u2 x0 v2 z0 w2 y0 sc_apart u x0 v z0 w y0
+u = u2
+v = v2
+w = w2
+end
+end
+put axes add b 3 u
+put axes add b 4 v
+put tx add b 4 w
+end
+
+fn sc_apart a f64 b f64 c f64 d f64 e f64 g f64 to f64
+x = sub a b
+y = sub c d
+z = sub e g
+ret fma x x fma y y mul z z
+end
+
+note ---- Which keys a piece gets ----
+fn sc_lively_self i ulong to bool
+if ne sc_do i 0
+ret true
+end
+for j ulong get sc_at 5 bound 4294967296
+if eq get ky mul j KY f64 i
+ret true
+end
+end
+ret false
+end
+
+fn sc_note_lively to void
+sc_feel_load
+note A thing moves when it or anything that carries it moves.
+for i ulong sc_things bound 4294967296
+sc_mark i T_PARENT_YES ge sc_get i T_PARENT 0.0f64
+j = i
+lively = false
+for n ulong sc_things bound 4294967296
+if sc_lively_self j
+lively = true
+break
+end
+j = sc_moves_with j
+if eq j NO_SLOT
+break
+end
+end
+sc_mark i T_LIVELY lively
+sc_mark i T_SPARSE and lively sc_sparse i
+end
+end
+
+fn sc_sparse i ulong to bool
+note Two keys and a straight line between them: the app's own eased movement is exactly that, and easy to edit.
+if or or sc_flag i T_PARENT_YES ne sc_do i 0 ge sc_get i T_GROUP 0.0f64
+ret false
+end
+if or eq sc_num_of i T_ROW GROUP_ROW or sc_has_keys i K_TURNED or sc_has_keys i K_HAS_TILT sc_has_keys i K_HAS_ROLL
+if or gt sc_num_of i T_PIECES 1 ne get piece add mul PC sc_num_of i T_PIECE 4 0.0f64
+ret false
+end
+end
+low = 1000.0f64
+high = 0.0f64
+for j ulong get sc_at 5 bound 4294967296
+if eq get ky mul j KY f64 i
+low = fmin low get ky add mul j KY K_FRAME
+high = fmax high get ky add mul j KY K_FRAME
+end
+end
+if gt low 0.0f64
+note The place at rest is the key at frame 0.
+sc_set i T_FULL 0.0f64
+ret eq low high
+end
+for j ulong get sc_at 5 bound 4294967296
+g = get ky add mul j KY K_FRAME
+if and eq get ky mul j KY f64 i and ne g low ne g high
+ret false
+end
+end
+ret true
+end
+
+fn sc_key_here i ulong f ulong to bool
+note Is this one of the few frames of a thing with two keys?
+if eq f 0
+ret true
+end
+for j ulong get sc_at 5 bound 4294967296
+if and eq get ky mul j KY f64 i eq get ky add mul j KY K_FRAME f64 f
+ret true
+end
+end
+ret false
+end
+
+fn sc_pace p ulong i ulong to ulong
+note How many frames between two keys of this piece. 0 for one that never moves.
+how = ulong get piece add mul PC p 4
+if ge how RIG_BODY
+note A character is never quite still.
+if and eq sc_get i T_DO 0.0f64 and not sc_flag i T_LIVELY not sc_feels i
+ret 0
+end
+ret 2
+end
+if or eq how MOVE_NONE eq sc_get i T_DO 0.0f64
+if not sc_flag i T_LIVELY
+ret 0
+end
+ret 4
+end
+if or eq how MOVE_ROLL eq how MOVE_STEP
+if not sc_flag i T_LIVELY
+ret 0
+end
+ret 2
+end
+if or eq how MOVE_WING eq how MOVE_FLAME
+if and and eq how MOVE_WING not sc_flag i T_LIVELY not sc_flag i T_AIR
+ret 0
+end
+ret 2
+end
+ret 4
+end
+
+fn sc_record f ulong to void
+note Keys for every piece that needs one at this frame.
+for i ulong sc_things bound 4294967296
+if sc_has_face i
+if or eq f 0 eq rem f 2 0
+rig_ready i f64 f
+end
+end
+for n ulong sc_num_of i T_PIECES bound 64
+p = add n sc_num_of i T_PIECE
+pace = sc_pace p i
+simple = and sc_flag i T_SPARSE or eq get piece add mul PC p 4 0.0f64 eq sc_get i T_DO 0.0f64
+take = eq f 0
+if simple
+take = sc_key_here i f
+else
+if ne pace 0
+take = eq rem f pace 0
+end
+end
+if not take
+continue
+end
+rigged = ge get piece add mul PC p 4 f64 RIG_BODY
+if rigged
+rig_piece p i
+else
+sc_piece_move p i f64 f
+end
+before = get piece add mul PC p 7
+if eq f 0
+before = -1.0f64
+end
+sc_write_piece p i before
+if ne pace 0
+slot = ulong get piece mul PC p
+record_pose slot f
+put piece add mul PC p 7 f64 f
+if not simple
+put tween_mode slot 2
+end
+end
+end
+end
+end
+
+fn sc_move_all to bool
+note The whole movement: once to see how much room it takes, once more to write the keys.
+if not sc_resolve_keys
+ret false
+end
+sc_note_lively
+sc_room
+if not sc_grow_for_close
+ret false
+end
+for f ulong 121
+sc_all_now f64 f
+sc_record f
+end
+seek_frame 0
+ret true
+end
+
+fn sc_room to void
+note The box round the subjects over time. Land and sky count for half of their size.
+for k ulong 3
+put sc_whole add 1 k 1000000.0f64
+put sc_whole add 4 k -1000000.0f64
+end
+wide = 0.0f64
+for n ulong 13
+sc_all_now mul 10.0f64 f64 n
+for i ulong sc_things bound 4294967296
+if eq sc_num_of i T_PIECES 0
+continue
+end
+wide = fmax wide sc_room_one i
+end
+end
+g = 1.0f64
+if gt wide 3.3f64
+note The app draws soft shadows up to about four units from the middle, so a larger scene is made smaller as a whole.
+g = div 3.3f64 wide
+end
+put sc_whole 0 fmax 0.02f64 g
+end
+
+fn sc_room_one i ulong to f64
+q = add mul i TH T_NOW
+share = 0.5f64
+scenery = or sc_is_thing i KIND_LAND and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD
+if scenery
+share = 0.3f64
+end
+reach = 0.0f64
+note The middle of its box, then half its size on every side. A turned box is taken as it was at rest.
+size = get th add q 12
+for k ulong 3
+given = sc_get i add T_POS k
+low = sc_get i add T_BOX k
+high = sc_get i add T_BOX add k 3
+mid = fma size mul 0.5f64 add low high get th add add q 9 k
+near_mid = mid
+if and ne k 1 sc_has_keys i K_AT
+note What crosses the picture may come close to its edge.
+near_mid = mul 0.8f64 mid
+end
+half = mul mul share size sub high low
+put sc_whole add 1 k fmin get sc_whole add 1 k sub near_mid half
+put sc_whole add 4 k fmax get sc_whole add 4 k add near_mid half
+if ne k 1
+reach = fmax reach add fabs mid half
+end
+end
+if scenery
+ret 0.0f64
+end
+ret reach
+end

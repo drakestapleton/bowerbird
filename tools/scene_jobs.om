@@ -1,0 +1,108 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The part of the bowerbird command that makes 3D scenes: it hands build, scene and things to bowerbird-scene.
+text c_build "build"
+text c_scene "scene"
+text c_change "change"
+text c_things "things"
+text w_scene "bowerbird-scene"
+text v_writer "BOWERBIRD_WRITER="
+text writer_file "/.config/bowerbird/writer"
+text writer_here "http://127.0.0.1:18091"
+
+fn writer_arg to void
+note The address of the language model: the environment, else the settings file, else this computer.
+  n = ulong 0
+  for j ulong ulong envcnt bound 2097152
+    r = envread j envl 0 len envl
+    if le r 0
+      continue
+    end
+    if starts envl ulong r v_writer
+      n = sub ulong r len v_writer
+      if gt n 1024
+        n = 1024
+      end
+      for i ulong n bound 1024
+        put io i get envl add i len v_writer
+      end
+    end
+  end
+  if eq n 0
+    h = get cnt 0
+    for i ulong h bound 1024
+      put namep i get homep i
+    end
+    for i ulong len writer_file
+      put namep add h i get writer_file i
+    end
+    fd = fopen namep 0 add h len writer_file 0 0
+    if ge fd 0
+      r = read int fd io 0 1024
+      z = fclose int fd
+      while lt long n r bound 1025
+        if le get io n 32
+          break
+        end
+        n = add n 1
+      end
+    end
+  end
+  if eq n 0
+    arg writer_here
+    ret
+  end
+  arg_start n
+  arg_bytes io n
+end
+
+fn pass_args from ulong to bool
+note Hand on what the user typed, as data.
+  for k ulong 4
+    j = add from k
+    if ge j ulong argcnt
+      break
+    end
+    r = argread j io 0 8192
+    if le r 0
+      ret false
+    end
+    arg_start ulong r
+    arg_bytes io ulong r
+  end
+  ret true
+end
+
+fn scene_command n ulong to int
+note Do the job that the first word names. -1 when it is not one of these.
+  build = same_word extra n c_build
+  words_job = same_word extra n c_scene
+  list = same_word extra n c_things
+  if not or or build words_job list
+    ret -1
+  end
+  count = argcnt
+  fits = or or and build eq count 4 and list eq count 2 and words_job or eq count 4 eq count 5
+  if not fits
+    say e_args
+    ret 2
+  end
+  program_at selfp get cnt 4 w_scene
+  if words_job
+    if eq count 5
+      arg c_change
+    else
+      arg c_scene
+    end
+    writer_arg
+  else
+    arg_start n
+    arg_bytes extra n
+  end
+  if not pass_args 2
+    say e_args
+    ret 2
+  end
+  become
+  ret 72
+end

@@ -1,0 +1,1149 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Ready-made things that people build: houses, vehicles, furniture and small objects.
+text w_walls "walls"
+text w_roof "roof"
+text w_door "door"
+text w_windows "windows"
+text w_chimney "chimney"
+text w_stripes "stripes"
+text w_tower "tower"
+text w_gallery "gallery"
+text w_lamp "lamp"
+text w_beam "beam"
+text w_flag "flag"
+text w_sails "sails"
+text w_deck "deck"
+text w_arch "arch"
+text w_posts "posts"
+text w_boards "boards"
+text w_rails "rails"
+text w_post "post"
+text w_logs "logs"
+text w_flames "flames"
+text w_inner_flames "inner flames"
+text w_stones "stones"
+text w_body "body"
+text w_wheels "wheels"
+text w_front_wheels "front wheels"
+text w_lights "lights"
+text w_tail_lights "tail lights"
+text w_hull "hull"
+text w_sail "sail"
+text w_mast "mast"
+text w_fins "fins"
+text w_nose "nose"
+text w_flame "flame"
+text w_wings "wings"
+text w_propeller "propeller"
+text w_balloon "balloon"
+text w_basket "basket"
+text w_ropes "ropes"
+text w_top "top"
+text w_legs "legs"
+text w_seat "seat"
+text w_mattress "mattress"
+text w_blanket "blanket"
+text w_shade "shade"
+text w_base "base"
+text w_cup "cup"
+text w_coffee "coffee"
+text w_saucer "saucer"
+text w_steam "steam"
+text w_cover "cover"
+text w_pages "pages"
+text w_ribbon "ribbon"
+text w_box "box"
+text w_bow "bow"
+text w_cream "cream"
+text w_candles "candles"
+text w_plate "plate"
+text w_ends "ends"
+
+fn sc_window x f64 y f64 z f64 w f64 h f64 to void
+note A pane in the wall that looks forward.
+mk_home x y z
+mk_box w h 0.02f64 0.004f64
+end
+
+fn sc_frame_round x f64 y f64 z f64 w f64 h f64 to void
+note Four bars and a cross round a window.
+mk_home x add y mul h 0.5f64 z
+mk_box add w 0.05f64 0.03f64 0.035f64 0.006f64
+mk_home x sub y mul h 0.5f64 z
+mk_box add w 0.07f64 0.035f64 0.05f64 0.006f64
+for j ulong 3
+mk_home fma f64 j mul w 0.5f64 sub x mul w 0.5f64 y z
+mk_box 0.022f64 h 0.03f64 0.004f64
+end
+mk_home x y z
+mk_box w 0.02f64 0.028f64 0.004f64
+end
+
+fn sc_gable half_w f64 y f64 h f64 d f64 to void
+note The wall under a roof, from front to back.
+mk_home 0.0f64 0.0f64 0.0f64
+mk_spot neg half_w y
+mk_spot half_w y
+mk_spot 0.0f64 add y h
+mk_cut d 0.0f64
+end
+
+fn sc_roof_side s f64 half_w f64 y f64 h f64 d f64 to void
+note One slope of a roof: a board from the eaves to the ridge.
+over = 0.09f64
+sl = div h half_w
+x = add half_w over
+mk_home 0.0f64 0.0f64 0.0f64
+mk_spot 0.0f64 add y h
+mk_spot 0.0f64 add add y h 0.075f64
+mk_spot mul s x sub add add y h 0.075f64 mul sl x
+mk_spot mul s x sub add y h mul sl x
+mk_cut d 0.012f64
+end
+
+fn thing_house to void
+sc_piece w_walls 0xf2e4c6 0.06f64 or MAIN FLAT
+mk_block 0.0f64 0.0f64 0.0f64 1.15f64 0.62f64 0.86f64
+sc_gable 0.57f64 0.61f64 0.46f64 0.85f64
+sc_piece w_roof 0xc0452f 0.12f64 or TRIM FLAT
+sc_roof_side 1.0f64 0.57f64 0.61f64 0.46f64 1.06f64
+sc_roof_side -1.0f64 0.57f64 0.61f64 0.46f64 1.06f64
+mk_home 0.0f64 1.148f64 0.0f64
+mk_box 0.09f64 0.05f64 1.09f64 0.012f64
+sc_piece w_door 0x3f7f8c 0.25f64 FLAT
+mk_block -0.24f64 0.03f64 0.437f64 0.24f64 0.42f64 0.035f64
+mk_block 0.24f64 0.0f64 0.0f64 0.01f64 0.01f64 0.01f64
+sc_piece w_windows 0x8fd0e6 0.8f64 FLAT
+sc_window 0.25f64 0.33f64 0.432f64 0.28f64 0.26f64
+sc_window 0.0f64 0.79f64 0.428f64 0.17f64 0.17f64
+mk_home 0.578f64 0.34f64 0.02f64
+mk_box 0.02f64 0.26f64 0.30f64 0.004f64
+mk_home -0.578f64 0.34f64 0.02f64
+mk_box 0.02f64 0.26f64 0.30f64 0.004f64
+sc_piece w_edges 0xffffff 0.1f64 FLAT
+sc_frame_round 0.25f64 0.33f64 0.445f64 0.28f64 0.26f64
+sc_frame_round 0.0f64 0.79f64 0.440f64 0.17f64 0.17f64
+mk_home -0.24f64 0.47f64 0.442f64
+mk_box 0.32f64 0.04f64 0.045f64 0.008f64
+mk_home -0.385f64 0.24f64 0.44f64
+mk_box 0.035f64 0.46f64 0.035f64 0.006f64
+mk_home -0.095f64 0.24f64 0.44f64
+mk_box 0.035f64 0.46f64 0.035f64 0.006f64
+sc_piece w_stone 0x9b8f86 0.06f64 FLAT
+mk_block 0.0f64 0.0f64 0.0f64 1.20f64 0.06f64 0.91f64
+mk_block -0.24f64 0.0f64 0.53f64 0.36f64 0.045f64 0.16f64
+mk_block 0.33f64 0.72f64 -0.18f64 0.16f64 0.50f64 0.16f64
+mk_block 0.33f64 1.21f64 -0.18f64 0.21f64 0.05f64 0.21f64
+end
+
+fn sc_band low f64 high f64 to void
+note A stripe of the lighthouse. The tower narrows from 0.33 at the foot to 0.21 at a height of 1.75.
+r0 = sub 0.33f64 mul 0.0686f64 low
+r1 = sub 0.33f64 mul 0.0686f64 high
+mk_ring 0.0f64 low
+mk_edge r0 low
+mk_edge r1 high
+mk_ring 0.0f64 high
+mk_spin 32
+end
+
+fn thing_lighthouse to void
+sc_piece w_tower 0xf6f1e6 0.18f64 MAIN
+sc_band 0.10f64 0.43f64
+sc_band 0.76f64 1.09f64
+sc_band 1.42f64 1.75f64
+sc_piece w_stripes 0xcf3b2e 0.25f64 TRIM
+sc_band 0.43f64 0.76f64
+sc_band 1.09f64 1.42f64
+mk_home 0.0f64 0.0f64 0.0f64
+mk_ring 0.0f64 2.16f64
+mk_edge 0.255f64 2.16f64
+mk_edge 0.255f64 2.19f64
+mk_ring 0.17f64 2.29f64
+mk_ring 0.05f64 2.37f64
+mk_ring 0.032f64 2.40f64
+mk_ring 0.045f64 2.44f64
+mk_ring 0.030f64 2.475f64
+mk_ring 0.0f64 2.48f64
+mk_spin 32
+sc_piece w_gallery 0x2f3b46 0.3f64 0
+mk_ring 0.0f64 1.72f64
+mk_edge 0.215f64 1.72f64
+mk_ring 0.30f64 1.78f64
+mk_edge 0.32f64 1.80f64
+mk_edge 0.32f64 1.835f64
+mk_ring 0.0f64 1.835f64
+mk_spin 32
+mk_home 0.0f64 1.95f64 0.0f64
+mk_hoop 0.30f64 0.011f64
+mk_home 0.0f64 1.90f64 0.0f64
+mk_hoop 0.30f64 0.007f64
+for j ulong 12
+a = mul f64 j div TAU 12.0f64
+s = mul 0.30f64 fsin a
+c = mul 0.30f64 fcos a
+mk_rod s 1.835f64 c s 1.95f64 c 0.009f64 0.009f64
+end
+for j ulong 8
+a = mul f64 j div TAU 8.0f64
+s = mul 0.185f64 fsin a
+c = mul 0.185f64 fcos a
+mk_rod s 1.835f64 c s 2.17f64 c 0.011f64 0.011f64
+end
+sc_piece w_lamp 0xffd75a 0.6f64 0
+mk_ring 0.0f64 1.835f64
+mk_edge 0.165f64 1.835f64
+mk_edge 0.165f64 2.16f64
+mk_ring 0.0f64 2.16f64
+mk_spin 24
+sc_piece w_stone 0x8d8780 0.08f64 0
+mk_taper 0.42f64 0.36f64 0.0f64 0.12f64 32
+sc_piece w_door 0x5b3a26 0.15f64 FLAT
+mk_home 0.0f64 0.28f64 0.325f64
+mk_lean -4.0f64 0.0f64 0.0f64
+mk_box 0.17f64 0.32f64 0.05f64 0.012f64
+sc_slit 0.62f64
+sc_slit 0.95f64
+sc_slit 1.28f64
+end
+
+fn sc_slit y f64 to void
+mk_home 0.0f64 y sub 0.328f64 mul 0.0686f64 y
+mk_lean -4.0f64 0.0f64 0.0f64
+mk_box 0.075f64 0.12f64 0.03f64 0.008f64
+end
+
+fn sc_turret x f64 z f64 r f64 h f64 to void
+mk_home x 0.0f64 z
+mk_ring 0.0f64 0.0f64
+mk_edge mul r 1.12f64 0.0f64
+mk_edge mul r 1.12f64 0.08f64
+mk_edge r 0.12f64
+mk_edge r h
+mk_ring mul r 1.16f64 add h 0.05f64
+mk_edge mul r 1.16f64 add h 0.12f64
+mk_ring 0.0f64 add h 0.12f64
+mk_spin 24
+end
+
+fn sc_spire x f64 z f64 r f64 y f64 h f64 to void
+mk_home x 0.0f64 z
+mk_ring 0.0f64 y
+mk_edge r y
+mk_ring mul r 0.5f64 fma h 0.42f64 y
+mk_ring 0.0f64 add y h
+mk_spin 24
+end
+
+fn thing_castle to void
+sc_piece w_walls 0xb3aca0 0.08f64 MAIN
+sc_turret 0.0f64 -0.12f64 0.36f64 1.42f64
+sc_turret -0.60f64 0.20f64 0.21f64 0.90f64
+sc_turret 0.60f64 0.20f64 0.21f64 0.90f64
+sc_piece w_stone 0xa49c90 0.08f64 FLAT
+mk_block 0.0f64 0.0f64 0.20f64 1.12f64 0.62f64 0.26f64
+for j ulong 5
+mk_block fma f64 j 0.19f64 -0.38f64 0.61f64 0.29f64 0.11f64 0.11f64 0.08f64
+mk_block fma f64 j 0.19f64 -0.38f64 0.61f64 0.11f64 0.11f64 0.11f64 0.08f64
+end
+sc_crown_at 0.0f64 -0.12f64 0.365f64 1.60f64 10 0.12f64
+sc_piece w_roof 0x3d6f9e 0.2f64 TRIM
+sc_spire -0.60f64 0.20f64 0.265f64 1.02f64 0.46f64
+sc_spire 0.60f64 0.20f64 0.265f64 1.02f64 0.46f64
+sc_piece w_door 0x5b3a26 0.12f64 FLAT
+mk_home 0.0f64 0.0f64 0.33f64
+mk_spot -0.14f64 0.0f64
+mk_spot 0.14f64 0.0f64
+mk_spot 0.14f64 0.24f64
+mk_spot 0.10f64 0.34f64
+mk_spot 0.0f64 0.39f64
+mk_spot -0.10f64 0.34f64
+mk_spot -0.14f64 0.24f64
+mk_cut 0.05f64 0.01f64
+for j ulong 3
+mk_home fma f64 j 0.6f64 -0.60f64 0.68f64 0.405f64
+if eq j 1
+mk_home 0.0f64 1.14f64 0.235f64
+end
+mk_box 0.06f64 0.17f64 0.03f64 0.008f64
+end
+sc_piece w_post 0x5a4632 0.1f64 0
+mk_rod 0.0f64 1.50f64 -0.12f64 0.0f64 2.10f64 -0.12f64 0.014f64 0.010f64
+sc_piece w_flag 0xd23b32 0.12f64 FLAT
+mk_hinge 0.0f64 1.98f64 -0.12f64 MOVE_WAG 0.6f64
+mk_home 0.0f64 0.0f64 -0.12f64
+mk_spot 0.012f64 2.08f64
+mk_spot 0.012f64 1.88f64
+mk_spot 0.34f64 1.98f64
+mk_cut 0.016f64 0.004f64
+end
+
+note Battlements round a tower.
+fn sc_crown_at x f64 z f64 r f64 y f64 count ulong size f64 to void
+for j ulong count bound 64
+a = div mul TAU f64 j f64 count
+mk_home fma r fsin a x y fma r fcos a z
+mk_lean 0.0f64 frad2deg a 0.0f64
+mk_box size mul size 1.1f64 mul size 0.7f64 0.012f64
+end
+end
+
+fn thing_windmill to void
+sc_piece w_tower 0xf1e6cf 0.08f64 or MAIN FLAT
+mk_ring 0.0f64 0.0f64
+mk_edge 0.46f64 0.0f64
+mk_ring 0.27f64 1.22f64
+mk_edge 0.27f64 1.22f64
+mk_ring 0.0f64 1.22f64
+mk_spin 8
+sc_piece w_cap 0x8c4a30 0.12f64 TRIM
+mk_ring 0.0f64 1.20f64
+mk_edge 0.33f64 1.20f64
+mk_edge 0.33f64 1.25f64
+mk_ring 0.29f64 1.36f64
+mk_ring 0.18f64 1.48f64
+mk_ring 0.05f64 1.54f64
+mk_ring 0.0f64 1.545f64
+mk_spin 24
+sc_piece w_door 0x4c7a8a 0.2f64 FLAT
+mk_home 0.0f64 0.19f64 0.41f64
+mk_lean -8.0f64 0.0f64 0.0f64
+mk_box 0.19f64 0.36f64 0.05f64 0.01f64
+mk_home 0.0f64 0.74f64 0.315f64
+mk_lean -8.0f64 0.0f64 0.0f64
+mk_box 0.13f64 0.16f64 0.03f64 0.008f64
+sc_piece w_gallery 0x8a5c38 0.1f64 0
+mk_home 0.0f64 0.0f64 0.0f64
+mk_disk 0.47f64 0.52f64 0.035f64 24
+mk_home 0.0f64 0.68f64 0.0f64
+mk_hoop 0.45f64 0.011f64
+for j ulong 10
+a = mul f64 j div TAU 10.0f64
+s = mul 0.45f64 fsin a
+c = mul 0.45f64 fcos a
+mk_rod s 0.55f64 c s 0.68f64 c 0.010f64 0.010f64
+end
+sc_piece w_sails 0xfbf4e2 0.06f64 FLAT
+mk_hinge 0.0f64 1.31f64 0.44f64 MOVE_SAIL 1.0f64
+for j ulong 4
+a = f64 mul j 90
+mk_home 0.0f64 1.31f64 0.44f64
+mk_lean 0.0f64 0.0f64 a
+mk_spot 0.035f64 0.16f64
+mk_spot 0.20f64 0.16f64
+mk_spot 0.20f64 0.82f64
+mk_spot 0.035f64 0.82f64
+mk_cut 0.018f64 0.004f64
+end
+sc_piece w_mast 0x6d4a2f 0.1f64 0
+mk_hinge 0.0f64 1.31f64 0.44f64 MOVE_SAIL 1.0f64
+mk_rod 0.0f64 1.31f64 0.26f64 0.0f64 1.31f64 0.47f64 0.035f64 0.04f64
+mk_rod 0.0f64 0.47f64 0.45f64 0.0f64 2.15f64 0.45f64 0.016f64 0.016f64
+mk_rod -0.84f64 1.31f64 0.45f64 0.84f64 1.31f64 0.45f64 0.016f64 0.016f64
+end
+
+fn thing_bridge to void
+note Runs along X. The deck rises a little toward its middle, and two arches carry it.
+sc_piece w_arch 0xb5aa9a 0.07f64 or MAIN FLAT
+for j ulong 60
+x = fma f64 j 0.05f64 -1.475f64
+y = sc_deck x
+d = fmin fabs sub x 0.6f64 fabs add x 0.6f64
+low = 0.0f64
+if lt d 0.45f64
+low = mul 0.40f64 fsqrt fmax 0.0f64 sub 1.0f64 div mul d d 0.2025f64
+end
+mk_home x mul 0.5f64 add low y 0.0f64
+mk_box 0.05f64 sub y low 0.74f64 0.0f64
+end
+sc_piece w_deck 0x8e8578 0.08f64 or TRIM FLAT
+for j ulong 15
+x = fma f64 j 0.2f64 -1.4f64
+mk_home x add sc_deck x 0.015f64 0.0f64
+mk_box 0.205f64 0.03f64 0.62f64 0.004f64
+end
+sc_piece w_edges 0xd2c8b6 0.07f64 FLAT
+for j ulong 15
+x = fma f64 j 0.2f64 -1.4f64
+for k ulong 2
+z = fma f64 k 0.72f64 -0.36f64
+mk_home x add sc_deck x 0.08f64 z
+mk_box 0.196f64 0.16f64 0.09f64 0.012f64
+end
+end
+for j ulong 4
+for k ulong 2
+x = fma f64 rem j 2 2.92f64 -1.46f64
+z = fma f64 k 0.72f64 -0.36f64
+mk_block x 0.0f64 z 0.15f64 add sc_deck x 0.24f64 0.15f64
+end
+end
+end
+
+fn sc_deck x f64 to f64
+ret sub 0.60f64 mul 0.12f64 mul x x
+end
+
+fn thing_fence to void
+sc_piece w_rails 0xb98a58 0.08f64 or TRIM FLAT
+mk_home 0.0f64 0.15f64 -0.02f64
+mk_box 1.60f64 0.05f64 0.025f64 0.006f64
+mk_home 0.0f64 0.32f64 -0.02f64
+mk_box 1.60f64 0.05f64 0.025f64 0.006f64
+sc_piece w_boards 0xf1e7d2 0.08f64 or MAIN FLAT
+for j ulong 9
+x = fma f64 j 0.19f64 -0.76f64
+mk_home x 0.0f64 0.005f64
+mk_spot -0.05f64 0.0f64
+mk_spot 0.05f64 0.0f64
+mk_spot 0.05f64 0.38f64
+mk_spot 0.0f64 0.45f64
+mk_spot -0.05f64 0.38f64
+mk_cut 0.026f64 0.005f64
+end
+end
+
+fn thing_streetlamp to void
+sc_piece w_post 0x2f3a44 0.35f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.10f64 0.0f64
+mk_edge 0.10f64 0.05f64
+mk_ring 0.045f64 0.12f64
+mk_ring 0.030f64 0.22f64
+mk_ring 0.024f64 1.08f64
+mk_ring 0.050f64 1.12f64
+mk_edge 0.072f64 1.15f64
+mk_ring 0.0f64 1.15f64
+mk_spin 20
+mk_ring 0.0f64 1.40f64
+mk_edge 0.135f64 1.40f64
+mk_ring 0.09f64 1.46f64
+mk_ring 0.02f64 1.50f64
+mk_ring 0.018f64 1.54f64
+mk_ring 0.0f64 1.55f64
+mk_spin 20
+mk_home 0.0f64 1.02f64 0.0f64
+mk_hoop 0.034f64 0.010f64
+sc_piece w_lamp 0xffdf7a 0.5f64 TRIM
+mk_ring 0.0f64 1.15f64
+mk_edge 0.062f64 1.15f64
+mk_ring 0.115f64 1.40f64
+mk_ring 0.0f64 1.40f64
+mk_spin 20
+end
+
+fn thing_sign to void
+sc_piece w_post 0x7b4f2d 0.07f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.045f64 0.0f64
+mk_ring 0.038f64 0.80f64
+mk_ring 0.0f64 0.83f64
+mk_spin 12
+sc_piece w_boards 0xd9a55f 0.1f64 or MAIN FLAT
+mk_home 0.05f64 0.62f64 0.05f64
+mk_lean 0.0f64 0.0f64 4.0f64
+mk_spot -0.32f64 -0.10f64
+mk_spot 0.26f64 -0.10f64
+mk_spot 0.40f64 0.0f64
+mk_spot 0.26f64 0.10f64
+mk_spot -0.32f64 0.10f64
+mk_cut 0.05f64 0.012f64
+mk_home -0.06f64 0.36f64 0.05f64
+mk_lean 0.0f64 0.0f64 -3.0f64
+mk_spot 0.27f64 -0.08f64
+mk_spot 0.27f64 0.08f64
+mk_spot -0.20f64 0.08f64
+mk_spot -0.32f64 0.0f64
+mk_spot -0.20f64 -0.08f64
+mk_cut 0.05f64 0.012f64
+sc_piece w_stones 0x928c84 0.08f64 FLAT
+for j ulong 5
+a = mul f64 j 1.257f64
+mk_home mul fsin a 0.085f64 0.025f64 mul fcos a 0.085f64
+mk_lump 0.055f64 0.045f64 0.05f64 0.18f64 19.0f64
+end
+end
+
+fn thing_tent to void
+sc_piece w_walls 0xe8893a 0.08f64 or MAIN FLAT
+sc_tent_cloth 0.0f64 0.80f64 0.0f64
+sc_piece w_stripes 0xfbf0d8 0.06f64 or TRIM FLAT
+sc_tent_cloth 0.012f64 0.13f64 0.265f64
+sc_tent_cloth 0.012f64 0.13f64 -0.265f64
+sc_piece w_door 0x3a2b2a 0.02f64 FLAT
+mk_home 0.0f64 0.0f64 0.385f64
+mk_spot -0.17f64 0.0f64
+mk_spot 0.17f64 0.0f64
+mk_spot 0.0f64 0.45f64
+mk_cut 0.045f64 0.004f64
+sc_piece w_posts 0x7b4f2d 0.08f64 0
+mk_rod 0.0f64 0.0f64 0.43f64 0.0f64 0.67f64 0.43f64 0.013f64 0.013f64
+mk_rod 0.0f64 0.0f64 -0.43f64 0.0f64 0.67f64 -0.43f64 0.013f64 0.013f64
+mk_rod 0.0f64 0.63f64 -0.46f64 0.0f64 0.63f64 0.46f64 0.013f64 0.013f64
+end
+
+fn sc_tent_cloth grow f64 d f64 z f64 to void
+mk_home 0.0f64 0.0f64 z
+mk_spot sub neg 0.48f64 grow 0.0f64
+mk_spot add 0.48f64 grow 0.0f64
+mk_spot 0.0f64 add 0.62f64 mul grow 1.6f64
+mk_cut d 0.0f64
+end
+
+fn sc_fire_tongue x f64 z f64 r f64 h f64 to void
+mk_home x 0.07f64 z
+mk_ring 0.0f64 0.0f64
+mk_ring mul r 0.72f64 0.01f64
+mk_ring r mul h 0.20f64
+mk_ring mul r 0.70f64 mul h 0.48f64
+mk_ring mul r 0.30f64 mul h 0.78f64
+mk_ring 0.0f64 h
+mk_spin 14
+end
+
+fn thing_campfire to void
+sc_piece w_logs 0x6b4327 0.06f64 TRIM
+for j ulong 5
+a = mul f64 j 1.257f64
+s = fsin a
+c = fcos a
+mk_rod mul s 0.27f64 0.045f64 mul c 0.27f64 mul s -0.04f64 0.17f64 mul c -0.04f64 0.042f64 0.036f64
+end
+sc_piece w_flames 0xff7a1c 0.1f64 MAIN
+mk_hinge 0.0f64 0.07f64 0.0f64 MOVE_FLAME 1.0f64
+sc_fire_tongue 0.0f64 0.0f64 0.125f64 0.46f64
+sc_fire_tongue 0.10f64 0.03f64 0.075f64 0.28f64
+sc_fire_tongue -0.09f64 0.05f64 0.08f64 0.32f64
+sc_piece w_inner_flames 0xffd84a 0.1f64 0
+mk_hinge 0.0f64 0.07f64 0.0f64 MOVE_FLAME -1.0f64
+sc_fire_tongue 0.02f64 0.105f64 0.062f64 0.23f64
+sc_fire_tongue -0.07f64 0.12f64 0.038f64 0.14f64
+sc_piece w_stones 0x8d8881 0.08f64 FLAT
+for j ulong 10
+a = mul f64 j 0.6283f64
+mk_home mul fsin a 0.33f64 0.045f64 mul fcos a 0.33f64
+mk_lump 0.085f64 0.065f64 0.07f64 0.18f64 15.0f64
+end
+end
+
+note ---- Vehicles. Their front looks along Z. ----
+fn sc_wheel x f64 z f64 r f64 w f64 to void
+note Tyre, lying on its axle.
+mk_home x r z
+mk_lean 0.0f64 0.0f64 90.0f64
+a = mul w 0.5f64
+mk_ring mul r 0.55f64 neg a
+mk_edge mul r 0.86f64 neg a
+mk_ring r mul a -0.6f64
+mk_ring r mul a 0.6f64
+mk_edge mul r 0.86f64 a
+mk_ring mul r 0.55f64 a
+mk_spin 24
+end
+
+fn sc_hub x f64 z f64 r f64 w f64 to void
+mk_home x r z
+mk_lean 0.0f64 0.0f64 90.0f64
+a = mul w 0.44f64
+mk_ring 0.0f64 neg a
+mk_edge mul r 0.57f64 neg a
+mk_edge mul r 0.57f64 a
+mk_ring mul r 0.2f64 a
+mk_ring mul r 0.16f64 mul a 1.2f64
+mk_ring 0.0f64 mul a 1.2f64
+mk_spin 6
+end
+
+fn thing_car to void
+sc_piece w_body 0xd8402f 0.75f64 MAIN
+mk_home 0.0f64 0.0f64 0.0f64
+mk_slice -0.55f64 0.22f64 0.0f64 0.0f64
+mk_slice -0.55f64 0.22f64 0.17f64 0.05f64
+mk_slice -0.53f64 0.21f64 0.215f64 0.085f64
+mk_slice -0.36f64 0.215f64 0.24f64 0.105f64
+mk_slice 0.10f64 0.215f64 0.245f64 0.105f64
+mk_slice 0.38f64 0.200f64 0.232f64 0.090f64
+mk_slice 0.52f64 0.185f64 0.205f64 0.070f64
+mk_slice 0.555f64 0.180f64 0.16f64 0.045f64
+mk_slice 0.555f64 0.180f64 0.0f64 0.0f64
+mk_soft
+mk_body 32 0.5f64
+mk_slice -0.33f64 0.44f64 0.0f64 0.0f64
+mk_slice -0.33f64 0.44f64 0.15f64 0.018f64
+mk_slice -0.27f64 0.45f64 0.178f64 0.022f64
+mk_slice 0.10f64 0.45f64 0.176f64 0.022f64
+mk_slice 0.17f64 0.435f64 0.15f64 0.018f64
+mk_slice 0.17f64 0.435f64 0.0f64 0.0f64
+mk_soft
+mk_body 32 0.5f64
+sc_piece w_windows 0x9fd3e8 0.9f64 0
+mk_slice -0.43f64 0.33f64 0.0f64 0.0f64
+mk_slice -0.43f64 0.33f64 0.20f64 0.02f64
+mk_slice -0.32f64 0.38f64 0.185f64 0.065f64
+mk_slice 0.12f64 0.38f64 0.182f64 0.065f64
+mk_slice 0.31f64 0.31f64 0.205f64 0.02f64
+mk_slice 0.31f64 0.31f64 0.0f64 0.0f64
+mk_soft
+mk_body 32 0.5f64
+sc_piece w_wheels 0x24272c 0.15f64 0
+mk_hinge 0.0f64 0.115f64 -0.33f64 MOVE_ROLL 0.115f64
+sc_wheel 0.205f64 -0.33f64 0.115f64 0.09f64
+sc_wheel -0.205f64 -0.33f64 0.115f64 0.09f64
+sc_piece w_front_wheels 0x24272c 0.15f64 0
+mk_hinge 0.0f64 0.115f64 0.33f64 MOVE_ROLL 0.115f64
+sc_wheel 0.205f64 0.33f64 0.115f64 0.09f64
+sc_wheel -0.205f64 0.33f64 0.115f64 0.09f64
+sc_piece w_rim 0xd7dbe0 0.9f64 or TRIM FLAT
+mk_hinge 0.0f64 0.115f64 -0.33f64 MOVE_ROLL 0.115f64
+sc_hub 0.21f64 -0.33f64 0.115f64 0.09f64
+sc_hub -0.21f64 -0.33f64 0.115f64 0.09f64
+sc_piece w_middle 0xd7dbe0 0.9f64 or TRIM FLAT
+mk_hinge 0.0f64 0.115f64 0.33f64 MOVE_ROLL 0.115f64
+sc_hub 0.21f64 0.33f64 0.115f64 0.09f64
+sc_hub -0.21f64 0.33f64 0.115f64 0.09f64
+sc_piece w_lights 0xfff0b8 0.6f64 0
+mk_home 0.135f64 0.205f64 0.545f64
+mk_ball 0.042f64 0.036f64 0.022f64
+mk_home -0.135f64 0.205f64 0.545f64
+mk_ball 0.042f64 0.036f64 0.022f64
+mk_home 0.0f64 0.125f64 0.545f64
+mk_box 0.34f64 0.035f64 0.03f64 0.008f64
+mk_home 0.0f64 0.135f64 -0.545f64
+mk_box 0.34f64 0.035f64 0.03f64 0.008f64
+end
+
+fn thing_boat to void
+sc_piece w_hull 0x2f7fa6 0.4f64 MAIN
+mk_slice -0.56f64 0.17f64 0.0f64 0.0f64
+mk_slice -0.56f64 0.17f64 0.15f64 0.10f64
+mk_slice -0.54f64 0.16f64 0.19f64 0.13f64
+mk_slice -0.20f64 0.14f64 0.245f64 0.15f64
+mk_slice 0.18f64 0.14f64 0.225f64 0.15f64
+mk_slice 0.44f64 0.165f64 0.135f64 0.13f64
+mk_slice 0.60f64 0.20f64 0.045f64 0.095f64
+mk_slice 0.645f64 0.215f64 0.0f64 0.0f64
+mk_soft
+mk_body 28 1.0f64
+sc_shave 0.245f64
+sc_piece w_edges 0xf5ead2 0.2f64 0
+sc_gunwale
+sc_piece w_deck 0xc89458 0.12f64 0
+mk_slice -0.54f64 0.226f64 0.0f64 0.0f64
+mk_slice -0.52f64 0.226f64 0.155f64 0.022f64
+mk_slice -0.20f64 0.226f64 0.205f64 0.022f64
+mk_slice 0.18f64 0.226f64 0.185f64 0.022f64
+mk_slice 0.42f64 0.226f64 0.10f64 0.022f64
+mk_slice 0.57f64 0.226f64 0.0f64 0.0f64
+mk_body 16 0.5f64
+sc_piece w_mast 0x80552f 0.12f64 0
+mk_rod 0.0f64 0.20f64 -0.02f64 0.0f64 1.42f64 -0.02f64 0.022f64 0.012f64
+mk_rod 0.0f64 0.40f64 -0.02f64 0.0f64 0.38f64 -0.64f64 0.014f64 0.011f64
+sc_piece w_sail 0xfffaf0 0.05f64 0
+sc_sail_cloth -0.62f64 0.42f64 -0.05f64 1.36f64 0.11f64
+sc_piece w_flag 0xe0523a 0.1f64 or TRIM FLAT
+mk_hinge 0.0f64 1.40f64 -0.02f64 MOVE_WAG 1.0f64
+mk_home 0.0f64 0.0f64 0.0f64
+mk_lean 0.0f64 90.0f64 0.0f64
+mk_spot 0.03f64 1.42f64
+mk_spot 0.03f64 1.32f64
+mk_spot 0.21f64 1.37f64
+mk_cut 0.012f64 0.003f64
+end
+
+fn sc_shave top f64 to void
+note Everything above the deck line comes down to it: an open hull. The floor is level, so a boat can stand on land.
+for j ulong get pen_n 0 bound 65536
+q = add mul 3 j 1
+v = get pen_v q
+if gt v top
+put pen_v q top
+end
+if lt v 0.03f64
+put pen_v q 0.03f64
+end
+end
+end
+
+fn sc_gunwale to void
+note A pale rail along the rim of the hull.
+xs = new f64 7 0.0f64
+zs = new f64 7 0.0f64
+put xs 0 0.165f64
+put xs 1 0.225f64
+put xs 2 0.205f64
+put xs 3 0.118f64
+put xs 4 0.0f64
+put zs 0 -0.55f64
+put zs 1 -0.20f64
+put zs 2 0.18f64
+put zs 3 0.44f64
+put zs 4 0.63f64
+for j ulong 4
+for k ulong 2
+s = 1.0f64
+if eq k 1
+s = -1.0f64
+end
+mk_rod mul s get xs j 0.252f64 get zs j mul s get xs add j 1 0.252f64 get zs add j 1 0.017f64 0.017f64
+end
+end
+mk_rod -0.165f64 0.252f64 -0.55f64 0.165f64 0.252f64 -0.55f64 0.017f64 0.017f64
+end
+
+fn sc_sail_cloth z0 f64 y0 f64 z1 f64 y1 f64 full f64 to void
+note A triangle from a low corner to the mast and up to its top, filled by the wind.
+first = get pen_n 0
+for side ulong 2
+d = 0.006f64
+if eq side 1
+d = -0.006f64
+end
+for j ulong 9
+t = div f64 j 8.0f64
+for k ulong 9
+u = div f64 k 8.0f64
+z = flerp flerp z0 z1 u z1 t
+y = flerp y0 y1 t
+x = mul mul full fsin mul PI u mul 1.4f64 mul fsub_one t fsqrt add t 0.08f64
+a = mk_point add x d y z
+end
+end
+end
+for side ulong 2
+p = add first mul side 81
+for j ulong 8
+for k ulong 8
+a = add p add mul j 9 k
+if eq gt z1 z0 eq side 0
+mk_tri a add a 9 add a 10
+mk_tri a add a 10 add a 1
+else
+mk_tri a add a 10 add a 9
+mk_tri a add a 1 add a 10
+end
+end
+end
+end
+end
+
+fn fsub_one t f64 to f64
+ret sub 1.0f64 t
+end
+
+fn thing_rocket to void
+sc_piece w_body 0xf3f1ea 0.45f64 MAIN
+mk_ring 0.0f64 0.30f64
+mk_edge 0.17f64 0.30f64
+mk_ring 0.215f64 0.42f64
+mk_ring 0.245f64 0.66f64
+mk_ring 0.250f64 0.90f64
+mk_ring 0.225f64 1.15f64
+mk_edge 0.178f64 1.36f64
+mk_ring 0.0f64 1.36f64
+mk_soft
+mk_spin 36
+sc_piece w_nose 0xd8402f 0.5f64 TRIM
+mk_ring 0.0f64 1.355f64
+mk_edge 0.180f64 1.355f64
+mk_ring 0.13f64 1.51f64
+mk_ring 0.065f64 1.65f64
+mk_ring 0.022f64 1.73f64
+mk_ring 0.018f64 1.80f64
+mk_ring 0.0f64 1.82f64
+mk_soft
+mk_spin 36
+mk_home 0.0f64 0.62f64 0.0f64
+mk_hoop 0.241f64 0.012f64
+sc_piece w_fins 0xd8402f 0.45f64 or TRIM FLAT
+for j ulong 4
+mk_home 0.0f64 0.0f64 0.0f64
+mk_lean 0.0f64 f64 add 45 mul j 90 0.0f64
+mk_spot 0.17f64 0.34f64
+mk_spot 0.20f64 0.24f64
+mk_spot 0.33f64 0.02f64
+mk_spot 0.40f64 0.0f64
+mk_spot 0.42f64 0.20f64
+mk_spot 0.36f64 0.44f64
+mk_spot 0.23f64 0.66f64
+mk_cut 0.05f64 0.014f64
+end
+sc_piece w_windows 0x59b7e0 0.9f64 0
+mk_home 0.0f64 1.0f64 0.215f64
+mk_lean 82.0f64 0.0f64 0.0f64
+mk_ball 0.082f64 0.035f64 0.082f64
+sc_piece w_rim 0x55606b 0.8f64 0
+mk_home 0.0f64 1.0f64 0.228f64
+mk_lean 82.0f64 0.0f64 0.0f64
+mk_hoop 0.092f64 0.018f64
+mk_home 0.0f64 0.0f64 0.0f64
+mk_ring 0.0f64 0.20f64
+mk_edge 0.15f64 0.20f64
+mk_ring 0.10f64 0.32f64
+mk_ring 0.0f64 0.32f64
+mk_spin 24
+sc_piece w_flame 0xff9a26 0.1f64 0
+mk_hinge 0.0f64 0.22f64 0.0f64 MOVE_FLAME 1.0f64
+mk_ring 0.0f64 0.02f64
+mk_ring 0.045f64 0.07f64
+mk_ring 0.085f64 0.14f64
+mk_ring 0.105f64 0.20f64
+mk_ring 0.0f64 0.23f64
+mk_spin 18
+end
+
+fn thing_plane to void
+sc_piece w_body 0xf2b632 0.5f64 MAIN
+mk_slice -0.58f64 0.20f64 0.0f64 0.0f64
+mk_slice -0.56f64 0.20f64 0.030f64 0.040f64
+mk_slice -0.25f64 0.18f64 0.085f64 0.095f64
+mk_slice 0.10f64 0.17f64 0.125f64 0.13f64
+mk_slice 0.38f64 0.17f64 0.125f64 0.125f64
+mk_slice 0.47f64 0.17f64 0.095f64 0.095f64
+mk_slice 0.49f64 0.17f64 0.0f64 0.0f64
+mk_soft
+mk_body 24 1.0f64
+sc_piece w_wings 0xf6efe0 0.35f64 or TRIM FLAT
+sc_wing_board 0.16f64 0.13f64 0.72f64 0.16f64 0.03f64
+sc_wing_board -0.50f64 0.21f64 0.26f64 0.09f64 0.02f64
+mk_home 0.0f64 0.0f64 0.0f64
+mk_lean 0.0f64 90.0f64 0.0f64
+mk_spot 0.38f64 0.21f64
+mk_spot 0.57f64 0.20f64
+mk_spot 0.60f64 0.44f64
+mk_spot 0.51f64 0.44f64
+mk_cut 0.022f64 0.006f64
+sc_piece w_windows 0x8fd0e6 0.9f64 0
+mk_home 0.0f64 0.275f64 0.10f64
+mk_ball 0.085f64 0.085f64 0.15f64
+sc_piece w_nose 0xc0392b 0.5f64 0
+mk_hinge 0.0f64 0.17f64 0.52f64 MOVE_PROP 1.0f64
+mk_home 0.0f64 0.17f64 0.49f64
+mk_lean 90.0f64 0.0f64 0.0f64
+mk_dome 0.055f64 0.09f64 0.055f64
+sc_piece w_propeller 0x4a3a30 0.3f64 0
+mk_hinge 0.0f64 0.17f64 0.52f64 MOVE_PROP 1.0f64
+mk_home 0.125f64 0.17f64 0.53f64
+mk_ball 0.125f64 0.028f64 0.010f64
+mk_home -0.125f64 0.17f64 0.53f64
+mk_ball 0.125f64 0.028f64 0.010f64
+sc_piece w_wheels 0x2a2d33 0.2f64 0
+sc_wheel 0.14f64 0.24f64 0.06f64 0.045f64
+sc_wheel -0.14f64 0.24f64 0.06f64 0.045f64
+mk_rod 0.14f64 0.06f64 0.24f64 0.06f64 0.13f64 0.22f64 0.012f64 0.012f64
+mk_rod -0.14f64 0.06f64 0.24f64 -0.06f64 0.13f64 0.22f64 0.012f64 0.012f64
+mk_rod 0.0f64 0.0f64 -0.50f64 0.0f64 0.17f64 -0.48f64 0.012f64 0.012f64
+end
+
+fn sc_wing_board z f64 y f64 span f64 deep f64 thick f64 to void
+note A pair of wings in one board, seen from above.
+mk_home 0.0f64 y z
+mk_lean -90.0f64 0.0f64 0.0f64
+a = mul deep 0.5f64
+mk_spot neg span mul a -0.35f64
+mk_spot mul span -0.92f64 neg mul a 0.75f64
+mk_spot 0.0f64 neg a
+mk_spot mul span 0.92f64 neg mul a 0.75f64
+mk_spot span mul a -0.35f64
+mk_spot mul span 0.94f64 mul a 0.55f64
+mk_spot 0.0f64 a
+mk_spot mul span -0.94f64 mul a 0.55f64
+mk_cut thick mul thick 0.3f64
+end
+
+fn sc_gore first_one ulong to void
+note Every second strip of the balloon's skin, so that two pieces make its stripes.
+for k ulong 12
+if ne rem k 2 first_one
+continue
+end
+start = get pen_n 0
+for j ulong 19
+t = div f64 j 18.0f64
+a = mul PI t
+note A pear: round above, narrow below.
+y = sub 1.10f64 mul 0.52f64 fcos a
+r = mul 0.46f64 mul fsin a sub 1.0f64 mul 0.26f64 mul fsub_one t fsub_one t
+if eq j 0
+r = 0.09f64
+y = 0.60f64
+end
+for i ulong 5
+b = mul div TAU 12.0f64 add f64 k div f64 i 4.0f64
+z = mk_point mul r fsin b y mul r fcos b
+end
+end
+for j ulong 18
+for i ulong 4
+a0 = add start add mul j 5 i
+mk_tri a0 add a0 1 add a0 6
+mk_tri a0 add a0 6 add a0 5
+end
+end
+end
+end
+
+fn thing_balloon to void
+sc_piece w_balloon 0xe2503c 0.3f64 MAIN
+sc_gore 0
+sc_piece w_stripes 0xffe2a0 0.3f64 TRIM
+sc_gore 1
+sc_piece w_ropes 0x5a4a3a 0.05f64 0
+for j ulong 4
+a = fma f64 j HALF_PI 0.785398f64
+s = fsin a
+c = fcos a
+mk_rod mul s 0.125f64 0.22f64 mul c 0.125f64 mul s 0.10f64 0.62f64 mul c 0.10f64 0.007f64 0.007f64
+end
+sc_piece w_basket 0xa9713a 0.06f64 0
+mk_ring 0.0f64 0.0f64
+mk_edge 0.105f64 0.0f64
+mk_ring 0.125f64 0.10f64
+mk_edge 0.135f64 0.20f64
+mk_edge 0.112f64 0.20f64
+mk_edge 0.095f64 0.05f64
+mk_ring 0.0f64 0.05f64
+mk_spin 20
+mk_home 0.0f64 0.205f64 0.0f64
+mk_hoop 0.125f64 0.016f64
+end
+
+note ---- Indoors ----
+fn thing_table to void
+sc_piece w_top 0xb9793f 0.3f64 or MAIN FLAT
+mk_home 0.0f64 0.365f64 0.0f64
+mk_box 0.98f64 0.05f64 0.62f64 0.014f64
+sc_piece w_legs 0x8a5429 0.2f64 or TRIM FLAT
+for j ulong 4
+x = fma f64 rem j 2 0.80f64 -0.40f64
+z = fma f64 div j 2 0.46f64 -0.23f64
+mk_block x 0.0f64 z 0.062f64 0.345f64 0.062f64
+end
+mk_home 0.0f64 0.305f64 0.225f64
+mk_box 0.76f64 0.06f64 0.025f64 0.005f64
+mk_home 0.0f64 0.305f64 -0.225f64
+mk_box 0.76f64 0.06f64 0.025f64 0.005f64
+mk_home 0.395f64 0.305f64 0.0f64
+mk_box 0.025f64 0.06f64 0.42f64 0.005f64
+mk_home -0.395f64 0.305f64 0.0f64
+mk_box 0.025f64 0.06f64 0.42f64 0.005f64
+end
+
+fn thing_chair to void
+sc_piece w_seat 0xd05a3c 0.2f64 or MAIN FLAT
+mk_home 0.0f64 0.225f64 0.01f64
+mk_box 0.34f64 0.045f64 0.34f64 0.014f64
+sc_piece w_legs 0x8a5429 0.2f64 or TRIM FLAT
+for j ulong 4
+x = fma f64 rem j 2 0.27f64 -0.135f64
+mk_block x 0.0f64 fma f64 div j 2 0.28f64 -0.135f64 0.042f64 0.21f64 0.042f64
+end
+for j ulong 2
+mk_block fma f64 j 0.27f64 -0.135f64 0.20f64 -0.15f64 0.042f64 0.36f64 0.036f64
+end
+mk_home 0.0f64 0.505f64 -0.15f64
+mk_box 0.31f64 0.075f64 0.034f64 0.01f64
+mk_home 0.0f64 0.385f64 -0.15f64
+mk_box 0.25f64 0.05f64 0.026f64 0.008f64
+end
+
+fn thing_bed to void
+sc_piece w_deck 0x9a6234 0.2f64 or TRIM FLAT
+mk_home 0.0f64 0.13f64 0.0f64
+mk_box 0.78f64 0.09f64 1.36f64 0.015f64
+mk_block 0.0f64 0.0f64 -0.70f64 0.84f64 0.50f64 0.065f64
+mk_block 0.0f64 0.0f64 0.70f64 0.84f64 0.27f64 0.06f64
+for j ulong 4
+mk_block fma f64 rem j 2 0.70f64 -0.35f64 0.0f64 fma f64 div j 2 1.2f64 -0.6f64 0.07f64 0.10f64 0.07f64
+end
+sc_piece w_mattress 0xfbf6ea 0.05f64 0
+mk_home 0.0f64 0.215f64 0.0f64
+mk_slice -0.655f64 0.0f64 0.0f64 0.0f64
+mk_slice -0.65f64 0.0f64 0.33f64 0.05f64
+mk_slice -0.62f64 0.0f64 0.36f64 0.065f64
+mk_slice 0.62f64 0.0f64 0.36f64 0.065f64
+mk_slice 0.65f64 0.0f64 0.33f64 0.05f64
+mk_slice 0.655f64 0.0f64 0.0f64 0.0f64
+mk_body 24 0.35f64
+mk_home 0.0f64 0.315f64 -0.47f64
+mk_lean 8.0f64 0.0f64 0.0f64
+mk_ball 0.27f64 0.065f64 0.14f64
+sc_piece w_blanket 0x4a7fb5 0.06f64 MAIN
+mk_home 0.0f64 0.225f64 0.17f64
+mk_slice -0.40f64 0.0f64 0.0f64 0.0f64
+mk_slice -0.40f64 0.0f64 0.375f64 0.075f64
+mk_slice -0.36f64 0.0f64 0.385f64 0.085f64
+mk_slice 0.46f64 0.0f64 0.385f64 0.078f64
+mk_slice 0.49f64 0.0f64 0.37f64 0.065f64
+mk_slice 0.49f64 0.0f64 0.0f64 0.0f64
+mk_body 24 0.35f64
+end
+
+fn thing_lamp to void
+sc_piece w_base 0x3f8f8a 0.6f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.105f64 0.0f64
+mk_ring 0.110f64 0.018f64
+mk_ring 0.075f64 0.045f64
+mk_ring 0.030f64 0.065f64
+mk_ring 0.045f64 0.11f64
+mk_ring 0.066f64 0.165f64
+mk_ring 0.045f64 0.22f64
+mk_ring 0.018f64 0.25f64
+mk_ring 0.014f64 0.32f64
+mk_ring 0.0f64 0.32f64
+mk_soft
+mk_spin 28
+sc_piece w_shade 0xffd98a 0.1f64 MAIN
+mk_edge 0.178f64 0.275f64
+mk_edge 0.105f64 0.475f64
+mk_edge 0.098f64 0.475f64
+mk_edge 0.170f64 0.275f64
+mk_ring 0.178f64 0.275f64
+mk_spin 32
+sc_piece w_lamp 0xfff6cf 0.3f64 0
+mk_home 0.0f64 0.345f64 0.0f64
+mk_ball 0.045f64 0.055f64 0.045f64
+sc_piece w_edges 0xc98f3a 0.4f64 0
+mk_home 0.0f64 0.277f64 0.0f64
+mk_hoop 0.176f64 0.007f64
+mk_home 0.0f64 0.475f64 0.0f64
+mk_hoop 0.103f64 0.006f64
+end
+
+fn thing_cup to void
+sc_piece w_cup 0xe9573f 0.6f64 MAIN
+mk_ring 0.0f64 0.022f64
+mk_edge 0.045f64 0.022f64
+mk_ring 0.060f64 0.040f64
+mk_ring 0.076f64 0.085f64
+mk_ring 0.081f64 0.150f64
+mk_ring 0.078f64 0.155f64
+mk_ring 0.074f64 0.150f64
+mk_edge 0.070f64 0.118f64
+mk_ring 0.0f64 0.118f64
+mk_spin 32
+mk_home 0.096f64 0.092f64 0.0f64
+mk_lean 90.0f64 0.0f64 0.0f64
+mk_hoop 0.036f64 0.0095f64
+sc_piece w_coffee 0x4a2a18 0.7f64 0
+mk_ring 0.0f64 0.115f64
+mk_edge 0.0715f64 0.124f64
+mk_ring 0.0f64 0.124f64
+mk_spin 32
+sc_piece w_saucer 0xfbf4e6 0.5f64 TRIM
+mk_ring 0.0f64 0.0f64
+mk_edge 0.055f64 0.0f64
+mk_ring 0.105f64 0.014f64
+mk_ring 0.135f64 0.026f64
+mk_ring 0.133f64 0.031f64
+mk_ring 0.100f64 0.022f64
+mk_ring 0.060f64 0.015f64
+mk_ring 0.0f64 0.015f64
+mk_spin 32
+sc_piece w_steam 0xffffff 0.02f64 0
+mk_hinge 0.0f64 0.15f64 0.0f64 MOVE_STEAM 1.0f64
+for j ulong 2
+x = fma f64 j 0.050f64 -0.025f64
+for k ulong 5
+t = f64 k
+u = fma 0.013f64 fsin fma t 1.4f64 f64 j x
+v = fma 0.013f64 fsin fma add t 1.0f64 1.4f64 f64 j x
+y = fma t 0.030f64 0.155f64
+w = mul 0.0062f64 fsin mul 0.52f64 add t 1.0f64
+mk_rod u y 0.0f64 v add y 0.030f64 0.0f64 add w 0.001f64 add 0.001f64 mul 0.0062f64 fsin fmin 3.14f64 mul 0.52f64 add t 2.0f64
+end
+end
+end
+
+fn thing_book to void
+sc_piece w_cover 0x9b3040 0.3f64 or MAIN FLAT
+mk_home 0.0f64 0.008f64 0.0f64
+mk_box 0.26f64 0.016f64 0.36f64 0.004f64
+mk_home 0.0f64 0.072f64 0.0f64
+mk_box 0.26f64 0.016f64 0.36f64 0.004f64
+mk_home -0.126f64 0.040f64 0.0f64
+mk_box 0.018f64 0.076f64 0.36f64 0.005f64
+sc_piece w_pages 0xf8f0da 0.05f64 FLAT
+mk_home 0.0f64 0.040f64 0.0f64
+mk_box 0.238f64 0.048f64 0.335f64 0.003f64
+sc_piece w_lines 0xe6b84a 0.6f64 or TRIM FLAT
+mk_home 0.012f64 0.081f64 0.0f64
+mk_box 0.17f64 0.004f64 0.012f64 0.001f64
+for j ulong 2
+z = fma f64 j 0.27f64 -0.135f64
+mk_home 0.012f64 0.081f64 z
+mk_box 0.19f64 0.004f64 0.010f64 0.001f64
+end
+mk_home 0.012f64 0.0815f64 -0.065f64
+mk_lean 0.0f64 45.0f64 0.0f64
+mk_box 0.055f64 0.004f64 0.055f64 0.001f64
+sc_piece w_ribbon 0x2f8f9a 0.2f64 FLAT
+mk_home 0.05f64 0.040f64 0.19f64
+mk_box 0.022f64 0.004f64 0.07f64 0.001f64
+end
+
+fn thing_gift to void
+sc_piece w_box 0x3f8fc0 0.3f64 or MAIN FLAT
+mk_block 0.0f64 0.0f64 0.0f64 0.36f64 0.25f64 0.36f64
+mk_home 0.0f64 0.275f64 0.0f64
+mk_box 0.40f64 0.065f64 0.40f64 0.012f64
+sc_piece w_ribbon 0xf2c230 0.45f64 or TRIM FLAT
+mk_block 0.0f64 0.0f64 0.0f64 0.07f64 0.245f64 0.375f64
+mk_block 0.0f64 0.0f64 0.0f64 0.375f64 0.245f64 0.07f64
+mk_home 0.0f64 0.276f64 0.0f64
+mk_box 0.07f64 0.073f64 0.412f64 0.006f64
+mk_home 0.0f64 0.276f64 0.0f64
+mk_box 0.412f64 0.073f64 0.07f64 0.006f64
+sc_piece w_bow 0xf2c230 0.45f64 TRIM
+mk_home 0.082f64 0.355f64 0.0f64
+mk_lean 90.0f64 0.0f64 28.0f64
+mk_hoop 0.052f64 0.017f64
+mk_home -0.082f64 0.355f64 0.0f64
+mk_lean 90.0f64 0.0f64 -28.0f64
+mk_hoop 0.052f64 0.017f64
+mk_home 0.0f64 0.330f64 0.0f64
+mk_ball 0.034f64 0.028f64 0.034f64
+end
+
+fn thing_cake to void
+sc_piece w_cream 0xf7c7d4 0.15f64 MAIN
+mk_disk 0.235f64 0.022f64 0.12f64 36
+mk_disk 0.165f64 0.140f64 0.10f64 36
+sc_piece w_edges 0xffffff 0.12f64 TRIM
+for j ulong 18
+a = mul f64 j div TAU 18.0f64
+mk_home mul fsin a 0.222f64 0.145f64 mul fcos a 0.222f64
+mk_ball 0.030f64 0.026f64 0.030f64
+end
+for j ulong 13
+a = mul f64 j div TAU 13.0f64
+mk_home mul fsin a 0.150f64 0.243f64 mul fcos a 0.150f64
+mk_ball 0.028f64 0.024f64 0.028f64
+end
+sc_piece w_candles 0x4fa3c9 0.3f64 0
+for j ulong 5
+a = fma f64 j 1.257f64 0.3f64
+x = mul fsin a 0.075f64
+z = mul fcos a 0.075f64
+mk_rod x 0.23f64 z x 0.325f64 z 0.011f64 0.011f64
+end
+sc_piece w_flames 0xffb52e 0.2f64 0
+for j ulong 5
+a = fma f64 j 1.257f64 0.3f64
+mk_home mul fsin a 0.075f64 0.338f64 mul fcos a 0.075f64
+mk_ring 0.0f64 0.0f64
+mk_ring 0.013f64 0.013f64
+mk_ring 0.008f64 0.030f64
+mk_ring 0.0f64 0.050f64
+mk_spin 10
+end
+sc_piece w_plate 0xe9eef2 0.6f64 0
+mk_ring 0.0f64 0.0f64
+mk_edge 0.18f64 0.0f64
+mk_ring 0.29f64 0.018f64
+mk_ring 0.30f64 0.026f64
+mk_ring 0.285f64 0.026f64
+mk_ring 0.0f64 0.022f64
+mk_spin 40
+end

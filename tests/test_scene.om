@@ -1,0 +1,824 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Build small scene texts and measure the finished geometry. The numbers come from the project's own corners in the world,
+note not from the part that placed them, so a thing that sinks, floats or stands on the wrong side is caught.
+text t_on "table\ncat on=table\n"
+text t_chain "table\nbook on=table\ncup on=book\n"
+text t_roof "house\nbird on=house\n"
+text t_hill "hill\ntree on=hill\nhouse on=hill\n"
+text t_many "table\napple on=table count=4\n"
+text t_under "table\nball under=table size=0.2\n"
+text t_above "house\nbird above=house high=0.5\n"
+text t_beside "house\ntree beside=house\n"
+text t_left "house\ntree left=house\n"
+text t_right "house\ntree right=house\n"
+text t_behind "house\ntree behind=house\n"
+text t_front "house\ncar front=house\n"
+text t_around "campfire\nrock around=campfire count=6 size=0.5\n"
+text t_boat "ground water\nboat\nperson in=boat\n"
+text t_group "group name=set at=1,-1\ntable in=set\ncup in=set on=table\ntree at=-1,0\n"
+text t_facing "house at=0,0\nperson at=-1.6,0.4 facing=house\n"
+text t_away "house at=0,0\nperson at=-1.6,0.4 facing=away\n"
+text t_keys "ball\nkey ball 0 at=-1,0\nkey ball 120 at=1,0.5\n"
+text t_lands "house\nbird\nkey bird 0 at=2,2,1\nkey bird 80 on=house\nkey bird 120 on=house\n"
+text t_ride "ground water\nboat\ncat on=boat\nkey boat 0 at=-1,0\nkey boat 120 at=1,0\n"
+text t_hop "cat do=hop\n"
+text t_go "car do=forward\n"
+text t_wide "house at=-6,0\ntree at=6,0\n"
+text t_order "cat on=table\ntable\n"
+text t_mixed "time day\nground grass\nhouse\ntree behind=house count=3\ncar do=forward colour=blue\nbird count=2 do=circle\n"
+text t_glad "pip mood=happy\n"
+text t_glum "pip mood=sad\n"
+text t_turns "pip mood=calm look=left\nkey pip 40 mood=sad look=right\nball at=1.5,0\n"
+text t_sits "pip pose=sit\n"
+text t_star "pip facing=viewer look=star\nstar at=1.5,0.5,1.5\n"
+text t_still "pip do=still\n"
+text t_table "table\nrobot on=table\nkey robot 30 mood=excited pose=cheer\nkey robot 80 mood=sleepy pose=sit\n"
+text p_smile "pip: smile"
+text p_frown "pip: frown"
+text p_nose "pip: nose"
+text p_head "pip: head"
+text p_hand "pip: right hand"
+text n_pip "pip"
+text n_robot "robot"
+text ok_feel "PASS scene characters: moods change the mouth and the arms, eyes and head turn to a thing, feet stay on the ground, sitting, and a still one has no keys\n"
+text n_house "house"
+text n_table "table"
+text n_cat "cat"
+text n_book "book"
+text n_cup "cup"
+text n_bird "bird"
+text n_hill "hill"
+text n_tree "tree"
+text n_ball "ball"
+text n_car "car"
+text n_fire "campfire"
+text n_rock "rock"
+text n_boat "boat"
+text n_person "person"
+text n_apple "apple"
+text dash_ "-"
+text ok_places "PASS scene places: on, in, under, above, beside, left, right, behind, front, around, facing, groups and counts, measured from the finished corners\n"
+text ok_moves "PASS scene movement: keys, landing, riding along, hopping, driving, and one size for a scene that is too wide\n"
+text ok_things "PASS scene things: each one stands on the floor, faces outward and has its colours, "
+text ok_things_end " in all\n"
+text ok_round "PASS scene projects: the same text gives the same bytes, and saving, opening and saving again changes nothing\n"
+text bad "FAIL scene test "
+text bad_thing ", thing "
+
+note The box that measure found: low x, y, z, high x, y, z, and the corners in it
+global bounds f64 6
+global found_n ulong 1
+global held f64 12
+global first_bytes uchar *
+const TOUCH f64 0.012
+const FLOOR_AT f64 -1.0
+
+fn is_named slot ulong name view uchar * number ulong to bool
+note Does this object belong to the thing NAME, or NAME-number?
+if or eq get kind slot EMPTY ne get hidden slot 0
+ret false
+end
+at_name = mul slot NAME_BYTES
+n = len name
+for i ulong n
+if ne get object_names add at_name i get name i
+ret false
+end
+end
+if gt number 1
+if or ne get object_names add at_name n 45 ne ulong get object_names add add at_name n 1 add 48 number
+ret false
+end
+n = add n 2
+end
+c = get object_names add at_name n
+ret or eq c 0 eq c 58
+end
+
+fn find_box name view uchar * number ulong to void
+for k ulong 3
+put bounds k 1000000.0f64
+put bounds add 3 k -1000000.0f64
+end
+put found_n 0 0
+for slot ulong slot_count bound 4294967295
+if not is_named slot name number
+continue
+end
+for j ulong get nv slot bound 65536
+v = mul 3 add get first_vertex slot j
+for k ulong 3
+put bounds k fmin get bounds k get world_v add v k
+put bounds add 3 k fmax get bounds add 3 k get world_v add v k
+end
+put found_n 0 add get found_n 0 1
+end
+end
+end
+
+fn keep_box a ulong to void
+for k ulong 6
+put held add a k get bounds k
+end
+end
+
+fn build_it s view uchar * to bool
+n = len s
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 65536
+put src_text i get s i
+end
+put src_n 0 n
+ret sc_build
+end
+
+fn surface_under name view uchar * x f64 z f64 most f64 to f64
+note The highest point of NAME straight below or at height most, over x and z.
+best = -1000000.0f64
+for slot ulong slot_count bound 4294967295
+if not is_named slot name 0
+continue
+end
+for j ulong get nt slot bound 65536
+t = mul 3 add get first_triangle slot j
+a = mul 3 ulong get world_t t
+b = mul 3 ulong get world_t add t 1
+c = mul 3 ulong get world_t add t 2
+ax = get world_v a
+az = get world_v add a 2
+ux = sub get world_v b ax
+uz = sub get world_v add b 2 az
+vx = sub get world_v c ax
+vz = sub get world_v add c 2 az
+d = sub mul ux vz mul uz vx
+if lt fabs d 0.000000001f64
+continue
+end
+px = sub x ax
+pz = sub z az
+s = div sub mul px vz mul pz vx d
+q = div sub mul ux pz mul uz px d
+if or or lt s -0.0001f64 lt q -0.0001f64 gt add s q 1.0001f64
+continue
+end
+ay = get world_v add a 1
+y = fma s sub get world_v add b 1 ay fma q sub get world_v add c 1 ay ay
+if le y most
+best = fmax best y
+end
+end
+end
+ret best
+end
+
+fn feet_gap name view uchar * number ulong below view uchar * to f64
+note The smallest gap between the feet of NAME and the thing below. Near 0 is touching, less than 0 is sunk in.
+find_box name number
+if eq get found_n 0 0
+ret 1000.0f64
+end
+low = get bounds 1
+gap = 1000.0f64
+for slot ulong slot_count bound 4294967295
+if not is_named slot name number
+continue
+end
+for j ulong get nv slot bound 65536
+v = mul 3 add get first_vertex slot j
+y = get world_v add v 1
+if gt y add low 0.02f64
+continue
+end
+s = surface_under below get world_v v get world_v add v 2 add y 0.3f64
+gap = fmin gap sub y s
+end
+end
+ret gap
+end
+
+fn touches gap f64 to bool
+ret lt fabs gap TOUCH
+end
+
+fn on_floor to bool
+ret lt fabs sub get bounds 1 FLOOR_AT TOUCH
+end
+
+fn stands_by s view uchar * who view uchar * axis ulong way ulong to bool
+note The second thing stands clear of the house on this side, near it, on the same floor.
+if not build_it s
+ret false
+end
+find_box n_house 0
+keep_box 0
+if not on_floor
+ret false
+end
+find_box who 0
+if not on_floor
+ret false
+end
+gap = 0.0f64
+if eq way 0
+gap = sub get held axis get bounds add 3 axis
+else
+gap = sub get bounds axis get held add 3 axis
+end
+ret and gt gap 0.0f64 lt gap 0.5f64
+end
+
+fn test_on to int
+if not build_it t_on
+ret 1
+end
+if or not touches feet_gap n_cat 0 n_table measure_floor n_table
+ret 2
+end
+if not build_it t_order
+ret 3
+end
+if not touches feet_gap n_cat 0 n_table
+ret 4
+end
+if not build_it t_chain
+ret 5
+end
+if or not touches feet_gap n_book 0 n_table not touches feet_gap n_cup 0 n_book
+ret 6
+end
+if not build_it t_roof
+ret 7
+end
+if not touches feet_gap n_bird 0 n_house
+ret 8
+end
+if not build_it t_hill
+ret 9
+end
+note Things that are built on a slope go into it a little, but no part of them hangs in the air.
+g = feet_gap n_house 0 n_hill
+if or gt g TOUCH lt g -0.3f64
+ret 10
+end
+g = feet_gap n_tree 0 n_hill
+if or gt g TOUCH lt g -0.2f64
+ret 11
+end
+if not build_it t_many
+ret 12
+end
+for k ulong 4
+if not touches feet_gap n_apple add k 1 n_table
+ret 13
+end
+end
+note Four apples, and no two in the same place
+for k ulong 3
+find_box n_apple add k 1
+keep_box 0
+for m ulong 3
+if le m k
+continue
+end
+find_box n_apple add m 1
+if and lt fabs sub get held 0 get bounds 0 0.1f64 lt fabs sub get held 2 get bounds 2 0.1f64
+ret 14
+end
+end
+end
+ret 0
+end
+
+fn measure_floor name view uchar * to bool
+note Is it wrong: not on the floor?
+find_box name 0
+ret not on_floor
+end
+
+fn test_sides to int
+if not stands_by t_left n_tree 0 0
+ret 21
+end
+if not stands_by t_right n_tree 0 1
+ret 22
+end
+if not stands_by t_behind n_tree 2 0
+ret 23
+end
+if not stands_by t_front n_car 2 1
+ret 24
+end
+if not or stands_by t_beside n_tree 0 0 stands_by t_beside n_tree 0 1
+ret 25
+end
+if not build_it t_under
+ret 26
+end
+find_box n_table 0
+keep_box 0
+find_box n_ball 0
+if or not on_floor ge get bounds 4 get held 4
+ret 27
+end
+for a ulong 2
+k = mul 2 a
+if or lt get bounds k get held k gt get bounds add 3 k get held add 3 k
+ret 28
+end
+end
+if not build_it t_above
+ret 29
+end
+find_box n_house 0
+keep_box 0
+find_box n_bird 0
+gap = sub get bounds 1 get held 4
+if or lt gap 0.35f64 gt gap 0.65f64
+ret 30
+end
+ret 0
+end
+
+fn centre_of k ulong to f64
+ret mul 0.5f64 add get bounds k get bounds add 3 k
+end
+
+fn test_round to int
+if not build_it t_around
+ret 41
+end
+find_box n_fire 0
+keep_box 0
+x = centre_of 0
+z = centre_of 2
+least = 1000.0f64
+most = 0.0f64
+sum_x = 0.0f64
+sum_z = 0.0f64
+for k ulong 6
+find_box n_rock add k 1
+if eq get found_n 0 0
+ret 42
+end
+dx = sub centre_of 0 x
+dz = sub centre_of 2 z
+far = fsqrt fma dx dx mul dz dz
+least = fmin least far
+most = fmax most far
+sum_x = add sum_x div dx far
+sum_z = add sum_z div dz far
+if not on_floor
+ret 43
+end
+end
+note All six at about the same distance, outside the fire, and on every side of it
+if or lt least mul 0.5f64 sub get held 3 get held 0 gt sub most least 0.4f64
+ret 44
+end
+if or gt fabs sum_x 0.7f64 gt fabs sum_z 0.7f64
+ret 45
+end
+if not build_it t_boat
+ret 46
+end
+find_box n_boat 0
+keep_box 0
+find_box n_person 0
+if or or lt centre_of 0 get held 0 gt centre_of 0 get held 3 or lt centre_of 2 get held 2 gt centre_of 2 get held 5
+ret 47
+end
+if or lt get bounds 1 get held 1 gt get bounds 1 middle_of_keep
+ret 48
+end
+if not build_it t_group
+ret 49
+end
+find_box n_table 0
+if gt fmax fabs sub centre_of 0 1.0f64 fabs add centre_of 2 1.0f64 0.15f64
+ret 50
+end
+if not touches feet_gap n_cup 0 n_table
+ret 51
+end
+note A person who looks at the house has the nose on the side of the house.
+if not build_it t_facing
+ret 52
+end
+if lt heading_to n_person 1.6f64 -0.4f64 0.98f64
+ret 53
+end
+if not build_it t_away
+ret 54
+end
+if gt heading_to n_person 0.0f64 1.0f64 -0.9f64
+ret 55
+end
+ret 0
+end
+
+fn middle_of_keep to f64
+ret mul 0.5f64 add get held 1 get held 4
+end
+
+fn heading_to name view uchar * dx f64 dz f64 to f64
+note How well the thing looks in this direction: 1 is straight at it.
+for slot ulong slot_count bound 4294967295
+if is_named slot name 0
+yaw = fdeg2rad get tx add mul 5 slot 4
+far = fsqrt fma dx dx mul dz dz
+ret div fma fsin yaw dx mul fcos yaw dz far
+end
+end
+ret -2.0f64
+end
+
+fn at_frame f ulong to void
+seek_frame f
+rebuild
+end
+
+fn test_moves to int
+if not build_it t_keys
+ret 61
+end
+find_box n_ball 0
+if gt fmax fabs add centre_of 0 1.0f64 fabs centre_of 2 0.02f64
+ret 62
+end
+if not on_floor
+ret 63
+end
+at_frame 120
+find_box n_ball 0
+if gt fmax fabs sub centre_of 0 1.0f64 fabs sub centre_of 2 0.5f64 0.02f64
+ret 64
+end
+if not on_floor
+ret 65
+end
+if not build_it t_lands
+ret 66
+end
+note In the air at first, on the roof later
+if lt feet_gap n_bird 0 n_house 0.5f64
+ret 67
+end
+for k ulong 3
+at_frame add 80 mul 20 k
+if not touches feet_gap n_bird 0 n_house
+ret 68
+end
+end
+if not build_it t_ride
+ret 69
+end
+find_box n_boat 0
+x = centre_of 0
+find_box n_cat 0
+x = sub centre_of 0 x
+gap = feet_gap n_cat 0 n_boat
+note The deck is narrow: a foot may press into the rail by less than 0.05.
+if or gt gap TOUCH lt gap -0.05f64
+ret 70
+end
+bx = 0.0f64
+for k ulong 4
+at_frame mul 30 add k 1
+find_box n_boat 0
+bx = centre_of 0
+find_box n_cat 0
+if gt fabs sub sub centre_of 0 bx x 0.03f64
+ret 71
+end
+g = feet_gap n_cat 0 n_boat
+if or gt g TOUCH lt g -0.05f64
+ret 72
+end
+end
+if lt bx 0.8f64
+ret 73
+end
+if not build_it t_hop
+ret 74
+end
+top = -10.0f64
+low = 10.0f64
+for f ulong 121
+at_frame f
+find_box n_cat 0
+top = fmax top get bounds 1
+low = fmin low get bounds 1
+end
+if or lt low sub FLOOR_AT TOUCH lt top add FLOOR_AT 0.15f64
+ret 75
+end
+if not build_it t_go
+ret 76
+end
+find_box n_car 0
+x = centre_of 0
+at_frame 120
+find_box n_car 0
+if or lt fabs sub centre_of 0 x 1.0f64 not on_floor
+ret 77
+end
+if not build_it t_wide
+ret 78
+end
+note Everything within the light, still on the floor, and in the right order
+find_box n_house 0
+keep_box 0
+if not on_floor
+ret 79
+end
+find_box n_tree 0
+if or not on_floor gt get bounds 3 4.0f64
+ret 80
+end
+if or lt get held 0 -4.0f64 gt get held 3 get bounds 0
+ret 81
+end
+ret 0
+end
+
+fn part_size name view uchar * to f64
+note How wide one piece of a character is.
+find_box name 0
+ret sub get bounds 3 get bounds 0
+end
+
+fn nose_side to f64
+note Where the nose is, seen from the middle of the head: below 0 is left in the picture.
+find_box p_head 0
+x = centre_of 0
+find_box p_nose 0
+ret sub centre_of 0 x
+end
+
+fn test_feelings to int
+if not build_it t_glad
+ret 121
+end
+if lt part_size p_smile 0.06f64
+ret 122
+end
+if gt part_size p_frown 0.02f64
+ret 123
+end
+if not build_it t_glum
+ret 124
+end
+if or gt part_size p_smile 0.02f64 lt part_size p_frown 0.05f64
+ret 125
+end
+if not build_it t_turns
+ret 126
+end
+if gt nose_side -0.05f64
+ret 127
+end
+at_frame 40
+if gt nose_side -0.05f64
+ret 128
+end
+at_frame 60
+if lt nose_side 0.05f64
+ret 129
+end
+if lt part_size p_frown 0.05f64
+ret 130
+end
+note The feet do not leave the ground while the feelings change.
+for f ulong 61
+at_frame mul 2 f
+find_box n_pip 0
+if gt fabs sub get bounds 1 FLOOR_AT 0.02f64
+ret 131
+end
+end
+if not build_it t_star
+ret 132
+end
+if lt nose_side 0.05f64
+ret 133
+end
+if not build_it t_sits
+ret 134
+end
+find_box n_pip 0
+if gt fabs sub get bounds 1 FLOOR_AT 0.03f64
+ret 135
+end
+if not build_it t_table
+ret 136
+end
+for k ulong 7
+at_frame mul 20 k
+g = feet_gap n_robot 0 n_table
+if gt fabs g 0.04f64
+ret 137
+end
+end
+if not build_it t_still
+ret 138
+end
+find_box p_hand 0
+x = get bounds 1
+at_frame 57
+find_box p_hand 0
+if ne x get bounds 1
+ret 139
+end
+ret 0
+end
+
+global failing ulong 1
+
+fn test_things to int
+note Every row of the table by itself.
+for row ulong sc_rows bound 128
+put failing 0 row
+a = sc_column row TC_NAME
+n = sub sc_column_end a a
+r = enlarge src_text add n 1
+if ne r 0
+ret 90
+end
+for i ulong n bound 64
+put src_text i get sc_table add a i
+end
+put src_text n 10
+put src_n 0 add n 1
+if not sc_build
+ret 91
+end
+if ne sc_things 1
+ret 92
+end
+low = 1000.0f64
+inks = ulong 0
+ink = 0.0f64
+for slot ulong slot_count bound 4294967295
+if or eq get kind slot EMPTY not of_thing slot n
+continue
+end
+volume = 0.0f64
+for j ulong get nt slot bound 65536
+t = mul 3 add get first_triangle slot j
+volume = add volume corner_volume mul 3 ulong get world_t t mul 3 ulong get world_t add t 1 mul 3 ulong get world_t add t 2
+end
+if le volume 0.0f64
+ret 93
+end
+for j ulong get nv slot bound 65536
+low = fmin low get world_v add mul 3 add get first_vertex slot j 1
+end
+c = fma get mats mul 7 slot 1000.0f64 fma get mats add mul 7 slot 1 100.0f64 get mats add mul 7 slot 2
+if gt fabs sub c ink 0.001f64
+inks = add inks 1
+end
+ink = c
+end
+if sc_flag 0 T_AIR
+if lt low -0.9f64
+ret 94
+end
+else
+note A boat lies in the water, everything else stands on the floor.
+if and gt fabs sub low FLOOR_AT TOUCH not sc_is_thing 0 KIND_FLOAT
+ret 95
+end
+end
+if and ge row 7 lt inks 2
+ret 96
+end
+end
+if lt sc_rows 25
+ret 97
+end
+ret 0
+end
+
+fn of_thing slot ulong n ulong to bool
+note The object has the name of the thing at hand, which stands in src_text.
+for i ulong n bound 64
+if ne get object_names add mul slot NAME_BYTES i get src_text i
+ret false
+end
+end
+c = get object_names add mul slot NAME_BYTES n
+ret or eq c 0 eq c 58
+end
+
+fn corner_volume a ulong b ulong c ulong to f64
+note Six times the volume between a triangle and a point at the floor below the middle.
+ay = add get world_v add a 1 1.0f64
+by = add get world_v add b 1 1.0f64
+cy = add get world_v add c 1 1.0f64
+x = sub mul by get world_v add c 2 mul get world_v add b 2 cy
+y = sub mul get world_v add b 2 get world_v c mul get world_v b get world_v add c 2
+z = sub mul get world_v b cy mul by get world_v c
+ret fma get world_v a x fma ay y mul get world_v add a 2 z
+end
+
+fn test_bytes to int
+if not build_it t_mixed
+ret 101
+end
+n = pack_scene
+if eq n 0
+ret 102
+end
+r = enlarge first_bytes n
+if ne r 0
+ret 103
+end
+for i ulong n bound 4294967296
+put first_bytes i get project_bytes i
+end
+if not build_it t_mixed
+ret 104
+end
+if ne pack_scene n
+ret 105
+end
+if not same_bytes n
+ret 106
+end
+if ne read_scene n 1 1
+ret 107
+end
+if ne pack_scene n
+ret 108
+end
+if not same_bytes n
+ret 109
+end
+ret 0
+end
+
+fn same_bytes n ulong to bool
+for i ulong n bound 4294967296
+if ne get first_bytes i get project_bytes i
+ret false
+end
+end
+ret true
+end
+
+fn report code int to int
+put sc_at 0 0
+tell bad
+tell_number ulong code
+if and ge code 90 lt code 100
+tell bad_thing
+tell_number get failing 0
+end
+tell_byte 10
+r = write 2 told 0 get sc_at 0
+ret code
+end
+
+fn main to int
+r = test_on
+if eq r 0
+r = test_sides
+end
+if eq r 0
+r = test_round
+end
+if ne r 0
+ret report r
+end
+w = write 1 ok_places 0 len ok_places
+r = test_moves
+if ne r 0
+ret report r
+end
+w = write 1 ok_moves 0 len ok_moves
+r = test_feelings
+if ne r 0
+ret report r
+end
+w = write 1 ok_feel 0 len ok_feel
+r = test_things
+if ne r 0
+ret report r
+end
+put sc_at 0 0
+tell ok_things
+tell_number sc_rows
+tell ok_things_end
+w = write 1 told 0 get sc_at 0
+r = test_bytes
+if ne r 0
+ret report r
+end
+w = write 1 ok_round 0 len ok_round
+ret 0
+end

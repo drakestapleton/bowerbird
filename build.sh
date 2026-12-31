@@ -243,6 +243,42 @@ compile_film() {
   } | "$OMC" $CHIP --out "$2"
 }
 
+# The scene language: things, placing, movement, and the language model that can write it.
+SCENE_UNITS="
+  $DIR/src/scene_shapes.om
+  $DIR/src/scene_things.om
+  $DIR/src/scene_nature.om
+  $DIR/src/scene_built.om
+  $DIR/src/scene_living.om
+  $DIR/src/scene_stars.om
+  $DIR/src/scene_words.om
+  $DIR/src/scene_place.om
+  $DIR/src/scene_feel.om
+  $DIR/src/scene_motion.om
+  $DIR/src/scene_build.om
+  $DIR/src/scene_json.om
+  $DIR/src/scene_model.om
+  $DIR/src/scene_guide.om
+  $DIR/src/scene_match.om
+"
+
+# compile_scene TARGET MAIN OUT: a program over the scene language, with no window and no renderer
+compile_scene() {
+  {
+    printf 'target %s\nom2\n' "$1"
+    # shellcheck disable=SC2086
+    cat $LIB_UNITS
+    studio_units
+    # shellcheck disable=SC2086
+    cat $SCENE_UNITS
+    grep -v '^om2$' "$2"
+  } | "$OMC" $CHIP --out "$3"
+  if [ "$1" = "a64macos" ] && command -v codesign >/dev/null 2>&1; then
+    codesign -s - -f "$3"
+  fi
+  chmod +x "$3"
+}
+
 # compile_model TARGET OUT: opens glTF models as projects and saves projects as .glb.
 compile_model() {
   {
@@ -266,12 +302,13 @@ build_programs() {
   compile_render "$1" "$DIR/tools/still.om" "$2/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
   compile_film "$1" "$2/bowerbird-film"
   compile_model "$1" "$2/bowerbird-model"
+  compile_scene "$1" "$DIR/tools/scene.om" "$2/bowerbird-scene"
 }
 
 # build_linux_app TARGET FOLDER PROGRAMS: a folder that runs from anywhere.
 build_linux_app() {
   mkdir -p "$2/assets" "$2/programs"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-scene; do
     cp "$3/$name" "$2/programs/$name.new"
     mv "$2/programs/$name.new" "$2/programs/$name"
   done
@@ -292,7 +329,7 @@ light_tests() {
   sh "$DIR/tests/light.sh" "$1" "$DIR"
 }
 
-PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model"
+PROGRAMS="bowerbird bowerbird-paint bowerbird-paint-gb10 bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-scene"
 
 case "${1:-}" in
   "" | --app | --render) ;;
@@ -305,6 +342,7 @@ case "${1:-}" in
       compile_sum "$arch" "$OUT_DIR/$arch-sum"
       compile_camera_test "$arch" "$OUT_DIR/$arch-camera"
       compile_render "$arch" "$DIR/tests/test_path.om" "$OUT_DIR/$arch-path"
+      compile_scene "$arch" "$DIR/tests/test_scene.om" "$OUT_DIR/$arch-scene"
       build_programs "$arch" "$OUT_DIR/$arch"
       compile_app "$arch" "$OUT_DIR/$arch/Bowerbird"
     done
@@ -369,6 +407,9 @@ compile_sum "$target" "$OUT_DIR/test_sum"
 sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
 sh "$DIR/tests/camera.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/model.sh" "$OUT_DIR/programs" "$DIR"
+compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
+"$OUT_DIR/test_scene"
+sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"
 
 if [ -n "${BLEND_STARTUP:-}${BLEND_FIXTURES:-}" ]; then
   compile_test "$target" blend "$OUT_DIR/test_blend"
@@ -405,7 +446,7 @@ if [ "${1:-}" = "--app" ]; then
     exit 0
   fi
   mkdir -p "$APP_OUT/Bowerbird.app/Contents/MacOS" "$APP_OUT/Bowerbird.app/Contents/Resources" "$APP_OUT/Bowerbird.app/Contents/Helpers"
-  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model; do
+  for name in bowerbird bowerbird-paint bowerbird-listen bowerbird-speak bowerbird-still bowerbird-film bowerbird-model bowerbird-scene; do
     cp "$OUT_DIR/programs/$name" "$APP_OUT/Bowerbird.app/Contents/Helpers/$name"
   done
   cp "$DIR/assets/"*.rgb "$DIR/assets/"*.gray "$DIR/assets/env_sky.ppm" "$DIR/assets/Rocket.icns" \

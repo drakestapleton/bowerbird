@@ -1,0 +1,806 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Without a language model: take the things, numbers, colours, places and movements that the words name.
+note It writes the same scene text that a model would write, so the same reader checks it.
+global wish uchar 4096
+global wish_n ulong 1
+global made uchar 131072
+note 0 letters in made, 1 things, 2 the bits of the settings seen, 3 the first thing of the list at hand, 4 the last word belongs to the next thing
+note 5 a place word that came before any thing, 6 leave the next thing out, 7 "the" came before the next thing
+note 8 the last word was a thing, 9 letters in missed
+global mt ulong 16
+note Words that nothing was made of
+global missed uchar 1024
+note What waits for the next thing, and then one row for each thing: 0 kind, 1 count, 2 where the colour starts, 3 its letters,
+note 4 movement or NO_SLOT, 5 size, 6 relation, 7 the thing it belongs to, 8 it is in the old text already, 9 take it out
+const MR ulong 10
+global mr ulong 1280
+const MOST_THINGS ulong 127
+text mw_numbers "a|one|two|three|four|five|six|seven|eight|nine|ten|"
+text mw_also "an|single|pair|few|both|several|half|many|dozen|dozens|twelve|"
+text mw_moves "still|spinning|floating|swaying|driving|circling|jumping|launching|drifting|resting|rotating|bobbing|rocking|flying|orbiting|hopping|rising|-|standing|turning|-|dancing|sailing|around|bouncing|lifting|-|sleeping|spins|floats|sways|drives|circles|jumps|launches|drifts|sitting|rotates|-|dances|flies|orbits|hops|rises|-|waiting|-|-|-|running|-|leaps|takeoff|-|-|-|-|-|walking|-|-|-|-|-|-|-|-|swimming|-|-|-|-|-|-|-|-|runs|-|-|-|-|-|-|-|-|walks|-|-|-|-|-|-|-|-|sails|-|-|-|-|-|-|-|-|swims|-|-|-|-|-|-|-|-|racing|-|-|-|-|-|-|-|-|moving|-|-|-|-|-|spin|float|sway|fly|circle|hop|rise|drift|-|rotate|bob|dance|drive|orbit|jump|launch|-|-|-|-|-|walk|-|leap|-|-|-|-|-|-|run|-|-|-|-|-|-|-|-|swim|-|-|-|-|-|-|-|-|sail|-|-|-|-|"
+text mw_relations "-|on|under|above|beside|left|right|behind|front|-|around|in|"
+text mw_other "-|onto|below|over|near|-|-|-|before|-|round|inside|"
+text mw_third "-|atop|beneath|overhead|by|-|-|-|facing|-|surrounding|into|"
+text mw_fourth "-|upon|underneath|-|next|-|-|-|-|-|surrounded|aboard|"
+text mw_dawn "morning|dawn|sunrise|"
+text mw_dusk "sunset|evening|dusk|"
+text mw_night "night|midnight|stars|starry|moonlight|dark|"
+text mw_day "day|daytime|sunny|noon|afternoon|"
+text mw_storm "storm|stormy|rain|rainy|thunder|"
+text mw_cloudy "cloudy|grey|gray|overcast|foggy|"
+text mw_water "sea|ocean|water|waves|harbour|harbor|bay|"
+text mw_sand "desert|sand|sandy|dunes|"
+text mw_snow "snow|snowy|winter|ice|icy|christmas|"
+text mw_grass "meadow|grass|field|garden|park|countryside|"
+text mw_wood "room|floor|indoors|inside|kitchen|bedroom|"
+text mw_ink "ink|print|poster|woodblock|"
+text mw_neon "neon|cyberpunk|"
+text mw_blue "blueprint|"
+text mw_big "big|large|huge|giant|tall|great|"
+text mw_small "small|little|tiny|mini|"
+text mw_many "forest|woods|flock|herd|crowd|orchard|village|city|"
+text l_time_dawn "time dawn\n"
+text l_time_dusk "time sunset\n"
+text l_time_night "time night\n"
+text l_time_day "time day\n"
+text l_sky_storm "sky storm\n"
+text l_sky_cloudy "sky cloudy\n"
+text l_water "ground water\n"
+text l_sand "ground sand\n"
+text l_snow "ground snow\n"
+text l_grass "ground grass\n"
+text l_wood "ground wood\n"
+text l_ink "style ink\n"
+text l_neon "style neon\n"
+text l_blue "style blueprint\n"
+text l_count " count="
+text l_colour " colour="
+text l_do " do="
+text l_big " size=1.6"
+text l_small " size=0.6"
+text l_name " name="
+text l_space " "
+text word_colour "colour"
+text word_color "color"
+text word_size "size"
+text word_do "do"
+text word_count "count"
+text mw_of "of|"
+text mw_it "it|them|him|her|"
+text mw_link "and|is|are|be|sits|stands|sit|stand|parked|lying|lies|with|there|was|perched|lands|landing|land|of|to|its|his|her|their|it|them|top|side|middle|center|centre|at|from|past|through|across|towards|roof|scene|picture|show|make|some|very|while|then|up|down|out|off|for|per|which|who|has|have|put|add|please|want|like|change|turn|it|he|she|they|also|as|so|but|or|all|each|every|other|another|close|far|away|along|between|against|slowly|quickly|small|nice|colour|color|coloured|colored|wooden|old|new|night|"
+text mw_remove "remove|delete|without|no|"
+text mw_the "the|this|that|my|"
+text mw_open "a|an|the|and|"
+text mw_plain "bus|glass|grass|"
+text l_is "="
+text mw_dash "-"
+text l_moon "ground moon\nsky stars\n"
+
+fn note_text s view uchar * p ulong n ulong to void
+m = get mt 0
+if gt add m n len made
+ret
+end
+for i ulong n bound 65536
+put made add m i get s add p i
+end
+put mt 0 add m n
+end
+
+fn note_all s view uchar * to void
+note_text s 0 len s
+end
+
+fn note_number v ulong to void
+d = new uchar 8 48
+n = ulong 0
+unit = ulong 1000
+while gt unit 0 bound 5
+if or ge v unit eq unit 1
+put d n uchar add 48 rem div v unit 10
+n = add n 1
+end
+unit = div unit 10
+end
+note_text view d 0 n
+end
+
+fn wish_has list view uchar * p ulong n ulong to bool
+ret ne sc_pick_from list p n NO_SLOT
+end
+
+fn match_count p ulong n ulong to ulong
+note A number word, or digits. 0 for neither.
+k = sc_pick_from mw_numbers p n
+if ne k NO_SLOT
+ret fmaxu 1 k
+end
+k = sc_pick_from mw_also p n
+if ne k NO_SLOT
+if le k 1
+ret 1
+end
+if or eq k 2 eq k 4
+ret 2
+end
+if eq k 3
+ret 3
+end
+if eq k 7
+ret 8
+end
+if ge k 8
+ret 12
+end
+if eq k 5
+ret 5
+end
+ret 0
+end
+if and le n 3 sc_read_number p n 3
+v = get sc_num 3
+if and ge v 1.0f64 le v 200.0f64
+ret ulong v
+end
+end
+ret 0
+end
+
+fn fmaxu a ulong b ulong to ulong
+if gt a b
+ret a
+end
+ret b
+end
+
+fn match_relation p ulong n ulong to ulong
+for k ulong 4
+r = NO_SLOT
+if eq k 0
+r = sc_pick_from mw_relations p n
+end
+if eq k 1
+r = sc_pick_from mw_other p n
+end
+if eq k 2
+r = sc_pick_from mw_third p n
+end
+if eq k 3
+r = sc_pick_from mw_fourth p n
+end
+if ne r NO_SLOT
+ret r
+end
+end
+ret 0
+end
+
+fn match_setting p ulong n ulong to bool
+note Words for the time, the sky, the ground and the style. Each kind of setting is taken once.
+if wish_has mw_dawn p n
+ret match_line 1 l_time_dawn
+end
+if wish_has mw_dusk p n
+ret match_line 1 l_time_dusk
+end
+if wish_has mw_night p n
+ret match_line 1 l_time_night
+end
+if wish_has mw_day p n
+ret match_line 1 l_time_day
+end
+if wish_has mw_storm p n
+ret match_line 2 l_sky_storm
+end
+if wish_has mw_cloudy p n
+ret match_line 2 l_sky_cloudy
+end
+if wish_has mw_water p n
+ret match_line 4 l_water
+end
+if wish_has mw_sand p n
+ret match_line 4 l_sand
+end
+if wish_has mw_snow p n
+ret match_line 4 l_snow
+end
+if wish_has mw_grass p n
+ret match_line 4 l_grass
+end
+if wish_has mw_wood p n
+ret match_line 4 l_wood
+end
+if wish_has mw_ink p n
+ret match_line 8 l_ink
+end
+if wish_has mw_neon p n
+ret match_line 8 l_neon
+end
+if wish_has mw_blue p n
+ret match_line 8 l_blue
+end
+ret false
+end
+
+fn match_line bit ulong s view uchar * to bool
+if eq and get mt 2 bit 0
+put mt 2 or get mt 2 bit
+note_all s
+end
+ret true
+end
+
+fn mr_at i ulong k ulong to ulong
+ret get mr add mul i MR k
+end
+
+fn mr_set i ulong k ulong v ulong to void
+put mr add mul i MR k v
+end
+
+fn match_forget to void
+note Row 0 is what waits for the next thing.
+for k ulong MR
+mr_set 0 k 0
+end
+mr_set 0 4 NO_SLOT
+put mt 4 0
+put mt 6 0
+put mt 7 0
+end
+
+fn match_fit rel ulong row ulong to ulong
+note Some places suit only some things: nobody is seen in a house, but in a boat.
+if eq rel REL_IN
+if or or eq row ROW_BOAT eq row ROW_BALLOON eq row 15
+ret REL_IN
+end
+if or and ge row 45 le row 49 or eq row 13 eq row 11
+ret REL_ON
+end
+if and ge row 7 le row 10
+ret REL_BESIDE
+end
+ret REL_FRONT
+end
+ret rel
+end
+
+fn match_thing row ulong p ulong n ulong to void
+note A thing was named. It takes what was waiting, and it may be the place for the things before it.
+rel = mr_at 0 6
+if and and eq row 19 or eq rel REL_ON eq get mt 5 REL_ON eq and get mt 2 7 0
+if match_line 7 l_moon
+match_forget
+put mt 5 0
+ret
+end
+end
+if and ne get mt 8 0 gt get mt 1 0
+note Two things in a row are one: a pine tree is a pine, an apple tree is a tree. A cup of coffee is one cup.
+last = get mt 1
+old = mr_at last 0
+if or eq old row eq row 7
+if and eq row 7 not and ge old 8 le old 9
+mr_set last 0 row
+end
+if and eq src_low sub add p n 1 115 lt mr_at last 1 2
+if ne old row
+mr_set last 1 3
+end
+end
+match_forget
+ret
+end
+end
+if ne get mt 7 0
+for j ulong get mt 1 bound 128
+if eq mr_at add j 1 0 row
+note "The pond" that was named before
+match_target rel row add j 1
+match_forget
+ret
+end
+end
+end
+i = add get mt 1 1
+if gt i MOST_THINGS
+ret
+end
+put mt 1 i
+for k ulong MR
+mr_set i k mr_at 0 k
+end
+mr_set i 0 row
+mr_set i 6 0
+mr_set i 8 get mt 7
+mr_set i 9 get mt 6
+count = mr_at i 1
+if and and gt n 3 eq src_low sub add p n 1 115 lt count 2
+if not wish_has mw_plain p n
+count = 3
+end
+end
+many = wish_has mw_many p n
+if many
+count = 9
+end
+mr_set i 1 count
+if and ne get mt 5 0 gt i 1
+note "On the table there is a cup": the place came first.
+mr_set i 6 match_fit get mt 5 mr_at 1 0
+mr_set i 7 1
+end
+if and and ne rel 0 lt get mt 3 i not many
+match_target rel row i
+else
+if and and ne rel 0 gt i 1 eq mr_at i 6 0
+note "A cat on a table next to a lamp": the lamp goes to the table, seen from the other side.
+mr_set i 6 match_mirror rel
+mr_set i 7 sub i 1
+end
+end
+match_forget
+end
+
+fn match_target rel ulong row ulong i ulong to void
+note Thing i is the place for the things of the list before it.
+if eq rel 0
+ret
+end
+first_one = get mt 3
+upto = add get mt 1 1
+for j ulong 128
+q = add first_one j
+if ge q upto
+break
+end
+if and ne q i eq mr_at q 6 0
+mr_set q 6 match_fit rel row
+mr_set q 7 i
+end
+end
+put mt 3 upto
+end
+
+fn match_mirror rel ulong to ulong
+if eq rel REL_LEFT
+ret REL_RIGHT
+end
+if eq rel REL_RIGHT
+ret REL_LEFT
+end
+if eq rel REL_BEHIND
+ret REL_FRONT
+end
+if eq rel REL_FRONT
+ret REL_BEHIND
+end
+if eq rel REL_UNDER
+ret REL_ABOVE
+end
+ret REL_BESIDE
+end
+
+fn match_word p ulong n ulong to void
+note One word of the wish.
+things = get mt 1
+match_one p n
+if ne get mt 1 things
+put mt 8 1
+ret
+end
+if not wish_has mw_of p n
+put mt 8 0
+end
+end
+
+fn match_miss p ulong n ulong to void
+note Remember a word that nothing was made of, so that the user can be told.
+if or lt n 3 wish_has mw_link p n
+ret
+end
+m = get mt 9
+if gt add add m n 2 len missed
+ret
+end
+if gt m 0
+put missed m 44
+put missed add m 1 32
+m = add m 2
+end
+for i ulong n bound 1024
+put missed add m i src_low add p i
+end
+put mt 9 add m n
+end
+
+fn match_one p ulong n ulong to void
+if and and wish_has mw_it p n ne mr_at 0 6 0 gt get mt 1 1
+note "With a forest around it": the last thing belongs to the first one of the scene.
+i = get mt 1
+if eq mr_at i 6 0
+mr_set i 6 match_fit mr_at 0 6 mr_at 1 0
+mr_set i 7 1
+end
+mr_set 0 6 0
+ret
+end
+if wish_has mw_the p n
+put mt 7 1
+put mt 4 1
+ret
+end
+if wish_has mw_remove p n
+put mt 6 1
+ret
+end
+k = match_count p n
+if ne k 0
+mr_set 0 1 k
+put mt 4 1
+ret
+end
+if wish_has mw_big p n
+mr_set 0 5 1
+ret
+end
+if wish_has mw_small p n
+mr_set 0 5 2
+ret
+end
+if ne sc_colour p n NO_SLOT
+if match_paints_last
+mr_set get mt 1 2 p
+mr_set get mt 1 3 n
+ret
+end
+mr_set 0 2 p
+mr_set 0 3 n
+put mt 4 1
+ret
+end
+row = sc_find_row p n
+if and eq row NO_SLOT gt n 4
+if and eq src_low sub add p n 1 115 eq src_low sub add p n 2 101
+row = sc_find_row p sub n 2
+end
+end
+if ne row NO_SLOT
+match_thing row p n
+ret
+end
+match_little p n
+end
+
+fn match_paints_last to bool
+note "Make the car blue": the colour comes after the thing.
+if or eq get mt 1 0 ne get mt 4 0
+ret false
+end
+ret and ne mr_at get mt 1 8 0 eq mr_at get mt 1 3 0
+end
+
+fn match_little p ulong n ulong to void
+note Places, movements and settings.
+rel = match_relation p n
+if and ne rel 0 not wish_has mw_wood p n
+if eq get mt 1 0
+put mt 5 rel
+else
+mr_set 0 6 rel
+end
+ret
+end
+k = sc_pick_from mw_moves p n
+if ne k NO_SLOT
+k = rem k 9
+if and gt get mt 1 0 eq get mt 4 0
+if eq mr_at get mt 1 4 NO_SLOT
+mr_set get mt 1 4 k
+end
+else
+mr_set 0 4 k
+end
+ret
+end
+if match_setting p n
+note In the snow, at night: the place word belonged to this.
+mr_set 0 6 0
+put mt 5 0
+ret
+end
+match_miss p n
+end
+
+fn match_wish to void
+note The wish stands in src_text. Settings go to made at once, things are kept for the end.
+put mt 0 0
+put mt 1 0
+put mt 2 0
+put mt 3 1
+put mt 5 0
+put mt 8 0
+put mt 9 0
+match_forget
+n = get src_n 0
+start = ulong 0
+for i ulong add n 1 bound 4097
+c = uchar 32
+if lt i n
+c = src_low i
+end
+if or or and ge c 97 le c 122 and ge c 48 le c 57 or eq c 35 ge c 128
+continue
+end
+if gt i start
+match_word start sub i start
+end
+if or eq c 46 eq c 59
+note A new sentence starts a new list.
+put mt 3 add get mt 1 1
+put mt 4 0
+end
+start = add i 1
+end
+end
+
+fn match_nth i ulong to ulong
+note Which of its kind thing i is.
+n = ulong 0
+for j ulong i bound 128
+if and eq mr_at add j 1 0 mr_at i 0 eq mr_at add j 1 9 0
+n = add n 1
+end
+end
+ret n
+end
+
+fn note_name i ulong to void
+p = sc_column mr_at i 0 TC_NAME
+note_text sc_table p sub sc_column_end p p
+if gt match_nth i 1
+note_all mw_dash
+note_number match_nth i
+end
+end
+
+fn note_entry list view uchar * k ulong to void
+note Entry k of a|b|
+start = ulong 0
+m = ulong 0
+for i ulong len list bound 4096
+if eq get list i 124
+if eq m k
+note_text list start sub i start
+ret
+end
+m = add m 1
+start = add i 1
+end
+end
+end
+
+fn note_looks i ulong to void
+if gt mr_at i 1 1
+note_all l_count
+note_number mr_at i 1
+end
+if gt mr_at i 3 0
+note_all l_colour
+note_text wish mr_at i 2 mr_at i 3
+end
+if eq mr_at i 5 1
+note_all l_big
+end
+if eq mr_at i 5 2
+note_all l_small
+end
+if ne mr_at i 4 NO_SLOT
+note_all l_do
+note_entry sc_moves mr_at i 4
+end
+end
+
+fn note_things to void
+note One line for each thing that is not in the old text.
+for j ulong get mt 1 bound 128
+i = add j 1
+if or ne mr_at i 8 0 ne mr_at i 9 0
+continue
+end
+p = sc_column mr_at i 0 TC_NAME
+note_text sc_table p sub sc_column_end p p
+if gt match_nth i 1
+note_all l_name
+note_name i
+end
+note_looks i
+rel = mr_at i 6
+if ne rel 0
+if eq mr_at mr_at i 7 9 0
+note_all l_space
+note_entry sc_relations rel
+note_all l_is
+note_name mr_at i 7
+end
+end
+note_all g_nl
+end
+end
+
+fn match_new to bool
+note A new scene from the wish. False when it names nothing that is known.
+match_wish
+for j ulong get mt 1 bound 128
+mr_set add j 1 8 0
+end
+note_things
+some = false
+for j ulong get mt 1 bound 128
+if eq mr_at add j 1 9 0
+some = true
+end
+end
+ret some
+end
+
+global old_text uchar 131072
+global old_n ulong 1
+
+fn old_first p ulong e ulong to ulong
+note Where the first word of a line of the old text ends.
+q = p
+while lt q e bound 131072
+if le get old_text q 32
+break
+end
+q = add q 1
+end
+ret q
+end
+
+fn old_is_kind i ulong p ulong q ulong to bool
+note Is this word of the old text the name of kind number i?
+a = sc_column mr_at i 0 TC_NAME
+n = sub sc_column_end a a
+if ne n sub q p
+ret false
+end
+for j ulong n bound 64
+if ne get old_text add p j get sc_table add a j
+ret false
+end
+end
+ret true
+end
+
+fn old_setting p ulong q ulong to bool
+note A line that a new setting takes the place of.
+for k ulong 4
+if eq and get mt 2 shl ulong 1 k 0
+continue
+end
+same = false
+if eq k 0
+same = old_word p q word_time
+end
+if eq k 1
+same = old_word p q word_sky
+end
+if eq k 2
+same = old_word p q word_ground
+end
+if eq k 3
+same = old_word p q word_style
+end
+if same
+ret true
+end
+end
+ret false
+end
+
+fn old_word p ulong q ulong s view uchar * to bool
+if ne sub q p len s
+ret false
+end
+for i ulong len s
+if ne get old_text add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn old_line p ulong e ulong hit ulong to void
+note An old line without the looks that change now.
+from = p
+for i ulong add sub e p 1 bound 131072
+here = add p i
+ends = eq here e
+if not ends
+ends = le get old_text here 32
+end
+if not ends
+continue
+end
+q = from
+while lt q here bound 131072
+if eq get old_text q 61
+break
+end
+q = add q 1
+end
+gone = and gt mr_at hit 3 0 or old_word from q word_colour old_word from q word_color
+gone = or gone and ne mr_at hit 5 0 old_word from q word_size
+gone = or gone and ne mr_at hit 4 NO_SLOT old_word from q word_do
+gone = or gone and gt mr_at hit 1 1 old_word from q word_count
+if and not gone gt here from
+if gt from p
+note_all l_space
+end
+note_text old_text from sub here from
+end
+from = add here 1
+end
+end
+
+fn match_change to bool
+note Change the old text: new settings, new things, new looks for "the car", and things to take out.
+match_wish
+n = get old_n 0
+some = ne get mt 2 0
+found = ulong 0
+p = ulong 0
+while lt p n bound 131072
+e = p
+while lt e n bound 131072
+if eq get old_text e 10
+break
+end
+e = add e 1
+end
+q = old_first p e
+hit = ulong 0
+if not old_setting p q
+for j ulong get mt 1 bound 128
+i = add j 1
+if and or ne mr_at i 8 0 ne mr_at i 9 0 old_is_kind i p q
+hit = i
+end
+end
+keep = eq hit 0
+if not keep
+keep = eq mr_at hit 9 0
+end
+if keep
+if eq hit 0
+note_text old_text p sub e p
+else
+old_line p e hit
+mr_set hit 8 2
+note_looks hit
+end
+note_all g_nl
+end
+if ne hit 0
+some = true
+end
+end
+p = add e 1
+end
+note What was called "the" but is not there yet is new.
+for j ulong get mt 1 bound 128
+i = add j 1
+if eq mr_at i 8 1
+mr_set i 8 0
+end
+if and eq mr_at i 8 0 eq mr_at i 9 0
+some = true
+end
+end
+note_things
+ret some
+end

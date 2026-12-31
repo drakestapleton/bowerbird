@@ -1,0 +1,319 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The table of ready-made things. The builder, the word matcher, the list for people and the text for the
+note language model all read this one table, so they cannot say different things.
+note Each line: name|other words|kind|height above the ground|turn|where things stand on it, x,z|what it is
+note Kinds: a letter for each. B basic form, G ground form, R rooted in the ground, S in the sky, A alive or driving, so it
+note looks where it goes, F floats on water, W the water itself, M moves by itself, H hangs in the air when it stands on nothing.
+text sc_table "box|cube block crate brick|B|0|0|0,0|a box with bevelled edges\nball|sphere orb marble|B|0|0|0,0|a ball\ncylinder|barrel drum pillar column can|B|0|0|0,0|an upright cylinder\ncone||B|0|0|0,0|a cone\npyramid||B|0|45|0,0|a pyramid with four sides\nring|hoop torus donut doughnut|B|0|0|0,0|a ring that lies flat\nslab|board plank platform stage wall|B|0|0|0,0|a wide flat board\ntree|oak trees woods forest orchard|R|0|0|0,0|a round leafy tree\npine|fir spruce conifer pines|R|0|0|0,0|a pointed pine tree\npalm|palms coconut|R|0|0|0,0|a palm tree\nbush|shrub hedge bushes|R|0|0|0,0|a low round bush with berries\nhill|hillside mound hills|GR|0|0|0,0|a wide green hill\nmountain|peak alps mountains volcano|GR|0|0|0,0|a tall rocky mountain with snow\nisland|isle beach|GR|0|0|0,0|a low sandy island with grass, for the sea\nrock|stone boulder rocks stones cliff|R|0|0|0,0|a grey rock\npond|lake pool river|GW|0|0|0,0|a round pond with a stone rim\nroad|street path highway track|G|0|90|0,0|a straight road with a dashed line, runs left to right\ncloud|clouds|S|3.1|0|0,0|a soft white cloud that drifts\nsun|sunshine|S|3.3|0|0,0|the sun with rays\nmoon||S|3.4|-25|0,0|a pale moon with craters\nstar|stars|S|3.2|0|0,0|a golden five-pointed star that turns\nhouse|home cottage hut cabin building|R|0|-20|0,0|a house with a red roof, door, windows and chimney\nlighthouse|beacon|R|0|0|0,0|a striped lighthouse with a lamp room\ncastle|tower fort fortress palace|R|0|0|0,0|a stone castle tower with a flag\nwindmill|mill|MR|0|10|0,0|a windmill with turning sails\nbridge||G|0|0|0,0|an arched stone bridge, runs left to right\nfence|gate railing|R|0|0|0,0|a wooden fence\nstreetlamp|lamppost streetlight lantern lampposts|R|0|0|0,0|a street lamp with a glowing head\nsign|signpost arrow|R|0|0|0,0|a wooden arrow sign with no writing\ntent|camp|R|0|-25|0,0|a small striped tent\ncampfire|fire bonfire flames|MR|0|0|0,0|a campfire with moving flames\ncar|automobile taxi truck van vehicle|AM|0|60|0,-0.02|a car with four wheels\nboat|ship sailboat yacht vessel|AFM|0|60|0,0.24|a sailing boat\nrocket|spaceship spacecraft shuttle|M|0|0|0,0|a rocket with fins and a flame\nplane|airplane aeroplane aircraft jet|AMSH|2.2|60|0,0|a plane with a turning propeller\nballoon|airship|MSH|1.5|0|0,0|a striped hot air balloon with a basket\nbird|seagull gull crow sparrow dove eagle parrot pigeon birds|AMSH|1.7|60|0,0|a bird that flaps when it flies and folds its wings when it stands\nfish|goldfish shark dolphin whale|AMFH|0.7|75|0,0|a fish that swims\ncat|kitten kitty tiger lion|AM|0|40|0,0|a sitting cat with a moving tail\ndog|puppy hound wolf fox puppies|AM|0|50|0,0|a standing dog that wags its tail\nduck|ducks swan goose duckling|AFM|0|55|0,0|a yellow duck\nhorse|pony donkey cow|AM|0|65|0,0|a standing horse\nperson|man woman boy girl child people human figure kid astronaut sailor farmer king queen baby dancer|AM|0|10|0,0|a person who waves\nrobot|android droid|AMC|0|12|0,0|a friendly robot that feels, looks, points and talks\nsnowman|snowmen||0|5|0,0|a snowman with a hat and a scarf\ntable|desk||0|0|0,0|a wooden table\nchair|seat stool||0|0|0,0.03|a wooden chair\nbed|sofa couch||0|-60|0,0.1|a bed with a pillow and a blanket\nlamp|light desklamp|M|0|0|0,0|a table lamp with a cone shade\ncup|mug coffee tea glass|M|0|35|0,0|a cup of coffee on a saucer, with steam\nbook|books notebook novel|M|0|-20|0,0|a closed book with a ribbon\nflower|flowers daisy rose tulip sunflower|RM|0|0|0,0|a flower that sways\nmushroom|toadstool mushrooms|R|0|0|0,0|a red mushroom with white spots\napple|fruit||0|0|0,0|an apple with a leaf\ngift|present parcel|M|0|20|0,0|a gift box with a ribbon and a bow\ncake|birthday||0|0|0,0|a cake with candles\npip|critter creature sprite buddy monster seedling elf gnome|AMC|0|12|0,0|a small round creature with leaves for ears, the best star of a story: it feels, looks, points and talks\n"
+note Columns of a row
+const TC_NAME ulong 0
+const TC_ALSO ulong 1
+const TC_KIND ulong 2
+const TC_HIGH ulong 3
+const TC_TURN ulong 4
+const TC_SEAT ulong 5
+const TC_SAYS ulong 6
+note How a piece moves by itself
+const MOVE_NONE ulong 0
+const MOVE_WING ulong 1
+const MOVE_ROLL ulong 3
+const MOVE_SAIL ulong 4
+const MOVE_TURN ulong 5
+const MOVE_SWAY ulong 6
+const MOVE_WAG ulong 7
+const MOVE_FLAME ulong 8
+const MOVE_WAVE ulong 9
+const MOVE_STEP ulong 10
+const MOVE_PROP ulong 11
+const MOVE_STEAM ulong 12
+note The parts of a character, which scene_feel.om moves
+const RIG_BODY ulong 20
+const RIG_HEAD ulong 21
+const RIG_EYE ulong 22
+const RIG_LID ulong 23
+const RIG_LOW_LID ulong 24
+const RIG_SMILE ulong 25
+const RIG_FROWN ulong 26
+const RIG_OPEN ulong 27
+const RIG_LEAF ulong 28
+const RIG_ARM ulong 29
+const RIG_LEG ulong 30
+const RIG_BROW ulong 31
+note Pieces: 0 slot, 1 to 3 hinge, 4 how it moves, 5 how much, 6 its thing
+const PC ulong 8
+global piece f64 *
+global piece_n ulong 2
+note Piece at hand: 0 open, 1 slot, 2 colour, 3 flags, 4 its number. Flags: 1 takes colour=, 2 takes trim=, 4 flat faces
+global piece_now ulong 8
+global piece_glow f64 1
+global piece_hinge f64 5
+note The thing being made: 0 colour or NO_SLOT, 1 trim or NO_SLOT, 2 its number, 3 letters in its label, 4 print style, 5 slots ran out
+global making_it ulong 8
+note Its stretch in three directions
+global making_size f64 4
+global making_name uchar 256
+const MAIN ulong 1
+const TRIM ulong 2
+const FLAT ulong 4
+
+fn sc_label_piece i ulong word view uchar * to void
+note NAME: piece. A thing of one piece has just its name.
+n = get making_it 3
+for j ulong n bound 256
+put label_buf j get making_name j
+end
+if ne len word 0
+put label_buf n 58
+put label_buf add n 1 32
+for j ulong len word bound 64
+put label_buf add add n 2 j get word j
+end
+n = add add n 2 len word
+end
+if valid_label n
+set_label i n
+end
+end
+
+fn sc_channel rgb ulong shift ulong to f64
+v = div f64 and shr rgb shift 255 255.0f64
+ret mul v v
+end
+
+fn sc_near rgb ulong to ulong
+note The printed styles know six inks. Take the nearest one by hand of its hue and lightness.
+r = f64 and shr rgb 16 255
+g = f64 and shr rgb 8 255
+b = f64 and rgb 255
+top = fmax r fmax g b
+low = fmin r fmin g b
+if lt sub top low 34.0f64
+note Greys: dark, middle, light.
+if lt top 110.0f64
+ret 3
+end
+if lt top 205.0f64
+ret 4
+end
+ret 5
+end
+if lt top 75.0f64
+ret 3
+end
+if ge r fmax g b
+if gt g mul r 0.62f64
+if gt b mul r 0.62f64
+ret 5
+end
+ret 2
+end
+if lt r 160.0f64
+ret 3
+end
+ret 0
+end
+if ge g fmax r b
+ret 1
+end
+if gt top 215.0f64
+ret 4
+end
+ret 3
+end
+
+fn sc_paint i ulong rgb ulong glow f64 to void
+if and ge get making_it 4 1 le get making_it 4 2
+set_material i sc_near rgb
+ret
+end
+set_surface i sc_channel rgb 16 sc_channel rgb 8 sc_channel rgb 0 fclamp glow 0.0f64 1.0f64
+end
+
+fn sc_close to void
+note Move the finished piece from the pen into its own object.
+if eq get piece_now 0 0
+ret
+end
+put piece_now 0 0
+i = get piece_now 1
+vc = get pen_n 0
+tc = get pen_n 1
+if or eq vc 0 eq tc 0
+ret
+end
+if ne get pen_n 3 0
+put making_it 5 1
+ret
+end
+if eq reserve_mesh i vc tc 0
+put making_it 5 1
+ret
+end
+for j ulong vc bound 4294967296
+for k ulong 3
+s = get making_size k
+put local_v add get vertex_base i add mul 3 j k mul s sub get pen_v add mul 3 j k get piece_hinge k
+end
+end
+for j ulong mul 3 tc bound 6442450944
+put local_t add get triangle_base i j get pen_t j
+end
+put nv i vc
+put nt i tc
+q = mul get piece_now 4 PC
+for k ulong 3
+put piece add add q 1 k mul get making_size k get piece_hinge k
+end
+put piece add q 4 get piece_hinge 3
+put piece add q 5 get piece_hinge 4
+end
+
+fn sc_piece word view uchar * rgb ulong glow f64 flags ulong to void
+sc_close
+mk_reset
+i = free_slot
+number = get piece_n 0
+r = enlarge piece mul PC add number 1
+if or eq i NO_SLOT ne r 0
+put making_it 5 1
+ret
+end
+style_kind = ulong 4
+if ne and flags FLAT 0
+style_kind = 14
+end
+create_object i style_kind 0.0f64 0.0f64 0.0f64 1.0f64 0
+put nv i 0
+put nt i 0
+ink = rgb
+if and ne and flags MAIN 0 ne get making_it 0 NO_SLOT
+ink = get making_it 0
+end
+if and ne and flags TRIM 0 ne get making_it 1 NO_SLOT
+ink = get making_it 1
+end
+shine = glow
+if ge get making_size 3 0.0f64
+shine = get making_size 3
+end
+sc_paint i ink shine
+sc_label_piece i word
+for k ulong 5
+put piece_hinge k 0.0f64
+end
+q = mul number PC
+put piece q f64 i
+put piece add q 6 f64 get making_it 2
+put piece_n 0 add number 1
+put piece_now 0 1
+put piece_now 1 i
+put piece_now 4 number
+end
+
+fn mk_hinge x f64 y f64 z f64 how ulong much f64 to void
+note This piece turns about a place of its own.
+put piece_hinge 0 x
+put piece_hinge 1 y
+put piece_hinge 2 z
+put piece_hinge 3 f64 how
+put piece_hinge 4 much
+end
+
+note ---- Reading the table ----
+fn sc_rows to ulong
+n = ulong 0
+for i ulong len sc_table bound 65536
+if eq get sc_table i 10
+n = add n 1
+end
+end
+ret n
+end
+
+fn sc_column row ulong column ulong to ulong
+note Where a column begins. The bar or the end of the line after it is the end.
+r = ulong 0
+c = ulong 0
+if and eq row 0 eq column 0
+ret 0
+end
+for i ulong len sc_table bound 65536
+v = get sc_table i
+if eq v 10
+r = add r 1
+c = 0
+if and eq r row eq column 0
+ret add i 1
+end
+end
+if eq v 124
+c = add c 1
+if and eq r row eq c column
+ret add i 1
+end
+end
+end
+ret len sc_table
+end
+
+fn sc_column_end p ulong to ulong
+for i ulong sub len sc_table p bound 65536
+v = get sc_table add p i
+if or eq v 10 eq v 124
+ret add p i
+end
+end
+ret len sc_table
+end
+
+fn sc_is row ulong letter ulong to bool
+p = sc_column row TC_KIND
+for i ulong sub sc_column_end p p bound 16
+if eq ulong get sc_table add p i letter
+ret true
+end
+end
+ret false
+end
+
+fn sc_cell row ulong column ulong which ulong to f64
+note A number in a column. which is 1 for the one after the comma.
+p = sc_column row column
+e = sc_column_end p
+v = 0.0f64
+unit = 0.0f64
+minus = false
+k = ulong 0
+for i ulong sub e p bound 32
+c = get sc_table add p i
+if eq c 44
+if eq k which
+break
+end
+k = add k 1
+v = 0.0f64
+unit = 0.0f64
+minus = false
+continue
+end
+if eq c 45
+minus = true
+continue
+end
+if eq c 46
+unit = 1.0f64
+continue
+end
+if gt unit 0.0f64
+unit = mul unit 0.1f64
+v = fma unit f64 sub ulong c 48 v
+else
+v = fma v 10.0f64 f64 sub ulong c 48
+end
+end
+if minus
+ret neg v
+end
+ret v
+end

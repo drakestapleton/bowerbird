@@ -157,6 +157,36 @@ To make something from glass or metal, or to turn it into a lamp, select it in t
 
 With `bowerbird-still` the same words come after the size. A sky picture lights the scene too, and its brightest part casts the shadows.
 
+## Write a 3D scene down
+
+A scene can be written as a short text, one line for each thing. `bowerbird build` turns it into an ordinary project with separate, named objects that you can open and change in the window.
+
+```
+time sunset
+ground grass
+tree size=1.4
+gift front=tree colour=blue trim=yellow
+pip mood=curious look=gift
+key pip 0 at=-2,0.8
+key pip 45 at=-0.8,0.8
+key pip 80 mood=excited pose=cheer look=viewer
+```
+
+```sh
+bowerbird build found.omscene found.txt
+bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
+```
+
+- `bowerbird things` lists everything a scene can have: the things with their sizes, the places, the movements, the times of day and the colours.
+- Places are words: `on=table`, `behind=house`, `beside=tree`, `around=campfire`. Things touch by themselves and do not overlap. `at=X,Z` gives an exact place.
+- `key NAME FRAME` says where a thing is, or how it feels, at that frame. The film has frames 0 to 120, which is four seconds.
+- **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- For a close shot write `camera look=pip zoom=2`. `turn=` and `height=` choose the side to look from.
+- A line that cannot be built is refused with its number and the reason, and no file is made.
+- The scene text is kept beside the project as `NAME.scene.txt`. Changes that you make by hand in the window are not written back to it.
+- A scene that is more than about three units wide is made smaller as a whole, because the soft shadows reach only about four units from the middle.
+- The painted sky stands behind the scene. Keep `turn=` in a shot under about 60 degrees, or its edge comes into view.
+
 ## What makes a film easy to watch
 
 - Upright, 1080x1920, for a phone.

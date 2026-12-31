@@ -1,0 +1,724 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Characters: things with a face. mood= and pose= say how they hold themselves, look= where they look, talk= when they speak.
+note Every frame gets its pose from here, and it goes into ordinary keys of ordinary objects.
+text sc_moods "calm|happy|excited|sad|surprised|scared|angry|sleepy|shy|curious|proud|"
+text sc_poses "auto|wave|cheer|open|reach|think|hips|sit|"
+text sc_looks "viewer|left|right|up|down|ahead|"
+text sc_yes "no|yes|"
+text k_mood "mood"
+text k_pose "pose"
+text k_talk "talk"
+text no_face "\" works only for characters with a face that can change: "
+note One row for each mood. Body: 0 lean forward, 1 height in hundredths. Head: 2 nod, 3 tilt. Arms: 4 lifted, 5 forward.
+note Eyes: 6 upper lid and 7 lower lid in hundredths, 8 lids slant. Brows: 9 up in thousandths, 10 slant. 11 leaves or ears up.
+note Mouth in hundredths: 12 smile, 13 frown, 14 open. 15 bounce, 16 bounces in four seconds, 17 tremble.
+text mood_table "0 100 0 0 14 0 20 5 0 0 0 8 100 0 0 10 2 0\n-3 103 -5 5 46 12 10 42 0 14 -5 30 135 0 0 26 6 0\n-6 105 -9 0 112 14 0 34 0 26 -6 44 0 0 125 48 8 0\n11 94 19 -5 5 8 42 8 -18 8 -34 -62 0 110 0 8 2 0\n-7 106 -7 0 62 24 0 0 0 40 0 48 0 0 95 3 2 0\n-9 90 5 0 6 98 0 0 -12 30 -26 -36 0 95 0 4 2 100\n8 101 8 0 30 -22 34 22 17 -16 24 -14 0 105 0 6 2 14\n6 96 16 8 4 0 80 8 0 -4 -4 -34 60 0 0 16 1 0\n4 96 13 10 -12 74 34 22 -6 10 -11 -14 85 0 0 8 2 0\n11 102 1 15 20 18 0 0 0 30 -4 42 0 0 45 6 2 0\n-8 106 -10 0 40 -26 40 22 0 8 2 28 125 0 0 8 2 0\n"
+const FEELS ulong 18
+global mood_cells f64 256
+note How the character at hand feels at this frame, in the order of the table
+global feel f64 32
+note Arms: 0 left lifted, 1 left forward, 2 right lifted, 3 right forward. 4 sits, 5 head turns, 6 head nods, 7 eyes turn, 8 eyes nod, 9 the height that sitting takes away
+global gesture f64 16
+note Three turnings: body, head, and the piece at hand. Then its place, the hip, the neck.
+global rig f64 40
+const KIND_FACE ulong 67
+
+note What a piece does by itself: turning about X, Y and Z in degrees, a lift, and its stretch in three directions
+global own_move f64 7
+
+note ---- Reading ----
+fn sc_take_feel i ulong to bool
+note mood=, pose=, look= and talk= on the line of a thing.
+if word_is k_mood
+sc_set i T_MOOD add 1.0f64 sc_feel_word sc_moods
+ret true
+end
+if word_is k_pose
+sc_set i T_POSE add 1.0f64 sc_feel_word sc_poses
+ret true
+end
+if word_is k_talk
+sc_set i T_TALK add 1.0f64 sc_feel_word sc_yes
+ret true
+end
+if word_is k_look
+if eq get word_at 4 0
+sc_no_key no_pair
+end
+sc_set i T_LOOKS 1.0f64
+sc_set i T_LOOK_AT f64 get word_at 2
+sc_set i T_LOOK_N f64 get word_at 3
+ret true
+end
+ret false
+end
+
+fn sc_feel_word list view uchar * to f64
+if eq get word_at 4 0
+sc_no_key no_pair
+ret 0.0f64
+end
+k = sc_choice list get word_at 2 get word_at 3
+if sc_refused
+ret 0.0f64
+end
+ret f64 k
+end
+
+fn sc_key_feel q ulong to bool
+note The same words on a key line.
+if word_is k_mood
+put ky add q K_MOOD add 1.0f64 sc_feel_word sc_moods
+ret true
+end
+if word_is k_pose
+put ky add q K_POSE add 1.0f64 sc_feel_word sc_poses
+ret true
+end
+if word_is k_talk
+put ky add q K_TALK add 1.0f64 sc_feel_word sc_yes
+ret true
+end
+if word_is k_look
+if eq get word_at 4 0
+sc_no_key no_pair
+end
+put ky add q K_LOOKS 1.0f64
+put ky add q K_LOOK_AT f64 get word_at 2
+put ky add q K_LOOK_N f64 get word_at 3
+ret true
+end
+ret false
+end
+
+fn sc_has_face i ulong to bool
+if eq sc_num_of i T_ROW GROUP_ROW
+ret false
+end
+ret sc_is sc_num_of i T_ROW KIND_FACE
+end
+
+fn sc_no_face line ulong word view uchar * to void
+if not sc_begin_no line
+ret
+end
+tell say_quote
+tell word
+tell no_face
+first_one = true
+for row ulong sc_rows bound 128
+if not sc_is row KIND_FACE
+continue
+end
+if not first_one
+tell say_comma
+end
+first_one = false
+p = sc_column row TC_NAME
+for j ulong sub sc_column_end p p bound 64
+tell_byte get sc_table add p j
+end
+end
+tell say_dot
+end
+
+fn sc_bind_look p ulong n ulong line ulong to f64
+note The number of a thing, or -2 and less for one of the ways to look.
+way = sc_pick_from sc_looks p n
+if ne way NO_SLOT
+ret sub -2.0f64 f64 way
+end
+t = sc_bind p n line
+if eq t -2.0f64
+note The ground: look down.
+ret -6.0f64
+end
+ret t
+end
+
+fn sc_bind_feelings to bool
+for i ulong sc_things bound 4294967296
+line = sc_num_of i T_LINE
+if sc_flag i T_LOOKS
+sc_set i T_LOOK sc_bind_look sc_num_of i T_LOOK_AT sc_num_of i T_LOOK_N line
+if sc_refused
+ret false
+end
+end
+if sc_has_face i
+continue
+end
+if sc_flag i T_MOOD
+sc_no_face line k_mood
+end
+if sc_flag i T_POSE
+sc_no_face line k_pose
+end
+if sc_flag i T_TALK
+sc_no_face line k_talk
+end
+if sc_flag i T_LOOKS
+sc_no_face line k_look
+end
+if sc_refused
+ret false
+end
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+line = ulong get ky add q K_LINE
+if ne get ky add q K_LOOKS 0.0f64
+put ky add q K_LOOK sc_bind_look ulong get ky add q K_LOOK_AT ulong get ky add q K_LOOK_N line
+if sc_refused
+ret false
+end
+end
+some = add add get ky add q K_MOOD get ky add q K_POSE add get ky add q K_TALK get ky add q K_LOOKS
+if and gt some 0.0f64 not sc_has_face ulong get ky q
+sc_no_face line k_mood
+ret false
+end
+end
+ret true
+end
+
+note ---- What holds at a frame ----
+fn sc_feel_load to void
+note The table of moods from text to numbers.
+n = ulong 0
+v = 0.0f64
+sign = 1.0f64
+for i ulong len mood_table bound 4096
+c = get mood_table i
+if eq c 45
+sign = -1.0f64
+continue
+end
+if le c 32
+if lt n len mood_cells
+put mood_cells n mul sign v
+end
+n = add n 1
+v = 0.0f64
+sign = 1.0f64
+continue
+end
+v = fma v 10.0f64 f64 sub c 48
+end
+end
+
+note What the last lookup found: 0 the value that holds, 1 the one before it, 2 how far the change has come, 3 when it began
+global held_now f64 4
+
+fn sc_held i ulong cell ulong given f64 f f64 to void
+note A word on a key line holds until the next one. The change takes about a third of a second.
+last = -1.0f64
+prior = -1.0f64
+now = given
+old = given
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if or ne get ky q f64 i eq get ky add q cell 0.0f64
+continue
+end
+g = get ky add q K_FRAME
+if gt g f
+continue
+end
+v = get ky add q cell
+if ge g last
+if ge last 0.0f64
+prior = last
+old = now
+end
+last = g
+now = v
+else
+if ge g prior
+prior = g
+old = v
+end
+end
+end
+put held_now 0 now
+put held_now 1 old
+u = 1.0f64
+if gt last 0.0f64
+u = fclamp div sub f last 9.0f64 0.0f64 1.0f64
+u = mul mul u u sub 3.0f64 mul 2.0f64 u
+end
+put held_now 2 u
+put held_now 3 last
+end
+
+fn sc_mood_cell mood f64 k ulong to f64
+row = 0.0f64
+if ge mood 1.0f64
+row = sub mood 1.0f64
+end
+ret get mood_cells add mul ulong row FEELS k
+end
+
+fn sc_wave_at f f64 rate f64 ph f64 to f64
+ret fsin fma mul rate TAU div f 120.0f64 ph
+end
+
+fn sc_feel_at i ulong f f64 to void
+note Everything that the pieces need at frame f.
+sc_held i K_MOOD sc_get i T_MOOD f
+a = get held_now 1
+b = get held_now 0
+u = get held_now 2
+began = get held_now 3
+for k ulong FEELS
+put feel k flerp sc_mood_cell a k sc_mood_cell b k u
+end
+alive = ne sc_get i T_DO 0.0f64
+ph = sc_phase i
+if alive
+note Breathing and bouncing. The rate changes with the mood, so it is not blended.
+beat = sc_wave_at f sc_mood_cell b 16 ph
+put feel 1 fma mul 0.1f64 get feel 15 beat get feel 1
+put feel 11 fma mul 0.35f64 get feel 15 beat get feel 11
+put feel 4 fma mul 0.16f64 get feel 15 beat get feel 4
+shiver = mul 0.012f64 get feel 17
+put feel 3 fma shiver sc_wave_at f 31.0f64 ph get feel 3
+put feel 0 fma shiver sc_wave_at f 27.0f64 ph get feel 0
+put feel 4 fma mul 2.0f64 shiver sc_wave_at f 29.0f64 ph get feel 4
+put feel 6 fmax get feel 6 mul 100.0f64 sc_blink i f began
+end
+sc_talking i f
+sc_gesture i f
+sc_looking i f
+end
+
+fn sc_blink i ulong f f64 began f64 to f64
+note Two blinks in four seconds, and one when the mood changes.
+first = fma 7.0f64 sc_phase i 21.0f64
+r = fmax sc_shut sub f first sc_shut sub f add first 61.0f64
+if gt began 0.0f64
+r = fmax r sc_shut sub f began
+end
+ret r
+end
+
+fn sc_shut t f64 to f64
+note Down in two frames, shut, and up again in three.
+if or le t 0.0f64 ge t 6.0f64
+ret 0.0f64
+end
+if lt t 2.0f64
+ret mul 0.5f64 t
+end
+ret fmin 1.0f64 div sub 6.0f64 t 3.0f64
+end
+
+fn sc_talking i ulong f f64 to void
+sc_held i K_TALK sc_get i T_TALK f
+if lt get held_now 0 2.0f64
+ret
+end
+note Syllables of uneven length
+s = fma 0.5f64 sc_wave_at f 17.0f64 0.0f64 mul 0.5f64 sc_wave_at f 26.0f64 1.0f64
+o = fma 62.0f64 fabs s 12.0f64
+put feel 14 fmax o mul 0.6f64 get feel 14
+small = mul 0.25f64 get feel 12
+put feel 12 small
+put feel 13 mul 0.25f64 get feel 13
+put feel 2 fma 2.5f64 sc_wave_at f 9.0f64 0.5f64 get feel 2
+end
+
+fn sc_gesture_cell pose f64 k ulong f f64 to f64
+note One number of a gesture: 0 to 3 for the arms, 4 for sitting.
+w = ulong 0
+if ge pose 1.0f64
+w = ulong sub pose 1.0f64
+end
+lift = get feel 4
+ahead = get feel 5
+if eq k 4
+ret f64 sc_one_if eq w 7
+end
+right = ge k 2
+want_lift = eq and k 1 0
+if and eq w 1 right
+if want_lift
+ret fma 15.0f64 sc_wave_at f 8.0f64 0.0f64 118.0f64
+end
+ret 22.0f64
+end
+if eq w 2
+lift = fma 5.0f64 sc_wave_at f 8.0f64 0.0f64 124.0f64
+ahead = 14.0f64
+end
+if eq w 3
+lift = 82.0f64
+ahead = 24.0f64
+end
+if eq w 4
+lift = 12.0f64
+ahead = 88.0f64
+end
+if eq w 5
+lift = 14.0f64
+ahead = 60.0f64
+if right
+lift = -8.0f64
+ahead = 112.0f64
+end
+end
+if eq w 6
+lift = 44.0f64
+ahead = -34.0f64
+end
+if eq w 7
+lift = fmax 20.0f64 lift
+end
+if want_lift
+ret lift
+end
+ret ahead
+end
+
+fn sc_one_if yes bool to ulong
+if yes
+ret 1
+end
+ret 0
+end
+
+fn sc_gesture i ulong f f64 to void
+sc_held i K_POSE sc_get i T_POSE f
+a = get held_now 1
+b = get held_now 0
+u = get held_now 2
+for k ulong 5
+put gesture k flerp sc_gesture_cell a k f sc_gesture_cell b k f u
+end
+note Arms swing against the legs in walking.
+step = mul mul 26.0f64 sc_get i T_WALK sc_step_wave i
+put gesture 1 add get gesture 1 step
+put gesture 3 sub get gesture 3 step
+end
+
+fn sc_step_wave i ulong to f64
+ret fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
+end
+
+note Where to look: 0 turn, 1 nod, in degrees from straight ahead
+global looks_to f64 2
+
+fn sc_look_way i ulong t f64 to void
+put looks_to 0 0.0f64
+put looks_to 1 0.0f64
+if eq t -3.0f64
+put looks_to 0 -48.0f64
+end
+if eq t -4.0f64
+put looks_to 0 48.0f64
+end
+if eq t -5.0f64
+put looks_to 1 -40.0f64
+end
+if eq t -6.0f64
+put looks_to 1 36.0f64
+end
+q = add mul i TH T_NOW
+note A direction in the world: to the camera, or to the middle of a thing
+x = 0.0f64
+y = 0.1f64
+z = 1.0f64
+if eq t -2.0f64
+yaw = 16.0f64
+if ne get sc_cam 3 0.0f64
+yaw = get sc_cam 0
+end
+x = fsin fdeg2rad yaw
+z = fcos fdeg2rad yaw
+else
+if lt t 0.0f64
+note left and right are those of the picture, whatever way the character stands.
+if and le t -3.0f64 ge t -4.0f64
+x = 1.0f64
+if eq t -3.0f64
+x = -1.0f64
+end
+y = 0.0f64
+z = 0.35f64
+else
+ret
+end
+else
+p = add mul ulong t TH T_NOW
+u = mul 0.5f64 add sc_get ulong t add T_BOX 1 sc_get ulong t add T_BOX 4
+x = sub get th add p 9 get th add q 9
+y = sub add u get th add p 10 add get th add q 10 mul 0.62f64 sc_get i add T_BOX 4
+z = sub get th add p 11 get th add q 11
+end
+end
+note Into the character's own directions
+a = fma get th q x fma get th add q 3 y mul get th add q 6 z
+b = fma get th add q 1 x fma get th add q 4 y mul get th add q 7 z
+c = fma get th add q 2 x fma get th add q 5 y mul get th add q 8 z
+put looks_to 0 fclamp frad2deg fatan2 a c -80.0f64 80.0f64
+put looks_to 1 fclamp frad2deg fatan2 neg b fsqrt fma a a mul c c -50.0f64 42.0f64
+end
+
+fn sc_looking i ulong f f64 to void
+given = -7.0f64
+if sc_flag i T_LOOKS
+given = sc_get i T_LOOK
+end
+sc_look_held i given f
+u = get held_now 2
+a = get held_now 1
+sc_look_way i get held_now 0
+yaw = get looks_to 0
+nod = get looks_to 1
+if lt u 1.0f64
+sc_look_way i a
+yaw = flerp get looks_to 0 yaw u
+nod = flerp get looks_to 1 nod u
+end
+note The eyes go first and furthest, the head follows most of the way.
+put gesture 5 mul 0.68f64 yaw
+put gesture 6 mul 0.60f64 nod
+put gesture 7 fclamp mul 0.40f64 yaw -24.0f64 24.0f64
+put gesture 8 fclamp mul 0.45f64 nod -18.0f64 16.0f64
+if ne sc_get i T_DO 0.0f64
+put gesture 5 fma 1.6f64 sc_wave_at f 1.0f64 sc_phase i get gesture 5
+end
+end
+
+fn sc_look_held i ulong given f64 f f64 to void
+note Like sc_held, for a value that may be 0.
+last = -1.0f64
+prior = -1.0f64
+now = given
+old = given
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if or ne get ky q f64 i eq get ky add q K_LOOKS 0.0f64
+continue
+end
+g = get ky add q K_FRAME
+if gt g f
+continue
+end
+v = get ky add q K_LOOK
+if ge g last
+old = now
+prior = last
+last = g
+now = v
+else
+if ge g prior
+prior = g
+old = v
+end
+end
+end
+put held_now 0 now
+put held_now 1 old
+put held_now 2 1.0f64
+if gt last 0.0f64
+u = fclamp div sub f last 9.0f64 0.0f64 1.0f64
+put held_now 2 mul mul u u sub 3.0f64 mul 2.0f64 u
+end
+end
+
+note ---- The rig ----
+fn rig_lean k ulong ax f64 ay f64 az f64 to void
+note Turning k of the rig: round X, then Z, then Y.
+mk_lean ax ay az
+for j ulong 9
+put rig add mul 9 k j get pen j
+end
+mk_lean 0.0f64 0.0f64 0.0f64
+end
+
+fn rig_join k ulong a ulong to void
+note Turning k becomes a and then itself.
+m = new f64 9 0.0f64
+for r ulong 3
+for c ulong 3
+v = 0.0f64
+for j ulong 3
+v = fma get rig add mul 9 a add mul 3 r j get rig add mul 9 k add mul 3 j c v
+end
+put m add mul 3 r c v
+end
+end
+for j ulong 9
+put rig add mul 9 k j get m j
+end
+end
+
+fn rig_place k ulong x f64 y f64 z f64 from_at ulong to void
+note The place of the piece: x, y, z turned by k and set on the point at from_at.
+for r ulong 3
+c = add mul 9 k mul 3 r
+put rig add 27 r fma get rig c x fma get rig add c 1 y fma get rig add c 2 z get rig add from_at r
+end
+end
+
+fn rig_joint i ulong how ulong at_cell ulong to void
+note The hinge of the first piece of this sort goes to the rig: the hip or the neck.
+for n ulong sc_num_of i T_PIECES bound 64
+p = mul PC add n sc_num_of i T_PIECE
+if eq ulong get piece add p 4 how
+for k ulong 3
+put rig add at_cell k get piece add add p 1 k
+end
+ret
+end
+end
+end
+
+fn rig_ready i ulong f f64 to void
+note The body and the head of character i at frame f. The hip is at 30, the neck at 33, and the neck as it is now at 36.
+sc_feel_at i f
+rig_joint i RIG_BODY 30
+rig_joint i RIG_HEAD 33
+s = mul 0.01f64 get feel 1
+rig_lean 0 get feel 0 0.0f64 0.0f64
+x = sub get rig 33 get rig 30
+y = mul s sub get rig 34 get rig 31
+z = sub get rig 35 get rig 32
+put gesture 9 mul mul 0.58f64 get gesture 4 get rig 31
+put rig 31 sub get rig 31 get gesture 9
+rig_place 0 x y z 30
+for k ulong 3
+put rig add 36 k get rig add 27 k
+end
+note A head that nods goes along with half of the lean.
+rig_lean 1 add get feel 2 sub get gesture 6 mul 0.5f64 get feel 0 get gesture 5 get feel 3
+rig_join 1 0
+end
+
+fn rig_on_head p ulong to void
+rig_place 1 sub get piece add p 1 get rig 33 sub get piece add p 2 get rig 34 sub get piece add p 3 get rig 35 36
+end
+
+fn rig_same k ulong to void
+note The piece turns with k.
+for j ulong 9
+put rig add 18 j get rig add mul 9 k j
+end
+end
+
+fn rig_grow v f64 to void
+note The size of a mouth. One that is not used is a speck inside the head.
+s = fmax 0.02f64 mul 0.01f64 v
+for k ulong 3
+put own_move add 4 k s
+end
+if lt s 0.3f64
+note Sink it below the skin.
+d = mul -0.10f64 sub 1.0f64 div s 0.3f64
+for r ulong 3
+put rig add 27 r fma d get rig add add 9 mul 3 r 2 get rig add 27 r
+end
+end
+end
+
+fn rig_piece n ulong i ulong to void
+note Turning 2 and the place of piece n.
+p = mul PC n
+how = ulong get piece add p 4
+much = get piece add p 5
+for k ulong 4
+put own_move k 0.0f64
+end
+for k ulong 3
+put own_move add 4 k 1.0f64
+end
+if eq how RIG_BODY
+rig_same 0
+for k ulong 3
+put rig add 27 k get rig add 30 k
+end
+s = mul 0.01f64 get feel 1
+put own_move 5 s
+put own_move 4 div 1.0f64 fsqrt s
+put own_move 6 get own_move 4
+ret
+end
+if eq how RIG_ARM
+rig_arm p much
+ret
+end
+if eq how RIG_LEG
+rig_leg p i much
+ret
+end
+rig_on_head p
+rig_face how much
+end
+
+fn rig_face how ulong much f64 to void
+if eq how RIG_HEAD
+rig_same 1
+ret
+end
+if eq how RIG_EYE
+rig_lean 2 get gesture 8 get gesture 7 0.0f64
+end
+if eq how RIG_LID
+rig_lean 2 fma 1.08f64 get feel 6 -60.0f64 0.0f64 mul much get feel 8
+end
+if eq how RIG_LOW_LID
+rig_lean 2 fma -0.62f64 get feel 7 58.0f64 0.0f64 0.0f64
+end
+if eq how RIG_BROW
+rig_lean 2 0.0f64 0.0f64 mul much get feel 10
+for r ulong 3
+put rig add 27 r fma mul 0.001f64 get feel 9 get rig add add 9 mul 3 r 1 get rig add 27 r
+end
+end
+if eq how RIG_LEAF
+rig_lean 2 0.0f64 0.0f64 mul much get feel 11
+end
+if and ge how RIG_SMILE le how RIG_OPEN
+rig_lean 2 0.0f64 0.0f64 0.0f64
+rig_grow get feel add 12 sub how RIG_SMILE
+end
+rig_join 2 1
+end
+
+fn rig_arm p ulong much f64 to void
+note An arm is made nearly level, so that it turns freely from hanging to straight up.
+g = ulong 0
+if gt much 0.0f64
+g = 2
+end
+rig_place 0 sub get piece add p 1 get rig 30 mul mul 0.01f64 get feel 1 sub get piece add p 2 add get rig 31 get gesture 9 sub get piece add p 3 get rig 32 30
+rig_lean 2 0.0f64 0.0f64 mul much sub get gesture g 80.0f64
+put rig 39 get gesture add g 1
+rig_swing
+rig_join 2 0
+end
+
+fn rig_swing to void
+note Turn 2 forward round X, after what it holds already.
+a = fdeg2rad neg get rig 39
+s = fsin a
+c = fcos a
+for k ulong 3
+y = get rig add 21 k
+z = get rig add 24 k
+put rig add 21 k sub mul c y mul s z
+put rig add 24 k fma s y mul c z
+end
+end
+
+fn rig_leg p ulong i ulong much f64 to void
+for k ulong 3
+put rig add 27 k get piece add add p 1 k
+end
+put rig 28 sub get rig 28 get gesture 9
+put rig 29 fma mul 0.75f64 get gesture 4 get rig 31 get rig 29
+step = mul mul mul 27.0f64 much sc_get i T_WALK sc_step_wave i
+rig_lean 2 fma -84.0f64 get gesture 4 step mul mul 16.0f64 much get gesture 4 0.0f64
+end

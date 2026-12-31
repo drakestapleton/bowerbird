@@ -16,7 +16,7 @@ ffmpeg -v error -nostdin -f lavfi -i testsrc2=s=1400x700:d=1 -frames:v 1 "$work/
 [ $# -gt 0 ] || set -- A B C D
 screen=60; jobs=""
 for part in "$@"; do
-  home="$work/$part"; mkdir -p "$home/bowerbird-out"; cp "$work/clip.mp4" "$work/banner.png" "$home/bowerbird-out/"
+  home="$work/$part"; mkdir -p "$home/bowerbird-out" "$home/.config/bowerbird"; echo http://127.0.0.1:1 > "$home/.config/bowerbird/writer"; cp "$work/clip.mp4" "$work/banner.png" "$home/bowerbird-out/"
   while [ -e "/tmp/.X11-unix/X$screen" ] || [ -e "/tmp/.X$screen-lock" ]; do screen=$((screen + 1)); done
   Xvfb ":$screen" -screen 0 1400x900x24 >/dev/null 2>&1 & servers="$servers $!"
   tries=0; while [ ! -e "/tmp/.X11-unix/X$screen" ] && [ $tries -lt 50 ]; do sleep 0.1; tries=$((tries + 1)); done

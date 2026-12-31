@@ -1,0 +1,192 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A stand-in for a language model server, for tests only. fake_writer PORT < REPLIES > REQUESTS
+note The replies stand one after the other, each closed by a line with only ==== on it. The last one is used again when more is asked.
+note A line that is only @endless sends letters until the other side goes away. @hang says nothing and waits.
+global script uchar 8388608
+global wire uchar 65536
+global from ulong 256
+global goes ulong 256
+global addr uchar 16
+global word uchar 16
+note Linux: no signal when the other side is gone. A Mac is told so for each connection.
+global quiet int 1
+text w_endless "@endless"
+text w_hang "@hang"
+text w_ready "READY\n"
+text w_cut "\n#### request\n"
+
+fn has p ulong e ulong s view uchar * to bool
+if gt add p len s e
+ret false
+end
+for i ulong len s
+if ne get script add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn take_request fd int to void
+note Read until the length that the request names has come, or until the end of its head.
+n = ulong 0
+body = ulong 0
+head = ulong 0
+length = ulong 0
+line = ulong 0
+while true bound 65536
+got = recv fd wire 0 len wire 0
+if le got 0
+break
+end
+w = write 1 wire 0 ulong got
+for i ulong ulong got bound 65536
+c = get wire i
+if ne head 0
+break
+end
+if eq c 10
+if le line 1
+head = add add n i 1
+end
+line = 0
+continue
+end
+line = add line 1
+note Content-Length: is 15 letters and the only such line that begins with these.
+if le line 16
+put word sub line 1 or c 32
+end
+if and gt line 16 and eq get word 8 108 and eq get word 0 99 eq get word 9 101
+if and ge c 48 le c 57
+length = add mul length 10 ulong sub c 48
+end
+end
+end
+n = add n ulong got
+if and ne head 0 ge n add head length
+break
+end
+end
+end
+
+fn give fd int a ulong b ulong to void
+p = a
+while lt p b bound 8388608
+m = sub b p
+if gt m 65536
+m = 65536
+end
+for i ulong m bound 65536
+put wire i get script add p i
+end
+r = send fd wire 0 m get quiet 0
+if le r 0
+ret
+end
+p = add p ulong r
+end
+end
+
+fn endless fd int to void
+for i ulong 65536
+put wire i 97
+end
+while true bound 1048576
+r = send fd wire 0 65536 get quiet 0
+if le r 0
+ret
+end
+end
+end
+
+fn main to int
+n = ulong 0
+while true bound 1048576
+r = read 0 wire 0 65536
+if le r 0
+break
+end
+for i ulong ulong r bound 65536
+if lt add n i len script
+put script add n i get wire i
+end
+end
+n = add n ulong r
+end
+k = ulong 0
+start = ulong 0
+for i ulong n bound 8388608
+if and and and and eq get script i 61 eq get script add i 1 61 eq get script add i 2 61 eq get script add i 3 61 eq get script add i 4 10
+put from k start
+put goes k i
+k = add k 1
+start = add i 5
+end
+end
+r = argread 1 word 0 8
+port = ulong 0
+for i ulong ulong fmax 0.0f64 f64 r bound 8
+port = add mul port 10 ulong sub get word i 48
+end
+if or eq k 0 eq port 0
+ret 2
+end
+put addr 0 2
+put addr 2 uchar shr port 8
+put addr 3 uchar and port 255
+put addr 4 127
+put addr 7 1
+fd = socknew 2 1 0
+one = new uchar 4 0
+put one 0 1
+z = sockopt int fd 1 2 one 0 4
+z = sockopt int fd 65535 4 one 0 4
+put quiet 0 int 16384
+b = bind int fd addr 0 16
+if ne b 0
+put quiet 0 int 0
+note A Mac writes the family into the second byte.
+put addr 0 16
+put addr 1 2
+b = bind int fd addr 0 16
+end
+if ne b 0
+ret 3
+end
+b = listen int fd 4
+z = write 1 w_ready 0 len w_ready
+turn = ulong 0
+while true bound 4294967295
+c = accept int fd 0
+if lt c 0
+continue
+end
+z = sockopt int c 65535 4130 one 0 4
+z = write 1 w_cut 0 len w_cut
+take_request int c
+a = get from turn
+e = get goes turn
+if has a e w_hang
+w = waitio int c 1 30000000000
+else
+for i ulong sub e a bound 8388608
+if has add a i e w_endless
+give int c a add a i
+endless int c
+a = e
+break
+end
+end
+give int c a e
+end
+z = shutdown int c 1
+z = fclose int c
+if lt add turn 1 k
+turn = add turn 1
+end
+end
+ret 0
+end

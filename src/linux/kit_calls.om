@@ -370,6 +370,13 @@ ret o
 end
 if eq m N_setFrame_
 view_frame o reg_float 64 reg_float 72 reg_float 80 reg_float 88
+up = kf o V_UP
+if ne up 0
+note A list that got shorter does not stay scrolled past its end.
+if eq kind_of up N_NSScrollView
+scroll_to up kff up V_NOW
+end
+end
 ret 0
 end
 if eq m N_bounds

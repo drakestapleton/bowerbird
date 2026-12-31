@@ -1,0 +1,235 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The plain word matcher for characters: how they feel, what they do with their arms, what they look at, and talking.
+note Cells of a thing's row in mr: 10 mood, 11 pose, 12 look, 13 talks, 14 to 16 the same three later in the shot, 17 and 18 the mood word.
+note Moods and poses are kept one higher, so that 0 means none. A look is 1 for the viewer, else 2 more than the thing's number.
+note Cells of mt: 10 "then" was said, 11 who looks at the next thing, 12 "takes" was one word ago
+text ma_moods "calm|happy|excited|sad|surprised|scared|angry|sleepy|shy|curious|proud|relaxed|glad|thrilled|sadly|amazed|frightened|cross|tired|bashful|interested|proudly|peaceful|cheerful|overjoyed|unhappy|astonished|afraid|furious|exhausted|timid|curiously|-|calmly|smiling|excitedly|lonely|shocked|nervous|mad|sleepily|shyly|wondering|-|quiet|happily|joyful|crying|startled|terrified|angrily|yawning|embarrassed|puzzled|-|"
+text ma_poses "-|waves|cheers|hugs|points|thinks|-|sits|-|wave|cheer|hug|point|think|-|sit|-|waving|cheering|hugging|pointing|thinking|-|sitting|-|greets|celebrates|welcomes|reaches|-|-|seated|"
+text ma_looks "looks|looking|stares|staring|watches|watching|sees|gazes|gazing|watch|stare|notices|finds|discovers|admires|points|pointing|point|"
+text ma_talks "talks|talking|speaks|speaking|sings|singing|says|chats|chatting|tells|"
+text ma_talk_all "talk|speak|sing|chat|"
+text ma_viewer "us|me|viewer|camera|audience|"
+text ma_then "then|suddenly|finally|until|becomes|"
+text ma_takes "takes|take|taking|blasts|blasting|"
+text ma_off "off|"
+text ma_clause "and|is|are|was|while|who|which|"
+text ma_that "that|"
+text ma_board "board|"
+text ma_round "round|"
+text l_mood " mood="
+text l_pose " pose="
+text l_look " look="
+text l_talk " talk=yes"
+text l_viewer "viewer"
+text l_key "key "
+text l_later " 60"
+
+fn act_who to ulong
+note The last thing with a face that was named, or 0.
+i = get mt 1
+while gt i 0 bound 128
+if sc_is mr_at i 0 KIND_FACE
+ret i
+end
+i = sub i 1
+end
+ret 0
+end
+
+fn act_put i ulong k ulong v ulong to void
+note The first mood, pose or look belongs to the start of the shot. After "then", or when there is one already, it comes later.
+if or ne get mt 10 0 and ne mr_at i k 0 ne k 12
+mr_set i add k 4 v
+ret
+end
+mr_set i k v
+end
+
+fn act_seen i ulong to void
+note Thing i was named. Somebody may have been looking for it.
+who = get mt 11
+if and ne who 0 ne who i
+act_put who 12 add i 2
+put mt 11 0
+end
+end
+
+fn act_all to void
+note They talk: every one with a face, and two of them look at each other.
+first_one = ulong 0
+for j ulong get mt 1 bound 128
+i = add j 1
+if not sc_is mr_at i 0 KIND_FACE
+continue
+end
+mr_set i 13 1
+if eq first_one 0
+first_one = i
+else
+if eq mr_at i 12 0
+mr_set i 12 add first_one 2
+end
+if eq mr_at first_one 12 0
+mr_set first_one 12 add i 2
+end
+end
+end
+end
+
+fn act_word p ulong n ulong to bool
+note True when the word said something about a character, or about going up.
+who = act_who
+waits = or eq who 0 ne get mt 4 0
+if act_small p n
+ret true
+end
+k = sc_pick_from ma_moods p n
+if ne k NO_SLOT
+k = add 1 rem k 11
+if waits
+mr_set 0 10 k
+mr_set 0 17 p
+mr_set 0 18 n
+else
+act_put who 10 k
+put mt 3 who
+end
+ret true
+end
+if waits
+ret false
+end
+k = sc_pick_from ma_poses p n
+posed = ne k NO_SLOT
+if posed
+act_put who 11 add 1 rem k 8
+end
+if wish_has ma_looks p n
+put mt 11 who
+put mt 3 who
+ret true
+end
+if posed
+ret true
+end
+if wish_has ma_talks p n
+mr_set who 13 1
+ret true
+end
+if wish_has ma_talk_all p n
+act_all
+ret true
+end
+if wish_has ma_viewer p n
+act_put who 12 1
+put mt 11 0
+ret true
+end
+if and ne get mt 11 0 wish_has mw_it p n
+if ne who 1
+act_seen 1
+else
+act_seen get mt 1
+end
+ret true
+end
+if wish_has ma_then p n
+put mt 10 1
+ret true
+end
+ret false
+end
+
+fn act_small p ulong n ulong to bool
+note Three pairs of words that mean one thing: takes off, on board, a round table.
+took = get mt 12
+put mt 12 0
+if and wish_has ma_that p n ne get mt 8 0
+note "A robot that waves", and not "that robot"
+put mt 4 0
+ret true
+end
+if wish_has ma_clause p n
+note What follows is about the thing before, unless a new "a" or "the" comes.
+put mt 4 0
+ret false
+end
+if wish_has ma_takes p n
+put mt 12 1
+ret true
+end
+if and and ne took 0 wish_has ma_off p n gt get mt 1 0
+mr_set get mt 1 4 7
+ret true
+end
+if and and wish_has ma_board p n eq mr_at 0 6 REL_ON gt get mt 1 1
+i = get mt 1
+mr_set i 6 REL_ON
+mr_set i 7 sub i 1
+mr_set 0 6 0
+ret true
+end
+ret and ne get mt 4 0 wish_has ma_round p n
+end
+
+fn note_three i ulong from ulong to void
+k = mr_at i from
+if ne k 0
+note_all l_mood
+note_entry sc_moods sub k 1
+end
+k = mr_at i add from 1
+if ne k 0
+note_all l_pose
+note_entry sc_poses sub k 1
+end
+k = mr_at i add from 2
+if eq k 1
+note_all l_look
+note_all l_viewer
+end
+if gt k 1
+if and ne sub k 2 i eq mr_at sub k 2 9 0
+note_all l_look
+note_name sub k 2
+end
+end
+end
+
+fn note_act i ulong to void
+note What a character does, at the end of its line. A thing without a face cannot feel, and the user is told so.
+if not sc_is mr_at i 0 KIND_FACE
+if gt mr_at i 18 0
+match_miss mr_at i 17 mr_at i 18
+end
+ret
+end
+note_three i 10
+if ne mr_at i 13 0
+note_all l_talk
+end
+end
+
+fn note_act_later i ulong to void
+note The second half of the shot is a key line of its own.
+if not sc_is mr_at i 0 KIND_FACE
+ret
+end
+if and and eq mr_at i 14 0 eq mr_at i 15 0 eq mr_at i 16 0
+ret
+end
+note_all l_key
+note_name i
+note_all l_later
+note_three i 14
+note_all g_nl
+end
+
+fn act_replaces hit ulong from ulong q ulong to bool
+note Is this old word about a feeling, a pose, a look or talking that is said anew?
+gone = and ne mr_at hit 10 0 old_word from q k_mood
+gone = or gone and ne mr_at hit 11 0 old_word from q k_pose
+gone = or gone and ne mr_at hit 12 0 old_word from q k_look
+ret or gone and ne mr_at hit 13 0 old_word from q k_talk
+end

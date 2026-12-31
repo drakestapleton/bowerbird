@@ -28,6 +28,12 @@ text t_go "car do=forward\n"
 text t_wide "house at=-6,0\ntree at=6,0\n"
 text t_order "cat on=table\ntable\n"
 text t_mixed "time day\nground grass\nhouse\ntree behind=house count=3\ncar do=forward colour=blue\nbird count=2 do=circle\n"
+text t_cross "house\ntree\nisland\ncar do=forward\n"
+text c_car "car"
+text c_house "house"
+text c_tree "tree"
+text c_island "island"
+text ok_cross "PASS scene crossing: what drives across goes through nothing, at any frame\n"
 text t_glad "pip mood=happy\n"
 text t_glum "pip mood=sad\n"
 text t_turns "pip mood=calm look=left\nkey pip 40 mood=sad look=right\nball at=1.5,0\n"
@@ -573,6 +579,37 @@ find_box p_nose 0
 ret sub centre_of 0 x
 end
 
+global car_box f64 6
+
+fn stays_clear what view uchar * to bool
+note Do the boxes of the car and of this thing stay clear of each other, seen from above?
+find_box what 0
+ret or or le get bounds 3 get car_box 0 ge get bounds 0 get car_box 3 or le get bounds 5 get car_box 2 ge get bounds 2 get car_box 5
+end
+
+fn test_crossing to int
+if not build_it t_cross
+ret 141
+end
+for f ulong 31
+at_frame mul 4 f
+find_box c_car 0
+for k ulong 6
+put car_box k get bounds k
+end
+if not stays_clear c_house
+ret 142
+end
+if not stays_clear c_tree
+ret 143
+end
+if not stays_clear c_island
+ret 144
+end
+end
+ret 0
+end
+
 fn test_feelings to int
 if not build_it t_glad
 ret 121
@@ -864,6 +901,11 @@ if ne r 0
 ret report r
 end
 w = write 1 ok_moves 0 len ok_moves
+r = test_crossing
+if ne r 0
+ret report r
+end
+w = write 1 ok_cross 0 len ok_cross
 r = test_feelings
 if ne r 0
 ret report r

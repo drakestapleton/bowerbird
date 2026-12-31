@@ -2351,6 +2351,79 @@ expect ne object_count before 718
 w = write 1 model_check_ok 0 len model_check_ok
 end
 
+text scene_wish "a robot on a table"
+text robot_part "robot: "
+text scene_ok "PASS new 3D scene from words, a whole thing moves together at every key, undo and return\n"
+
+fn check_scene_words to void
+note The program inside the bundle builds the scene. No language model is there in this check, so the plain word matching does it.
+before = object_count
+path = film_name make_scene end_scene
+list = send1 send1 first_word word_scene array_more path array_more ns scene_wish
+begin_film 9 list path
+for j ulong 200
+if eq get making MAKE_TASK 0
+break
+end
+pump 0.1f64
+end
+expect and eq get making MAKE_TASK 0 eq get making MAKE_RESULT 0 710
+found = NO_SLOT
+for i ulong slot_count bound 4294967295
+if eq get kind i EMPTY
+continue
+end
+same = true
+for j ulong len robot_part
+if ne get object_names add mul i NAME_BYTES j get robot_part j
+same = false
+end
+end
+if same
+found = i
+break
+end
+end
+expect ne found NO_SLOT 711
+n = family_letters found
+expect eq n len robot_part 712
+note Every part moves by the same amount, now and at its keys. The table stays.
+seek_frame 0
+sum = new f64 3 0.0f64
+parts = ulong 0
+for i ulong slot_count bound 4294967295
+if ne get kind i EMPTY
+if same_family found i n
+parts = add parts 1
+put sum 0 add get sum 0 get tx mul 5 i
+else
+put sum 1 add get sum 1 get tx mul 5 i
+end
+end
+end
+remember_scene
+expect move_family found 0.5f64 0.0f64 0.0f64 713
+seek_frame 60
+seek_frame 0
+for i ulong slot_count bound 4294967295
+if ne get kind i EMPTY
+if same_family found i n
+put sum 0 sub get sum 0 get tx mul 5 i
+else
+put sum 1 sub get sum 1 get tx mul 5 i
+end
+end
+end
+expect gt parts 10 714
+expect lt fabs fma f64 parts 0.5f64 get sum 0 0.0001f64 715
+expect lt fabs get sum 1 0.0001f64 716
+click 38
+click 38
+expect eq object_count before 717
+wait_render
+w = write 1 scene_ok 0 len scene_ok
+end
+
 text part_a "BOWERBIRD_CHECK_A"
 text part_b "BOWERBIRD_CHECK_B"
 text part_c "BOWERBIRD_CHECK_C"
@@ -2419,6 +2492,7 @@ check_alpha
 check_film
 check_create
 check_models
+check_scene_words
 check_sky
 click 92
 check_styles

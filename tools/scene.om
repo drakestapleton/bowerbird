@@ -31,6 +31,7 @@ text s_words "bowerbird: describe the scene in up to 4000 letters, without line 
 text s_address "bowerbird: the address of the language model must look like http://127.0.0.1:18091. https is not supported.\n"
 text s_nobody "No language model answered at "
 text s_late "The language model took too long at "
+text s_busy "The language model was busy with other work the whole time at "
 text s_odd "The language model sent something that cannot be used, at "
 text s_plain ".\nI placed the things that I know from your words instead, with plain word matching.\n"
 text s_unknown "bowerbird: no language model helped, and I found no thing that I know in those words. Run bowerbird things for the list.\n"
@@ -483,7 +484,11 @@ else
 if eq why NET_LATE
 complain s_late
 else
+if eq why NET_BUSY
+complain s_busy
+else
 complain s_odd
+end
 end
 end
 r = write 2 writer 0 get net_at 0
@@ -522,7 +527,7 @@ if or lt r 1 gt r 400
 ret false
 end
 put net_at 0 ulong r
-put net_at 11 180
+put net_at 11 300
 for j ulong ulong envcnt bound 2097152
 r = envread j tio 0 len tio
 if le r long len s_seconds

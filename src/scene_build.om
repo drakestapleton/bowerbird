@@ -272,7 +272,19 @@ if eq n sub SKY_BANDS 1
 high = add high 14.0f64
 end
 mk_reset
+start = v
 v = sc_strip low high v lean
+if eq n 0
+note Below the horizon the first strip goes on, so that no gap shows beside the round edge of the ground.
+q = get pen_n 0
+near_v = fma 5.0f64 ftan fdeg2rad 50.0f64 start
+sc_far_point -42.0f64 low start
+sc_far_point 42.0f64 low start
+sc_far_point -42.0f64 sub low 5.0f64 near_v
+sc_far_point 42.0f64 sub low 5.0f64 near_v
+mk_tri add q 2 add q 3 add q 1
+mk_tri add q 2 add q 1 q
+end
 i = sc_scenery w_sky add n 1 4
 if eq i NO_SLOT
 ret false
@@ -479,6 +491,11 @@ end
 if eq mood 3
 note Moonlight takes the warm colours away first.
 rgb = sc_blend rgb 0x35507f 0.45f64
+if eq k 3
+note Snow keeps more of the light, and it is blue.
+rgb = sc_blend rgb 0x5f86d6 0.50f64
+dark = mul dark 1.55f64
+end
 if not sc_night_hills rgb dark
 ret false
 end

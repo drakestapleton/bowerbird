@@ -3,6 +3,10 @@ text menu_class "NSMenu"
 text metal_menu "Make it metal"
 text glass_menu "Make it clear glass"
 text glow_menu "Make it glow"
+text around_menu "Around"
+text meadow_menu "Meadow, on or off"
+text dry_menu "Dry grass, on or off"
+text wind_menu "Wind, on or off"
 text menu_item_class "NSMenuItem"
 text add_item "addItem:"
 text set_menu "setMainMenu:"
@@ -129,6 +133,10 @@ command_item meshes metal_menu empty_label 330
 command_item meshes glass_menu empty_label 331
 command_item meshes glow_menu empty_label 332
 put ui 52 meshes
+around = new_menu bar around_menu
+command_item around meadow_menu empty_label 361
+command_item around dry_menu empty_label 362
+command_item around wind_menu empty_label 368
 movies = new_menu bar video_menu
 command_item movies video_open_menu shortcut_open_video 257
 command_item movies video_export_menu shortcut_export 267

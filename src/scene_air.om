@@ -1,0 +1,170 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The lines and words of a scene text for what the realistic look draws by formula: grass, wind, water, rain, mist, beams, room,
+note and surface= on a thing or on the ground. src/studio_nature.om keeps them in the project.
+text air_words "grass|wind|water|rain|mist|beams|room|"
+text air_grass "none|meadow|dry|short|"
+text air_wind "none|light|strong|"
+text air_water "none|calm|ripples|waves|"
+text air_rain "none|light|heavy|"
+text air_mist "none|far|low|both|"
+text air_beams "none|soft|strong|"
+text air_room "no|sunlit|"
+text air_surfaces "none|wood|plaster|paper|stone|brick|cloth|bark|soil|brushed|snow|water|"
+text k_surface "surface"
+text k_much "much"
+text span_much "an amount goes from 0.1 to 10, 1 is usual"
+note As in the project, and then for each line of a thing which surface it asked for
+global sc_air f64 12
+global sc_skin ulong *
+
+fn air_forget to void
+  for k ulong NATURE
+    put sc_air k 0.0f64
+  end
+end
+
+fn air_much to f64
+note The number after much=, or 1.
+  if not sc_next_word
+    ret 1.0f64
+  end
+  if not word_is k_much
+    sc_no_key no_pair
+    ret 1.0f64
+  end
+  if sc_one 0.1f64 10.0f64 span_much
+    ret get sc_num 0
+  end
+  ret 1.0f64
+end
+
+fn air_pick list view uchar * to ulong
+note The word after the first one of the line, out of a list.
+  if not sc_next_word
+    if sc_begin_no get sc_at 1
+      tell say_quote
+      tell_source get word_at 0 get word_at 1
+      tell no_value
+      tell_list list
+    end
+    ret 0
+  end
+  ret sc_choice list get word_at 0 get word_at 1
+end
+
+fn air_choice which ulong to ulong
+  if eq which 0
+    ret air_pick air_grass
+  end
+  if eq which 1
+    ret air_pick air_wind
+  end
+  if eq which 2
+    ret air_pick air_water
+  end
+  if eq which 3
+    ret air_pick air_rain
+  end
+  if eq which 4
+    ret air_pick air_mist
+  end
+  if eq which 5
+    ret air_pick air_beams
+  end
+  ret air_pick air_room
+end
+
+fn air_line to bool
+note Is this line about grass, wind, water, rain, mist, beams or a room? Then take it.
+  which = sc_pick_from air_words get word_at 0 get word_at 1
+  if eq which NO_SLOT
+    ret false
+  end
+  k = air_choice which
+  if sc_refused
+    ret true
+  end
+  much = air_much
+  if sc_refused
+    ret true
+  end
+  v = f64 k
+  if eq which 0
+    put sc_air NAT_GRASS v
+    put sc_air NAT_HEIGHT 0.0f64
+    if and ne k 0 ne much 1.0f64
+      put sc_air NAT_HEIGHT much
+    end
+  end
+  if eq which 1
+    put sc_air NAT_WIND v
+  end
+  if eq which 2
+    put sc_air NAT_WATER v
+  end
+  if eq which 3
+    put sc_air NAT_RAIN fmin 1.0f64 mul much mul 0.45f64 v
+  end
+  if eq which 4
+    amount = fmin 1.0f64 mul 0.5f64 much
+    put sc_air NAT_FAR mul amount f64 and k 1
+    put sc_air NAT_LOW mul amount f64 shr k 1
+  end
+  if eq which 5
+    put sc_air NAT_BEAMS fmin 1.0f64 mul much mul 0.4f64 v
+  end
+  if eq which 6
+    put sc_air NAT_ROOM v
+  end
+  ret true
+end
+
+fn air_surface i ulong to bool
+note surface=wood on the line of a thing. i is the number of the thing, NO_SLOT for the ground.
+  if not word_is k_surface
+    ret false
+  end
+  if eq get word_at 4 0
+    sc_no_key no_pair
+    ret true
+  end
+  k = sc_choice air_surfaces get word_at 2 get word_at 3
+  if sc_refused
+    ret true
+  end
+  if eq i NO_SLOT
+    put sc_air NAT_FLOOR f64 k
+    put sc_air NAT_FLOOR_SIZE fmin 1.0f64 f64 k
+    ret true
+  end
+  grown = enlarge sc_skin add i 1
+  if ne grown 0
+    put making_it 5 1
+    ret true
+  end
+  put sc_skin i k
+  ret true
+end
+
+fn air_forget_thing i ulong to void
+  if lt i len sc_skin
+    put sc_skin i 0
+  end
+end
+
+fn air_skin_of i ulong slot ulong to void
+note The main part of thing i, now in this slot, gets its surface.
+  if ge i len sc_skin
+    ret
+  end
+  if ne get sc_skin i 0
+    ok = set_pattern slot get sc_skin i 1.0f64
+  end
+end
+
+fn air_into_project to void
+  for k ulong NATURE
+    ok = set_nature k get sc_air k
+  end
+end

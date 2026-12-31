@@ -38,4 +38,8 @@ broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_g
 broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"
 broken mirrored-samples-are-edges 1 src/path_trace.om "put pc_before 7 1.0f32" "put pc_before 7 0.0f32"
 broken evening-without-gold 1 src/path_ground.om "put far_land 2 1" "put far_land 2 0"
-[ $bad = 0 ] && echo "PASS each of the 13 broken versions was caught by its own test" || exit 1
+broken blades-are-skipped 61 src/path_grass.om "gt low high" "gt add low 0.05f32 high"
+broken blades-let-light-pass 66 src/path_grass.om "  put pg_hit 0 get pt_ray 7" "  put pg_hit 0 0.0f32"
+broken wind-stands-still 67 src/path_grass.om "    t = get pg_rule 9" "    t = 0.0f32"
+broken meadow-is-forgotten 1 src/scene_air.om "    put sc_air NAT_GRASS v" "    put sc_air NAT_GRASS 0.0f64"
+[ $bad = 0 ] && echo "PASS each of the 17 broken versions was caught by its own test" || exit 1

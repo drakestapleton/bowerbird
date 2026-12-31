@@ -1,0 +1,606 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Grass without triangles. The meadow is a sheet of square cells on the floor. A ray walks through the cells that it passes and
+note meets the blades of each: 12 blades out of a table, chosen by the cell's number. A blade is a bent strip whose side view is a parabola,
+note so one square root meets it exactly. No blade leaves its cell, not even in wind, so a cell can be tested alone.
+note Only far away, where blades are made wider than they are, a cell cuts off a little of their sides.
+const PG_KINDS ulong 256
+const PG_ROWS ulong 3
+note For four blades: root x 0 and z 4, facing x 8 and z 12, height 16, lean 20, farthest lean forward 24 and back 28, half width 32,
+note tint 36, whether it grows 40. Lengths are parts of a cell, heights parts of the tallest.
+const PG_STEP ulong 44
+global pg_table f32 33792
+note 0 1 when there is grass, 1 side of a cell, 2 height of the tallest blade, 3 half width, 4 part of the blades that grow,
+note 5 where it begins to get lower far away, 6 where it ends, 7 the angle of a point on the picture, 8 how far the wind bends it, 9 time in seconds,
+note 10 cosine and 11 sine of the turn of the sheet, 12 one over the cell, 13 how much blades lean by themselves, 14 how much light goes through
+global pg_rule f32 16
+note Colors: at the root 0, at the tip 3, the other tint 6
+global pg_ink f32 9
+note What a ray met: distance 0, facing 1 to 3, height along the blade 4, across it 5, tint 6
+global pg_hit f32 8
+note The ray in the sheet's own directions: place 0 to 2, direction 3 to 5. Then the wind at a cell 6 and 7, height of the cell 8, width 9, its corner 10 and 11
+global pg_ray f32 12
+note Room for vectors of four blades: 0 place across the blade, 4 its change along the ray, 8 height, 12 lean, 16 distance,
+note 20 place before the blade, 24 its change along the ray, 28 how bent the blade is, 32 1 where the root is real
+global pg_work f32 36
+note Where nothing grows, because a road, a pond or a plate lies there: one byte for each place, 0 for grass
+const PG_SPAN ulong 512
+global pg_bare uchar 262144
+global pg_bare_ready ulong 1
+
+fn pg_dot k ulong to f32
+  a = mix_bits add mul uint k 2654435761 uint 977
+  ret mul f32 shr mix_bits a 8 0.0000000596046448f32
+end
+
+fn pg_room from f32 way f32 to f32
+note How far one can go from a place until 0.01 or 0.99 of the cell.
+  if gt way 0.0001f32
+    ret div sub 0.99f32 from way
+  end
+  if lt way -0.0001f32
+    ret div sub 0.01f32 from way
+  end
+  ret 9.0f32
+end
+
+fn pg_plant p ulong j ulong seed ulong to void
+note Blade j of four in the row that begins at p.
+  turn_of pg_dot add seed 2
+  a = get pr_turn 0
+  b = get pr_turn 1
+  note Far enough from the edge of the cell for half the width of the root.
+  mx = fma fabs b 0.072f32 0.01f32
+  mz = fma fabs a 0.072f32 0.01f32
+  x = fma pg_dot seed fma mx -2.0f32 1.0f32 mx
+  z = fma pg_dot add seed 1 fma mz -2.0f32 1.0f32 mz
+  put pg_table add p j x
+  put pg_table add add p 4 j z
+  put pg_table add add p 8 j a
+  put pg_table add add p 12 j b
+  put pg_table add add p 16 j fma pg_dot add seed 3 0.45f32 0.55f32
+  put pg_table add add p 20 j fma pg_dot add seed 4 1.1f32 -0.45f32
+  put pg_table add add p 24 j fmin pg_room x a pg_room z b
+  put pg_table add add p 28 j neg fmin pg_room x neg a pg_room z neg b
+  put pg_table add add p 32 j fma pg_dot add seed 5 0.5f32 0.6f32
+  put pg_table add add p 36 j pg_dot add seed 6
+  put pg_table add add p 40 j pg_dot add seed 7
+end
+
+fn ready_grass when f32 pixel f32 to void
+note Call it for each picture. pixel is the angle of one point of the picture.
+  k = nature_is NAT_GRASS
+  put pg_rule 0 f32 fmin_u k 1
+  if eq k 0
+    ret
+  end
+  for j ulong 3072
+    pg_plant add mul div j 4 PG_STEP 0 rem j 4 mul 8 j
+  end
+  put pg_rule 1 0.085f32
+  put pg_rule 2 0.17f32
+  put pg_rule 3 0.0052f32
+  put pg_rule 4 1.0f32
+  put pg_rule 13 0.55f32
+  put pg_rule 14 0.36f32
+  pg_colors 0 0.050f32 0.095f32 0.018f32
+  pg_colors 3 0.200f32 0.360f32 0.060f32
+  pg_colors 6 0.300f32 0.370f32 0.080f32
+  if eq k 2
+    put pg_rule 1 0.11f32
+    put pg_rule 2 0.20f32
+    put pg_rule 3 0.0045f32
+    put pg_rule 4 0.42f32
+    put pg_rule 13 0.95f32
+    put pg_rule 14 0.25f32
+    pg_colors 0 0.340f32 0.235f32 0.105f32
+    pg_colors 3 0.800f32 0.640f32 0.340f32
+    pg_colors 6 0.560f32 0.540f32 0.230f32
+  end
+  if eq k 3
+    put pg_rule 1 0.06f32
+    put pg_rule 2 0.065f32
+    put pg_rule 3 0.0038f32
+    put pg_rule 13 0.35f32
+  end
+  if gt get nature NAT_HEIGHT 0.0f64
+    put pg_rule 2 mul get pg_rule 2 f32 get nature NAT_HEIGHT
+  end
+  put pg_rule 5 22.0f32
+  put pg_rule 6 42.0f32
+  put pg_rule 7 pixel
+  put pg_rule 8 mul 0.42f32 f32 get nature NAT_WIND
+  put pg_rule 9 when
+  put pg_rule 10 0.8253356f32
+  put pg_rule 11 0.5646425f32
+  put pg_rule 12 div 1.0f32 get pg_rule 1
+  forget_cells
+end
+
+fn pg_colors p ulong r f32 g f32 b f32 to void
+  put pg_ink p r
+  put pg_ink add p 1 g
+  put pg_ink add p 2 b
+end
+
+note Turn a place or a direction into the sheet's own, so that its lines never run along the picture.
+fn pg_across x f32 z f32 to f32
+  ret fma x get pg_rule 10 mul z get pg_rule 11
+end
+
+fn pg_along x f32 z f32 to f32
+  ret sub mul z get pg_rule 10 mul x get pg_rule 11
+end
+
+note Cells that were worked out for this picture, so that it is done once: which cell 0 for none, and its numbers.
+note For each: bend 0 and 1, height 2, width 3, corner 4 and 5, place in the table 6 or -1 where nothing grows.
+global pg_known ulong 65536
+global pg_cell f32 524288
+
+fn forget_cells to void
+  for j ulong 65536
+    put pg_known j 0
+  end
+end
+
+fn know_cell i long k long to ulong
+note Where the numbers of this cell are.
+  a = ulong add i 1048576
+  b = ulong add k 1048576
+  q = add and a 255 mul 256 and b 255
+  name = add add mul a 4194304 b 1
+  p = mul 8 q
+  if eq get pg_known q name
+    ret p
+  end
+  put pg_known q name
+  c = get pg_rule 1
+  if is_bare mul c add f32 i 0.5f32 mul c add f32 k 0.5f32
+    put pg_cell add p 6 -1.0f32
+    ret p
+  end
+  cell_weather i k
+  if lt get pg_ray 8 0.002f32
+    note Beyond the end of the grass
+    put pg_cell add p 6 -1.0f32
+    ret p
+  end
+  for j ulong 6
+    put pg_cell add p j get pg_ray add j 6
+  end
+  h = mix_bits add mul bitcast uint int i uint 2246822519 mul bitcast uint int k uint 3266489917
+  put pg_cell add p 6 f32 mul mul and ulong mix_bits h 255 PG_ROWS PG_STEP
+  ret p
+end
+
+fn is_bare x f32 z f32 to bool
+note x z in the sheet's own directions.
+  i = long mul add x 12.8f32 20.0f32
+  k = long mul add z 12.8f32 20.0f32
+  if or or lt i 0 lt k 0 or gt i 511 gt k 511
+    ret false
+  end
+  ret ne get pg_bare add mul ulong k PG_SPAN ulong i 0
+end
+
+fn cell_weather i long k long to void
+note The wind at a cell, and how high and wide its blades are there. Gusts run over the meadow as long waves.
+  c = get pg_rule 1
+  x = mul c add f32 i 0.5f32
+  z = mul c add f32 k 0.5f32
+  w = get pg_rule 8
+  bend = 0.0f32
+  if gt w 0.0f32
+    t = get pg_rule 9
+    turn_of sub fma x 0.21f32 mul z 0.09f32 mul t 0.33f32
+    a = get pr_turn 1
+    turn_of add sub fma x 0.47f32 mul z -0.31f32 mul t 0.71f32 ground_dot i k
+    bend = mul w fma 0.55f32 a fma 0.20f32 get pr_turn 1 0.62f32
+  end
+  put pg_ray 6 mul bend 0.94f32
+  put pg_ray 7 mul bend 0.34f32
+  dx = sub x pg_across get pc_view 0 get pc_view 2
+  dz = sub z pg_along get pc_view 0 get pc_view 2
+  far = fsqrt fma dx dx mul dz dz
+  high = get pg_rule 2
+  if gt far get pg_rule 5
+    high = mul high fmax 0.0f32 sub 1.0f32 div sub far get pg_rule 5 sub get pg_rule 6 get pg_rule 5
+  end
+  put pg_ray 8 fmax high 0.0001f32
+  note Far away a blade would be thinner than a point of the picture and only make noise. There it is wider.
+  put pg_ray 9 fmin mul 0.22f32 c fmax get pg_rule 3 mul 0.42f32 mul far get pg_rule 7
+  put pg_ray 10 mul c f32 i
+  put pg_ray 11 mul c f32 k
+end
+
+note Four blades at once. The nearest of them that begins after start and before pg_hit 0 goes into pg_hit. True when there is one.
+fn four_blades p ulong start f32 to bool
+  c = vsplat v4f32 get pg_rule 1
+  nx = vload v4f32 pg_table add p 8
+  nz = vload v4f32 pg_table add p 12
+  h = vmul vsplat v4f32 get pg_ray 8 vload v4f32 pg_table add p 16
+  note How far the tip leans: by itself, and with the wind. It stays in the cell.
+  lean = vmul vsplat v4f32 get pg_rule 13 vload v4f32 pg_table add p 20
+  lean = vfma vsplat v4f32 get pg_ray 6 nx vfma vsplat v4f32 get pg_ray 7 nz lean
+  lean = vmul c vmin vload v4f32 pg_table add p 24 vmax vload v4f32 pg_table add p 28 lean
+  ox = vsub vsplat v4f32 sub get pg_ray 0 get pg_ray 10 vmul c vload v4f32 pg_table p
+  oz = vsub vsplat v4f32 sub get pg_ray 2 get pg_ray 11 vmul c vload v4f32 pg_table add p 4
+  dx = vsplat v4f32 get pg_ray 3
+  dz = vsplat v4f32 get pg_ray 5
+  a = vfma ox nx vmul oz nz
+  b = vsub vmul oz nx vmul ox nz
+  vstore pg_work 0 b
+  vstore pg_work 4 vsub vmul dz nx vmul dx nz
+  vstore pg_work 8 h
+  vstore pg_work 12 lean
+  vstore pg_work 20 a
+  vstore pg_work 24 vfma dx nx vmul dz nz
+  vstore pg_work 28 vdiv lean vmul h h
+  ret meet_blades p start
+end
+
+fn meet_blades p ulong start f32 to bool
+note The side view: a line from a going da against the parabola k * height squared.
+  a = vload v4f32 pg_work 20
+  da = vload v4f32 pg_work 24
+  k = vload v4f32 pg_work 28
+  y = vsplat v4f32 get pg_ray 1
+  dy = vsplat v4f32 get pg_ray 4
+  qa = vmul k vmul dy dy
+  qb = vsub vmul vmul vsplat v4f32 2.0f32 k vmul y dy da
+  qc = vsub vmul k vmul y y a
+  d = vsub vmul qb qb vmul vsplat v4f32 4.0f32 vmul qa qc
+  vstore pg_work 32 vbitcast v4f32 vcmpge d vsplat v4f32 0.0f32
+  d = vsqrt vmax d vsplat v4f32 0.0f32
+  note The sign of qb on the root, so that nothing is lost when the two are nearly alike.
+  sign = vand vbitcast v4u32 qb vsplat v4u32 2147483648
+  q = vmul vsplat v4f32 -0.5f32 vadd qb vbitcast v4f32 vor vbitcast v4u32 d sign
+  vstore pg_work 16 vdiv qc q
+  k = vdiv q qa
+  one = blade_at p start
+  vstore pg_work 16 k
+  two = blade_at p start
+  ret or one two
+end
+
+fn blade_at p ulong start f32 to bool
+  t = vload v4f32 pg_work 16
+  y = vfma t vsplat v4f32 get pg_ray 4 vsplat v4f32 get pg_ray 1
+  s = vdiv y vload v4f32 pg_work 8
+  across = vfma t vload v4f32 pg_work 4 vload v4f32 pg_work 0
+  one = vsplat v4f32 1.0f32
+  note Wide at the root, sharp at the tip.
+  w = vmul vsplat v4f32 get pg_ray 9 vload v4f32 pg_table add p 32
+  w = vmul w vsub one vmul s s
+  m = vand vbitcast v4u32 vload v4f32 pg_work 32 vbitcast v4u32 vcmple vabs across w
+  m = vand m vbitcast v4u32 vcmpge s vsplat v4f32 0.0f32
+  m = vand m vbitcast v4u32 vcmple s one
+  m = vand m vbitcast v4u32 vcmpgt t vsplat v4f32 start
+  m = vand m vbitcast v4u32 vcmplt t vsplat v4f32 get pg_hit 0
+  m = vand m vbitcast v4u32 vcmplt vload v4f32 pg_table add p 40 vsplat v4f32 get pg_rule 4
+  bits = vmask m
+  if eq bits 0
+    ret false
+  end
+  found = false
+  while ne bits 0 bound 4
+    j = ctz bits
+    bits = and bits sub bits 1
+    v = get pg_work add 16 j
+    if lt v get pg_hit 0
+      put pg_hit 0 v
+      describe_blade add p j j v
+      found = true
+    end
+  end
+  ret found
+end
+
+fn describe_blade q ulong j ulong t f32 to void
+  h = get pg_work add 8 j
+  y = fma t get pg_ray 4 get pg_ray 1
+  s = div y h
+  across = fma t get pg_work add 4 j get pg_work j
+  w = mul get pg_ray 9 mul get pg_table add q 32 fmax 0.02f32 sub 1.0f32 mul s s
+  nx = get pg_table add q 8
+  nz = get pg_table add q 12
+  slope = div mul 2.0f32 mul get pg_work add 12 j s h
+  l = div 1.0f32 fsqrt fma slope slope 1.0f32
+  put pg_hit 1 mul l nx
+  put pg_hit 2 neg mul l slope
+  put pg_hit 3 mul l nz
+  put pg_hit 4 s
+  put pg_hit 5 div across w
+  put pg_hit 6 get pg_table add q 36
+end
+
+note The first blade that pt_ray meets between start and pg_hit 0. any stops at the first one found.
+fn grass_ahead start f32 to bool
+  high = get pg_rule 2
+  y = add get pt_ray 1 1.0f32
+  dy = get pt_ray 4
+  near = start
+  ends = get pg_hit 0
+  note The part of the ray that is lower than the tallest blade.
+  if gt fabs dy 0.0000001f32
+    a = div sub high y dy
+    b = neg div y dy
+    near = fmax near fmin a b
+    ends = fmin ends fmax a b
+  else
+    if or gt y high lt y 0.0f32
+      ret false
+    end
+  end
+  ends = fmin ends 60.0f32
+  if ge near ends
+    ret false
+  end
+  put pg_ray 0 pg_across get pt_ray 0 get pt_ray 2
+  put pg_ray 1 y
+  put pg_ray 2 pg_along get pt_ray 0 get pt_ray 2
+  put pg_ray 3 pg_across get pt_ray 3 get pt_ray 5
+  put pg_ray 4 dy
+  put pg_ray 5 pg_along get pt_ray 3 get pt_ray 5
+  ret walk_cells start near ends
+end
+
+fn next_line from f32 way f32 cell f32 to f32
+note How far until the ray leaves this cell in one direction.
+  if gt way 0.0000001f32
+    ret div sub add cell 1.0f32 from way
+  end
+  if lt way -0.0000001f32
+    ret div sub cell from way
+  end
+  ret PT_BIG
+end
+
+fn step_of way f32 to long
+  if lt way 0.0f32
+    ret -1
+  end
+  ret 1
+end
+
+fn walk_cells start f32 near f32 ends f32 to bool
+  g = get pg_rule 12
+  dx = mul g get pg_ray 3
+  dz = mul g get pg_ray 5
+  x = mul g get pg_ray 0
+  z = mul g get pg_ray 2
+  a = floor_of fma dx near x
+  b = floor_of fma dz near z
+  i = long a
+  k = long b
+  tx1 = next_line x dx a
+  tz1 = next_line z dz b
+  ax = fabs div 1.0f32 fmax 0.0000001f32 fabs dx
+  az = fabs div 1.0f32 fmax 0.0000001f32 fabs dz
+  si = step_of dx
+  sk = step_of dz
+  before = near
+  for n ulong 1600
+    after = fmin ends fmin tx1 tz1
+    low = fma get pg_ray 4 before get pg_ray 1
+    if cell_blades i k start fmin low fma get pg_ray 4 after get pg_ray 1
+      ret true
+    end
+    before = after
+    if lt tx1 tz1
+      if ge tx1 ends
+        ret false
+      end
+      tx1 = add tx1 ax
+      i = add i si
+    else
+      if ge tz1 ends
+        ret false
+      end
+      tz1 = add tz1 az
+      k = add k sk
+    end
+  end
+  ret false
+end
+
+fn cell_blades i long k long start f32 low f32 to bool
+note low is how low the ray gets in this cell.
+  q = know_cell i k
+  row = get pg_cell add q 6
+  high = get pg_cell add q 2
+  if or lt row 0.0f32 gt low high
+    ret false
+  end
+  put pg_ray 6 get pg_cell q
+  put pg_ray 7 get pg_cell add q 1
+  put pg_ray 8 high
+  put pg_ray 9 get pg_cell add q 3
+  put pg_ray 10 get pg_cell add q 4
+  put pg_ray 11 get pg_cell add q 5
+  p = ulong row
+  found = false
+  for r ulong PG_ROWS
+    found = or four_blades add p mul r PG_STEP start found
+  end
+  ret found
+end
+
+note ---- The blade that was met ----
+fn pg_world_x a f32 b f32 to f32
+  ret sub mul a get pg_rule 10 mul b get pg_rule 11
+end
+
+fn pg_world_z a f32 b f32 to f32
+  ret fma a get pg_rule 11 mul b get pg_rule 10
+end
+
+note Is a blade nearer than the triangle in pt_hit and the floor at distance d? d is 0 when the floor is not ahead.
+fn blade_first d f32 to bool
+  far = fmin get pt_hit 0 get pt_ray 7
+  if gt d 0.0f32
+    far = fmin far d
+  end
+  put pg_hit 0 far
+  ret grass_ahead 0.0f32
+end
+
+fn grass_in_way to bool
+  if eq get pg_rule 0 0.0f32
+    ret false
+  end
+  put pg_hit 0 get pt_ray 7
+  ret grass_ahead 0.0f32
+end
+
+fn load_blade to void
+note Place, direction and color of the blade in pg_hit.
+  t = get pg_hit 0
+  for k ulong 3 unroll
+    put ps add PS_P k fma t get pt_ray add k 3 get pt_ray k
+  end
+  x = pg_world_x get pg_hit 1 get pg_hit 3
+  z = pg_world_z get pg_hit 1 get pg_hit 3
+  set3 PS_G x get pg_hit 2 z
+  if lt dot3 PS_G PS_W 0.0f32
+    set3 PS_G neg get ps PS_G neg get ps add PS_G 1 neg get ps add PS_G 2
+  end
+  note A blade is hollow along its middle, so its two halves face a little apart.
+  l = fsqrt fmax 0.000001f32 fma x x mul z z
+  a = mul 0.45f32 get pg_hit 5
+  set3 PS_N fma a div neg z l get ps PS_G get ps add PS_G 1 fma a div x l get ps add PS_G 2
+  unit3 PS_N
+  c = dot3 PS_N PS_W
+  if lt c 0.02f32
+    c = sub 0.02f32 c
+    set3 PS_N fma c get ps PS_W get ps PS_N fma c get ps add PS_W 1 get ps add PS_N 1 fma c get ps add PS_W 2 get ps add PS_N 2
+    unit3 PS_N
+  end
+  blade_color
+end
+
+fn blade_color to void
+  s = get pg_hit 4
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  note Every blade has its own tint, and wide patches of the meadow are lighter or more yellow than others.
+  patch = ground_noise mul x 0.55f32 mul z 0.55f32
+  other = hold32 fma get pg_hit 6 0.9f32 fma patch 0.7f32 -0.62f32 0.0f32 1.0f32
+  tone = fma 0.35f32 get pg_hit 6 fma 0.30f32 patch 0.68f32
+  through = get pg_rule 14
+  put pc_leaf 0 through
+  for k ulong 3 unroll
+    tip = fma other sub get pg_ink add k 6 get pg_ink add k 3 get pg_ink add k 3
+    c = fmin 0.85f32 mul tone fma s sub tip get pg_ink k get pg_ink k
+    put pf k mul c sub 1.0f32 through
+    put pf add k 18 c
+  end
+  put pf 3 0.0f32
+  put pf 4 0.16f32
+  put pf 5 0.0f32
+  put pf 17 0.035f32
+end
+
+fn floor_under_grass to void
+note Between the blades little light comes down, and what one sees there is dark. Where the blades end far away, the floor has their mean color.
+  if eq get pg_rule 0 0.0f32
+    ret
+  end
+  near = 0.35f32
+  far = 0.62f32
+  if lt get pg_rule 4 0.9f32
+    note Dry grass stands apart, so its floor is as bright as anywhere.
+    near = 1.0f32
+    far = 0.24f32
+  end
+  dx = sub get ps PS_P get pc_view 0
+  dz = sub get ps add PS_P 2 get pc_view 2
+  t = hold32 div sub fsqrt fma dx dx mul dz dz get pg_rule 5 sub get pg_rule 6 get pg_rule 5 0.0f32 1.0f32
+  for k ulong 3 unroll
+    a = mul get pf k near
+    b = mul far add get pg_ink k get pg_ink add k 3
+    put pf k fma t sub b a a
+  end
+end
+
+note ---- Where nothing grows ----
+fn stands_still i ulong to bool
+note Something that moves passes over the grass without cutting it.
+  if ne get extensions i 0
+    ret false
+  end
+  n = ulong 0
+  for f ulong 121
+    if ne get poses add pose_pos i f 3 0.0f64
+      n = add n 1
+    end
+  end
+  ret le n 1
+end
+
+fn cut_grass to void
+note Look down at each place of the sheet. A road, a pond, a floor board or an island that lies lower than the grass is high keeps it away.
+  if or eq get pg_rule 0 0.0f32 ne get pg_bare_ready 0 0
+    ret
+  end
+  put pg_bare_ready 0 1
+  for j ulong 262144
+    put pg_bare j 0
+  end
+  if eq get pt_size 0 0
+    ret
+  end
+  high = mul 0.9f32 get pg_rule 2
+  for j ulong 262144
+    a = fma f32 rem j PG_SPAN 0.05f32 -12.775f32
+    b = fma f32 div j PG_SPAN 0.05f32 -12.775f32
+    put pt_ray 0 pg_world_x a b
+    put pt_ray 1 sub high 1.0f32
+    put pt_ray 2 pg_world_z a b
+    put pt_ray 3 0.0f32
+    put pt_ray 4 -1.0f32
+    put pt_ray 5 0.0f32
+    put pt_ray 7 high
+    if cast_near
+      t = get pt_met 0
+      if and gt fabs get pt_facing add mul t 9 1 0.5f32 stands_still ulong get pt_owner t
+        put pg_bare j 1
+      end
+    end
+  end
+end
+
+note Grass chosen in a scene that has no ground of its own: the floor becomes a wide meadow. A meadow takes the ground's color.
+fn grass_ground to void
+  k = nature_is NAT_GRASS
+  if eq k 0
+    ret
+  end
+  if eq get own_ground 0 0
+    put own_ground 0 1
+    put own_ground 1 26482
+    put ground_ink 0 0.150f32
+    put ground_ink 1 0.300f32
+    put ground_ink 2 0.055f32
+    if eq k 2
+      put own_ground 1 24933
+      put ground_ink 0 0.300f32
+      put ground_ink 1 0.200f32
+      put ground_ink 2 0.105f32
+    end
+  end
+end
+
+note In a scene with green ground the blades are of that green.
+fn grass_takes_ground to void
+  if or eq get pg_rule 0 0.0f32 or eq nature_is NAT_GRASS 2 ne get own_ground 1 26482
+    ret
+  end
+  for j ulong 3 unroll
+    c = get ground_ink j
+    put pg_ink j mul 0.55f32 c
+    put pg_ink add j 3 mul 2.0f32 c
+    put pg_ink add j 6 mul 2.0f32 c
+  end
+  put pg_ink 6 mul 1.5f32 get pg_ink 6
+end

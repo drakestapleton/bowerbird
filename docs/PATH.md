@@ -15,11 +15,14 @@
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
 | `src/path_land.om` | The far hills and the evening colors behind a written scene |
 | `src/path_ground.om` | The ground and the sea of a written scene |
+| `src/path_grass.om` | Blades of grass, worked out while a ray passes |
 | `src/path_surface.om` | How a surface gives light back |
+| `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
 | `src/path_frame.om` | One whole picture, shared by several programs |
 | `src/studio_finish.om` | Metal, glass and glow in a project |
+| `src/studio_nature.om` | Patterns, grass, wind, water, mist and light in the air in a project |
 
 The editor's own renderer is not touched. Only `bowerbird-still` contains these files.
 
@@ -49,6 +52,18 @@ In a written scene at night, or in any picture with less than `sky=100`, most of
 
 At clear glass a few samples of a pixel turn back and see something else than the rest. In written scenes, and with `sky=` or `bright=`, those samples take the filter's guide of the sample before. Otherwise the filter saw edges where there are none, and left grain on everything behind glass. Older projects keep their pictures to the byte.
 
+## Grass
+
+No blade is stored. The floor is a sheet of square cells, 8.5 centimetres for a meadow, 11 for dry grass, 6 for a lawn. `grass_ahead` cuts the ray to the part below the tallest blade and `walk_cells` goes from cell to cell. The number of a cell chooses 12 blades from `pg_table`, and `four_blades` tests four at once.
+
+Seen from the side, a blade is the curve x = k y^2. A straight line meets it where a quadratic is zero, so one square root is enough. The width goes from full at the root to nothing at the tip. Root and tip stay inside the cell in any wind, so the cells beside it need no look. Far away, a blade is made as wide as four tenths of a pixel, or it would only make noise. There the cell cuts a little off its sides.
+
+From 22 to 42 units away the blades get lower and end, and the floor takes their mean color. Wind is two long waves that run over the field, so neighbors bend together. A road, a pond or a plate that covers the ground keeps the grass away: `cut_grass` looks down once at each of the 512 by 512 places. Things that move do not cut it.
+
+A blade gives back 64 percent of its light at the front and lets 36 percent through, a little yellower. `leaf_gives` is that for light from a lamp or the sky, `leaf_through` for the way on. Both use the same chance, so they share the credit as in step 4.
+
+**On a GPU.** Needed: `pg_table`, `pg_rule`, `pg_ink` and `pg_bare`, all read only. `pg_hit`, `pg_ray` and `pg_work` belong to one path. `know_cell` only remembers what `cell_weather` gives, so call `cell_weather` and leave the memory out. The order is: nearest triangle, floor, then `blade_first` with the nearer of both as its limit. `grass_in_way` goes behind every `way_blocked`.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -67,11 +82,15 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_corner`, `pt_move`, `pt_facing` | triangle | 9 each: corners, their movement, smooth directions |
 | `pdye_corner` | triangle | 9: the colors at its corners. Only when an object has such colors |
 | `pt_owner` | triangle | 1: its object |
+| `pg_table` | four blades | 44: root x and z, facing x and z, height, lean, how far it may lean forward and back, width, tint, whether it grows. 768 rows, made at the start |
+| `pg_rule`, `pg_ink` | picture | 16 and 9: size of a cell, height, width, share of blades, wind, time, and the three colors |
+| `pg_bare` | place | 1 byte: nothing grows here. 512 by 512 places, 5 centimetres each |
+| `pg_known`, `pg_cell` | cell | 1 and 8: numbers of cells already met in this picture. Only saves time |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
 | `pl_tri`, `pl_sum` | glowing triangle | 1 each: which one, and the running sum of its light |
-| `ps`, `pf` | path | 40 and 20: the state of the one path in work |
+| `ps`, `pf` | path | 40 and 24: the state of the one path in work |
 
 The tree is built with 16 bins on each side by surface area, then folded so that each node has four children. When things move, every box covers the way from start to end.
 
@@ -97,6 +116,9 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | What glass gives back at 0, 45, 80 and 89 degrees | 0.004 |
 | Noise with 256 samples against 16 | 3.3 to 17 times less. Pure chance gives 4 |
 | No sample is negative or no number | none of 98,304 |
+| A ray through a meadow meets the same blade as when all blades around are tried, 3000 rays | none |
+| Light on a plate under black blades, against the open sky between them, counted | 0.03 |
+| Wind bends a blade in every picture, and never by a jump | at most 0.035 of a cell in one picture |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks eleven things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 17 things, one at a time, and shows that the check for each one fails.

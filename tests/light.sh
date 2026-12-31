@@ -88,6 +88,21 @@ if [ -x "$scene" ]; then
   [ "$1" -gt 20 ] || fail "a lamp lights nothing: $*"
   set -- $(written unlit 'time night\nground wood\nlamp at=0,0 glow=0\n' sky=0)
   [ "$1" = 0 ] || fail "there is light without a lamp: $*"
+
+  # Blades of grass: rough where the bare ground is smooth, moved by the wind, the same from one program and from many, and not in the quick look.
+  rough() { od -An -v -tu1 -w3 -j $((13 + 288 * 40)) -N $((288 * 24)) "$1" | awk '{ v = $1 + $2 + $3; if (NR % 96 != 1) { e = v - l; if (e < 0) e = -e; s += e; m += v } l = v } END { printf "%d", 1000 * s / m }'; }
+  written bare 'time day\nground grass\nball at=0,-2 size=0.3\n' > /dev/null
+  set -- $(written blades 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\nwind strong\n')
+  [ "$2" -gt "$1" ] && [ "$2" -gt "$3" ] || fail "a meadow is not green: $*"
+  [ "$(rough "$d/blades.ppm")" -gt $((3 * $(rough "$d/bare.ppm"))) ] || fail "a meadow has no blades: $(rough "$d/blades.ppm") and $(rough "$d/bare.ppm")"
+  written calm 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\n' > /dev/null
+  if cmp -s "$d/calm.ppm" "$d/blades.ppm"; then fail "wind moves nothing"; fi
+  real "$d/blades.omscene" - 96 64 0 1 1 360 100 light=real samples=16 > "$d/one.rgb"
+  tail -c 18432 "$d/blades.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on a meadow"
+  set -- $(written straw 'time day\nground earth\nball at=0,-2 size=0.3\ngrass dry\n')
+  [ "$1" -gt "$2" ] && [ "$2" -gt "$3" ] || fail "dry grass is not the color of straw: $*"
+  for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
+  cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
 
 refuse() {
@@ -119,4 +134,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, 16 refusals"

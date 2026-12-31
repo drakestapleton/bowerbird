@@ -117,7 +117,7 @@ r = enlarge tween_mode cap
 if ne or r or or or a b or c d or or e f or g h 0
 ret 0
 end
-if eq reserve_finish cap 0
+if or eq reserve_finish cap 0 eq reserve_patterns cap 0
 ret 0
 end
 note The default span fits all built-in primitives and profile generators.
@@ -337,6 +337,7 @@ for j ulong 7
 put mats add mul dst 7 j get mats add mul i 7 j
 end
 copy_finish i dst
+copy_pattern i dst
 end
 
 fn store_mesh i ulong v view f64 * t view uint * to void
@@ -440,6 +441,7 @@ t = new uint 3072 uint 0
 clear_poses i
 clear_effects i
 clear_finish i
+clear_pattern i
 put object_names mul i NAME_BYTES uchar 0
 if eq shape 0
 mesh_make_cube edit v edit t 0.84f64
@@ -580,7 +582,9 @@ put kind i EMPTY
 put hidden i ulong 0
 put nv i ulong 0
 put nt i ulong 0
+clear_pattern i
 end
+clear_nature
 create_object 0 0 -1.57f64 -0.16f64 0.39f64 1.0f64 0
 create_object 1 1 1.62f64 -0.10f64 0.58f64 1.0f64 1
 create_object 2 2 -0.11f64 -0.22f64 -1.62f64 1.0f64 2

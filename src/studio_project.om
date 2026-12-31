@@ -8,6 +8,7 @@ note V11 adds spatial joints. V12 extends node and cloth modes. V13 adds interpo
 note V14 follows the graph count with the output socket, bend stiffness and mute flags.
 note V15 adds XYZ pose offsets after the first 251 words of each bone.
 note V16 ends each object with its finish, metal, glass or glow, and how much of it.
+note V17 adds each object's surface pattern, and after the last object what is around them. See studio_nature.om.
 text scene_magic "OMSCN015"
 global project_bytes uchar *
 global snapshot_words ulong *
@@ -219,11 +220,30 @@ timing = false
 branches = false
 offsets = false
 put finish_used 0 0
+put nature_used 0 0
 appearance = or ne get camera 4 0.0f64 or ne get camera 5 0.0f64 gt get camera 2 35.0f64
 if appearance
 extended = true
 end
 words = add 22 extent
+if uses_nature
+put nature_used 0 1
+put finish_used 0 1
+words = add words NATURE
+appearance = true
+extended = true
+physics = true
+shapes = true
+weights = true
+spatial = true
+timed = true
+groups = true
+rigged = true
+advanced = true
+timing = true
+branches = true
+offsets = true
+end
 for i ulong extent bound 4294967295
 if ne get kind i EMPTY
 words = add words add 614 mul 3 add get nv i get nt i
@@ -323,6 +343,9 @@ end
 if ne get finish_used 0 0
 words = add words 2
 end
+if ne get nature_used 0 0
+words = add words 2
+end
 if appearance
 words = add words add 2 add name_length i mul JOINT_WORDS get extensions i
 if eq get preset i CUSTOM_MAT
@@ -388,6 +411,9 @@ put project_version 0 ulong 15
 end
 if ne get finish_used 0 0
 put project_version 0 ulong 16
+end
+if ne get nature_used 0 0
+put project_version 0 ulong 17
 end
 if ne get snapshot_channel 0 0
 put snapshot_words sub get snapshot_channel 0 1 get project_version 0
@@ -464,6 +490,12 @@ if ne get finish_used 0 0
 write_word get finish i
 write_word bitcast ulong get finish_amount i
 end
+if ne get nature_used 0 0
+write_pattern i
+end
+end
+if ne get nature_used 0 0
+write_nature
 end
 ret get project_cursor 0
 end
@@ -484,6 +516,7 @@ put hidden i ulong 0
 clear_poses i
 clear_effects i
 clear_finish i
+clear_pattern i
 put object_names mul i NAME_BYTES uchar 0
 end
 if eq typ EMPTY
@@ -602,6 +635,11 @@ if eq read_finish i n apply 0
 ret 0
 end
 end
+if ge get project_version 0 17
+if eq read_pattern i n apply 0
+ret 0
+end
+end
 if eq apply 0
 if eq reserve_slots add i 1 0
 ret 0
@@ -632,7 +670,7 @@ if or or lt tens uchar 48 gt tens uchar 49 or lt units uchar 48 gt units uchar 5
 ret 0
 end
 version = add mul sub ulong tens 48 10 sub ulong units 48
-if or eq version 0 gt version 16
+if or eq version 0 gt version 17
 ret 0
 end
 if and ge version 2 lt n 240
@@ -759,6 +797,14 @@ live_count = add live_count 1
 if eq i selected
 found = 1
 end
+end
+end
+if ne apply 0
+clear_nature
+end
+if ge get project_version 0 17
+if eq read_nature n apply 0
+ret 0
 end
 end
 if or ne get project_cursor 0 n and gt live_count 0 eq found 0

@@ -52,7 +52,7 @@ LIB_UNITS="
 
 studio_units() {
   cat "$DIR/src/studio_scene.om" "$DIR/src/studio_example.om" "$DIR/src/studio_coast.om" \
-    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
+    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_nature.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
@@ -79,7 +79,9 @@ PATH_UNITS="
   $DIR/src/path_round.om
   $DIR/src/path_way.om
   $DIR/src/path_surface.om
+  $DIR/src/path_leaf.om
   $DIR/src/path_ground.om
+  $DIR/src/path_grass.om
   $DIR/src/path_trace.om
   $DIR/src/path_clean.om
   $DIR/src/path_frame.om
@@ -258,6 +260,7 @@ SCENE_UNITS="
   $DIR/src/scene_stars.om
   $DIR/src/scene_lights.om
   $DIR/src/scene_words.om
+  $DIR/src/scene_air.om
   $DIR/src/scene_place.om
   $DIR/src/scene_feel.om
   $DIR/src/scene_motion.om
@@ -377,7 +380,7 @@ case "${1:-}" in
     ;;
   --codegen)
     for arch in a64linux x86linux; do
-      for suite in foundation studio blend finish; do
+      for suite in foundation studio blend finish nature; do
         compile_test "$arch" "$suite" "$OUT_DIR/$arch-$suite"
       done
       compile_video_test "$arch" "$OUT_DIR/$arch-video"
@@ -444,6 +447,8 @@ compile_video_test "$target" "$OUT_DIR/test_video"
 "$OUT_DIR/test_video" < "$DIR/tests/opencut_vectors.txt"
 compile_test "$target" finish "$OUT_DIR/test_finish"
 "$OUT_DIR/test_finish" < "$DIR/examples/Rigged.omscene"
+compile_test "$target" nature "$OUT_DIR/test_nature"
+"$OUT_DIR/test_nature" < "$DIR/examples/Rigged.omscene"
 compile_render "$target" "$DIR/tests/test_sky.om" "$OUT_DIR/test_sky"
 "$OUT_DIR/test_sky"
 compile_camera_test "$target" "$OUT_DIR/test_camera"

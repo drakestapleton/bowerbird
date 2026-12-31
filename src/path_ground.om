@@ -66,6 +66,7 @@ fn find_ground to void
       end
     end
   end
+  grass_ground
   know_land
 end
 
@@ -216,4 +217,5 @@ fn load_ground to void
   put pf 4 mul rough rough
   put pf 5 0.0f32
   put pf 17 0.04f32
+  floor_under_grass
 end

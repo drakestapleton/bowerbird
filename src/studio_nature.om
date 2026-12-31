@@ -1,0 +1,214 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What the realistic look draws by formula: surface patterns on objects, and grass, wind, water, mist and light in the air around them.
+note V17 of the project stores it: two words after each object, NATURE words at the end. The quick look leaves it out.
+const PATTERN_WOOD ulong 1
+const PATTERN_PLASTER ulong 2
+const PATTERN_PAPER ulong 3
+const PATTERN_STONE ulong 4
+const PATTERN_BRICK ulong 5
+const PATTERN_CLOTH ulong 6
+const PATTERN_BARK ulong 7
+const PATTERN_SOIL ulong 8
+const PATTERN_METAL ulong 9
+const PATTERN_SNOW ulong 10
+const PATTERN_WATER ulong 11
+note Which pattern each object has, 0 for none, and its size: 1 as made for things about as large as a door.
+global pattern ulong *
+global pattern_size f64 *
+note What is around the objects, all 0 when a project uses none of it:
+note 0 grass: 1 meadow, 2 dry, 3 short. 1 its height, 1 as made. 2 wind: 1 light, 2 strong. 3 water instead of the floor: 1 calm, 2 ripples, 3 waves.
+note 4 rain on all water, 0 to 1. 5 far mist, 6 mist on the ground, 7 light seen in the air, each 0 to 1. 8 1 for a room lit from outside.
+note 9 the floor's pattern, 10 its size. 11 is kept for later and must be 0.
+const NATURE ulong 12
+const NAT_GRASS ulong 0
+const NAT_HEIGHT ulong 1
+const NAT_WIND ulong 2
+const NAT_WATER ulong 3
+const NAT_RAIN ulong 4
+const NAT_FAR ulong 5
+const NAT_LOW ulong 6
+const NAT_BEAMS ulong 7
+const NAT_ROOM ulong 8
+const NAT_FLOOR ulong 9
+const NAT_FLOOR_SIZE ulong 10
+global nature f64 12
+note 1 while a project with any of this is written
+global nature_used ulong 1
+
+fn reserve_patterns cap ulong to int
+  a = enlarge pattern cap
+  b = enlarge pattern_size cap
+  if ne or a b 0
+    ret 0
+  end
+  ret 1
+end
+
+fn clear_pattern i ulong to void
+  put pattern i 0
+  put pattern_size i 0.0f64
+end
+
+fn clear_nature to void
+  for k ulong NATURE
+    put nature k 0.0f64
+  end
+end
+
+fn copy_pattern i ulong dst ulong to void
+  put pattern dst get pattern i
+  put pattern_size dst get pattern_size i
+end
+
+fn valid_pattern k ulong size f64 to bool
+  if eq k 0
+    ret eq size 0.0f64
+  end
+  ret and le k PATTERN_WATER and ge size 0.1f64 le size 10.0f64
+end
+
+fn set_pattern i ulong k ulong size f64 to bool
+  if not valid_pattern k size
+    ret false
+  end
+  put pattern i k
+  put pattern_size i size
+  ret true
+end
+
+fn nature_most k ulong to f64
+note The largest number that each may have.
+  if or eq k NAT_GRASS eq k NAT_WATER
+    ret 3.0f64
+  end
+  if eq k NAT_WIND
+    ret 2.0f64
+  end
+  if or eq k NAT_HEIGHT eq k NAT_FLOOR_SIZE
+    ret 10.0f64
+  end
+  if eq k NAT_FLOOR
+    ret 11.0f64
+  end
+  if eq k 11
+    ret 0.0f64
+  end
+  ret 1.0f64
+end
+
+fn valid_nature k ulong v f64 to bool
+  if not and ge v 0.0f64 le v nature_most k
+    ret false
+  end
+  if or or eq k NAT_GRASS eq k NAT_WIND or or eq k NAT_WATER eq k NAT_ROOM eq k NAT_FLOOR
+    note These are choices, not amounts.
+    ret eq v f64 ulong v
+  end
+  if and or eq k NAT_HEIGHT eq k NAT_FLOOR_SIZE gt v 0.0f64
+    ret ge v 0.1f64
+  end
+  ret true
+end
+
+fn set_nature k ulong v f64 to bool
+  if or ge k NATURE not valid_nature k v
+    ret false
+  end
+  put nature k v
+  ret true
+end
+
+fn nature_is k ulong to ulong
+  ret ulong get nature k
+end
+
+fn uses_nature to bool
+note Does the scene use any of this, so that it needs V17?
+  for k ulong NATURE
+    if ne get nature k 0.0f64
+      ret true
+    end
+  end
+  for i ulong slot_count bound 4294967295
+    if and ne get kind i EMPTY ne get pattern i 0
+      ret true
+    end
+  end
+  ret false
+end
+
+note The menu. An object's pattern, or the choice for the whole scene, goes away when it is chosen again.
+fn toggle_pattern i ulong k ulong to void
+  if eq get pattern i k
+    clear_pattern i
+    ret
+  end
+  ok = set_pattern i k 1.0f64
+end
+
+fn toggle_nature k ulong v f64 to bool
+note True when it is there now.
+  if eq get nature k v
+    put nature k 0.0f64
+    ret false
+  end
+  ret set_nature k v
+end
+
+fn toggle_around tag ulong to bool
+note The choices of the Around menu.
+  if eq tag 361
+    ret toggle_nature NAT_GRASS 1.0f64
+  end
+  if eq tag 362
+    ret toggle_nature NAT_GRASS 2.0f64
+  end
+  if eq tag 368
+    ret toggle_nature NAT_WIND 1.0f64
+  end
+  ret false
+end
+
+fn write_pattern i ulong to void
+  write_word get pattern i
+  write_word bitcast ulong get pattern_size i
+end
+
+fn write_nature to void
+  for k ulong NATURE
+    write_word bitcast ulong get nature k
+  end
+end
+
+fn read_pattern i ulong n ulong apply ulong to int
+  if gt add get project_cursor 0 16 n
+    ret 0
+  end
+  k = read_word
+  size = bitcast f64 read_word
+  if not valid_pattern k size
+    ret 0
+  end
+  if ne apply 0
+    put pattern i k
+    put pattern_size i size
+  end
+  ret 1
+end
+
+fn read_nature n ulong apply ulong to int
+  if gt add get project_cursor 0 mul 8 NATURE n
+    ret 0
+  end
+  for k ulong NATURE
+    v = bitcast f64 read_word
+    if not valid_nature k v
+      ret 0
+    end
+    if ne apply 0
+      put nature k v
+    end
+  end
+  ret 1
+end

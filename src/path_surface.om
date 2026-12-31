@@ -20,8 +20,10 @@ const PS_H ulong 34
 global ps f32 40
 note The surface at hand: color 0, metal 3, roughness squared 4, coat 5, coat roughness squared 6, color straight on 7,
 note what the layer lost and gets back 10, the same for the coat 11, light the coat takes 12, share of the body 13,
-note chances: coat 14, layer 15, body 16. 17 what a surface that is no metal mirrors straight on.
-global pf f32 20
+note chances: coat 14, layer 15, body 16. 17 what a surface that is no metal mirrors straight on. 18 to 20 the color of light that goes through a leaf.
+global pf f32 24
+note How much of the light goes through at the surface at hand. 0 for everything that is no leaf. The front keeps the rest.
+global pc_leaf f32 1
 
 fn set3 p ulong a f32 b f32 c f32 to void inline
   put ps p a
@@ -243,7 +245,7 @@ fn weigh_surface to void
       put ps add PS_F k add m get ps add PS_F k
     end
   end
-  put ps PS_CHANCE chance
+  put ps PS_CHANCE mul chance sub 1.0f32 get pc_leaf 0
 end
 
 note Choose where the path goes on. False when the way leads into the surface.

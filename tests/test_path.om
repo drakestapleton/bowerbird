@@ -9,6 +9,9 @@ text t_patch "PASS a bright patch overhead lights the plate, in millionths, meas
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
 text t_fresnel "PASS the light that glass gives back at 0, 45, 80 and 89 degrees and from inside, worst difference in millionths: "
 text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
+text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as when every blade is tried, blades met: "
+text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
+text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -421,8 +424,193 @@ fn mixed_scene to bool
   ret true
 end
 
+global blade f32 8
+fn every_blade to bool
+note Try each cell around, without walking along the ray.
+  found = false
+  put pg_ray 0 pg_across get pt_ray 0 get pt_ray 2
+  put pg_ray 1 add get pt_ray 1 1.0f32
+  put pg_ray 2 pg_along get pt_ray 0 get pt_ray 2
+  put pg_ray 3 pg_across get pt_ray 3 get pt_ray 5
+  put pg_ray 4 get pt_ray 4
+  put pg_ray 5 pg_along get pt_ray 3 get pt_ray 5
+  for a ulong 90
+    for b ulong 90
+      i = sub long a 45
+      k = sub long b 45
+      found = or cell_blades i k 0.0f32 -1.0f32 found
+    end
+  end
+  ret found
+end
+
+fn grass_answers to int
+  reset_scene
+  ok = set_nature NAT_GRASS 1.0f64
+  ok = set_nature NAT_WIND 2.0f64
+  if not start_scene 0 64
+    ret 60
+  end
+  put pg_bare_ready 0 1
+  for j ulong 262144
+    put pg_bare j 0
+  end
+  note A fine picture, so that no blade is made wider than it is.
+  ready_grass 1.7f32 0.0002f32
+  hits = ulong 0
+  for n ulong 3000
+    m = mul 6 n
+    x = fma pg_dot add 90000 m 3.0f32 -1.5f32
+    z = fma pg_dot add 90001 m 3.0f32 -1.5f32
+    y = fma pg_dot add 90002 m 0.30f32 -1.0f32
+    turn_of pg_dot add 90003 m
+    a = get pr_turn 0
+    b = get pr_turn 1
+    d = fma pg_dot add 90004 m 1.2f32 -0.6f32
+    l = fsqrt fma d d 1.0f32
+    put pt_ray 0 x
+    put pt_ray 1 y
+    put pt_ray 2 z
+    put pt_ray 3 div a l
+    put pt_ray 4 div d l
+    put pt_ray 5 div b l
+    put pg_hit 0 1.2f32
+    one = grass_ahead 0.0f32
+    for j ulong 7
+      put blade j get pg_hit j
+    end
+    put pg_hit 0 1.2f32
+    two = every_blade
+    if ne one two
+      ret 61
+    end
+    if not one
+      continue
+    end
+    for j ulong 7
+      if ne get blade j get pg_hit j
+        ret 62
+      end
+    end
+    if gt get pg_hit 0 1.2f32
+      ret 63
+    end
+    hits = add hits 1
+  end
+  if lt hits 1000
+    ret 64
+  end
+  z = write 1 t_grass 0 len t_grass
+  show div f64 hits 1000000.0f64
+  line_end
+  ret 0
+end
+
+fn open_sky x f32 z f32 n ulong to f64
+note The part of the sky that is seen between the blades from a place on the ground, each direction weighed as a matte plate does.
+  seen = ulong 0
+  for j ulong n bound 1048576
+    m = add 500000 mul 2 j
+    r = fsqrt pg_dot m
+    turn_of pg_dot add m 1
+    put pt_ray 0 x
+    put pt_ray 1 -0.9999f32
+    put pt_ray 2 z
+    put pt_ray 3 mul r get pr_turn 0
+    put pt_ray 4 fsqrt fmax 0.0f32 sub 1.0f32 mul r r
+    put pt_ray 5 mul r get pr_turn 1
+    put pt_ray 7 PT_BIG
+    if not grass_in_way
+      seen = add seen 1
+    end
+  end
+  ret div f64 seen f64 n
+end
+
+fn under_grass to int
+  if not plate_scene 1 0.000001f32 9.0f64
+    ret 65
+  end
+  ok = set_nature NAT_GRASS 1.0f64
+  ready_grass 0.3f32 0.0002f32
+  put pg_bare_ready 0 1
+  for j ulong 262144
+    put pg_bare j 0
+  end
+  for j ulong 9
+    put pg_ink j 0.0f32
+  end
+  put pg_rule 14 0.0f32
+  a = 0.0f64
+  b = 0.0f64
+  for k ulong 6
+    x = fma f32 k 0.137f32 -0.4f32
+    z = fma f32 k -0.093f32 0.3f32
+    a = add a mul 0.333333f64 mean_light x -0.9995f32 z 0.0f32 -1.0f32 0.0f32 16384 k
+    b = add b div open_sky x z 16384 6.0f64
+  end
+  c = fabs sub a b
+  put nature NAT_GRASS 0.0f64
+  put pg_rule 0 0.0f32
+  if or gt c 0.03f64 or lt b 0.05f64 gt b 0.8f64
+    show a
+    show b
+    ret 66
+  end
+  z = write 1 t_under 0 len t_under
+  show a
+  show b
+  line_end
+  ret 0
+end
+
+fn wind_answers to int
+  put nature NAT_GRASS 1.0f64
+  put nature NAT_WIND 1.0f64
+  jump = 0.0f32
+  least = 9.0f32
+  most = -9.0f32
+  for c ulong 12
+    before = 0.0f32
+    for f ulong 600
+      put pg_rule 9 div f32 f 30.0f32
+      put pg_rule 8 0.42f32
+      cell_weather sub mul long c 17 80 sub 60 mul long c 11
+      v = get pg_ray 6
+      if ne f 0
+        jump = fmax jump fabs sub v before
+      end
+      before = v
+      least = fmin least v
+      most = fmax most v
+    end
+  end
+  put nature NAT_GRASS 0.0f64
+  put nature NAT_WIND 0.0f64
+  if or gt jump 0.035f32 lt sub most least 0.3f32
+    ret 67
+  end
+  z = write 1 t_wind 0 len t_wind
+  show f64 jump
+  show f64 sub most least
+  line_end
+  ret 0
+end
+
 fn main to int
   plain_look
+  if eq argcnt 2
+    note Only the grass
+    r = grass_answers
+    if ne r 0
+      ret r
+    end
+    r = under_grass
+  if ne r 0
+    ret r
+  end
+  ret wind_answers
+  end
   z = write 1 t_even 0 len t_even
   r = even_light
   line_end
@@ -444,5 +632,17 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret every_surface
+  r = every_surface
+  if ne r 0
+    ret r
+  end
+  r = grass_answers
+  if ne r 0
+    ret r
+  end
+  r = under_grass
+  if ne r 0
+    ret r
+  end
+  ret wind_answers
 end

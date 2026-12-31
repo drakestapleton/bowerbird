@@ -85,13 +85,21 @@ bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20] [zoom=100]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART... [sound=VOICE.wav@STARTS]...
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
 bowerbird check PICTURE.png
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
+bowerbird-still assets PROJECT.omscene - 1280 800 light=real > NEW.ppm
 ```
 
 It never writes over a file. The same words, size and seed give the same picture. `check` proves that a picture is unchanged since the engine drew it. On a CPU a picture can have up to 1024 pixels on each side. Captions need `ffmpeg` on Linux and nothing extra on a Mac.
+
+## The realistic look
+
+![Chess pieces of glass and brass around a glowing pawn, and a table with a candle, fruit and wine at dusk](docs/light.jpg)
+
+Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. It takes much longer than the quick look. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
 
 ## Try the 3D editor
 
@@ -99,8 +107,9 @@ It never writes over a file. The same words, size and seed give the same picture
 2. Switch between **Studio**, **Ink**, **Neon** and **Blueprint**. Each style renders the current meshes.
 3. Open **Deform** and add **Twist**, **Array** or **Helix** nodes. **Graph** edits their connections, mutes a node or picks the output.
 4. Choose **Bind** for a rig, **Bones** to edit the chain and **Make 3D** for branching bones with three-axis rotation and offsets. **Pose IK** drags a bone tip in the viewport.
-5. Choose **Mesh > Add cloth grid** and press **Space**. **Physics** sets self-contact, bend stiffness, mass and damping.
-6. Choose **Create > New sky for the 3D scene**, or **Use a PNG as the sky** if you have one.
+5. Choose **Mesh > Make it clear glass**, **Make it metal** or **Make it glow** for the selected object. A shot with `light=real` shows it. The window draws it in its plain color.
+6. Choose **Mesh > Add cloth grid** and press **Space**. **Physics** sets self-contact, bend stiffness, mass and damping.
+7. Choose **Create > New sky for the 3D scene**, or **Use a PNG as the sky** if you have one.
 
 ![Bones, graph, cloth and key editing](evidence/expanded/editors.jpg)
 
@@ -136,7 +145,7 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 
 ## Files
 
-- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN015`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
+- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN016`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
 - **Meshes**: import OBJ or binary STL, up to 16 MiB. Export the selected mesh, or the visible scene as OBJ.
 - **USD**: export the visible scene as `.usda`, static or with 121 animated samples.
 - **Images**: PNG with a 1,440-pixel long edge, with an optional transparent background. GIF exports 24 frames.

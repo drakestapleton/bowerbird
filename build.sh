@@ -74,7 +74,7 @@ app_main() {
   cat "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" \
     "$DIR/src/studio_print.om" "$DIR/src/studio_view.om" "$DIR/src/studio_screen.om" "$DIR/src/studio_ui.om" \
     "$DIR/src/studio_tools.om" "$DIR/src/studio_usd.om" "$DIR/src/video_core.om" "$DIR/src/studio_files.om" \
-    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_menu.om" \
+    "$DIR/src/studio_video.om" "$DIR/src/studio_image.om" "$DIR/src/studio_create.om" "$DIR/src/studio_family.om" "$DIR/src/studio_menu.om" \
     "$DIR/src/app.om" "$DIR/tests/check_app.om" "$DIR/tests/check_video.om" "$DIR/tests/check_image.om"
 }
 

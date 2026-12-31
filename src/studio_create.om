@@ -16,6 +16,7 @@ text create_words_menu "Captions for the open video"
 text create_stop_menu "Stop creating"
 text create_upright_menu "Upright film of the 3D scene, 1080 x 1920"
 text create_wide_menu "Wide film of the 3D scene, 1920 x 1080"
+text create_scene_menu "New 3D scene from words..."
 text create_voice_menu "Read words aloud..."
 text add_part_menu "Add a clip or a picture at the end..."
 text add_sound_menu "Add a voice or music at the playhead..."
@@ -41,6 +42,13 @@ text end_wav ".wav"
 text end_scene ".omscene"
 text ask_voice "What should the voice say?"
 text ask_voice_note "One or more English sentences. The recording is saved next to your films."
+text word_scene "scene"
+text ask_scene "What should happen in the scene?"
+text ask_scene_note "Name the things, where they are, the time of day and what moves. Example: at dusk a robot waves to a small creature on a hill."
+text make_scenery "Building the scene, "
+text made_scene "Your new scene is open and saved next to your films. Undo brings the earlier scene back."
+text make_no_things "I found nothing in those words that I can build. Name things such as a tree, a robot or a house."
+text make_bad_scene "The new scene could not be opened. It is saved next to your films."
 text make_filming "Making the film, "
 text make_reading "Reading the words aloud, "
 text made_film "The film is in "
@@ -415,6 +423,32 @@ list = send1 send1 first_word word_say array_more path array_more words_ns
 begin_film 6 list path
 end
 
+fn scene_words to void
+words_ns = ask_words ask_scene ask_scene_note
+if eq words_ns 0
+create_note file_cancel
+ret
+end
+path = film_name make_scene end_scene
+list = send1 send1 first_word word_scene array_more path array_more words_ns
+begin_film 7 list path
+end
+
+fn show_scene path ulong to void
+note The scene that was open goes to the undo list.
+n = load_project path
+if ne restore_project n 1
+create_note make_bad_scene
+ret
+end
+drop_own_sky
+create_note made_scene
+if and eq get photo I_OPEN 0 eq get video V_OPEN 0
+redraw
+update_ui
+end
+end
+
 fn start_captions to void
 if eq get video V_OPEN 0
 create_note make_no_video
@@ -434,7 +468,7 @@ end
 
 fn create_failed code ulong to void
 put making MAKE_RESULT code
-if and ge get making MAKE_KIND 4 le get making MAKE_KIND 6
+if and ge get making MAKE_KIND 4 le get making MAKE_KIND 7
 note What a stopped job leaves behind is a file this app named itself a moment ago.
 unused = send2 send0 cls ns_fm default_fm remove_file get making MAKE_PATH 0
 end
@@ -448,6 +482,10 @@ ret
 end
 if eq code 3
 create_note make_exists
+ret
+end
+if eq code 51
+create_note make_no_things
 ret
 end
 if eq code 21
@@ -492,6 +530,10 @@ end
 fn create_done to void
 kind_now = get making MAKE_KIND
 path = get making MAKE_PATH
+if eq kind_now 7
+show_scene path
+ret
+end
 if eq kind_now 6
 create_note made_voice
 ret
@@ -552,6 +594,9 @@ msg_str make_filming
 end
 if eq get making MAKE_KIND 6
 msg_str make_reading
+end
+if eq get making MAKE_KIND 7
+msg_str make_scenery
 end
 msg_num div n 2
 msg_str make_seconds
@@ -619,6 +664,10 @@ ret
 end
 if eq tag 310
 film_voice
+ret
+end
+if eq tag 311
+scene_words
 ret
 end
 start_drawing eq tag 301

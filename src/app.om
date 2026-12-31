@@ -508,7 +508,7 @@ end
 end
 
 fn dispatch tag ulong to void
-if and ge tag 300 le tag 310
+if and ge tag 300 le tag 311
 create_action tag
 ret
 end
@@ -946,9 +946,14 @@ scale = div mul 0.78f64 get camera 2 get viewport 1
 mx = mul dx scale
 my = mul dy scale
 depth = mul neg my fsin p
-put tx b add get tx b fma mx fcos a mul depth fsin a
+x = fma mx fcos a mul depth fsin a
+y = mul my fcos p
+z = fma depth fcos a neg mul mx fsin a
+if not move_family i x y z
+put tx b add get tx b x
 put tx add b 1 fma my fcos p get tx add b 1
-put tx add b 2 add get tx add b 2 fma depth fcos a neg mul mx fsin a
+put tx add b 2 add get tx add b 2 z
+end
 end
 if eq mode 2
 put tx add b 4 fma dx 0.7f64 get tx add b 4

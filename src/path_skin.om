@@ -1,0 +1,396 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Surface patterns by formula: wood, plaster, paper, stone, brick, cloth, bark, soil, brushed metal and snow. Each fills space like a
+note real block of the stuff, so nothing is stretched and there is no seam. It is tied to the object at rest and goes along when the object
+note bends. The object keeps its own color, the pattern makes it lighter, darker, rougher and uneven.
+note Nine numbers for each triangle: where its corners are in the pattern. Only when an object has a pattern.
+global sk_corner f32 *
+global sk_next f32 *
+global sk_six f32 18
+global sk_on ulong 1
+note For each object: which way its longest side goes, one over the size of the pattern, and where in the stuff it was cut out
+const SK_ROW ulong 5
+global sk_cut f32 *
+note What a pattern gives at a place: height 0, tone 1, part of plain gray 2 and how bright that is 3, roughness 4, metal 5, sparkle 6
+global sk f32 8
+note The place at hand 0 to 2, its two directions along the surface 3 to 8, the direction it faces 9 to 11, all in the pattern
+global sk_at f32 12
+note The same two directions in the scene
+global sk_way f32 6
+const SK_STEP f32 0.0025
+note ---- Where each corner is in the pattern ----
+fn wears_skin i ulong to bool
+  k = get pattern i
+  ret and ne get kind i EMPTY and ne k 0 ne k PATTERN_WATER
+end
+
+fn sk_measure i ulong to void
+note The longest side of the object at rest gives the way of the grain. Large things have larger grain, but not as much larger as they are.
+  low = new f64 3 1.0e30f64
+  high = new f64 3 -1.0e30f64
+  for j ulong get nv i bound 4294967295
+    for k ulong 3
+      v = get local_v add get vertex_base i add mul j 3 k
+      put low k fmin v get low k
+      put high k fmax v get high k
+    end
+  end
+  most = 0.000001f64
+  way = 0.0f32
+  for k ulong 3
+    d = sub get high k get low k
+    if gt d mul most 1.02f64
+      most = d
+      way = f32 k
+    end
+  end
+  if and eq get pattern i PATTERN_BARK lt most mul 1.8f64 sub get high 1 get low 1
+    note Bark goes upwards, also on a stump that is wider than high.
+    way = 1.0f32
+  end
+  p = mul i SK_ROW
+  put sk_cut p way
+  put sk_cut add p 1 f32 div 1.0f64 mul get pattern_size i fsqrt fmin 6.0f64 fmax 0.1f64 most
+  for k ulong 3
+    put sk_cut add p add k 2 mul 9.0f32 pg_dot add 700 add mul i 3 k
+  end
+end
+
+fn sk_take tc ulong to bool
+  put sk_on 0 0
+  natural_inks
+  for i ulong slot_count bound 4294967295
+    if wears_skin i
+      put sk_on 0 1
+    end
+  end
+  if eq get sk_on 0 0
+    ret true
+  end
+  a = enlarge sk_corner mul fmax_count tc 1 9
+  b = enlarge sk_cut mul slot_count SK_ROW
+  if ne or a b 0
+    ret false
+  end
+  for i ulong slot_count bound 4294967295
+    if wears_skin i
+      sk_measure i
+    end
+  end
+  for t ulong tc bound 2147483647
+    i = get tri_owner t
+    worn = wears_skin i
+    for c ulong 3
+      w = get world_t add mul t 3 c
+      for k ulong 3
+        v = 0.0f32
+        if worn
+          v = sk_rest i ulong w k
+        end
+        put sk_corner add add mul t 9 mul c 3 k v
+      end
+    end
+  end
+  ret true
+end
+
+fn sk_rest i ulong world_index ulong k ulong to f32
+note Number k of a corner's place in the pattern. 0 is along the grain.
+  j = rem sub world_index get first_vertex i get nv i
+  p = mul i SK_ROW
+  way = ulong get sk_cut p
+  from = rem add k way 3
+  v = f32 get local_v add get vertex_base i add mul j 3 from
+  ret fma v get sk_cut add p 1 get sk_cut add add p 2 from
+end
+
+fn sk_room n ulong to bool
+  if eq get sk_on 0 0
+    ret true
+  end
+  r = enlarge sk_next mul n 36
+  ret eq r 0
+end
+
+fn sk_split t ulong to void
+  if eq get sk_on 0 0
+    ret
+  end
+  for k ulong 9
+    put sk_six k get sk_corner add mul t 9 k
+  end
+  for s ulong 3
+    for k ulong 3
+      a = get sk_six add mul s 3 k
+      b = get sk_six add mul rem add s 1 3 3 k
+      put sk_six add mul add s 3 3 k mul 0.5f32 add a b
+    end
+  end
+end
+
+fn sk_give n ulong a ulong b ulong c ulong to void
+  if eq get sk_on 0 0
+    ret
+  end
+  for k ulong 3
+    put sk_next add mul n 9 k get sk_six add mul a 3 k
+    put sk_next add mul n 9 add k 3 get sk_six add mul b 3 k
+    put sk_next add mul n 9 add k 6 get sk_six add mul c 3 k
+  end
+end
+
+fn sk_back n ulong to bool
+  if eq get sk_on 0 0
+    ret true
+  end
+  r = enlarge sk_corner mul n 9
+  if ne r 0
+    ret false
+  end
+  for j ulong mul n 9 bound 19327352832
+    put sk_corner j get sk_next j
+  end
+  ret true
+end
+
+note ---- The patterns ----
+fn sk_dot i long j long k long to f32
+  a = add mul bitcast uint int i uint 2654435761 mul bitcast uint int k uint 1779033703
+  a = mix_bits add a mul bitcast uint int j uint 3266489917
+  ret mul f32 shr a 8 0.0000000596046448f32
+end
+
+fn ease x f32 to f32
+  ret mul mul x x sub 3.0f32 mul 2.0f32 x
+end
+
+fn sk_plane i long j long k long u f32 v f32 to f32
+  p = sk_dot i j k
+  p = fma u sub sk_dot add i 1 j k p p
+  q = sk_dot i add j 1 k
+  q = fma u sub sk_dot add i 1 add j 1 k q q
+  ret fma v sub q p p
+end
+
+fn cloud x f32 y f32 z f32 to f32
+note Soft lumps in space, about one for each unit, from 0 to 1.
+  a = floor_of x
+  b = floor_of y
+  c = floor_of z
+  u = ease sub x a
+  v = ease sub y b
+  w = ease sub z c
+  p = sk_plane long a long b long c u v
+  q = sk_plane long a long b add long c 1 u v
+  ret fma w sub q p p
+end
+
+fn sk_says high f32 tone f32 rough f32 to void
+  put sk 0 high
+  put sk 1 tone
+  put sk 2 0.0f32
+  put sk 4 rough
+end
+
+fn sk_wood x f32 y f32 z f32 to void
+note x goes along the trunk. The tree's middle lies outside of the thing, so that boards show long arcs.
+  a = add fma y 1.0f32 0.7f32 fma 0.12f32 cloud mul x 0.8f32 mul y 1.3f32 mul z 1.3f32 0.0f32
+  b = add z 0.9f32
+  r = fma 11.0f32 fsqrt fma a a mul b b mul 0.9f32 cloud mul x 1.1f32 mul y 2.6f32 mul z 2.6f32
+  f = sub r floor_of r
+  note Early wood is light and gets darker, then the next year begins at once.
+  t = mul f f
+  if gt f 0.86f32
+    t = mul 7.142857f32 sub 1.0f32 f
+    t = mul t 0.7396f32
+  end
+  fiber = cloud mul x 2.6f32 mul y 74.0f32 mul z 74.0f32
+  sk_says sub mul -0.0012f32 fiber mul 0.0022f32 t sub fma -0.44f32 t 1.14f32 mul 0.26f32 fiber fma 0.22f32 fiber 0.46f32
+end
+
+fn sk_plaster x f32 y f32 z f32 to void
+  a = cloud mul x 5.0f32 mul y 5.0f32 mul z 5.0f32
+  b = cloud mul x 17.0f32 mul y 17.0f32 mul z 17.0f32
+  c = cloud mul x 53.0f32 mul y 53.0f32 mul z 53.0f32
+  sk_says fma 0.013f32 a fma 0.0055f32 b mul 0.0016f32 c fma 0.07f32 a fma 0.05f32 b fma 0.05f32 c 0.90f32 0.95f32
+end
+
+fn sk_paper x f32 y f32 z f32 to void
+  a = cloud mul x 7.0f32 mul y 7.0f32 mul z 7.0f32
+  b = cloud mul x 38.0f32 mul y 110.0f32 mul z 82.0f32
+  c = cloud mul x 120.0f32 mul y 44.0f32 mul z 95.0f32
+  sk_says mul 0.0009f32 add b c fma 0.05f32 a fma 0.07f32 b fma 0.05f32 c 0.91f32 1.0f32
+end
+
+fn sk_stone x f32 y f32 z f32 to void
+  a = cloud mul x 2.3f32 mul y 2.3f32 mul z 2.3f32
+  b = cloud mul x 5.9f32 mul y 5.9f32 mul z 5.9f32
+  c = cloud mul x 15.0f32 mul y 15.0f32 mul z 15.0f32
+  d = cloud mul x 61.0f32 mul y 61.0f32 mul z 61.0f32
+  note A crack runs where a slow cloud goes through its middle.
+  e = fabs sub cloud fma x 1.7f32 mul 0.5f32 b fma y 1.7f32 7.3f32 mul z 1.7f32 0.5f32
+  crack = sub 1.0f32 fmin 1.0f32 mul 45.0f32 e
+  high = fma 0.055f32 a fma 0.030f32 b fma 0.013f32 c fma 0.0022f32 d mul -0.018f32 crack
+  tone = fma 0.30f32 a fma 0.28f32 b fma 0.22f32 c fma 0.34f32 d mul -0.34f32 crack
+  sk_says high add 0.44f32 tone 0.92f32
+end
+
+note The two directions of a flat piece that bricks or threads are laid on: the one it faces most is left out. sk_flat 0 across, 1 up.
+global sk_flat f32 2
+fn lay_flat x f32 y f32 z f32 way ulong to void
+note way is which of the pattern's three directions is up in the object.
+  a = x
+  b = y
+  c = z
+  note From the pattern's order back to the object's: a across, b up, c deep
+  nx = fabs get sk_at 9
+  ny = fabs get sk_at 10
+  nz = fabs get sk_at 11
+  if eq way 0
+    a = z
+    b = x
+    c = y
+    m = nx
+    nx = nz
+    nz = ny
+    ny = m
+  end
+  if eq way 2
+    a = y
+    b = z
+    c = x
+    m = nx
+    nx = ny
+    ny = nz
+    nz = m
+  end
+  put sk_flat 0 a
+  put sk_flat 1 b
+  if gt ny fmax nx nz
+    put sk_flat 1 c
+    ret
+  end
+  if gt nx nz
+    put sk_flat 0 c
+  end
+end
+
+fn sk_brick x f32 y f32 z f32 way ulong to void
+  lay_flat x y z way
+  u = div get sk_flat 0 0.24f32
+  v = div get sk_flat 1 0.082f32
+  row = floor_of v
+  j = long row
+  u = add u fma 0.5f32 f32 and ulong add j 1048576 1 mul 0.08f32 sk_dot j 5 9
+  col = floor_of u
+  i = long col
+  n = cloud mul x 26.0f32 mul y 26.0f32 mul z 26.0f32
+  s = mul 0.24f32 fmin sub u col sub add col 1.0f32 u
+  t = mul 0.082f32 fmin sub v row sub add row 1.0f32 v
+  edge = add fmin s t mul 0.005f32 sub n 0.5f32
+  m = ease hold32 mul 180.0f32 sub edge 0.0045f32 0.0f32 1.0f32
+  lot = sk_dot i j 3
+  high = mul m fma 0.0028f32 n fma 0.002f32 lot 0.011f32
+  sk_says add high mul 0.0015f32 n mul fma 0.46f32 lot 0.68f32 fma 0.34f32 n 0.83f32 0.94f32
+  put sk 2 sub 1.0f32 m
+  put sk 3 fma 0.16f32 n 0.44f32
+end
+
+fn sk_cloth x f32 y f32 z f32 way ulong to void
+note Threads go over and under each other in turn.
+  lay_flat x y z way
+  u = mul 46.0f32 get sk_flat 0
+  v = mul 46.0f32 get sk_flat 1
+  a = floor_of u
+  b = floor_of v
+  i = long a
+  j = long b
+  s = sub sub u a 0.5f32
+  t = sub sub v b 0.5f32
+  odd = and ulong add add i j 2097152 1
+  one = sk_dot i 11 2
+  if eq odd 1
+    m = s
+    s = t
+    t = m
+    one = sk_dot j 12 3
+  end
+  note s goes across the thread on top, t along it. It dives under its neighbors at both ends.
+  h = mul sub 1.0f32 mul mul 3.6f32 s s sub 1.0f32 mul mul 2.4f32 t t
+  sk_says mul 0.0052f32 h fma 0.42f32 h fma 0.24f32 one 0.56f32 1.0f32
+end
+
+fn sk_bark x f32 y f32 z f32 to void
+note x goes up the trunk.
+  a = cloud mul x 2.2f32 mul y 3.0f32 mul z 3.0f32
+  p = fma y 8.0f32 mul 1.6f32 a
+  q = fma z 8.0f32 mul -1.3f32 a
+  r = fabs sub cloud mul x 1.5f32 p q 0.5f32
+  s = fabs sub cloud mul x 3.7f32 mul 2.1f32 p mul 2.1f32 q 0.5f32
+  n = cloud mul x 21.0f32 mul y 48.0f32 mul z 48.0f32
+  r = ease fmin 1.0f32 mul 5.0f32 r
+  s = ease fmin 1.0f32 mul 5.0f32 s
+  high = fma 0.040f32 r fma 0.012f32 s mul 0.0035f32 n
+  sk_says high mul fma 0.72f32 r 0.34f32 fma 0.26f32 s fma 0.38f32 n 0.62f32 1.0f32
+end
+
+fn sk_soil x f32 y f32 z f32 to void
+  a = cloud mul x 3.7f32 mul y 3.7f32 mul z 3.7f32
+  b = cloud mul x 11.0f32 mul y 11.0f32 mul z 11.0f32
+  c = cloud mul x 29.0f32 mul y 29.0f32 mul z 29.0f32
+  d = cloud mul x 74.0f32 mul y 74.0f32 mul z 74.0f32
+  high = fma 0.020f32 a fma 0.024f32 mul b b fma 0.020f32 mul c c mul 0.0065f32 d
+  note The low places between the crumbs are dark.
+  low = fma 0.6f32 mul b b fma 0.9f32 mul c c mul 0.5f32 d
+  sk_says high fma 0.20f32 a fma 0.72f32 low 0.34f32 1.0f32
+end
+
+fn sk_metal x f32 y f32 z f32 to void
+  a = cloud mul x 1.7f32 mul y 260.0f32 mul z 260.0f32
+  b = cloud mul x 5.0f32 mul y 95.0f32 mul z 95.0f32
+  sk_says mul 0.00016f32 add a b fma 0.12f32 a fma 0.08f32 b 0.86f32 fma 0.20f32 b 0.26f32
+  put sk 5 1.0f32
+end
+
+fn sk_snow x f32 y f32 z f32 to void
+  a = cloud mul x 1.7f32 mul y 1.7f32 mul z 1.7f32
+  b = cloud mul x 5.3f32 mul y 5.3f32 mul z 5.3f32
+  c = cloud mul x 88.0f32 mul y 88.0f32 mul z 88.0f32
+  sk_says fma 0.045f32 a fma 0.012f32 b mul 0.0011f32 c fma 0.05f32 c 0.95f32 0.95f32
+  put sk 6 sk_dot long floor_of mul x 125.0f32 long floor_of mul y 125.0f32 long floor_of mul z 125.0f32
+end
+
+fn sk_look k ulong x f32 y f32 z f32 way ulong to void
+  put sk 5 0.0f32
+  put sk 6 0.0f32
+  if eq k PATTERN_WOOD
+    sk_wood x y z
+  end
+  if eq k PATTERN_PLASTER
+    sk_plaster x y z
+  end
+  if eq k PATTERN_PAPER
+    sk_paper x y z
+  end
+  if eq k PATTERN_STONE
+    sk_stone x y z
+  end
+  if eq k PATTERN_BRICK
+    sk_brick x y z way
+  end
+  if eq k PATTERN_CLOTH
+    sk_cloth x y z way
+  end
+  if eq k PATTERN_BARK
+    sk_bark x y z
+  end
+  if eq k PATTERN_SOIL
+    sk_soil x y z
+  end
+  if eq k PATTERN_METAL
+    sk_metal x y z
+  end
+  if eq k PATTERN_SNOW
+    sk_snow x y z
+  end
+end

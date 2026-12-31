@@ -232,6 +232,10 @@ fn load_floor to void
     load_sea
     ret
   end
+  if skin_on_floor
+    floor_under_grass
+    ret
+  end
   if ne get own_ground 0 0
     load_ground
     ret
@@ -298,6 +302,7 @@ note The pattern that somebody chose for this object.
     end
     ret
   end
+  skin_here i get pattern i
 end
 
 note Brushed metal takes its fine lines from the same picture as the quick look.

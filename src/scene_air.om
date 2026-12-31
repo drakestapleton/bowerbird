@@ -159,6 +159,10 @@ note The main part of thing i, now in this slot, gets its surface.
     ret
   end
   if ne get sc_skin i 0
+    if eq get making_it 0 NO_SLOT
+      ok = wear_pattern slot get sc_skin i
+      ret
+    end
     ok = set_pattern slot get sc_skin i 1.0f64
   end
 end

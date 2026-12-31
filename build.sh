@@ -76,6 +76,7 @@ PATH_UNITS="
   $DIR/src/path_sky.om
   $DIR/src/path_scene.om
   $DIR/src/path_dye.om
+  $DIR/src/path_skin.om
   $DIR/src/path_round.om
   $DIR/src/path_way.om
   $DIR/src/path_surface.om
@@ -84,6 +85,7 @@ PATH_UNITS="
   $DIR/src/path_grass.om
   $DIR/src/path_water.om
   $DIR/src/path_trace.om
+  $DIR/src/path_wear.om
   $DIR/src/path_clean.om
   $DIR/src/path_frame.om
 "

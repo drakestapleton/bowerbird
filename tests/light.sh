@@ -118,6 +118,17 @@ if [ -x "$scene" ]; then
   written puddle "$pond\nrain heavy\n" > /dev/null
   written mirror "$pond surface=water\nrain heavy\n" > /dev/null
   if cmp -s "$d/puddle.ppm" "$d/mirror.ppm"; then fail "surface=water changes nothing"; fi
+  # Every surface looks different from the plain one and from every other, also on the ground, and keeps a color that was given.
+  for s in none wood plaster paper stone brick cloth bark soil brushed snow; do
+    written "s-$s" "time day\\nground stone\\nbox at=0,0 size=1.5 colour=red surface=$s\\n" > /dev/null
+    cksum < "$d/s-$s.ppm"
+  done | sort -u | wc -l | tr -d ' ' > "$d/kinds"
+  [ "$(cat "$d/kinds")" = 11 ] || fail "only $(cat "$d/kinds") of 11 surfaces differ"
+  set -- $(written white 'time day\nground earth surface=snow\nball at=0,-2 size=0.3\n')
+  [ "$1" -gt 150 ] || fail "ground of snow is dark: $*"
+  real "$d/s-brick.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+  real "$d/s-brick.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+  tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on bricks"
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
@@ -151,4 +162,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, 16 refusals"

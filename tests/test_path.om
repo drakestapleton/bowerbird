@@ -13,6 +13,7 @@ text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as whe
 text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
 text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
 text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
+text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -619,7 +620,7 @@ fn water_answers to int
   for c ulong 30
     ready_water fma f32 c 0.731f32 0.2f32
     for j ulong 6000
-      water_slope fma f32 j 0.0005f32 -1.5f32 fma f32 c 0.093f32 -1.4f32
+      water_slope fma f32 j 0.0004f32 -1.5f32 fma f32 c 0.093f32 fma f32 j 0.0003f32 -1.4f32
       d = slope_change
       if ne j 0
         edge = fmax edge d
@@ -652,6 +653,102 @@ fn water_answers to int
   ret 0
 end
 
+global kept f32 *
+fn stretch to f64
+note In a ball, the longest side of a triangle in the pattern against the scene, over the shortest. 1 when nothing is stretched.
+  low = 1.0e30f64
+  high = 0.0f64
+  for t ulong get pt_size 0 bound 1000000
+    if ne get pt_owner t 1
+      continue
+    end
+    for c ulong 3
+      a = 0.0f64
+      b = 0.0f64
+      for k ulong 3
+        p = add mul t 9 add mul c 3 k
+        q = add mul t 9 add mul rem add c 1 3 3 k
+        x = f64 sub get sk_corner p get sk_corner q
+        y = f64 sub get pt_corner p get pt_corner q
+        a = fma x x a
+        b = fma y y b
+      end
+      if gt b 0.0001f64
+        r = fsqrt div a b
+        low = fmin low r
+        high = fmax high r
+      end
+    end
+  end
+  ret div high low
+end
+
+fn skin_answers to int
+  reset_scene
+  for k ulong 3
+    ok = wear_pattern k add PATTERN_WOOD k
+  end
+  if not start_scene 1 64
+    ret 70
+  end
+  note The scene is thrown together in another way. Patterns do not notice.
+  n = mul 9 get counts 1
+  if not sk_take get counts 1
+    ret 70
+  end
+  grown = enlarge kept n
+  for j ulong n bound 1000000
+    put kept j get sk_corner j
+  end
+  for k ulong 3
+    put tx mul 5 k fma f64 k 0.7f64 -1.1f64
+    put tx add mul 5 k 1 0.4f64
+    put tx add mul 5 k 4 fma f64 k 41.0f64 23.0f64
+  end
+  rebuild
+  if not sk_take get counts 1
+    ret 70
+  end
+  for j ulong n bound 1000000
+    if ne get kept j get sk_corner j
+      ret 71
+    end
+  end
+  if not start_scene 1 1024
+    ret 70
+  end
+  worst = stretch
+  if gt worst 1.02f64
+    show worst
+    ret 72
+  end
+  for k ulong 10
+    low = 9.0f32
+    high = -9.0f32
+    for j ulong 20000
+      for c ulong 3
+        put sk_at add 9 c pg_dot add mul 7 j add 3 c
+      end
+      sk_look add k 1 mul 8.0f32 pg_dot mul 7 j mul 8.0f32 pg_dot add mul 7 j 1 mul 8.0f32 pg_dot add mul 7 j 2 1
+      low = fmin low get sk 1
+      high = fmax high get sk 1
+      if not and gt get sk 0 -0.1f32 lt get sk 0 0.2f32
+        ret 73
+      end
+    end
+    if or or lt low 0.08f32 gt high 1.8f32 lt sub high low 0.04f32
+      show f64 k
+      show f64 low
+      show f64 high
+      ret 74
+    end
+  end
+  z = write 1 t_skin 0 len t_skin
+  show worst
+  line_end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -668,7 +765,11 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret water_answers
+  r = water_answers
+  if ne r 0
+    ret r
+  end
+  ret skin_answers
   end
   z = write 1 t_even 0 len t_even
   r = even_light
@@ -707,5 +808,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret water_answers
+  r = water_answers
+  if ne r 0
+    ret r
+  end
+  ret skin_answers
 end

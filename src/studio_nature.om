@@ -138,13 +138,50 @@ note Does the scene use any of this, so that it needs V17?
   ret false
 end
 
+note The usual color of each stuff
+global sk_ink f64 36
+
+fn fill_skin_ink k ulong r f64 g f64 b f64 to void
+  put sk_ink mul 3 k r
+  put sk_ink add mul 3 k 1 g
+  put sk_ink add mul 3 k 2 b
+end
+
+fn natural_inks to void
+  fill_skin_ink PATTERN_WOOD 0.50f64 0.29f64 0.135f64
+  fill_skin_ink PATTERN_PLASTER 0.84f64 0.78f64 0.67f64
+  fill_skin_ink PATTERN_PAPER 0.88f64 0.85f64 0.77f64
+  fill_skin_ink PATTERN_STONE 0.44f64 0.43f64 0.40f64
+  fill_skin_ink PATTERN_BRICK 0.50f64 0.165f64 0.095f64
+  fill_skin_ink PATTERN_CLOTH 0.66f64 0.57f64 0.44f64
+  fill_skin_ink PATTERN_BARK 0.30f64 0.20f64 0.13f64
+  fill_skin_ink PATTERN_SOIL 0.22f64 0.135f64 0.08f64
+  fill_skin_ink PATTERN_METAL 0.80f64 0.81f64 0.83f64
+  fill_skin_ink PATTERN_SNOW 0.92f64 0.94f64 0.97f64
+end
+
+fn wear_pattern i ulong k ulong to bool
+note The object gets the pattern in the usual color of that stuff. A color chosen after that stays with the pattern.
+  if not set_pattern i k 1.0f64
+    ret false
+  end
+  if ne k PATTERN_WATER
+    natural_inks
+    p = mul 3 k
+    set_surface i get sk_ink p get sk_ink add p 1 get sk_ink add p 2 0.1f64
+  end
+  clear_finish i
+  ret true
+end
+
 note The menu. An object's pattern, or the choice for the whole scene, goes away when it is chosen again.
-fn toggle_pattern i ulong k ulong to void
+fn toggle_pattern i ulong k ulong to bool
+note True when it wears the pattern now.
   if eq get pattern i k
     clear_pattern i
-    ret
+    ret false
   end
-  ok = set_pattern i k 1.0f64
+  ret wear_pattern i k
 end
 
 fn toggle_nature k ulong v f64 to bool

@@ -45,4 +45,7 @@ broken meadow-is-forgotten 1 src/scene_air.om "    put sc_air NAT_GRASS v" "    
 broken rings-end-at-once 68 src/path_water.om "  left = sub 1.0f32 div age life" "  left = 1.0f32"
 broken rings-are-cut-off 68 src/path_water.om "  for q ulong 9" "  for q ulong 6"
 broken no-wake 1 src/path_water.om "  put pw_rings 0 add n 1" "  put pw_rings 0 0"
-[ $bad = 0 ] && echo "PASS each of the 20 broken versions was caught by its own test" || exit 1
+broken pattern-is-stretched 72 src/path_skin.om "      put sk_six add mul add s 3 3 k mul 0.5f32 add a b" "      put sk_six add mul add s 3 3 k fma 0.3f32 a mul 0.7f32 b"
+broken pattern-swims 71 src/path_skin.om "  ret fma v get sk_cut add p 1 get sk_cut add add p 2 from" "  ret fma v get sk_cut add p 1 f32 get tx mul 5 i"
+broken surface-is-forgotten 1 src/scene_air.om "  put sc_skin i k" "  put sc_skin i 0"
+[ $bad = 0 ] && echo "PASS each of the 23 broken versions was caught by its own test" || exit 1

@@ -382,7 +382,7 @@ fn walk_cells start f32 near f32 ends f32 to bool
   ax = fabs div 1.0f32 fmax 0.0000001f32 fabs dx
   az = fabs div 1.0f32 fmax 0.0000001f32 fabs dz
   si = step_of dx
-  sk = step_of dz
+  st = step_of dz
   before = near
   for n ulong 1600
     after = fmin ends fmin tx1 tz1
@@ -402,7 +402,7 @@ fn walk_cells start f32 near f32 ends f32 to bool
         ret false
       end
       tz1 = add tz1 az
-      k = add k sk
+      k = add k st
     end
   end
   ret false

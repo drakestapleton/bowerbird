@@ -260,7 +260,7 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 
-To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor and lets rain fall on it. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
+To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Surface** menu gives the selected object wood grain, bricks, cloth and eight other surfaces. A color chosen after that stays with it. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor and lets rain fall on it. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
 
 With `bowerbird-still` the same words come after the size. A sky picture lights the scene too, and its brightest part casts the shadows.
 
@@ -293,6 +293,7 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
 - `grass meadow`, `grass dry` or `grass short` lets real blades grow on the ground in the realistic look, and `wind light` or `wind strong` moves them. `grass meadow much=1.5` makes it higher. They give shade, and light shines through them. A road or a pond stays free. The quick looks leave the grass out.
 - `water calm`, `water ripples` or `water waves` puts real water in place of the ground in the realistic look. `rain light` or `rain heavy` lets drops make rings on it, and a boat that moves leaves a wake. `pond surface=water` turns a pond into real water. The falling drops themselves are not drawn.
+- `surface=wood` gives a thing real grain in the realistic look. There are wood, plaster, paper, stone, brick, cloth, bark, soil, brushed, snow and water. It goes on the main part of the thing. With `colour=` it takes that color, without it has the usual one. `ground stone surface=snow` does the same for the ground.
 - `candle`, `lights` and `globe` are there for this. A globe is hollow glass with ground inside, and `at=X,HEIGHT,Z` puts things into it.
 - For a close shot write `camera look=pip zoom=2`. `turn=` and `height=` choose the side to look from.
 - A line that cannot be built is refused with its number and the reason, and no file is made.

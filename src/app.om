@@ -840,6 +840,16 @@ if or eq tag 84 eq tag 85
 put art_mode 1 sub tag 84
 status cap_changed
 end
+if and ge tag 350 le tag 360
+if ne get kind i EMPTY
+remember_scene
+if toggle_pattern i sub tag 349
+status changed_finish
+else
+status changed_away
+end
+end
+end
 if and ge tag 361 le tag 369
 remember_scene
 if toggle_around tag

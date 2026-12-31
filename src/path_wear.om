@@ -1,0 +1,187 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Puts a pattern of path_skin.om on the surface that a ray met: its color, how rough it is, and its small bumps.
+
+fn sk_dress k ulong way ulong to void
+note sk_at and sk_way are ready, and pf has the plain color. Put the pattern on.
+  if ge k PATTERN_WATER
+    ret
+  end
+  note From a matte place nobody sees the small bumps, so they are left out there.
+  bumps = eq get pc_rule 3 0.0f32
+  a = 0.0f32
+  b = 0.0f32
+  if bumps
+    sk_look k fma SK_STEP get sk_at 3 get sk_at 0 fma SK_STEP get sk_at 4 get sk_at 1 fma SK_STEP get sk_at 5 get sk_at 2 way
+    a = get sk 0
+    sk_look k fma SK_STEP get sk_at 6 get sk_at 0 fma SK_STEP get sk_at 7 get sk_at 1 fma SK_STEP get sk_at 8 get sk_at 2 way
+    b = get sk 0
+  end
+  sk_look k get sk_at 0 get sk_at 1 get sk_at 2 way
+  if bumps
+    sk_tilt div sub get sk 0 a SK_STEP div sub get sk 0 b SK_STEP
+  end
+  sk_paint
+end
+
+fn sk_tilt a f32 b f32 to void
+note a and b are how steeply the surface goes down along its two directions.
+  for j ulong 3 unroll
+    put ps add PS_N j fma a get sk_way j fma b get sk_way add j 3 get ps add PS_N j
+  end
+  unit3 PS_N
+  c = dot3 PS_N PS_W
+  if lt c 0.02f32
+    c = sub 0.02f32 c
+    set3 PS_N fma c get ps PS_W get ps PS_N fma c get ps add PS_W 1 get ps add PS_N 1 fma c get ps add PS_W 2 get ps add PS_N 2
+    unit3 PS_N
+  end
+end
+
+fn sk_paint to void
+  tone = get sk 1
+  part_of = get sk 2
+  gray = get sk 3
+  dark = sub tone 1.0f32
+  for j ulong 3 unroll
+    note What is darker is also a little warmer.
+    c = mul get pf j fmax 0.02f32 fma dark fma 0.14f32 f32 j 0.86f32 1.0f32
+    put pf j fmin 0.95f32 fma part_of sub gray c c
+  end
+  r = get sk 4
+  put pf 4 mul r r
+  put pf 5 0.0f32
+  if gt get sk 5 0.0f32
+    put pf 3 1.0f32
+    put pf 4 fmax 0.012f32 mul r r
+  end
+  s = get sk 6
+  if and gt s 0.965f32 eq get pc_rule 3 0.0f32
+    note One crystal in a while lies like a small mirror, each another way.
+    t = mul 900.0f32 sub s 0.965f32
+    turn_of t
+    e = mul 0.55f32 sub mul 3.0f32 t floor_of mul 3.0f32 t
+    x = get ps PS_N
+    y = get ps add PS_N 1
+    z = get ps add PS_N 2
+    sk_tilt mul e get pr_turn 0 mul e get pr_turn 1
+    note Only one that mirrors the sky is seen. One that mirrors the ground would be a dark speck.
+    if gt sub mul mul 2.0f32 dot3 PS_N PS_W get ps add PS_N 1 get ps add PS_W 1 0.25f32
+      put pf 4 0.03f32
+      put pf 17 0.22f32
+    else
+      set3 PS_N x y z
+    end
+  end
+end
+
+fn sk_triangle t ulong to bool
+note Where the ray met triangle t, in the pattern: the place, and what one step along the surface is there.
+  u = get pt_hit 1
+  v = get pt_hit 2
+  w = sub 1.0f32 add u v
+  p = mul t 9
+  for k ulong 3 unroll
+    a = get sk_corner add p k
+    b = get sk_corner add p add k 3
+    c = get sk_corner add p add k 6
+    put sk_at k fma w a fma u b mul v c
+    put sk_at add k 3 sub b a
+    put sk_at add k 6 sub c a
+  end
+  x = sub mul get sk_at 4 get sk_at 8 mul get sk_at 5 get sk_at 7
+  y = sub mul get sk_at 5 get sk_at 6 mul get sk_at 3 get sk_at 8
+  z = sub mul get sk_at 3 get sk_at 7 mul get sk_at 4 get sk_at 6
+  put sk_at 9 x
+  put sk_at 10 y
+  put sk_at 11 z
+  ret sk_ways
+end
+
+fn sk_ways to bool
+note Two directions along the surface, square to each other in the scene, and how they run through the pattern.
+  a = dot3 PS_X PS_X
+  b = dot3 PS_X PS_Y
+  c = dot3 PS_Y PS_Y
+  d = sub mul a c mul b b
+  if or le d 1.0e-24f32 le a 1.0e-20f32
+    ret false
+  end
+  note The first is the first side of the triangle. The second is the second side less its part along the first.
+  l = div 1.0f32 fsqrt a
+  e = neg div b a
+  m = div 1.0f32 fsqrt fma e b c
+  for k ulong 3 unroll
+    x = get ps add PS_X k
+    y = get ps add PS_Y k
+    put sk_way k mul l x
+    put sk_way add k 3 mul m fma e x y
+    p = get sk_at add k 3
+    q = get sk_at add k 6
+    put sk_at add k 3 mul l p
+    put sk_at add k 6 mul m fma e p q
+  end
+  sk_unit 3
+  sk_unit 6
+  ret true
+end
+
+fn sk_unit p ulong to void
+  x = get sk_at p
+  y = get sk_at add p 1
+  z = get sk_at add p 2
+  l = div 1.0f32 fsqrt fmax 1.0e-20f32 fma x x fma y y mul z z
+  put sk_at p mul l x
+  put sk_at add p 1 mul l y
+  put sk_at add p 2 mul l z
+end
+
+fn skin_here i ulong k ulong to void
+note Object i wears pattern k. The number of the way that is up tells bricks and threads how to lie.
+  if sk_triangle get pt_met 0
+    sk_dress k rem sub 4 ulong get sk_cut mul i SK_ROW 3
+  end
+end
+
+fn skin_on_floor to bool
+note The floor wears a pattern of its own.
+  k = nature_is NAT_FLOOR
+  if eq k 0
+    ret false
+  end
+  s = div 1.0f32 fmax 0.1f32 f32 get nature NAT_FLOOR_SIZE
+  for j ulong 12
+    put sk_at j 0.0f32
+  end
+  put sk_at 0 mul s get ps PS_P
+  put sk_at 2 mul s get ps add PS_P 2
+  put sk_at 3 1.0f32
+  put sk_at 8 1.0f32
+  put sk_at 10 1.0f32
+  for j ulong 6
+    put sk_way j 0.0f32
+  end
+  put sk_way 0 1.0f32
+  put sk_way 5 1.0f32
+  for j ulong 3
+    put pf j f32 get sk_ink add mul 3 k j
+  end
+  put pf 3 0.0f32
+  put pf 17 0.04f32
+  x = get sk_at 0
+  z = get sk_at 2
+  tone = 1.0f32
+  if eq k PATTERN_WOOD
+    note A wooden floor is laid from boards, each from another place of the tree.
+    row = floor_of div z 0.30f32
+    j = long row
+    put sk_at 0 fma 9.0f32 ground_dot j 31 x
+    put sk_at 1 mul 1.7f32 ground_dot j 32
+    tone = ground_tiles x z 0.30f32 2.6f32 0.34f32
+  end
+  sk_dress k 1
+  for j ulong 3
+    put pf j mul tone get pf j
+  end
+  ret true
+end

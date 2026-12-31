@@ -3,6 +3,18 @@ text menu_class "NSMenu"
 text metal_menu "Make it metal"
 text glass_menu "Make it clear glass"
 text glow_menu "Make it glow"
+text surface_menu "Surface"
+text skin_wood "Wood"
+text skin_plaster "Plaster"
+text skin_paper "Paper"
+text skin_stone "Stone"
+text skin_brick "Bricks"
+text skin_cloth "Cloth"
+text skin_bark "Bark"
+text skin_soil "Soil"
+text skin_brushed "Brushed metal"
+text skin_snow "Snow"
+text skin_wet "Water"
 text around_menu "Around"
 text meadow_menu "Meadow, on or off"
 text dry_menu "Dry grass, on or off"
@@ -135,6 +147,18 @@ command_item meshes metal_menu empty_label 330
 command_item meshes glass_menu empty_label 331
 command_item meshes glow_menu empty_label 332
 put ui 52 meshes
+skins = new_menu bar surface_menu
+command_item skins skin_wood empty_label 350
+command_item skins skin_plaster empty_label 351
+command_item skins skin_paper empty_label 352
+command_item skins skin_stone empty_label 353
+command_item skins skin_brick empty_label 354
+command_item skins skin_cloth empty_label 355
+command_item skins skin_bark empty_label 356
+command_item skins skin_soil empty_label 357
+command_item skins skin_brushed empty_label 358
+command_item skins skin_snow empty_label 359
+command_item skins skin_wet empty_label 360
 around = new_menu bar around_menu
 command_item around meadow_menu empty_label 361
 command_item around dry_menu empty_label 362

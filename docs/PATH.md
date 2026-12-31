@@ -12,6 +12,8 @@
 | `src/path_sky.om` | Light from all around as one map, and how to choose a direction from it |
 | `src/path_scene.om` | Takes the corners, directions and materials from the editor's scene |
 | `src/path_dye.om` | The colors that a model has at its points |
+| `src/path_skin.om` | Surface patterns as formulas in space, and where each corner is in them |
+| `src/path_wear.om` | Puts a pattern on the surface at hand |
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
 | `src/path_land.om` | The far hills and the evening colors behind a written scene |
 | `src/path_ground.om` | The ground and the sea of a written scene |
@@ -77,6 +79,16 @@ The surface stays flat. `water_slope` gives its slope at a place, and that turns
 
 **On a GPU.** `pw_wave`, `pw_rule` and `pw_ring` are read only. `pw_slope` belongs to one path. `water_slope` replaces `load_sea` where `pw_rule` 0 is 1.
 
+## Surface patterns
+
+Each pattern is a formula in space, as if the thing were cut from a block of the stuff. So nothing is stretched and there is no seam. `sk_take` gives every corner its place in the block, from the object at rest. When the object moves, bends or is split into smaller triangles, the pattern goes along. The grain runs along the longest side, except that bark goes upwards. The size of the grain grows with the root of the size of the thing.
+
+`sk_look` gives for a place: height, how bright, how rough, metal or not, joints, sparkle. `sk_dress` asks three times, at the place and a small step along two directions of the surface. The differences in height tilt the normal. After a matte bounce it asks once and leaves the bumps out. Bricks and threads are flat things, so they are laid on the two directions that the surface faces least. On a ball this gives a visible change of direction, but no stretching.
+
+The color of the object is multiplied by the pattern. `natural_inks` has the usual color of each stuff. It is put on the object when the pattern is chosen without a color.
+
+**On a GPU.** `sk_corner` and `sk_cut` are read only. `sk`, `sk_at`, `sk_way` and `sk_flat` belong to one path. The ten `sk_*` pattern functions only use `cloud`, `sk_dot` and `ease`. Water is pattern 11 and goes to `wet_surface`.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -95,6 +107,8 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_corner`, `pt_move`, `pt_facing` | triangle | 9 each: corners, their movement, smooth directions |
 | `pdye_corner` | triangle | 9: the colors at its corners. Only when an object has such colors |
 | `pt_owner` | triangle | 1: its object |
+| `sk_corner` | triangle | 9: where its corners are in the pattern. Only when an object has one |
+| `sk_cut` | object | 5: which way its longest side goes, one over the size, place in the stuff |
 | `pg_table` | four blades | 44: root x and z, facing x and z, height, lean, how far it may lean forward and back, width, tint, whether it grows. 768 rows, made at the start |
 | `pg_rule`, `pg_ink` | picture | 16 and 9: size of a cell, height, width, share of blades, wind, time, and the three colors |
 | `pg_bare` | place | 1 byte: nothing grows here. 512 by 512 places, 5 centimetres each |
@@ -135,6 +149,8 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | Light on a plate under black blades, against the open sky between them, counted | 0.03 |
 | Wind bends a blade in every picture, and never by a jump | at most 0.035 of a cell in one picture |
 | Slope of water in heavy rain, over 0.0005 units and over a hundredth of a picture | changes by at most 0.05 and 0.02 |
+| Patterns on a ball: longest against shortest side of a triangle, pattern over scene | 2 percent |
+| Patterns after the thing was moved and turned | the same numbers |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks 20 things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 23 things, one at a time, and shows that the check for each one fails.

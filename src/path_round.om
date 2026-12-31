@@ -151,6 +151,7 @@ fn give_triangle owner uint a ulong b ulong c ulong to void
   n = get er_count 0
   put er_count 0 add n 1
   pdye_give n a b c
+  sk_give n a b c
   put er_owner n owner
   for j ulong 3 unroll
     from = a
@@ -179,6 +180,7 @@ fn split_triangle t ulong pixel f32 to void
     end
   end
   pdye_split t
+  sk_split t
   a = bent_side t 0 pixel
   b = bent_side t 1 pixel
   c = bent_side t 2 pixel
@@ -224,7 +226,7 @@ fn round_room n ulong to bool
   b = enlarge er_move mul n 36
   c = enlarge er_facing mul n 36
   d = enlarge er_owner mul n 4
-  ret and eq or or a b or c d 0 pdye_room n
+  ret and eq or or a b or c d 0 and pdye_room n sk_room n
 end
 
 fn take_back n ulong to bool
@@ -243,7 +245,10 @@ fn take_back n ulong to bool
   for j ulong n bound 2147483647
     put pt_owner j get er_owner j
   end
-  ret pdye_back n
+  if not pdye_back n
+    ret false
+  end
+  ret sk_back n
 end
 
 note Give back how many triangles there are now, 0 when memory ran out. pixel is the size of a pixel at distance 1.
@@ -291,6 +296,9 @@ fn take_scene share f32 pixel f32 to bool
     put pt_owner t uint get tri_owner t
   end
   if not pdye_take tc
+    ret false
+  end
+  if not sk_take tc
     ret false
   end
   moves = copy_corners tc share

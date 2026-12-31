@@ -165,11 +165,22 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 | --- | --- | --- |
 | Shapes | All triangle kinds, quantized and sparse data, normals, morph targets | Points and lines. Parts over 40,000 triangles are made simpler unless you add `detail=0` |
 | Color | Base color and vertex colors. A picture on a model becomes one color at each corner, so small print on a large flat side blurs | The pictures themselves, normal maps |
-| Surface | Metal and roughness together become Bowerbird's one Reflection number. Light that a part gives off is added to its color | Glass. Clear parts look solid and shiny. Cut-out parts lose their clear triangles |
+| Surface | Metal, clear glass and lamps, for [the realistic look](FILMS.md#the-realistic-look). For the quick look, metal and roughness together become the one Reflection number | How much glass bends light and how thick it is, lacquer, cloth sheen. Which places of a part are metal, clear or bright, when a picture says so. Cut-out parts lose their clear triangles |
 | Movement | Moving parts, bones and shapes, in steps, straight lines or curves | Bowerbird has 4 seconds. A longer animation plays faster to fit, and `bowerbird open` says so. `start=2` takes 4 seconds from there at the real speed |
 | Other | | Cameras, lights, `EXT_mesh_gpu_instancing`. Files packed with Draco or Meshopt are refused by name |
 
-A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently. Both sides of a surface are always drawn, also where a file asks for one.
+A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently. Metal, glass and lamps are saved so that other programs show them too, and they come back as they were. Both sides of a surface are always drawn, also where a file asks for one.
+
+Each part of a model is one thing. The first line that fits counts:
+
+| It becomes | When the file says | How much |
+| --- | --- | --- |
+| A lamp | Its light is 0.5 or more: the strongest of `emissiveFactor`, times `emissiveStrength` | The strength, at most 100. The part takes the color of its light |
+| Metal | `metallicFactor` is 0.5 or more. A picture of the metal counts with its average | Polished at roughness 0, fully dull at 0.7 and above |
+| Glass | `transmissionFactor` is 0.5 or more | Clear at roughness 0, fully frosted at 0.6 and above. The part has one color, with that of thick glass in it |
+| An ordinary color | Everything else. Weak light, and light from a picture, is added to the color | |
+
+A mesh without any material stays an ordinary color. A file with a number outside its range, such as a `metallicFactor` of 1.4, is refused and the number is named.
 
 On December 31, 2026, on a DGX Spark, 49 sample files from [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) opened. Everything saved from them passed the Khronos glTF validator with no errors or warnings. 2,400 damaged files were opened or refused, and none stopped the program with a fault. On a Mac this part is compiled, not run yet.
 

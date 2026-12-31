@@ -357,6 +357,9 @@ end
 note ---- one object ----
 fn has_colors p ulong to bool
 note Coloured only when the points differ. One colour for all of them is an ordinary material.
+if gfin_one_color piece_get p 4
+ret false
+end
 if and eq piece_get p 6 0 eq get look_picture add mul piece_get p 4 12 8 0
 ret false
 end
@@ -391,7 +394,7 @@ m = piece_get p 4
 b = mul m 32
 c = new f64 3 1.0f64
 glows = has_glow m
-if glows
+if and glows ne gfin_kind m FINISH_GLOW
 put remarks R_GLOW 1
 end
 for k ulong 3
@@ -404,10 +407,15 @@ v = mul v get look add b k
 end
 put c k unit_clamp v
 end
-set_surface i get c 0 get c 1 get c 2 look_shine m
-if gt get look add b 4 0.5f64
-put remarks R_METAL 1
+if gfin_one_color m
+gfin_paint c m p
 end
+shine = get gfin_row add mul m GFIN 5
+if lt shine 0.0f64
+shine = look_shine m
+end
+set_surface i get c 0 get c 1 get c 2 shine
+gfin_give i m
 end
 
 fn row_add v ulong g ulong value f64 to void

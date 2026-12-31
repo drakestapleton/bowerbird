@@ -5,6 +5,7 @@
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --materials  run only the tests of metal, glass and lamps in glTF models. tests/break_materials.sh shows that they can fail
 # sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
 set -eu
@@ -73,6 +74,7 @@ PATH_UNITS="
   $DIR/src/path_tree.om
   $DIR/src/path_sky.om
   $DIR/src/path_scene.om
+  $DIR/src/path_dye.om
   $DIR/src/path_round.om
   $DIR/src/path_way.om
   $DIR/src/path_surface.om
@@ -287,7 +289,7 @@ compile_model() {
     # shellcheck disable=SC2086
     cat $LIB_UNITS
     studio_units
-    for part in json file png jpeg look mesh nodes build open save; do
+    for part in json file png jpeg look finish mesh nodes build open save; do
       cat "$DIR/src/gltf/gltf_$part.om"
     done
     grep -v '^om2$' "$DIR/tools/model.om"
@@ -402,6 +404,13 @@ case "${1:-}" in
     light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
+  --materials)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_model "$target" "$OUT_DIR/programs/bowerbird-model"
+    sh "$DIR/tests/materials.sh" "$OUT_DIR/programs" "$DIR"
+    exit 0
+    ;;
   --install)
     test -x "$DIR/build/bowerbird" || { echo "run sh build.sh --engine first" >&2; exit 1; }
     mkdir -p "$HOME/.local/bin"
@@ -445,6 +454,7 @@ compile_sum "$target" "$OUT_DIR/test_sum"
 sh "$DIR/tests/film_record.sh" "$OUT_DIR/programs" "$DIR" "$OUT_DIR/test_sum"
 sh "$DIR/tests/camera.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/model.sh" "$OUT_DIR/programs" "$DIR"
+sh "$DIR/tests/materials.sh" "$OUT_DIR/programs" "$DIR"
 compile_scene "$target" "$DIR/tests/test_scene.om" "$OUT_DIR/test_scene"
 "$OUT_DIR/test_scene"
 sh "$DIR/tests/build.sh" "$OUT_DIR/programs" "$DIR"

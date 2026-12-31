@@ -11,6 +11,7 @@
 | `src/path_way.om` | Is the way to a light free? Glass lets a part through |
 | `src/path_sky.om` | Light from all around as one map, and how to choose a direction from it |
 | `src/path_scene.om` | Takes the corners, directions and materials from the editor's scene |
+| `src/path_dye.om` | The colors that a model has at its points |
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
 | `src/path_surface.om` | How a surface gives light back |
 | `src/path_trace.om` | One path, from the camera to its end |
@@ -52,6 +53,7 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_shift` | leaf block | 36: how these change until the shutter closes. Only when something moves |
 | `pt_ids` | leaf block | 4: which triangles they are |
 | `pt_corner`, `pt_move`, `pt_facing` | triangle | 9 each: corners, their movement, smooth directions |
+| `pdye_corner` | triangle | 9: the colors at its corners. Only when an object has such colors |
 | `pt_owner` | triangle | 1: its object |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |

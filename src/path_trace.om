@@ -242,11 +242,27 @@ fn load_floor to void
   put pf 17 0.04f32
 end
 
+fn pdye_load t ulong to void
+note Tint the surface that the ray has met.
+  if eq get pdye_on 0 0
+    ret
+  end
+  u = get pt_hit 1
+  v = get pt_hit 2
+  w = sub 1.0f32 add u v
+  for k ulong 3
+    p = add mul t 9 k
+    x = fma w get pdye_corner p fma u get pdye_corner add p 3 mul v get pdye_corner add p 6
+    put pf k mul x get pf k
+  end
+end
+
 fn load_surface i ulong to void
   p = mul i PM
   for k ulong 7 unroll
     put pf k get pt_made add p k
   end
+  pdye_load get pt_met 0
   n = get pt_made add p PM_BEND
   n = div sub n 1.0f32 add n 1.0f32
   put pf 17 mul n n

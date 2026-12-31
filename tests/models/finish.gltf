@@ -1,0 +1,357 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "made by hand for this test"
+ },
+ "extensionsUsed": [
+  "KHR_materials_emissive_strength",
+  "KHR_materials_ior",
+  "KHR_materials_transmission",
+  "KHR_materials_volume",
+  "KHR_mesh_quantization"
+ ],
+ "extensionsRequired": [
+  "KHR_mesh_quantization"
+ ],
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "Brass",
+   "mesh": 0,
+   "translation": [
+    -5.5,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Window",
+   "mesh": 1,
+   "translation": [
+    -3.3,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Lamp",
+   "mesh": 2,
+   "translation": [
+    -1.0999999999999996,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Plastic",
+   "mesh": 3,
+   "translation": [
+    1.1000000000000005,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Foil",
+   "mesh": 4,
+   "translation": [
+    3.3000000000000007,
+    1,
+    0
+   ]
+  },
+  {
+   "name": "Painted",
+   "mesh": 5,
+   "translation": [
+    5.5,
+    1,
+    0
+   ]
+  }
+ ],
+ "meshes": [
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 1
+    }
+   ]
+  },
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 2
+    }
+   ]
+  },
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1
+     },
+     "indices": 2,
+     "material": 3
+    }
+   ]
+  },
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 3
+     },
+     "indices": 2,
+     "material": 4
+    }
+   ]
+  },
+  {
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "COLOR_0": 4
+     },
+     "indices": 2,
+     "material": 5
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "Brass",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1,
+     0.75,
+     0.35,
+     1
+    ],
+    "metallicFactor": 1,
+    "roughnessFactor": 0.14
+   }
+  },
+  {
+   "name": "Window",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.9,
+     1,
+     0.9,
+     1
+    ],
+    "metallicFactor": 0,
+    "roughnessFactor": 0.06
+   },
+   "extensions": {
+    "KHR_materials_transmission": {
+     "transmissionFactor": 1
+    },
+    "KHR_materials_ior": {
+     "ior": 1.7
+    },
+    "KHR_materials_volume": {
+     "thicknessFactor": 1,
+     "attenuationDistance": 0.5,
+     "attenuationColor": [
+      0.5,
+      1,
+      1
+     ]
+    }
+   }
+  },
+  {
+   "name": "Lamp",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0,
+     0,
+     0,
+     1
+    ],
+    "metallicFactor": 0
+   },
+   "emissiveFactor": [
+    1,
+    0.6,
+    0.25
+   ],
+   "extensions": {
+    "KHR_materials_emissive_strength": {
+     "emissiveStrength": 12.5
+    }
+   }
+  },
+  {
+   "name": "Plastic",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.8,
+     0.1,
+     0.1,
+     1
+    ],
+    "metallicFactor": 0.4,
+    "roughnessFactor": 0.5
+   },
+   "emissiveFactor": [
+    0.1,
+    0,
+    0
+   ]
+  },
+  {
+   "name": "Foil",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.6,
+     0.7,
+     1,
+     1
+    ],
+    "metallicRoughnessTexture": {
+     "index": 0
+    }
+   }
+  },
+  {
+   "name": "Painted",
+   "pbrMetallicRoughness": {
+    "metallicFactor": 0
+   }
+  }
+ ],
+ "textures": [
+  {
+   "source": 0
+  }
+ ],
+ "images": [
+  {
+   "uri": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAD0lEQVR42mNgMP4PQhAKAB2KBMmGseskAAAAAElFTkSuQmCC"
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5120,
+   "normalized": true,
+   "count": 117,
+   "type": "VEC3",
+   "min": [
+    -127,
+    -127,
+    -127
+   ],
+   "max": [
+    127,
+    127,
+    127
+   ]
+  },
+  {
+   "bufferView": 0,
+   "componentType": 5120,
+   "normalized": true,
+   "count": 117,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5121,
+   "count": 504,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5121,
+   "normalized": true,
+   "count": 117,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5121,
+   "normalized": true,
+   "count": 117,
+   "type": "VEC3"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 468,
+   "byteStride": 4,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 468,
+   "byteLength": 504,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 972,
+   "byteLength": 468,
+   "byteStride": 4,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1440,
+   "byteLength": 468,
+   "byteStride": 4,
+   "target": 34962
+  }
+ ],
+ "buffers": [
+  {
+   "byteLength": 1908,
+   "uri": "data:application/octet-stream;base64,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"
+  }
+ ]
+}

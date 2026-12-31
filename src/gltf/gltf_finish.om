@@ -1,0 +1,298 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Which materials of a model become metal, glass or a lamp of the realistic look: Metallic-Roughness, KHR_materials_transmission,
+note KHR_materials_volume, KHR_materials_ior, KHR_materials_emissive_strength. Numbers outside their range are refused here.
+note Sixteen numbers for each material, and one more for a mesh without any: 0 to 2 colour of its light, 3 how strong, 4 the finish that
+note Bowerbird wrote, 5 its shine or -1, 6 to 8 the colour of thick glass, 9 ior, 10 clearness from a picture, 11 light from a picture,
+note 12 metal from a picture, 13 that picture was read, 14 Bowerbird wrote this file, 15 has thick glass.
+global gfin_row f64 *
+global gfin_ours uchar 1
+const GFIN ulong 16
+note From here on it is metal, glass or a lamp. Below, it stays an ordinary colour.
+const GFIN_HALF f64 0.5
+note The roughness at which polished metal and clear glass have become fully dull in the realistic look.
+const GFIN_DULL_METAL f64 0.7
+const GFIN_DULL_GLASS f64 0.6
+const R_GFIN_USED ulong 19
+const R_GFIN_BRIGHT ulong 20
+const R_GFIN_SHINE_PICTURE ulong 21
+const R_GFIN_CLEAR_PICTURE ulong 22
+const R_GFIN_BEND ulong 23
+const R_GFIN_THICK ulong 24
+text x_gfin_ior "KHR_materials_ior"
+text x_gfin_volume "KHR_materials_volume"
+text k_gfin_ior "ior"
+text k_gfin_clear_tex "transmissionTexture"
+text k_gfin_tint "attenuationColor"
+text k_gfin_far "attenuationDistance"
+text k_gfin_extras "extras"
+text k_gfin_finish "finish"
+text k_gfin_shine "shine"
+text v_gfin_metal "metal"
+text v_gfin_glass "glass"
+text v_gfin_glow "glow"
+text w_gfin_range "a material has a number outside its range: "
+
+fn gfin_refuse s view uchar * to void
+tell bad_first
+tell w_gfin_range
+tell s
+tell line_end
+exit 54
+end
+
+fn gfin_check v f64 low f64 high f64 s view uchar * to void
+note A hair over is only rounding by the program that wrote it.
+if or lt v sub low 0.0001f64 gt v add high 0.0001f64
+gfin_refuse s
+end
+end
+
+fn gfin_number t ulong s view uchar * other f64 high f64 to f64
+v = float_or t s other
+gfin_check v 0.0f64 high s
+ret v
+end
+
+fn gfin_color t ulong s view uchar * to bool
+if not floats_or t s 3
+ret false
+end
+for k ulong 3
+gfin_check get j_list k 0.0f64 1.0f64 s
+put j_list k unit_clamp get j_list k
+end
+ret true
+end
+
+fn gfin_plain m ulong to void
+b = mul m GFIN
+for k ulong GFIN
+put gfin_row add b k 0.0f64
+end
+put gfin_row add b 3 1.0f64
+put gfin_row add b 5 -1.0f64
+for k ulong 3
+put gfin_row add add b 6 k 1.0f64
+end
+put gfin_row add b 9 1.5f64
+end
+
+fn gfin_flag place ulong yes bool to void
+if yes
+put gfin_row place 1.0f64
+end
+end
+
+fn gfin_load m ulong to void
+gfin_plain m
+t = table_entry T_MATERIAL m
+b = mul m GFIN
+u = j_member t k_pbr J_OBJECT
+if ne u NONE
+v = gfin_number u k_metal 1.0f64 1.0f64
+v = gfin_number u k_rough 1.0f64 1.0f64
+gfin_flag add b 12 ne j_member u k_mr_tex J_OBJECT NONE
+end
+if gfin_color t k_glow
+for k ulong 3
+put gfin_row add b k get j_list k
+end
+end
+gfin_flag add b 11 ne j_member t k_glow_tex J_OBJECT NONE
+u = extension t x_strength
+if ne u NONE
+put gfin_row add b 3 gfin_number u k_strength 1.0f64 1.0e30f64
+end
+gfin_load_glass t b
+if ne get gfin_ours 0 0
+put gfin_row add b 14 1.0f64
+gfin_load_ours m t b
+end
+end
+
+fn gfin_load_glass t ulong b ulong to void
+u = extension t x_glass
+if ne u NONE
+v = gfin_number u k_transmission 0.0f64 1.0f64
+gfin_flag add b 10 ne j_member u k_gfin_clear_tex J_OBJECT NONE
+end
+u = extension t x_gfin_ior
+if ne u NONE
+v = float_or u k_gfin_ior 1.5f64
+note 0 is allowed and means a perfect mirror.
+if ne v 0.0f64
+gfin_check v 1.0f64 1.0e30f64 k_gfin_ior
+end
+put gfin_row add b 9 v
+end
+u = extension t x_gfin_volume
+if eq u NONE
+ret
+end
+put gfin_row add b 15 1.0f64
+v = float_or u k_gfin_far 1.0f64
+if le v 0.0f64
+gfin_refuse k_gfin_far
+end
+if gfin_color u k_gfin_tint
+for k ulong 3
+put gfin_row add add b 6 k get j_list k
+end
+end
+end
+
+fn gfin_load_ours m ulong t ulong b ulong to void
+note What Bowerbird itself wrote beside the common numbers, so that a project comes back as it was.
+u = j_member t k_gfin_extras J_OBJECT
+if eq u NONE
+ret
+end
+w = j_member u k_gfin_finish J_STRING
+if eq w NONE
+ret
+end
+k = FINISH_NONE
+if j_is w v_gfin_metal
+k = FINISH_METAL
+end
+if j_is w v_gfin_glass
+k = FINISH_GLASS
+end
+if j_is w v_gfin_glow
+k = FINISH_GLOW
+gfin_check get gfin_row add b 3 0.0f64 100.0f64 k_strength
+note The colour of the object is the colour of the light. It is not added a second time.
+for j ulong 3
+put look add add mul m 32 6 j 0.0f64
+end
+end
+if eq k FINISH_NONE
+gfin_refuse k_gfin_finish
+end
+put gfin_row add b 4 f64 k
+if ne j_find u k_gfin_shine NONE
+put gfin_row add b 5 unit_clamp gfin_number u k_gfin_shine 0.0f64 1.0f64
+end
+end
+
+fn gfin_load_all to void
+n = get table_count T_MATERIAL
+r = enlarge gfin_row mul GFIN add n 1
+if ne r 0
+no_memory
+end
+for m ulong n bound 4294967296
+gfin_load m
+end
+gfin_plain n
+end
+
+fn gfin_kind m ulong to ulong
+note A lamp comes first, then metal, then glass: metal lets no light through.
+if eq m get table_count T_MATERIAL
+ret FINISH_NONE
+end
+b = mul m GFIN
+q = mul m 32
+if ne get gfin_row add b 14 0.0f64
+ret ulong get gfin_row add b 4
+end
+if ne get look add q 12 0.0f64
+ret FINISH_NONE
+end
+high = fmax get gfin_row b fmax get gfin_row add b 1 get gfin_row add b 2
+if and eq get gfin_row add b 11 0.0f64 ge mul high get gfin_row add b 3 GFIN_HALF
+ret FINISH_GLOW
+end
+note When the picture that says where the metal is could not be read, nobody knows whether this is metal.
+known = or eq get gfin_row add b 12 0.0f64 ne get gfin_row add b 13 0.0f64
+if and known ge get look add q 4 GFIN_HALF
+ret FINISH_METAL
+end
+if and eq get gfin_row add b 10 0.0f64 ge get look add q 9 GFIN_HALF
+ret FINISH_GLASS
+end
+ret FINISH_NONE
+end
+
+fn gfin_ours_kind m ulong to bool
+ret ne get gfin_row add mul m GFIN 4 0.0f64
+end
+
+fn gfin_one_color m ulong to bool
+note Glass and lamps have one colour. What Bowerbird wrote keeps its points as they are.
+if gfin_ours_kind m
+ret false
+end
+k = gfin_kind m
+ret or eq k FINISH_GLASS eq k FINISH_GLOW
+end
+
+fn gfin_amount m ulong k ulong to f64
+note In steps of a millionth, so that a number that was saved comes back as the same number.
+v = get gfin_row add mul m GFIN 3
+if eq k FINISH_GLOW
+ret fmin v 100.0f64
+end
+dull = GFIN_DULL_METAL
+if eq k FINISH_GLASS
+dull = GFIN_DULL_GLASS
+end
+v = unit_clamp sub 1.0f64 div get look add mul m 32 5 dull
+ret div f64 ulong fma v 1000000.0f64 0.5f64 1000000.0f64
+end
+
+fn gfin_paint c edit f64 3 m ulong p ulong to void
+note The one colour of glass or of a lamp.
+b = mul m GFIN
+if eq gfin_kind m FINISH_GLOW
+over = fmax 1.0f64 div get gfin_row add b 3 100.0f64
+if gt over 1.0f64
+put remarks R_GFIN_BRIGHT 1
+note A darker colour can take up some of what is too much. The hue stays.
+over = fmin over div 1.0f64 fmax get gfin_row b fmax get gfin_row add b 1 get gfin_row add b 2
+end
+for k ulong 3
+put c k unit_clamp mul over get gfin_row add b k
+end
+ret
+end
+n = piece_get p 1
+for k ulong 3
+s = 0.0f64
+for j ulong n bound 4294967296
+s = add s final_color p j k
+end
+v = div s f64 n
+if not has_glow m
+v = mul v get look add mul m 32 k
+end
+put c k unit_clamp mul v get gfin_row add add b 6 k
+end
+end
+
+fn gfin_give i ulong m ulong to void
+note The object gets its finish, and what could not be kept is remembered for the end.
+b = mul m GFIN
+k = gfin_kind m
+if ne get gfin_row add b 13 0.0f64
+put remarks R_GFIN_SHINE_PICTURE 1
+end
+if ne get gfin_row add b 10 0.0f64
+put remarks R_GFIN_CLEAR_PICTURE 1
+end
+if gt fabs sub get gfin_row add b 9 1.5f64 0.005f64
+put remarks R_GFIN_BEND 1
+end
+if and eq k FINISH_GLASS ne get gfin_row add b 15 0.0f64
+put remarks R_GFIN_THICK 1
+end
+if eq k FINISH_NONE
+ret
+end
+put remarks R_GFIN_USED 1
+if not set_finish i k gfin_amount m k
+gfin_refuse k_gfin_finish
+end
+end

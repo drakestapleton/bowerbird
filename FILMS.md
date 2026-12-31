@@ -233,7 +233,7 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 
-To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. Choosing a color again takes it off. A project with one of these needs this version of Bowerbird. All others are saved as before.
+To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. A project with one of these needs this version of Bowerbird. All others are saved as before.
 
 With `bowerbird-still` the same words come after the size. A sky picture lights the scene too, and its brightest part casts the shadows.
 

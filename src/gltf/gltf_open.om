@@ -15,7 +15,13 @@ text said_seconds " seconds of movement"
 text n_pictures "Its pictures became the colours of its surface, so fine detail is softer than in the original.\n"
 text n_bad_picture "A picture in it could not be read, so that part has a plain colour.\n"
 text n_see_through "Glass and other see-through parts are drawn solid.\n"
-text n_glow "Parts that give off light are drawn bright. They do not light the rest.\n"
+text n_glow "Light that is weak or comes from a picture was added to the colour. It does not light the rest.\n"
+text n_gfin_used "It has metal, glass or lamps. A shot with light=real shows them.\n"
+text n_gfin_bright "A lamp in it is stronger than 100, the most that Bowerbird has.\n"
+text n_gfin_shine_picture "Where it is metal and how polished comes from a picture. Each part has the average of it.\n"
+text n_gfin_clear_picture "Where it is clear comes from a picture. That was left out, so those parts are solid.\n"
+text n_gfin_bend "How much its materials bend light was left out. All glass here bends it like a window, 1.5.\n"
+text n_gfin_thick "The colour of its thick glass was kept, but not how thick it has to be.\n"
 text n_points "Points and lines in it were left out. Bowerbird shows surfaces.\n"
 text n_long "Its movement is longer than the timeline of 4 seconds, so it plays this many times faster: "
 text n_long_end ". Use start=SECONDS to take 4 seconds at normal speed.\n"
@@ -81,6 +87,9 @@ end
 
 fn known_extension t ulong to bool
 if or j_is t x_quantized or j_is t x_move j_is t x_strength
+ret true
+end
+if or j_is t x_gfin_ior j_is t x_gfin_volume
 ret true
 end
 ret or j_is t x_glass or j_is t x_unlit j_is t x_gloss
@@ -198,6 +207,12 @@ say_if R_PICTURES n_pictures
 say_if R_BAD_PICTURE n_bad_picture
 say_if R_SEE_THROUGH n_see_through
 say_if R_GLOW n_glow
+say_if R_GFIN_USED n_gfin_used
+say_if R_GFIN_BRIGHT n_gfin_bright
+say_if R_GFIN_SHINE_PICTURE n_gfin_shine_picture
+say_if R_GFIN_CLEAR_PICTURE n_gfin_clear_picture
+say_if R_GFIN_BEND n_gfin_bend
+say_if R_GFIN_THICK n_gfin_thick
 say_if R_POINTS n_points
 if ne get remarks R_LONG 0
 tell_out n_long
@@ -227,6 +242,9 @@ note The model named in path_buf becomes the scene. Everything is checked on the
 load_model
 check_extensions
 own_file = made_by_us
+if own_file
+put gfin_ours 0 1
+end
 load_looks
 load_nodes
 for i ulong get node_many 0 bound 4294967296

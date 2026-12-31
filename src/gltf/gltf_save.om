@@ -27,7 +27,18 @@ global save_index uint *
 global corner_total ulong 1
 global time_list ulong 1
 global frozen uchar 1
-text out_start "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Bowerbird\"},\"scene\":0,\"scenes\":[{\"nodes\":["
+text out_gfin_strength "KHR_materials_emissive_strength\""
+text out_gfin_clear "KHR_materials_transmission\""
+text out_gfin_light ",\"emissiveFactor\":["
+text out_gfin_extensions ",\"extensions\":{\""
+text out_gfin_strong ":{\"emissiveStrength\":"
+text out_gfin_through ":{\"transmissionFactor\":1"
+text out_gfin_extras "}},\"extras\":{\"finish\":\""
+text out_gfin_extras_only ",\"extras\":{\"finish\":\""
+text out_gfin_shine "\",\"shine\":"
+text out_asset "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Bowerbird\"},"
+text out_gfin_used "\"extensionsUsed\":[\""
+text out_start "\"scene\":0,\"scenes\":[{\"nodes\":["
 text out_nodes "]}],\"nodes\":["
 text out_name "\"name\":\""
 text out_place "\"translation\":["
@@ -940,6 +951,8 @@ out_three 7 3
 end
 
 fn write_nodes to void
+put_words out_asset
+out_gfin_names
 put_words out_start
 n = get save_count 0
 for s ulong n bound 4294967296
@@ -1119,12 +1132,102 @@ out_float unit_clamp get mats add b k
 end
 note Metal is the shine and roughness is the rest: look_shine gives the same shine back.
 put_words out_metal
-out_float unit_clamp get mats add b 5
+out_float gfin_save_metal i
 put_words out_rough
-out_float unit_clamp sub 1.0f64 get mats add b 5
+out_float gfin_save_rough i
 out_byte 125
+out_gfin_rest i
 out_byte 125
 end
+end
+
+fn gfin_saved k ulong to bool
+note Has a saved object this finish?
+for s ulong get save_count 0 bound 4294967296
+if eq get finish get save_row mul s 16 k
+ret true
+end
+end
+ret false
+end
+
+fn out_gfin_names to void
+lamp = gfin_saved FINISH_GLOW
+clear = gfin_saved FINISH_GLASS
+if not or lamp clear
+ret
+end
+put_words out_gfin_used
+if lamp
+put_words out_gfin_strength
+end
+if and lamp clear
+out_byte 44
+out_byte 34
+end
+if clear
+put_words out_gfin_clear
+end
+out_byte 93
+out_byte 44
+end
+
+fn gfin_save_metal i ulong to f64
+k = get finish i
+if eq k FINISH_METAL
+ret 1.0f64
+end
+if eq k FINISH_GLASS
+ret 0.0f64
+end
+ret unit_clamp get mats add mul i 7 5
+end
+
+fn gfin_save_rough i ulong to f64
+k = get finish i
+if eq k FINISH_METAL
+ret mul GFIN_DULL_METAL sub 1.0f64 get finish_amount i
+end
+if eq k FINISH_GLASS
+ret mul GFIN_DULL_GLASS sub 1.0f64 get finish_amount i
+end
+ret unit_clamp sub 1.0f64 get mats add mul i 7 5
+end
+
+fn out_gfin_rest i ulong to void
+note The light or the clearness for every program, and the finish and the shine of the quick look for Bowerbird.
+k = get finish i
+if eq k FINISH_NONE
+ret
+end
+if eq k FINISH_GLOW
+put_words out_gfin_light
+for j ulong 3
+out_comma j
+out_float unit_clamp get mats add mul i 7 j
+end
+out_byte 93
+put_words out_gfin_extensions
+put_words out_gfin_strength
+put_words out_gfin_strong
+out_float get finish_amount i
+put_words out_gfin_extras
+put_words v_gfin_glow
+end
+if eq k FINISH_GLASS
+put_words out_gfin_extensions
+put_words out_gfin_clear
+put_words out_gfin_through
+put_words out_gfin_extras
+put_words v_gfin_glass
+end
+if eq k FINISH_METAL
+put_words out_gfin_extras_only
+put_words v_gfin_metal
+end
+put_words out_gfin_shine
+out_float unit_clamp get mats add mul i 7 5
+out_byte 125
 end
 
 fn write_skins to void

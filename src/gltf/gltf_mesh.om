@@ -786,6 +786,7 @@ if eq get look_picture add mul m 12 4 add image 1
 b = mul m 32
 put look add b 4 mul metal get look add b 4
 put look add b 5 mul rough get look add b 5
+put gfin_row add mul m GFIN 13 1.0f64
 end
 end
 end
@@ -998,7 +999,7 @@ end
 fn drop_clear p ulong to void
 note Alpha Coverage: parts that are cut out of a leaf or a fence leave the mesh. What is only partly clear is drawn solid.
 b = mul piece_get p 4 32
-if gt get look add b 9 0.0f64
+if and gt get look add b 9 0.0f64 ne gfin_kind piece_get p 4 FINISH_GLASS
 put remarks R_SEE_THROUGH 1
 end
 if eq get look add b 10 0.0f64

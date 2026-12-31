@@ -242,6 +242,7 @@ for m ulong n bound 4294967296
 load_look m
 end
 plain_look n
+gfin_load_all
 note The colour of a picture is stored so that dark steps are finer. Light adds up in plain numbers.
 for i ulong 256
 c = div f64 i 255.0f64
@@ -269,7 +270,7 @@ b = add mul m 32 6
 ret gt add add get look b get look add b 1 get look add b 2 0.0f64
 end
 
-note The shine of a Bowerbird material: 1 is a mirror. The same rule as for .blend files. Clear parts shine like metal, because Bowerbird has no glass.
+note The shine of a Bowerbird material: 1 is a mirror. The same rule as for .blend files. Clear parts shine like metal, because the quick look has no glass.
 fn look_shine m ulong to f64
 b = mul m 32
 if ne get look add b 12 0.0f64

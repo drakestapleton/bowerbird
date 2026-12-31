@@ -98,8 +98,8 @@ text mw_away "away|escapes|flees|"
 text mw_from "from|"
 text mw_ordinal "another|second|third|fourth|fifth|"
 text mw_one "one|"
-text mw_hold "gives|give|giving|holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|"
-text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|picks|meets|greets|touches|feeds|smells|"
+text mw_hold "pushes|pushing|push|pulls|pulling|pull|drags|gives|give|giving|holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|"
+text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|sees|kisses|throws|catches|paints|builds|picks|meets|greets|touches|feeds|smells|"
 text mw_hug "hugs|hugging|hug|kisses|kissing|"
 text mw_out "out|"
 text ms_hot "hot|basket|airship|ride|rides|riding|"
@@ -114,6 +114,8 @@ text mw_down "down|along|across|crosses|crossing|cross|up|"
 text mw_over "over|"
 text mw_rides "rides|ride|riding|"
 text mw_at "at|"
+text mw_puts "puts|put|places|lays|leaves|hangs|sets|"
+text mw_body "head|nose|shoulder|shoulders|back|hat|ear|"
 text mw_hands "hand|hands|paw|paws|arms|"
 text mw_ice "ice|iceberg|floe|"
 text mw_sea "sea|ocean|"
@@ -385,6 +387,9 @@ end
 if wish_has mw_rides p n
 k = 5
 end
+if wish_has mw_puts p n
+k = 6
+end
 if ne k 0
 put mt 16 who
 put mt 17 k
@@ -413,6 +418,12 @@ mr_set who 6 REL_ON
 mr_set who 7 i
 mr_set who 4 NO_SLOT
 mr_set i 4 4
+ret
+end
+if eq k 6
+note "Puts a present under a tree": the present is under it, the one who puts it is not.
+put mt 3 i
+put mt 31 0
 ret
 end
 if ne k 2
@@ -795,6 +806,26 @@ mr_set 0 6 0
 put mt 4 0
 ret
 end
+end
+if and and wish_has mw_body p n wish_has mw_whose get mt 28 get mt 29 and gt get mt 1 1 ne mr_at 0 6 0
+note "On its head": on somebody who was named before
+i = get mt 23
+for k ulong get mt 1 bound 128
+j = add k 1
+if and and and ne i 0 ne j i sc_is mr_at j 0 KIND_FACE eq mr_at i 6 0
+mr_set i 6 REL_ON
+mr_set i 7 j
+if and eq i get mt 40 sc_is mr_at i 0 KIND_HANGS
+mr_set i 20 7
+mr_set i 21 j
+end
+break
+end
+end
+put mt 40 0
+mr_set 0 6 0
+put mt 4 0
+ret
 end
 if wish_has mw_lands p n
 put mt 40 match_subject

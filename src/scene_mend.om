@@ -810,7 +810,13 @@ if md_is f word_key
 md_mend_key f
 else
 if not md_is f word_group
-if eq sc_find_row get md_at f get md_n f NO_SLOT
+other = md_name_line get md_at f get md_n f line
+renamed = false
+if and ne other NO_SLOT eq md_find line k_name NO_SLOT
+its_row = md_row other
+renamed = and ne its_row NO_SLOT ne its_row sc_find_row get md_at f get md_n f
+end
+if or renamed eq sc_find_row get md_at f get md_n f NO_SLOT
 md_mend_unknown f line
 if eq md_first line NO_SLOT
 ret

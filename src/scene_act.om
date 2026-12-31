@@ -63,6 +63,10 @@ who = get mt 11
 if and ne who 0 ne who i
 act_put who 12 add i 2
 put mt 11 0
+if eq i get mt 1
+note "Looks at a fish on a shelf": the fish is on the shelf.
+put mt 3 i
+end
 end
 end
 

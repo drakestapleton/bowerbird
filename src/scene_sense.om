@@ -1063,6 +1063,31 @@ md_copy add p last_comma sub n last_comma
 md_become i w
 end
 
+fn ms_same_spot line ulong to void
+note Two things with the very same numbers stand in each other. The later one finds its own place.
+i = md_find line k_at
+if or eq i NO_SLOT ne ms_relation line NO_SLOT
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+for other ulong line bound 2001
+if eq md_row other NO_SLOT
+continue
+end
+j = md_find other k_at
+if or eq j NO_SLOT ne ms_relation other NO_SLOT
+continue
+end
+md_value j
+if src_same p n get md 4 get md 5
+md_gone i
+ret
+end
+end
+end
+
 fn ms_too_large line ulong row ulong to void
 note An elephant does not stand on a flower.
 i = ms_relation line
@@ -1192,6 +1217,7 @@ row = md_row line
 if ne row NO_SLOT
 ms_home line row
 ms_rooted line row
+ms_same_spot line
 end
 end
 end

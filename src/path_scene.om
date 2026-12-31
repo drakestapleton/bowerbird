@@ -121,7 +121,7 @@ fn made_of i ulong to void
 end
 
 note ---- Smooth directions ----
-note Corners at one place belong together. A corner faces the mean of the faces around it that turn less than 37 degrees from its own.
+note Corners at one place belong together. A corner faces the mean of the faces around it that turn less than 53 degrees from its own.
 global weld_slot uint *
 global weld_first uint *
 global weld_next uint *
@@ -210,7 +210,7 @@ fn smooth_corner t ulong c ulong to void
   e = get weld_first ulong get weld_of ulong get world_t add mul t 3 c
   while ne e PT_NONE bound 6442450941
     o = div ulong e 3
-    if and eq get tri_owner o get tri_owner t gt face_dot o t 0.80f64
+    if and eq get tri_owner o get tri_owner t gt face_dot o t 0.60f64
       s = face_size o
       x = fma s get face_normals mul o 3 x
       y = fma s get face_normals add mul o 3 1 y

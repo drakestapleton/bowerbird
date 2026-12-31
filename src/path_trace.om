@@ -125,9 +125,9 @@ fn meet_triangle to void
     set3 PS_N neg get ps PS_N neg get ps add PS_N 1 neg get ps add PS_N 2
   end
   c = dot3 PS_N PS_W
-  if lt c 0.02f32
+  if lt c 0.002f32
     note A smooth direction must not face away from the viewer.
-    c = sub 0.02f32 c
+    c = sub 0.002f32 c
     set3 PS_N fma c get ps PS_W get ps PS_N fma c get ps add PS_W 1 get ps add PS_N 1 fma c get ps add PS_W 2 get ps add PS_N 2
     unit3 PS_N
   end
@@ -179,6 +179,7 @@ fn load_floor to void
   r = get pk_stage 11
   put pf 4 mul r r
   put pf 5 0.0f32
+  put pf 17 0.04f32
 end
 
 fn load_surface i ulong to void
@@ -186,6 +187,9 @@ fn load_surface i ulong to void
   for k ulong 7 unroll
     put pf k get pt_made add p k
   end
+  n = get pt_made add p PM_BEND
+  n = div sub n 1.0f32 add n 1.0f32
+  put pf 17 mul n n
   if ne get pt_made add p PM_GRAIN 0.0f32
     brush_metal i
   end
@@ -298,8 +302,8 @@ fn lamp_chance s f32 to f32
   x = sub mul get pc_lamp 1 get pc_lamp 5 mul get pc_lamp 2 get pc_lamp 4
   y = sub mul get pc_lamp 2 get pc_lamp 3 mul get pc_lamp 0 get pc_lamp 5
   z = sub mul get pc_lamp 0 get pc_lamp 4 mul get pc_lamp 1 get pc_lamp 3
-  note The cross product is twice the area along the surface's direction, so the area falls out.
-  c = mul 0.5f32 fabs fma x get pt_ray 3 fma y get pt_ray 4 mul z get pt_ray 5
+  c = fabs fma x get pt_ray 3 fma y get pt_ray 4 mul z get pt_ray 5
+  c = div c fsqrt fmax 1.0e-20f32 fma x x fma y y mul z z
   l = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
   ret div mul l s fmax 1.0e-20f32 mul c get pl_total 0
 end
@@ -420,9 +424,8 @@ fn pass_glass i ulong u f32 which f32 v f32 to void
   along_surface
   to_surface PS_W PS_OUT
   rough = get pt_made add p PM_ROUGH
-  frosted = gt rough 0.001f32
   set3 PS_H 0.0f32 0.0f32 1.0f32
-  if frosted
+  if gt rough 0.001f32
     pick_mirror rough u v
   end
   c = dot3 PS_OUT PS_H
@@ -442,16 +445,10 @@ fn pass_glass i ulong u f32 which f32 v f32 to void
   y = fma s get ps add PS_OUT 1 mul c get ps add PS_H 1
   z = fma s get ps add PS_OUT 2 mul c get ps add PS_H 2
   if le mul z side 0.0f32
-    note A frosted corner sent the light the wrong way.
-    set3 PS_T 0.0f32 0.0f32 0.0f32
-    ret
+    note A frosted corner sent the light into its neighbor. After more turns it leaves on the side it was going to: mirror it there.
+    z = neg z
   end
-  if frosted
-    a2 = mul rough rough
-    z2 = fabs z
-    w = div mul 2.0f32 z2 add z2 lean32 z2 a2
-    set3 PS_T mul w get ps PS_T mul w get ps add PS_T 1 mul w get ps add PS_T 2
-  end
+  z = mul side fmax 0.001f32 fabs z
   set3 PS_IN x y z
   step_off side
   from_surface PS_IN PS_IN
@@ -464,6 +461,15 @@ note Remember the first surface that is not a mirror, seen through the mirrors a
     put pc_guide k fmax 0.02f32 mul c get ps add PS_T k
     put pc_guide add k 3 get ps add PS_N k
   end
+end
+
+fn frosted_guide to void
+note What is behind frosted glass is a blur, so the filter should follow the glass itself.
+  for k ulong 3 unroll
+    put pc_guide k fmax 0.02f32 mul 0.8f32 get ps add PS_T k
+    put pc_guide add k 3 get ps add PS_N k
+  end
+  put pc_guide 7 1.0f32
 end
 
 fn guide_light to void
@@ -536,6 +542,9 @@ fn one_bounce bounce ulong last f32 guided bool to f32
     a = get pr_pair 0
     b = get pr_pair 1
     next_pair
+    if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
+      frosted_guide
+    end
     pass_glass i a b get pr_pair 0
     next_ray
     note Glass keeps the chance that the ray came with. After a matte place light_here has looked straight through the same glass,

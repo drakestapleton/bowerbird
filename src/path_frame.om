@@ -135,11 +135,15 @@ fn real_exposure to f32
   ret 0.95f32
 end
 
-fn finish_picture to void
+fn finish_picture to bool
   clean_picture get real_look 1 eq get real_look 5 0
+  if not make_halo real_exposure
+    ret false
+  end
   for y ulong get pq_size 1 bound 4096
     develop_row y real_exposure
   end
+  ret true
 end
 
 note ---- One picture shared by several programs ----
@@ -312,6 +316,5 @@ fn real_picture w ulong h ulong to bool
       ret false
     end
   end
-  finish_picture
-  ret true
+  ret finish_picture
 end

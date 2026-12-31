@@ -20,7 +20,7 @@ const PS_H ulong 34
 global ps f32 40
 note The surface at hand: color 0, metal 3, roughness squared 4, coat 5, coat roughness squared 6, color straight on 7,
 note what the layer lost and gets back 10, the same for the coat 11, light the coat takes 12, share of the body 13,
-note chances: coat 14, layer 15, body 16.
+note chances: coat 14, layer 15, body 16. 17 what a surface that is no metal mirrors straight on.
 global pf f32 20
 
 fn set3 p ulong a f32 b f32 c f32 to void inline
@@ -179,6 +179,7 @@ note Work out the layers for the viewer in PS_OUT.
 fn ready_surface to void
   o = get ps add PS_OUT 2
   metal = get pf 3
+  plain0 = get pf 17
   mirror_gives o get pf 4
   a = get pr_back 0
   b = get pr_back 1
@@ -186,12 +187,12 @@ fn ready_surface to void
   lost = sub div 1.0f32 all 1.0f32
   mean = 0.0f32
   for k ulong 3 unroll
-    f = fma metal sub get pf k 0.04f32 0.04f32
+    f = fma metal sub get pf k plain0 plain0
     put pf add k 7 f
     mean = fma f 0.333333f32 mean
   end
   put pf 10 lost
-  plain = mul fma 0.04f32 a b fma 0.04f32 lost 1.0f32
+  plain = mul fma plain0 a b fma plain0 lost 1.0f32
   body = mul sub 1.0f32 metal sub 1.0f32 fmin 1.0f32 plain
   put pf 13 body
   coat = 0.0f32

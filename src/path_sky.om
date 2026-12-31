@@ -15,7 +15,7 @@ note Lamps far away: direction, cosine of the edge, cosine where it is full, red
 const PK_LAMP ulong 8
 global pk_lamp f32 32
 global pk_lamps ulong 1
-note 0 the map is ready for this lighting, 1 1 when the test uses one even light
+note 0 the map is ready for this lighting, 1 for tests: 1 one even white light, 2 no light at all
 global pk_ready ulong 2
 global pk_rgb f32 3
 note Colors of the studio's backdrop: near the ground, high up. Then the floor's color, how rough it is, and how bright the picture comes out.
@@ -75,8 +75,9 @@ end
 note What a sharp ray sees when it leaves the scene.
 fn sky_seen x f32 y f32 z f32 to void
   if ne get pk_ready 1 0
+    even = f32 and get pk_ready 1 1
     for k ulong 3
-      put pk_rgb k 1.0f32
+      put pk_rgb k even
     end
     ret
   end
@@ -226,7 +227,7 @@ fn ready_sky to void
     key = 100
   end
   if ne get pk_ready 1 0
-    key = 200
+    key = add 200 get pk_ready 1
   end
   if eq key get pk_ready 0
     ret

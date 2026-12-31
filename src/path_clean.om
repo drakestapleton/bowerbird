@@ -306,6 +306,123 @@ fn clean_picture samples ulong filtered bool to void
   end
 end
 
+note ---- Halo ----
+note A lens and the film spread a little of every bright light around it. Worked out on a small picture, 8 pixels to one.
+const HALO_STEP ulong 8
+global ph f32 *
+global ph_size ulong 3
+
+fn halo_cell x ulong y ulong exposure f32 to void
+note The mean light of 8 by 8 pixels, above what the film can show anyway.
+  size = get pq_size 3
+  p = mul 3 add mul y get ph_size 0 x
+  n = 0.0f32
+  for j ulong HALO_STEP
+    line = add mul y HALO_STEP j
+    if ge line get pq_size 1
+      break
+    end
+    for i ulong HALO_STEP
+      px = add mul x HALO_STEP i
+      if ge px get pq_size 0
+        break
+      end
+      q = add sheet_at 0 line px
+      n = add n 1.0f32
+      for k ulong 3 unroll
+        l = mul exposure mul get pq add q mul size k get pq add q mul size add k 4
+        put ph add p k add get ph add p k hold32 sub l 1.0f32 0.0f32 24.0f32
+      end
+    end
+  end
+  for k ulong 3 unroll
+    put ph add p k div get ph add p k n
+  end
+end
+
+fn halo_pass from ulong to_place ulong count ulong step ulong lines ulong side ulong to void
+note One soft pass along rows or columns: each cell takes a share of its neighbors.
+  for y ulong lines bound 4096
+    for x ulong count bound 4096
+      for k ulong 3 unroll
+        s = 0.0f32
+        for i ulong 7
+          j = add x i
+          if or lt j 3 ge j add count 3
+            continue
+          end
+          w = div f32 fmin_u add i 1 sub 7 i 16.0f32
+          s = fma w get ph add from add mul 3 add mul sub j 3 step mul y side k s
+        end
+        put ph add to_place add mul 3 add mul x step mul y side k s
+      end
+    end
+  end
+end
+
+fn fmin_u a ulong b ulong to ulong
+  if lt a b
+    ret a
+  end
+  ret b
+end
+
+fn make_halo exposure f32 to bool
+  w = div add get pq_size 0 7 HALO_STEP
+  h = div add get pq_size 1 7 HALO_STEP
+  n = mul 3 mul w h
+  grown = enlarge ph mul n 3
+  if ne grown 0
+    ret false
+  end
+  put ph_size 0 w
+  put ph_size 1 h
+  put ph_size 2 n
+  for j ulong mul n 3 bound 16777216
+    put ph j 0.0f32
+  end
+  for y ulong h bound 4096
+    for x ulong w bound 4096
+      halo_cell x y exposure
+    end
+  end
+  note Two widths together: a tight one near the lamp and a wide faint one. The third sheet collects both.
+  for round ulong 6
+    halo_pass 0 n w 1 h w
+    halo_pass n 0 h w w 1
+    if or eq round 0 eq round 5
+      share = 0.05f32
+      if eq round 5
+        share = 0.035f32
+      end
+      for j ulong n bound 16777216
+        put ph add mul n 2 j fma share get ph j get ph add mul n 2 j
+      end
+    end
+  end
+  ret true
+end
+
+fn halo_at x ulong y ulong k ulong to f32
+  w = get ph_size 0
+  h = get ph_size 1
+  a = fmax 0.0f32 sub div add f32 x 0.5f32 8.0f32 0.5f32
+  b = fmax 0.0f32 sub div add f32 y 0.5f32 8.0f32 0.5f32
+  i = ulong a
+  j = ulong b
+  a = sub a f32 i
+  b = sub b f32 j
+  right = fmin_u add i 1 sub w 1
+  down = mul w fmin_u add j 1 sub h 1
+  j = mul w j
+  base = add mul 2 get ph_size 2 k
+  u = get ph add base mul 3 add j i
+  u = fma a sub get ph add base mul 3 add j right u u
+  v = get ph add base mul 3 add down i
+  v = fma a sub get ph add base mul 3 add down right v v
+  ret fma b sub v u u
+end
+
 note ---- The curve of film ----
 fn film_curve x f32 to f32
 note Dark tones gain a little depth and bright ones bend toward white without ever being cut off (after Narkowicz).
@@ -322,7 +439,7 @@ end
 fn develop r f32 g f32 b f32 dot_noise f32 to uint
 note Very bright colors lose some of their color, as on film, so that a strong lamp turns white and not a flat patch of its hue.
   l = bright32 r g b
-  t = div l add l 6.0f32
+  t = div l add l 24.0f32
   a = film_curve fma t sub l r r
   c = film_curve fma t sub l g g
   d = film_curve fma t sub l b b
@@ -340,6 +457,9 @@ fn develop_row y ulong exposure f32 to void
     r = mul exposure mul get pq q get pq add q mul size 4
     g = mul exposure mul get pq add q size get pq add q mul size 5
     b = mul exposure mul get pq add q mul size 2 get pq add q mul size 6
+    r = add r halo_at x y 0
+    g = add g halo_at x y 1
+    b = add b halo_at x y 2
     note Rounding up or down by a fixed pattern of chance hides the steps between shades.
     n = mul f32 shr mix_bits add uint x mul uint y uint 40503 8 0.000000059604645f32
     paint add mul y w x develop r g b n

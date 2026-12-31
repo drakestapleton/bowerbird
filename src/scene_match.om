@@ -10,7 +10,7 @@ note 5 a place word that came before any thing, 6 leave the next thing out, 7 "t
 note 8 the last word was a thing, 9 letters in missed
 note 16 who does something with the next thing, 17 what: 1 has it in the hands, 2 anything else, 3 makes it fly
 global mt ulong 48
-note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof, 42 how many things there were at the deed of 31, 43 at the last deed
+note 36 and 37 the last place word, 38 the mother of an animal, 39 the things before a colon, 40 who lands on something, 41 the house of a roof, 42 how many things there were at the deed of 31, 43 at the last deed, 44 somebody fishes
 note 22 the things before the last comma, 23 who the sentence is about, 24 a new part of the sentence began and nothing was named since,
 note 25 that one has done something already, 26 the first of several who do it together, 27 an unknown word came after a place word
 note 32 to 34 are for "from a chair onto a table": how far it is, the chair, and who
@@ -115,6 +115,12 @@ text mw_down "down|along|across|crosses|crossing|cross|up|"
 text mw_over "over|"
 text mw_rides "rides|ride|riding|"
 text mw_at "at|"
+text mw_push "pushes|pushing|push|pulls|pulling|pull|drags|dragging|"
+text mw_who "who|that|which|"
+text mw_teddy "teddy|"
+text mw_fish "fish|"
+text mw_them "them|"
+const ROW_TEDDY ulong 63
 text mw_roof "roof|rooftop|roofs|"
 text mw_part "roof|rooftop|branch|branches|"
 text mw_pile "stack|pile|heap|stacks|piles|"
@@ -328,7 +334,7 @@ if eq rel REL_IN
 if or or eq row ROW_BOAT eq row ROW_BALLOON eq row 15
 ret REL_IN
 end
-if or or eq row ROW_SOFA eq row 60 or eq row 116 or and ge row 45 le row 49 or eq row 13 eq row 11
+if or or eq row ROW_SOFA eq row 60 or eq row 116 or or or eq row 31 eq row 107 and ge row 105 le row 106 or and ge row 45 le row 49 or eq row 13 eq row 11
 ret REL_ON
 end
 if and ge row 7 le row 10
@@ -368,6 +374,36 @@ end
 put mt 13 0
 end
 
+text mw_her "her|"
+text mw_joins "and|while|then|with|as|who|on|in|at|is|when|but|so|to|for|from|by|because|until|before|after|again|happily|slowly|"
+
+fn match_next p ulong n ulong list view uchar * to ulong
+note The word right after this one: 0 when there is none, 1 when it is on the list, 2 for any other word.
+q = add p n
+if ge q get wish_n 0
+ret 0
+end
+if ne get wish q 32
+ret 0
+end
+q = add q 1
+m = ulong 0
+while lt add q m get wish_n 0 bound 64
+c = src_low add q m
+if or lt c 97 gt c 122
+break
+end
+m = add m 1
+end
+if eq m 0
+ret 0
+end
+if wish_has list q m
+ret 1
+end
+ret 2
+end
+
 fn match_verb p ulong n ulong to bool
 note Somebody does something with what is named next.
 who = match_subject
@@ -400,6 +436,10 @@ if ne k 0
 put mt 16 who
 put mt 17 k
 match_did
+end
+if and and wish_has mw_push p n eq mr_at who 4 NO_SLOT ne match_next p n mw_it 1
+note Who pushes something goes along with it.
+mr_set who 4 4
 end
 if wish_has mw_bring p n
 note Who brings something to a place goes there.
@@ -460,6 +500,15 @@ k = 1
 end
 end
 if eq row ROW_KITE
+mr_set i 6 REL_HELD
+mr_set i 7 who
+ret
+end
+if and and eq k 1 eq row ROW_TEDDY wish_says mw_teddy
+note A teddy bear is a toy.
+if eq mr_at i 5 0
+mr_set i 5 2
+end
 mr_set i 6 REL_HELD
 mr_set i 7 who
 ret
@@ -905,6 +954,26 @@ mr_set 0 6 was
 end
 end
 after_thing = ne get mt 8 0
+if and after_thing wish_has mw_fish p n
+if ck_people mr_at get mt 1 0
+note "A boy and his grandfather fish"
+put mt 8 0
+put mt 44 1
+match_did
+ret
+end
+end
+if and wish_has mw_from p n ne get mt 44 0
+note They fish from a bridge: they are on it.
+put mt 44 0
+mr_set 0 6 REL_ON
+ret
+end
+if and wish_has mw_who p n gt get mt 1 0
+note "To a boy who sits on a bed": only the boy does.
+put mt 3 get mt 1
+put mt 43 0
+end
 match_one p n
 if ne get mt 1 things
 put mt 8 1
@@ -1205,11 +1274,39 @@ end
 ret 1
 end
 
+fn match_that p ulong n ulong i ulong to ulong
+note "Dance around it" is about the last thing that is nobody, "behind them" about those who are several.
+several = wish_has mw_them p n
+if or several and eq mr_at 0 6 REL_AROUND eq src_low p 105
+for k ulong get mt 1 bound 128
+j = sub get mt 1 k
+if eq j i
+continue
+end
+who = sc_is mr_at j 0 KIND_FACE
+if and several gt mr_at j 1 1
+t = mr_at j 7
+if and ne t 0 or eq mr_at j 6 REL_ON eq mr_at j 6 REL_IN
+note They sit in a boat, so behind the boat.
+ret t
+end
+ret j
+end
+if and and and not several not who le mr_at j 1 1 eq mr_at j 22 0
+if not or sc_is mr_at j 0 KIND_SKY sc_is mr_at j 0 KIND_HANGS
+ret j
+end
+end
+end
+end
+ret match_it i
+end
+
 fn match_was_from q ulong to bool
 note "From a chair onto a table": the chair does not go onto the table.
 for k ulong get mt 1 bound 128
 j = add k 1
-if or and eq mr_at j 21 q ne mr_at j 20 0 and eq mr_at j 23 q eq mr_at j 20 6
+if or and eq mr_at j 21 q and ge mr_at j 20 4 ne mr_at j 20 7 and eq mr_at j 23 q eq mr_at j 20 6
 ret true
 end
 end
@@ -1306,36 +1403,6 @@ end
 fn match_opens row ulong to bool
 note Something that somebody can come out of
 ret or or or eq row 0 eq row 54 or eq row 118 eq row 122 or or ms_built row eq row 25 or eq row 31 and ge row 105 le row 106
-end
-
-text mw_her "her|"
-text mw_joins "and|while|then|with|as|who|on|in|at|is|when|but|so|to|for|from|by|because|until|before|after|again|happily|slowly|"
-
-fn match_next p ulong n ulong list view uchar * to ulong
-note The word right after this one: 0 when there is none, 1 when it is on the list, 2 for any other word.
-q = add p n
-if ge q get wish_n 0
-ret 0
-end
-if ne get wish q 32
-ret 0
-end
-q = add q 1
-m = ulong 0
-while lt add q m get wish_n 0 bound 64
-c = src_low add q m
-if or lt c 97 gt c 122
-break
-end
-m = add m 1
-end
-if eq m 0
-ret 0
-end
-if wish_has list q m
-ret 1
-end
-ret 2
 end
 
 fn match_hers p ulong n ulong to bool
@@ -1515,13 +1582,19 @@ note "Crosses the road in front of it": not the road
 i = get mt 23
 end
 if eq mr_at i 6 0
-one = match_it i
+one = match_that p n i
 if and eq i one gt i 1
 one = 1
 end
 if ne one i
 mr_set i 6 match_fit mr_at 0 6 mr_at one 0
 mr_set i 7 one
+q = sub i 1
+if and and gt i 1 ne q one and eq mr_at q 6 0 and eq mr_at q 4 mr_at i 4 ne mr_at i 4 NO_SLOT
+note A fox and a rabbit dance around it: both do.
+mr_set q 6 mr_at i 6
+mr_set q 7 one
+end
 if and eq mr_at 0 6 REL_AROUND eq mr_at i 4 4
 note It runs around them.
 mr_set i 4 5
@@ -1685,7 +1758,7 @@ put mt 17 0
 put mt 18 0
 put mt 19 0
 put mt 20 0
-for k ulong 23
+for k ulong 24
 put mt add 21 k 0
 end
 put mt 24 1

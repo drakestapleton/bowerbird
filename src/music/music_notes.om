@@ -1,0 +1,267 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What was played, written down for people: moments, chords with every voice, and the tune, each with its second.
+global page uchar *
+global page_n ulong 1
+text sharps "C C#D D#E F F#G G#A A#B "
+text flats "C DbD EbE F GbG AbA BbB "
+text t_first "This music was worked out by Bowerbird. No recording and no other piece went into it.\n"
+text t_mood "mood "
+text t_key "key "
+text t_major " major\n"
+text t_minor " minor\n"
+text t_seed "seed "
+text t_long "seconds "
+text t_sections "\nsections: second, beats, beats in a minute, mood, words\n"
+text t_chords "\nchords: second, beats, name, bass and four voices (in brackets where one is silent)\n"
+text t_open "("
+text t_shut ")"
+text t_tune "\ntune: second, seconds long, note\n"
+text w_build " build"
+text w_hit " hit"
+text w_quiet " quiet"
+text w_full " full"
+text w_hush " hush"
+text w_end "end"
+
+fn ink s view uchar * to void
+  p = get page_n 0
+  r = enlarge page add add p len s 4096
+  for i ulong len s
+    put page add p i get s i
+  end
+  put page_n 0 add p len s
+end
+
+fn ink_byte c uchar to void
+  p = get page_n 0
+  r = enlarge page add p 4096
+  put page p c
+  put page_n 0 add p 1
+end
+
+fn ink_num v ulong to void
+  digits = new uchar 20 uchar 0
+  x = v
+  c = ulong 0
+  for i ulong 20
+    put digits i uchar add 48 rem x 10
+    c = add c 1
+    x = div x 10
+    if eq x 0
+      break
+    end
+  end
+  for i ulong c
+    ink_byte get digits sub sub c i 1
+  end
+end
+
+fn ink_places v f64 places ulong to void
+note A number with that many digits after the dot.
+  m = ulong 1
+  for i ulong places bound 6
+    m = mul m 10
+  end
+  x = ulong add mul v f64 m 0.5f64
+  ink_num div x m
+  ink_byte 46
+  r = rem x m
+  for i ulong places bound 6
+    m = div m 10
+    ink_byte uchar add 48 div r m
+    r = rem r m
+  end
+end
+
+fn ink_space to void
+  ink_byte 32
+end
+
+fn ink_tone c ulong flat bool to void
+  p = mul 2 c
+  a = get sharps p
+  b = get sharps add p 1
+  if flat
+    a = get flats p
+    b = get flats add p 1
+  end
+  ink_byte a
+  if ne b 32
+    ink_byte b
+  end
+end
+
+fn ink_key key ulong to void
+note A key with its octave, moved to the key of the piece: C4 is in the middle of a piano.
+  k = ulong add long key get key_of 0
+  ink_tone rem k 12 ne get key_of 1 0
+  ink_num sub div k 12 1
+end
+
+fn moved c ulong to ulong
+  ret ulong rem add add long c get key_of 0 24 12
+end
+
+fn ink_chord row ulong to void
+  which = get chords add row 15
+  p = get chords add row 5
+  n = get chords add row 6
+  flat = ne get key_of 1 0
+  skip = ulong 1
+  if eq song_byte which add p 1 98
+    skip = 2
+    flat = true
+  end
+  ink_tone moved get chords add row 2 flat
+  for i ulong sub n skip bound 16
+    c = song_byte which add add p skip i
+    if eq c 47
+      ink_byte 47
+      ink_tone moved get chords add row 4 flat
+      break
+    end
+    ink_byte uchar c
+  end
+end
+
+fn ink_mood mood ulong to void
+  p = ulong 0
+  for k ulong mood
+    while ne get mood_names p 32 bound 16
+      p = add p 1
+    end
+    p = add p 1
+  end
+  while ne get mood_names p 32 bound 16
+    ink_byte get mood_names p
+    p = add p 1
+  end
+end
+
+fn ink_words w ulong to void
+  if ne and w M_BUILD 0
+    ink w_build
+  end
+  if ne and w M_HIT 0
+    ink w_hit
+  end
+  if ne and w M_QUIET 0
+    ink w_quiet
+  end
+  if ne and w M_FULL 0
+    ink w_full
+  end
+  if ne and w M_HUSH 0
+    ink w_hush
+  end
+end
+
+text page_nl "\n"
+text page_small "m"
+
+fn write_notes to void
+  put page_n 0 0
+  ink t_first
+  ink t_mood
+  ink_mood get ask_n 0
+  ink page_nl
+  ink t_key
+  tonic = moved 0
+  if ne get key_of 2 0
+    tonic = moved 9
+  end
+  ink_tone tonic ne get key_of 1 0
+  if ne get key_of 2 0
+    ink t_minor
+  else
+    ink t_major
+  end
+  ink t_long
+  ink_places get ask_f 0 2
+  ink page_nl
+  ink t_seed
+  ink_num get ask_n 1
+  ink page_nl
+  ink t_sections
+  for s ulong get sec_n 0 bound 1048576
+    note_section s
+  end
+  ink_places time_of f64 get beat_n 0 3
+  ink_space
+  ink w_end
+  ink page_nl
+  ink t_chords
+  for k ulong get chord_n 0 bound 1048576
+    note_chord k
+  end
+  ink t_tune
+  for k ulong get tune_n 0 bound 1048576
+    t = time_of get tune_f mul 2 k
+    ink_places t 3
+    ink_space
+    ink_places sub time_of add get tune_f mul 2 k get tune_f add mul 2 k 1 t 3
+    ink_space
+    ink_key add get tune_k k tune_height get tune_f mul 2 k k
+    ink page_nl
+  end
+end
+
+fn tune_height beat f64 k ulong to ulong
+note How many keys above the written tune the first player of this mood plays it.
+  mood = get sec add mul section_at ulong beat SEC 2
+  if or or eq mood WARM eq mood TENDER eq add k 1 get tune_n 0
+    ret 0
+  end
+  if eq mood TENSE
+    ret 0
+  end
+  ret 12
+end
+
+fn note_section s ulong to void
+  ink_places get sec_f mul s 4 3
+  ink_space
+  ink_num get sec add mul s SEC 1
+  ink_space
+  ink_places get sec_f add mul s 4 1 2
+  ink_space
+  ink_mood get sec add mul s SEC 2
+  ink_words get sec add mul s SEC 3
+  ink page_nl
+end
+
+fn ink_silent key ulong to void
+  ink t_open
+  ink_key key
+  ink t_shut
+end
+
+fn note_chord k ulong to void
+  row = mul k CH
+  ink_places time_of f64 get chords row 3
+  ink_space
+  ink_num get chords add row 1
+  ink_space
+  ink_chord row
+  ink_space
+  what = get chords add row 14
+  if ne and what 16 0
+    ink_key get chords add row 7
+  else
+    if ne and what 32 0
+      ink_key add 12 get chords add row 7
+    else
+      ink_silent get chords add row 7
+    end
+  end
+  for i ulong 4
+    ink_space
+    if ne and what shl 1 i 0
+      ink_key get chords add add row 8 i
+    else
+      ink_silent get chords add add row 8 i
+    end
+  end
+  ink page_nl
+end

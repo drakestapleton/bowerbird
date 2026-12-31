@@ -12,7 +12,7 @@ I made this one on a DGX Spark from start to finish in Bowerbird: the bird from 
 2. **Film it.** Choose **Create > Upright film of the 3D scene** for a phone, or **Wide film** for a screen. Eight seconds, 30 pictures a second. The lines **Camera: slow turn**, **push in**, **pull out**, **rise**, **orbit**, **slide** and **reveal** in the same menu choose how the camera moves. Choose one before you film. You can keep working while it draws. The film opens when it is done.
 3. **Cut.** **S** splits, **Q** and **W** trim to the playhead, **Delete** closes the gap. **Command+E** (Ctrl+E on Linux) exports the cut without losing quality. Open the exported file to go on.
 4. **Join.** **Video > Add a clip or a picture at the end**. A picture stays for three seconds. **Add a clip or a picture with a cross-fade** does the same with half a second of both pictures at once. **Fade in from black, and out at the end** gives the open film a calm beginning and end.
-5. **Speak.** **Create > Read words aloud** makes a recording. Move the playhead to where it should start, then **Video > Add a voice or music at the playhead**. Do that once for every line.
+5. **Speak.** **Create > Read words aloud** makes a recording. Move the playhead to where it should start, then **Video > Add a voice or music at the playhead**. Do that once for every line. **Create > New music** and **New sound effect** make a recording too. The music gets as long as the open video.
 6. **Caption.** **Create > Captions for the open video** listens and writes an `.srt`. Read it and fix it in any text editor. **Video > Put captions on the picture** draws it into the film.
 
 ## The same film from the command line
@@ -32,7 +32,7 @@ bowerbird titles cut.mp4 words.srt finished.mp4
 | --- | --- |
 | `shot PROJECT NEW.mp4 SIZE` | `seconds=` from 0.5 to 600. The timeline takes four seconds and then repeats. `turn=` is how many degrees the camera goes round in all, `turn=-30` the other way. `zoom=100` is the camera's own distance. An upright film steps back by itself, `zoom=61`, so that the subject fits. `camera=` plans the camera instead of `turn=`, see below. |
 | `camera PROJECT` | Writes down where the project's camera stands, as the first line of a camera file. |
-| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. The film ends with its picture, so check that the picture is long enough. |
+| `film NEW.mp4 SIZE PART...` | Up to 40 parts. `card.png@2.5` holds a picture for 2.5 seconds, `card.png@2.5in` moves slowly closer and `card.png@2.5out` slowly back. `rocket.mp4@0.5-3` uses only that stretch of a clip. `same` as the size takes the first part's. `sound=voice.wav@2.5` adds a recording that starts after 2.5 seconds, up to eight of them, over the sound that the clips have. `volume=` and `duck` after a recording set how loud it is, [see below](#put-voices-music-and-sounds-together). The film ends with its picture, so check that the picture is long enough. |
 | `titles CLIP WORDS.srt NEW.mp4` | Long captions are shared out into short ones of at most 34 letters on an upright film and 64 on a wide one, each shown for its share of the time. |
 | `check FILM.mp4` | Reads the record beside the film and says whether the film is the one it describes. See below. |
 
@@ -77,6 +77,86 @@ bowerbird check cut.mp4 again examples
 - If a record cannot be written, you are told, and the film is still good.
 
 On a DGX Spark, films made with 20 processors came out the same again with 20, with 3 and with 1, byte for byte, because the record keeps the number of threads that packed them. With another number of threads the bytes differ a little. `check` then compares every picture and the sound, and allows only what is too small to see or hear. I have not tried this from one computer to another.
+
+## Make music
+
+```sh
+bowerbird music song.wav seconds=45 mood=warm
+bowerbird film finished.mp4 same cut.mp4 sound=song.wav@0 volume=60 duck sound=voice.wav@2
+```
+
+Bowerbird writes a new piece and plays it on its own instruments. It works out every note: a soft piano, wooden bars, a plucked string, bells, a bass, strings, a wide soft chord and light drums. No recording and nobody else's music goes in.
+
+| Mood | How it is made |
+| --- | --- |
+| `lonely` | Few piano notes with much room between them, in a dark key. |
+| `tender` | Slow piano over soft chords. |
+| `warm` | Plucked strings, piano, bass and light drums. |
+| `playful` | Wooden bars and short plucked notes that hop, with snaps. |
+| `wonder` | Bells that climb. The other instruments come in one after the other. |
+| `calm` | Long chords, a few high notes, no beat. |
+| `tense` | A low pulse that does not stop, in a dark key. |
+| `bright` | A strummed string, bass on every beat, drums. |
+
+- Every piece has a short tune that comes back, a part that grows, and an ending on its home chord. It is never cut off.
+- `seconds=` is from 5 to 1800. `tempo=` is from 40 to 200 beats a minute. Without it, the mood chooses.
+- `seed=2`, `seed=3` and so on give other pieces in the same mood. The same words give the same music, byte for byte.
+- `song.notes.txt` appears beside the music. It lists every section, every chord and every note of the tune with its second, so that you can read what is played.
+
+I have measured this music and nobody has listened to it yet. Every note in the list is in the sound at its pitch, and every mood has the same loudness, -16 LUFS. Whether it is beautiful is for you to hear.
+
+### Music that fits your film
+
+Write down what happens in the film and when, one moment on a line:
+
+```
+0      lonely quiet
+5.5    build
+9      warm hit
+13.5   hit
+18     wonder
+23     quiet
+26.5   end
+```
+
+```sh
+bowerbird music song.wav seconds=30 beats=examples/moments.txt
+```
+
+| Word | What the music does at that second |
+| --- | --- |
+| a mood | Changes to that mood. |
+| `build` | Grows until the next moment. |
+| `hit` | Plays an accent, and one more instrument comes in. After `build` everything starts at once. |
+| `full` | Everybody plays. |
+| `quiet` | Only a few instruments go on. |
+| `hush` | Almost nothing: one soft chord and one bell. |
+| `end` | Plays the last chord and lets it ring until the music is over. |
+
+A line can have several words. Lines that begin with `#` are notes for you. Moments are at least a quarter of a second apart. If a line has a mistake, no music is made and Bowerbird says which line it is.
+
+## Make a small sound
+
+```sh
+bowerbird sound
+bowerbird sound rain.wav rain seconds=20
+bowerbird sound pop.wav pop
+```
+
+The first line shows all 28 kinds, from `whoosh` and `pop` to `rain`, `sea`, `fire`, `footsteps` and `birdsong`. They are worked out like the music, with no recordings. `seed=` gives another one of the same kind. These too have been measured and looked at as pictures of their sound. Nobody has listened to them yet.
+
+## Put voices, music and sounds together
+
+Two words can stand right after a `sound=`. They are for that sound only.
+
+| Word | What it does |
+| --- | --- |
+| `volume=60` | Plays it at 60 percent. 100 is as recorded, 50 is half, and it goes from 1 to 400. |
+| `duck` | Steps back while somebody speaks. The music goes down to three tenths, a little before the first word. About a second after the last word it comes back. |
+
+- `duck` listens to recordings with one channel, which is what `say` makes. If there are none, it listens to every other `sound=` that has no `duck`. If there is no other `sound=`, it listens to the sound of the clips.
+- Short gaps between words do not bring the music back, so it does not pump.
+- The voice may have its own `volume=`. The music listens to it as it was recorded.
 
 ## Plan the camera
 
@@ -193,7 +273,7 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - `turn=` of 20 to 30 degrees over four seconds is calm. Over 60 is hard to look at.
 - One idea in a caption. If a sentence is long, give its picture more seconds.
 - Leave half a second before the first word and after the last.
-- Every spoken line comes out equally strong, so lines made one by one fit together. Music does not: make it quieter before you add it.
+- Every spoken line comes out equally strong, so lines made one by one fit together. Put `volume=60 duck` after the music, so that the words stay clear.
 
 ## How long it takes
 

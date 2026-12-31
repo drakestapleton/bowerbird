@@ -158,6 +158,8 @@ command_item made create_upright_menu empty_label 306
 command_item made create_wide_menu empty_label 305
 move_menu made
 command_item made create_voice_menu empty_label 310
+command_item made create_music_menu empty_label 345
+command_item made create_effect_menu empty_label 346
 command_item made create_words_menu empty_label 302
 command_item made create_stop_menu empty_label 303
 set1 get ui 0 set_menu bar

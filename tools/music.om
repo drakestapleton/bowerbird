@@ -1,0 +1,202 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Music and small sounds for films, worked out note by note, with no recordings and no window.
+note music NEW.wav [seconds=] [mood=] [tempo=] [seed=] [beats=FILE]
+note sound NEW.wav KIND [seconds=]
+text do_music "music"
+text do_sound "sound"
+text s_usage "bowerbird music NEW.wav [seconds=45] [mood=warm] [tempo=80] [seed=1] [beats=MOMENTS.txt]\nbowerbird sound NEW.wav KIND [seconds=2]\nbowerbird sound    (lists every kind)\n"
+
+fn start_dice seed ulong to void
+note The same seed gives the same music.
+  put dice 0 or 1 stir add seed ulong 7046029254386353131
+  put dice 1 stir add seed ulong 1181783497276652981
+  put dice 2 stir add seed ulong 2549297995355413924
+end
+
+fn music to int
+  if lt argcnt 3
+    tell s_usage
+    ret 2
+  end
+  set_moods
+  put ask_n 0 WARM
+  put ask_n 1 1
+  if not take_words 3
+    tell s_music
+    ret 2
+  end
+  if lt get ask_f 0 0.0f64
+    tell s_music
+    ret 2
+  end
+  code = take_name 2
+  if ne code 0
+    ret code
+  end
+  code = take_note_name
+  if ne code 0
+    ret code
+  end
+  if ne get beat_path_n 0 0
+    code = moments_from_file
+    if ne code 0
+      ret code
+    end
+  else
+    if eq get ask_f 0 0.0f64
+      put ask_f 0 45.0f64
+    end
+    own_plan
+    n = sub get mark_n 0 1
+    put ask_f 2 get mark_t n
+    put mark_n 0 n
+  end
+  if not open_desk samples_of get ask_f 0
+    tell s_memory
+    ret 2
+  end
+  start_dice get ask_n 1
+  make_swings
+  lay_beats
+  choose_key
+  all_chords
+  make_figures
+  whole_tune
+  for k ulong sub get chord_n 0 1 bound 1048576
+    band_chord k
+  end
+  play_tune
+  play_moments
+  high_pass 170.0f64 0.7071f64
+  filter_pool 2
+  filter_pool 3
+  low_pass 9000.0f64 0.7071f64
+  filter_pool 2
+  filter_pool 3
+  set_room 2.4f64 0.62f64
+  room 0.018f64
+  fade_ends 0.004f64 fmin 1.6f64 mul 0.45f64 sub get ask_f 0 get ask_f 2
+  finish_sound -16.0f64
+  write_notes
+  ret save_all
+end
+
+fn sound_words from ulong to ulong
+note The kind, or KINDS when a word is wrong. seconds= and seed= may stand beside it.
+  kind = ulong KINDS
+  for k ulong sub ulong argcnt from bound 4096
+    r = argread add from k arg_b 0 4095
+    if le r 0
+      ret KINDS
+    end
+    n = ulong r
+    p = ulong 0
+    while lt p n bound 4096
+      q = p
+      while lt q n bound 4096
+        if eq get arg_b q 32
+          break
+        end
+        q = add q 1
+      end
+      if gt q p
+        m = kind_of arg_b p q
+        if lt m KINDS
+          if lt kind KINDS
+            put ask_f 0 -1.0f64
+          end
+          kind = m
+        else
+          if not sound_option p q
+            ret KINDS
+          end
+        end
+      end
+      p = add q 1
+    end
+  end
+  ret kind
+end
+
+fn sound_option from ulong until ulong to bool
+  if begins arg_b from until o_seed
+    v = number_of arg_b add from len o_seed until
+    put ask_n 1 ulong fmax v 0.0f64
+    if or lt v 0.0f64 ne v floor_f v
+      put ask_f 0 -1.0f64
+    end
+    ret true
+  end
+  a = from
+  if begins arg_b from until o_seconds
+    a = add from len o_seconds
+  else
+    c = get arg_b from
+    if or lt c 48 gt c 57
+      ret false
+    end
+  end
+  v = number_of arg_b a until
+  put ask_f 0 v
+  if or lt v 0.1f64 gt v 600.0f64
+    put ask_f 0 -1.0f64
+  end
+  ret true
+end
+
+fn sound to int
+  if lt argcnt 3
+    r = write 1 kinds_told 0 len kinds_told
+    ret 0
+  end
+  if lt argcnt 4
+    tell s_sound
+    ret 2
+  end
+  put ask_n 1 1
+  kind = sound_words 3
+  if eq kind KINDS
+    tell s_kind
+    ret 2
+  end
+  if lt get ask_f 0 0.0f64
+    tell s_sound
+    ret 2
+  end
+  code = take_name 2
+  if ne code 0
+    ret code
+  end
+  if eq get ask_f 0 0.0f64
+    put ask_f 0 usual_length kind
+  end
+  if not open_desk samples_of get ask_f 0
+    tell s_memory
+    ret 2
+  end
+  start_dice add mul get ask_n 1 64 kind
+  make_swings
+  set_five
+  make_kind kind
+  finish_kind kind
+  ret save_all
+end
+
+fn main to int
+  r = argread 1 arg_b 0 64
+  if le r 0
+    tell s_usage
+    ret 2
+  end
+  n = ulong r
+  if is_word arg_b 0 n do_music
+    ret music
+  end
+  if is_word arg_b 0 n do_sound
+    ret sound
+  end
+  tell s_usage
+  ret 2
+end

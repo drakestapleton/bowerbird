@@ -1,0 +1,138 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Numbers for music and sounds, in 64 bits: angles, powers, and chance that comes out the same every time.
+const RATE ulong 48000
+const RATE_F f64 48000.0
+const TURN f64 6.283185307179586
+
+fn floor_f x f64 to f64
+  t = f64 long x
+  if gt t x
+    ret sub t 1.0f64
+  end
+  ret t
+end
+
+note The sine of u whole turns. Good to about 1 in ten thousand million.
+fn wave u f64 to f64
+  a = sub u floor_f add u 0.5f64
+  if gt a 0.25f64
+    a = sub 0.5f64 a
+  end
+  if lt a -0.25f64
+    a = sub -0.5f64 a
+  end
+  x = mul a TURN
+  z = mul x x
+  p = add mul z -0.0000000250521083854 0.0000027557319224
+  p = add mul z p -0.000198412698412698
+  p = add mul z p 0.00833333333333333
+  p = add mul z p -0.166666666666667
+  p = add mul z p 1.0f64
+  ret mul x p
+end
+
+fn wave_cos u f64 to f64
+  ret wave add u 0.25f64
+end
+
+note Two to the power x.
+fn two_up x f64 to f64
+  if lt x -1000.0f64
+    ret 0.0f64
+  end
+  n = floor_f fmin x 1000.0f64
+  a = mul sub fmin x 1000.0f64 n 0.693147180559945
+  p = add mul a 0.0000275573192239859 0.000248015873015873
+  p = add mul a p 0.00138888888888889
+  p = add mul a p 0.00833333333333333
+  p = add mul a p 0.0416666666666667
+  p = add mul a p 0.166666666666667
+  p = add mul a p 0.5f64
+  p = add mul a p 1.0f64
+  p = add mul a p 1.0f64
+  ret mul p bitcast f64 shl ulong add long n 1023 52
+end
+
+note The logarithm of x to the base of two. x is more than 0.
+fn log_two x f64 to f64
+  b = bitcast ulong x
+  e = f64 sub long and shr b 52 2047 1023
+  m = bitcast f64 or and b ulong 4503599627370495 ulong 4607182418800017408
+  if gt m 1.414213562373095
+    m = mul m 0.5f64
+    e = add e 1.0f64
+  end
+  s = div sub m 1.0f64 add m 1.0f64
+  z = mul s s
+  p = add mul z 0.0769230769230769 0.0909090909090909
+  p = add mul z p 0.111111111111111
+  p = add mul z p 0.142857142857143
+  p = add mul z p 0.2f64
+  p = add mul z p 0.333333333333333
+  p = add mul z p 1.0f64
+  ret add e mul mul s p 2.88539008177793
+end
+
+fn from_db d f64 to f64
+  ret two_up mul d 0.166096404744368
+end
+
+fn to_db v f64 to f64
+  if lt v 0.000000001
+    ret -180.0f64
+  end
+  ret mul log_two v 6.02059991327962
+end
+
+note How much is left after one sample, when the sound falls by 60 dB in that many seconds.
+fn fall_in seconds f64 to f64
+  ret two_up div -9.96578428466209 mul fmax seconds 0.0005f64 RATE_F
+end
+
+note The pitch of key number k: 69 is the A of 440 Hz, and every key is one twelfth of an octave.
+fn key_hz k f64 to f64
+  ret mul 440.0f64 two_up div sub k 69.0f64 12.0f64
+end
+
+note ---- Chance ----
+note 0 the noise, 1 the choices of the composer, 2 the small unevenness of the players
+global dice ulong 3
+
+fn stir a ulong to ulong
+  x = xor a shr a 30
+  x = mul x ulong 13787848793156543929
+  x = xor x shr x 27
+  x = mul x ulong 10723151780598845931
+  ret xor x shr x 31
+end
+
+fn roll w ulong to ulong
+  s = add get dice w ulong 11400714819323198485
+  put dice w s
+  ret stir s
+end
+
+note From 0 up to 1.
+fn chance w ulong to f64
+  ret mul f64 shr roll w 11 0.000000000000000111022302462516
+end
+
+fn between w ulong low f64 high f64 to f64
+  ret add low mul sub high low chance w
+end
+
+note A whole number below n.
+fn pick w ulong n ulong to ulong
+  ret rem shr roll w 20 n
+end
+
+note White noise from -1 to 1, quick.
+fn hiss to f64
+  s = get dice 0
+  s = xor s shl s 13
+  s = xor s shr s 7
+  s = xor s shl s 17
+  put dice 0 s
+  ret sub mul f64 shr s 11 0.000000000000000222044604925031 1.0f64
+end

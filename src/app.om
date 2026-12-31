@@ -513,7 +513,7 @@ if or eq tag 340 eq tag 341
 model_action tag
 ret
 end
-if and ge tag 300 le tag 319
+if or and ge tag 300 le tag 319 or eq tag 345 eq tag 346
 create_action tag
 ret
 end

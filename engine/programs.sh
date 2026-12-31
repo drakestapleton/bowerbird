@@ -56,7 +56,7 @@ voice_units() {
 
 cores=linux
 if [ "$target" = a64macos ]; then cores=mac; fi
-cat "$here/../tools/bowerbird.om" "$here/../tools/camera_path.om" "$here/../tools/camera_jobs.om" "$here/../tools/look_words.om" "$here/../tools/film_jobs.om" "$here/../tools/scene_jobs.om" "$here/../tools/model_jobs.om" "$here/../tools/film_fades.om" \
+cat "$here/../tools/bowerbird.om" "$here/../tools/camera_path.om" "$here/../tools/camera_jobs.om" "$here/../tools/look_words.om" "$here/../tools/film_jobs.om" "$here/../tools/scene_jobs.om" "$here/../tools/model_jobs.om" "$here/../tools/film_fades.om" "$here/../tools/sound_mix.om" "$here/../tools/music_jobs.om" \
   "$here/support/gpu/tile/sha256_dyn.om" "$here/../tools/sum.om" "$here/../tools/film_record.om" "$here/../tools/film_check.om" "$here/../tools/cores_$cores.om" | build bowerbird
 voice_units listen | build bowerbird-listen
 voice_units speak | build bowerbird-speak

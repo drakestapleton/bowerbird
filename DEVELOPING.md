@@ -13,10 +13,13 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 - Objects on Linux are freed by a sweep that runs only when the main loop is idle. Inside one action every object stays valid.
 - Omega on ARM64 gives a function 16 registers and does not spill. Split a function that fails with error 12. Compile for both processors with `sh build.sh --codegen`.
 - Bones use `RIG_STRIDE` words in memory. Saved versions before 15 use the first `BONE_WORDS`. Go through `rig_pos` and `bone_track`.
-- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures, 300 to 319 to the Create menu and the film commands, and 320 to 326 to its camera moves. 340 and 341 open and save glTF models.
+- The video and picture workspaces swap the window's content view. `V_OPEN` and `I_OPEN` say which one is up, and at most one is. Tags 256 to 270 belong to video, 280 to 297 to pictures, 300 to 319 to the Create menu and the film commands, and 320 to 326 to its camera moves. 340 and 341 open and save glTF models. 345 and 346 make music and sound effects.
 - The app never draws a described picture or a film inside its own process. `studio_create.om` starts the `bowerbird` program in `helper_part`, reads its exit code and opens the result.
 - `tools/camera_path.om` is in both `bowerbird`, which refuses mistakes, and `bowerbird-still`, which gets the same text as its last argument. A picture's camera comes from its number alone, because several programs draw every third or eighth picture. `lens_scale` is 0 for the app's own lens.
 - `bowerbird-model` (`tools/model.om` and `src/gltf/`) reads and writes glTF for the command and for the File menu. It writes nothing until the whole model has been read. Check every number from a file before using it as a place, a size or a count.
+- `bowerbird-music` (`tools/music.om` and `src/music/`) makes the music and the small sounds. `music_plan` lays out sections and chords, `music_tune` writes the tune, `music_band` says who plays what, `music_voices` holds the instruments, `music_bus` the room, `music_master` the loudness. It uses no recording. The same words give the same bytes on one kind of processor.
+- What really sounded goes into the notes beside the music. `tests/test_music.om` shares no code with the program and looks for every written note in the WAV. A new instrument or a new way to play must pass it.
+- `tools/sound_mix.om` holds `volume=` and `duck`. When neither is used, the words that `ffmpeg` gets must stay exactly as they were, or old records no longer check.
 - Colors at the corners of a mesh are the vertex groups `Color red`, `Color green` and `Color blue`. An empty last group named `Smooth` or `Flat` sets the shading. `studio_look.om` finds them, so the project format did not change.
 - A sky is a picture in `sky_pixels`. `take_sky` turns it into the panorama and the 256 by 128 light map. `own_sky_on` is true only while the lighting is Dusk's slot, so every other lighting ignores it. Projects do not store the sky.
 - `studio_text`, `studio_sky`, `studio_art`, `studio_print` and `studio_view` build with no window. Keep window calls in `studio_screen` and the files after it.
@@ -50,6 +53,7 @@ Omega needs constants and globals declared before use, so `build.sh` joins the f
 | 50 | The scene text cannot be built. The message names the line |
 | 54 | Not a glTF model that can be read |
 | 55 | The model needs something Bowerbird does not have |
+| 56 | The file of moments for the music has a mistake. The message names the line |
 | 70 to 72 | The system refused a program or a temporary file |
 
 ## Project versions

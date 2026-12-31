@@ -1,0 +1,8 @@
+# The moments of a film of 30 seconds, for: bowerbird music song.wav seconds=30 beats=moments.txt
+0      lonely quiet
+5.5    build
+9      warm hit
+13.5   hit
+18     wonder
+23     quiet
+26.5   end

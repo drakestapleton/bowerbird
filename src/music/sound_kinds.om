@@ -1,0 +1,714 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Every small sound there is, what it is for, and how it is built.
+text kind_list "whoosh pop click chime ding bell sparkle thud boom riser knock heartbeat clock shutter typing footsteps drip bubbles stream rain thunder wind sea fire birdsong crickets applause robot "
+const KINDS ulong 28
+text kinds_told "Sounds:\n  moves      whoosh riser\n  small      pop click ding shutter typing robot\n  bells      chime bell sparkle\n  heavy      thud boom knock\n  time       clock heartbeat footsteps\n  water      drip bubbles stream rain sea\n  outside    wind thunder fire birdsong crickets\n  people     applause\nseconds= chooses the length. Without it every sound has its own.\n"
+text s_kind "bowerbird: that is not a sound I know. Run bowerbird sound to see them all.\n"
+text s_sound "bowerbird: a sound takes its kind and seconds=2 (0.1 to 600), and seed=.\n"
+note Five tones in which everything fits together.
+global five ulong 5
+note How it is finished: 0 loud as a voice beside it (peaks), 1 a background that lasts
+global ends_as ulong 1
+
+fn kind_of a view uchar * from ulong until ulong to ulong
+  p = ulong 0
+  for k ulong KINDS
+    n = ulong 0
+    same = true
+    while ne get kind_list add p n 32 bound 16
+      if ge add from n until
+        same = false
+      else
+        if ne get a add from n get kind_list add p n
+          same = false
+        end
+      end
+      n = add n 1
+    end
+    if and same eq n sub until from
+      ret k
+    end
+    p = add add p n 1
+  end
+  ret KINDS
+end
+
+fn usual_length k ulong to f64
+note Seconds that suit the sound.
+  if eq k 0
+    ret 1.1f64
+  end
+  if eq k 1
+    ret 0.35f64
+  end
+  if eq k 2
+    ret 0.3f64
+  end
+  if le k 4
+    ret 2.6f64
+  end
+  if eq k 5
+    ret 6.0f64
+  end
+  if eq k 6
+    ret 2.4f64
+  end
+  if eq k 7
+    ret 0.9f64
+  end
+  if eq k 8
+    ret 3.5f64
+  end
+  if eq k 9
+    ret 3.0f64
+  end
+  if eq k 10
+    ret 1.4f64
+  end
+  if eq k 13
+    ret 0.5f64
+  end
+  if le k 17
+    ret 5.0f64
+  end
+  if eq k 27
+    ret 1.8f64
+  end
+  if eq k 22
+    ret 14.0f64
+  end
+  ret 8.0f64
+end
+
+fn length_now to f64
+  ret get ask_f 0
+end
+
+fn place p f64 room_share f64 to void
+  put desk 1 p
+  put desk 2 room_share
+end
+
+fn make_kind k ulong to void
+  if le k 6
+    make_first k
+    ret
+  end
+  if le k 13
+    make_second k
+    ret
+  end
+  if le k 20
+    make_third k
+    ret
+  end
+  make_fourth k
+end
+
+fn make_first k ulong to void
+  s = length_now
+  if eq k 0
+    place 0.0f64 0.12f64
+    air 0 s A_WHOOSH 900.0f64 0.9f64 1 1.0f64
+    air 0 s A_WHOOSH 260.0f64 0.7f64 0 0.5f64
+  end
+  if eq k 1
+    place 0.0f64 0.08f64
+    drop_tone 480 330.0f64 2.4f64 0.075f64 1.0f64 0.0f64
+    crack 480 2600.0f64 0.004f64 0.25f64 0.0f64
+  end
+  if eq k 2
+    click_pair 480
+  end
+  if eq k 3
+    note Three bells upwards: C, E and G, and the C above.
+    chime_note 480 79.0f64 0.6f64 -0.3f64
+    chime_note 6700 84.0f64 0.62f64 0.0f64
+    chime_note 12900 88.0f64 0.6f64 0.3f64
+    chime_note 19100 91.0f64 0.5f64 0.1f64
+  end
+  if eq k 4
+    chime_note 480 88.0f64 0.8f64 0.0f64
+  end
+  if eq k 5
+    big_bell
+  end
+  if eq k 6
+    sparkle s
+  end
+end
+
+fn chime_note begin ulong key f64 hard f64 where f64 to void
+  put desk 0 1.0f64
+  place where 0.35f64
+  bell begin key_hz key hard
+end
+
+fn click_pair begin ulong to void
+note A button goes down, and up again.
+  place 0.0f64 0.04f64
+  part_set 0 1.0f64 0.6f64 0.022f64 0.0f64 1.0f64
+  part_set 1 1.83f64 0.5f64 0.014f64 0.0f64 1.0f64
+  part_set 2 3.1f64 0.3f64 0.008f64 0.0f64 1.0f64
+  struck begin 3 1500.0f64 700.0f64 6500.0f64 0.8f64 0.006f64 1.0f64
+  part_set 0 1.0f64 0.5f64 0.016f64 0.0f64 1.0f64
+  part_set 1 1.83f64 0.5f64 0.010f64 0.0f64 1.0f64
+  struck add begin 4100 2 2100.0f64 1200.0f64 8000.0f64 0.7f64 0.004f64 0.5f64
+end
+
+fn big_bell to void
+note The parts of a church bell: the low hum, the note itself, the minor third that makes it sad, the fifth and the octave.
+  place 0.0f64 0.3f64
+  part_set 0 0.5f64 0.45f64 9.0f64 0.2f64 14.0f64
+  part_set 1 1.0f64 0.6f64 6.0f64 0.2f64 9.0f64
+  part_set 2 1.2f64 0.45f64 5.0f64 0.0f64 1.0f64
+  part_set 3 1.5f64 0.22f64 3.6f64 0.0f64 1.0f64
+  part_set 4 2.0f64 0.55f64 3.4f64 0.0f64 1.0f64
+  part_set 5 2.61f64 0.22f64 1.7f64 0.0f64 1.0f64
+  part_set 6 3.01f64 0.20f64 1.3f64 0.0f64 1.0f64
+  part_set 7 4.17f64 0.16f64 0.8f64 0.0f64 1.0f64
+  part_set 8 5.43f64 0.10f64 0.45f64 0.0f64 1.0f64
+  n = tone_length 480 20.0f64
+  clear_tone n
+  ring_all n 9 311.13f64 2.4f64
+  thump n 600.0f64 4200.0f64 0.3f64 0.02f64
+  put desk 0 1.0f64
+  put desk 3 0.002f64
+  put desk 4 0.7f64
+  put desk 5 30.0f64
+  put desk 6 1.0f64
+  to_desk 480 n
+end
+
+fn sparkle s f64 to void
+note Many tiny bells that run upwards and scatter.
+  span = fmax 0.3f64 sub s 1.3f64
+  n = ulong add 6.0f64 mul 15.0f64 span
+  for i ulong n bound 20000
+    u = div f64 i f64 n
+    t = mul span add u mul 0.05f64 sub chance 1 0.5f64
+    step = add mul 9.0f64 fmin 1.0f64 mul 1.5f64 u f64 pick 1 5
+    o = floor_f div step 5.0f64
+    r = ulong sub step mul 5.0f64 o
+    key = f64 get five r
+    put desk 0 mul 0.8f64 sub 1.0f64 mul 0.55f64 u
+    place sub mul 1.7f64 chance 1 0.85f64 0.5f64
+    bell add 480 samples_of fmax 0.0f64 t key_hz add add 84.0f64 key mul 12.0f64 o between 1 0.35f64 0.8f64
+  end
+end
+
+fn set_five to void
+  put five 0 0
+  put five 1 2
+  put five 2 4
+  put five 3 7
+  put five 4 9
+end
+
+fn make_second k ulong to void
+  s = length_now
+  if eq k 7
+    place 0.0f64 0.14f64
+    put desk 0 1.0f64
+    drum 480 125.0f64 46.0f64 0.028f64 0.38f64 0.9f64
+    put desk 0 0.6f64
+    burst 480 260.0f64 120.0f64 0.7f64 0 0.001f64 0.16f64
+    crack 480 900.0f64 0.02f64 0.2f64 0.0f64
+  end
+  if eq k 8
+    place 0.0f64 0.5f64
+    put desk 0 1.0f64
+    drum 480 88.0f64 33.0f64 0.09f64 2.8f64 0.9f64
+    put desk 0 0.7f64
+    burst 480 420.0f64 70.0f64 0.7f64 0 0.002f64 1.2f64
+    crack 480 1400.0f64 0.05f64 0.25f64 0.0f64
+  end
+  if eq k 9
+    place 0.0f64 0.25f64
+    air 0 s A_RISER 260.0f64 1.4f64 1 0.7f64
+    riser_tones s
+  end
+  if eq k 10
+    knocks s
+  end
+  if eq k 11
+    every_beat s 0.88f64 0
+  end
+  if eq k 12
+    every_beat s 0.5f64 1
+  end
+  if eq k 13
+    place 0.0f64 0.06f64
+    shutter 480
+  end
+end
+
+fn shutter begin ulong to void
+note The mirror goes up, the curtain opens and closes.
+  crack begin 2300.0f64 0.02f64 0.9f64 -0.1f64
+  crack add begin 500 5200.0f64 0.012f64 0.6f64 0.1f64
+  put desk 0 0.5f64
+  drum begin 210.0f64 120.0f64 0.01f64 0.05f64 0.5f64
+  put desk 0 0.35f64
+  put desk 1 0.0f64
+  burst add begin 1500 3200.0f64 4200.0f64 1.2f64 1 0.012f64 0.05f64
+  crack add begin 5200 1900.0f64 0.022f64 0.8f64 0.1f64
+  crack add begin 5550 4300.0f64 0.014f64 0.6f64 -0.1f64
+  put desk 0 0.4f64
+  drum add begin 5200 180.0f64 100.0f64 0.01f64 0.05f64 0.5f64
+end
+
+fn riser_tones s f64 to void
+note Three voices that climb two octaves, trembling faster and faster.
+  note They join for the last twenty seconds of a long one.
+  begin = samples_of fmax 0.0f64 sub s 20.0f64
+  n = tone_length begin s
+  x = 0.0f64
+  y = 0.0f64
+  z = 0.0f64
+  q = 0.0f64
+  clear_tone n
+  for i ulong n bound NOTE_MAX
+    u = div f64 i f64 n
+    f = div mul 110.0f64 two_up mul 2.0f64 u RATE_F
+    x = add x f
+    y = add y mul 1.501f64 f
+    z = add z mul 2.007f64 f
+    q = add q div add 4.0f64 mul 12.0f64 mul u u RATE_F
+    v = mul mul 0.4f64 u add 0.7f64 mul 0.3f64 wave q
+    a = add wave x mul 0.3f64 wave mul 2.0f64 x
+    put tone_l i mul v add a mul 0.7f64 wave y
+    put tone_r i mul v add a mul 0.7f64 wave z
+  end
+  put desk 0 0.4f64
+  put desk 3 0.05f64
+  put desk 4 0.8f64
+  put desk 5 1000.0f64
+  put desk 6 1.0f64
+  to_desk begin n
+end
+
+fn knocks s f64 to void
+note Three knocks on a wooden door, again every two seconds.
+  t = 0.01f64
+  k = ulong 0
+  while lt add t 0.1f64 s bound 10000
+    place 0.0f64 0.22f64
+    part_set 0 1.0f64 1.0f64 0.10f64 0.0f64 1.0f64
+    part_set 1 1.62f64 0.6f64 0.07f64 0.0f64 1.0f64
+    part_set 2 2.55f64 0.45f64 0.05f64 0.0f64 1.0f64
+    part_set 3 4.3f64 0.25f64 0.03f64 0.0f64 1.0f64
+    struck samples_of t 4 mul 165.0f64 between 1 0.97f64 1.04f64 180.0f64 1800.0f64 0.8f64 0.018f64 between 1 0.8f64 1.0f64
+    t = add t between 1 0.23f64 0.26f64
+    k = add k 1
+    if eq rem k 3 0
+      t = add t 1.3f64
+    end
+  end
+end
+
+fn every_beat s f64 step f64 what ulong to void
+note A heart, or a clock.
+  t = 0.02f64
+  k = ulong 0
+  while lt add t 0.1f64 s bound 100000
+    if eq what 0
+      heart_beat samples_of t
+    else
+      clock_tick samples_of t eq and k 1 0
+    end
+    t = add t step
+    k = add k 1
+  end
+end
+
+fn heart_beat begin ulong to void
+  place 0.0f64 0.05f64
+  put desk 0 1.0f64
+  drum begin 78.0f64 44.0f64 0.03f64 0.20f64 0.35f64
+  put desk 0 0.75f64
+  drum add begin 13400 96.0f64 54.0f64 0.022f64 0.15f64 0.3f64
+end
+
+fn clock_tick begin ulong high bool to void
+note Tick is a little higher than tock.
+  hz = 1700.0f64
+  if high
+    hz = 2150.0f64
+  end
+  place 0.05f64 0.10f64
+  part_set 0 1.0f64 0.7f64 0.030f64 0.0f64 1.0f64
+  part_set 1 2.36f64 0.5f64 0.018f64 0.0f64 1.0f64
+  part_set 2 0.21f64 0.5f64 0.045f64 0.0f64 1.0f64
+  part_set 3 3.9f64 0.3f64 0.009f64 0.0f64 1.0f64
+  struck begin 3 hz 900.0f64 7000.0f64 0.7f64 0.005f64 0.9f64
+  crack add begin 420 4200.0f64 0.005f64 0.25f64 0.0f64
+end
+
+fn make_third k ulong to void
+  s = length_now
+  if eq k 14
+    typing s
+  end
+  if eq k 15
+    footsteps s
+  end
+  if eq k 16
+    drips s
+  end
+  if eq k 17
+    many_bubbles s 9.0f64 260.0f64 1000.0f64 0.10f64 0.9f64
+  end
+  if eq k 18
+    put ends_as 0 1
+    place 0.0f64 0.08f64
+    many_bubbles s 75.0f64 420.0f64 2600.0f64 0.035f64 0.5f64
+    air 0 s A_CROWD 1500.0f64 0.6f64 1 0.05f64
+    air 0 s A_CROWD 420.0f64 0.6f64 0 0.05f64
+  end
+  if eq k 19
+    rain s
+  end
+  if eq k 20
+    place 0.0f64 0.35f64
+    air 0 s A_THUNDER 620.0f64 0.6f64 0 1.0f64
+    air 0 fmin s 1.2f64 A_THUNDER 2600.0f64 0.6f64 1 0.25f64
+  end
+end
+
+fn typing s f64 to void
+note Words of a few letters with a space after each, and now and then a moment to think.
+  t = 0.03f64
+  left = add 3 pick 1 5
+  while lt add t 0.12f64 s bound 1000000
+    where = sub chance 1 0.5f64
+    if eq left 0
+      key_press samples_of t 0.72f64 0.0f64 1.1f64
+      left = add 2 pick 1 6
+      t = add t between 1 0.13f64 0.22f64
+      if eq pick 1 5 0
+        t = add t between 1 0.25f64 0.5f64
+      end
+    else
+      key_press samples_of t between 1 0.9f64 1.15f64 where between 1 0.7f64 1.0f64
+      left = sub left 1
+      t = add t between 1 0.085f64 0.17f64
+    end
+  end
+end
+
+fn key_press begin ulong size f64 where f64 strong f64 to void
+  place where 0.05f64
+  part_set 0 1.0f64 0.55f64 0.030f64 0.0f64 1.0f64
+  part_set 1 3.4f64 0.30f64 0.014f64 0.0f64 1.0f64
+  part_set 2 9.7f64 0.22f64 0.006f64 0.0f64 1.0f64
+  struck begin 3 mul 310.0f64 size 500.0f64 5200.0f64 0.9f64 0.009f64 strong
+  crack add begin samples_of between 1 0.055f64 0.085f64 mul 4300.0f64 size 0.006f64 mul 0.35f64 strong where
+end
+
+fn footsteps s f64 to void
+note Heel, then sole, left and right in turn, on a hard path with a little sand.
+  t = 0.03f64
+  k = ulong 0
+  while lt add t 0.25f64 s bound 100000
+    where = -0.14f64
+    if eq and k 1 1
+      where = 0.14f64
+    end
+    strong = between 1 0.8f64 1.0f64
+    begin = samples_of t
+    place where 0.12f64
+    put desk 0 mul 0.8f64 strong
+    drum begin mul 150.0f64 between 1 0.94f64 1.06f64 82.0f64 0.012f64 0.09f64 0.5f64
+    crack begin 1500.0f64 0.02f64 mul 0.5f64 strong where
+    put desk 0 mul 0.42f64 strong
+    put desk 1 where
+    put desk 4 0.3f64
+    burst add begin samples_of between 1 0.055f64 0.075f64 2400.0f64 1500.0f64 0.6f64 1 0.022f64 0.09f64
+    for i ulong 7
+      crack add begin samples_of between 1 0.03f64 0.17f64 between 1 2500.0f64 7000.0f64 0.004f64 mul 0.16f64 chance 1 where
+    end
+    t = add t between 1 0.51f64 0.55f64
+    k = add k 1
+  end
+end
+
+fn drips s f64 to void
+note A drop falls into still water in a cave: a tiny slap, and the bubble under it that sings upwards.
+  t = 0.05f64
+  while lt add t 0.15f64 s bound 100000
+    begin = samples_of t
+    where = sub mul 0.8f64 chance 1 0.4f64
+    hz = between 1 820.0f64 1250.0f64
+    put desk 2 0.6f64
+    crack begin 3800.0f64 0.004f64 0.2f64 where
+    put desk 2 0.6f64
+    drop_tone add begin 700 hz 0.55f64 0.11f64 0.8f64 where
+    drop_tone add begin 3900 mul 1.45f64 hz 0.4f64 0.06f64 0.25f64 where
+    t = add t between 1 0.8f64 1.7f64
+  end
+end
+
+fn many_bubbles s f64 pace f64 low f64 high f64 fall f64 strong f64 to void
+note Bubbles of every size. The small ones are higher and shorter, and their pitch goes up as they rise.
+  n = ulong mul s pace
+  span = log_two div high low
+  for i ulong n bound 1000000
+    u = chance 1
+    t = mul sub s 0.05f64 div add f64 i chance 1 f64 n
+    hz = mul low two_up mul span u
+    v = mul strong mul chance 1 sub 1.0f64 mul 0.5f64 u
+    put desk 2 0.10f64
+    drop_tone samples_of t hz between 1 0.1f64 0.5f64 mul fall sub 1.4f64 u v sub mul 1.6f64 chance 1 0.8f64
+  end
+end
+
+fn rain s f64 to void
+note A soft curtain of far drops, and near ones that can be told apart.
+  put ends_as 0 1
+  place 0.0f64 0.10f64
+  air 0 s A_CROWD 6200.0f64 0.55f64 1 0.10f64
+  air 0 s A_CROWD 1500.0f64 0.55f64 1 0.05f64
+  air 0 s A_CROWD 300.0f64 0.6f64 0 0.04f64
+  n = ulong mul s 260.0f64
+  for i ulong n bound 1000000
+    t = mul sub s 0.02f64 div add f64 i chance 1 f64 n
+    u = chance 1
+    v = mul mul u u mul u 0.5f64
+    put desk 2 0.10f64
+    drop_tone samples_of t between 1 1800.0f64 8500.0f64 0.0f64 between 1 0.004f64 0.014f64 v sub mul 2.0f64 chance 1 1.0f64
+  end
+end
+
+fn make_fourth k ulong to void
+  s = length_now
+  if eq k 21
+    put ends_as 0 1
+    place 0.0f64 0.1f64
+    air 0 s A_WIND 420.0f64 1.7f64 1 1.0f64
+    air 0 s A_WIND 170.0f64 0.6f64 0 0.4f64
+    air 0 s A_WHISTLE 760.0f64 9.0f64 1 0.5f64
+    air 0 s A_WIND 2600.0f64 0.6f64 1 0.12f64
+  end
+  if eq k 22
+    put ends_as 0 1
+    place 0.0f64 0.1f64
+    air 0 s A_SEA 700.0f64 0.55f64 1 0.7f64
+    air 0 s A_SEA 220.0f64 0.6f64 0 0.6f64
+    air 0 s A_SEA 4200.0f64 0.6f64 1 0.18f64
+  end
+  if eq k 23
+    fire s
+  end
+  if eq k 24
+    birds s
+  end
+  if eq k 25
+    crickets s
+  end
+  if eq k 26
+    applause s
+  end
+  if eq k 27
+    robot s
+  end
+end
+
+fn fire s f64 to void
+  put ends_as 0 1
+  place 0.0f64 0.06f64
+  air 0 s A_FIRE 230.0f64 0.7f64 1 0.30f64
+  air 0 s A_FIRE 900.0f64 0.6f64 1 0.07f64
+  air 0 s A_FIRE 4200.0f64 0.7f64 1 0.03f64
+  t = 0.05f64
+  while lt add t 0.05f64 s bound 1000000
+    u = chance 1
+    v = mul u mul u u
+    where = sub mul 1.2f64 chance 1 0.6f64
+    crack samples_of t between 1 1300.0f64 6500.0f64 between 1 0.002f64 0.016f64 mul 2.2f64 v where
+    if gt v 0.6f64
+      note A large one brings a few small ones along.
+      for i ulong 4
+        crack samples_of add t between 1 0.01f64 0.08f64 between 1 2500.0f64 8000.0f64 0.003f64 mul 0.7f64 mul v chance 1 where
+      end
+    end
+    t = add t mul 0.075f64 neg log_two sub 1.0f64 mul 0.97f64 chance 1
+  end
+end
+
+fn birds s f64 to void
+note Three birds, each with a song and a tree of its own. A bird sings nearly the same song again, then listens.
+  for b ulong 3
+    t = add 0.15f64 mul 0.9f64 f64 b
+    while lt add t 0.2f64 s bound 100000
+      if eq b 0
+        t = bird_whistle t s
+      end
+      if eq b 1
+        t = bird_trill t s
+      end
+      if eq b 2
+        t = bird_talk t s
+      end
+      t = add t between 1 1.0f64 2.6f64
+    end
+  end
+  put ends_as 0 1
+  place 0.0f64 0.0f64
+  air 0 s A_WIND 900.0f64 0.6f64 1 0.012f64
+end
+
+fn sing t f64 s f64 strong f64 where f64 to void
+  if lt add t get chirp_how 3 s
+    put desk 2 0.22f64
+    chirp samples_of t strong where
+  end
+end
+
+fn bird_whistle t0 f64 s f64 to f64
+note Two clear notes down, and a short one: a great tit.
+  t = t0
+  for i ulong add 2 pick 1 2
+    chirp_set 4350.0f64 4420.0f64 4300.0f64 0.13f64 0.0f64 0.0f64 0.05f64
+    sing t s 0.6f64 -0.55f64
+    chirp_set 3320.0f64 3360.0f64 3240.0f64 0.17f64 0.0f64 0.0f64 0.05f64
+    sing add t 0.17f64 s 0.55f64 -0.55f64
+    t = add t 0.42f64
+  end
+  ret t
+end
+
+fn bird_trill t0 f64 s f64 to f64
+note Falling notes, faster and faster, with a flourish at the end: a chaffinch.
+  t = t0
+  n = add 9 pick 1 4
+  for i ulong n bound 20
+    u = div f64 i f64 n
+    f = mul 4900.0f64 two_up mul -0.55f64 u
+    d = sub 0.10f64 mul 0.045f64 u
+    chirp_set mul 1.18f64 f mul 1.02f64 f mul 0.72f64 f d 0.0f64 0.0f64 0.03f64
+    sing t s mul 0.34f64 add 0.5f64 mul 0.5f64 u 0.6f64
+    t = add t add d 0.022f64
+  end
+  chirp_set 2700.0f64 4700.0f64 3000.0f64 0.17f64 0.0f64 0.0f64 0.03f64
+  sing t s 0.4f64 0.6f64
+  ret add t 0.2f64
+end
+
+fn bird_talk t0 f64 s f64 to f64
+note Low, round and slow, with a trembling note: a blackbird.
+  t = t0
+  for i ulong add 3 pick 1 3
+    a = between 1 1700.0f64 2600.0f64
+    b = between 1 1900.0f64 3000.0f64
+    c = between 1 1600.0f64 2500.0f64
+    d = between 1 0.12f64 0.28f64
+    w = 0.0f64
+    if eq pick 1 3 0
+      w = 0.06f64
+    end
+    chirp_set a b c d w 28.0f64 0.04f64
+    sing t s 0.42f64 0.1f64
+    t = add t add d between 1 0.04f64 0.12f64
+  end
+  ret t
+end
+
+fn crickets s f64 to void
+note Four of them, near and far. Each chirp is three quick strokes of the wings.
+  put ends_as 0 1
+  for b ulong 4
+    hz = add 4250.0f64 mul 190.0f64 f64 b
+    strong = div 0.5f64 add 1.0f64 mul 0.9f64 f64 b
+    where = sub mul 0.6f64 f64 rem mul b 2 5 1.1f64
+    where = fmax -0.9f64 fmin 0.9f64 where
+    t = add 0.05f64 mul 0.13f64 f64 b
+    pace = add 0.42f64 mul 0.055f64 f64 b
+    while lt add t 0.12f64 s bound 100000
+      for i ulong 3
+        chirp_set mul 0.985f64 hz hz mul 0.98f64 hz 0.021f64 0.0f64 0.0f64 0.12f64
+        put desk 2 mul 0.12f64 f64 b
+        chirp samples_of add t mul 0.033f64 f64 i mul strong add 0.6f64 mul 0.2f64 f64 i where
+      end
+      t = add t mul pace between 1 0.97f64 1.03f64
+    end
+  end
+  place 0.0f64 0.0f64
+  air 0 s A_WIND 700.0f64 0.6f64 1 0.012f64
+end
+
+fn applause s f64 to void
+note Sixty people, each with hands and a pace of their own. They begin one after the other and stop the same way.
+  put ends_as 0 1
+  for p ulong 60
+    hz = between 1 850.0f64 2300.0f64
+    where = sub mul 1.8f64 chance 1 0.9f64
+    strong = between 1 0.25f64 1.0f64
+    pace = between 1 0.20f64 0.31f64
+    t = mul mul 0.18f64 s chance 1
+    stop = mul s sub 1.0f64 mul 0.28f64 chance 1
+    while lt add t 0.06f64 stop bound 100000
+      put desk 0 mul strong between 1 0.6f64 1.0f64
+      put desk 1 where
+      put desk 2 0.25f64
+      put desk 4 0.4f64
+      burst samples_of t hz mul 0.9f64 hz 1.3f64 1 0.0008f64 0.045f64
+      t = add t mul pace between 1 0.92f64 1.08f64
+    end
+  end
+end
+
+fn robot s f64 to void
+note A small friendly machine that thinks out loud.
+  t = 0.02f64
+  while lt add t 0.1f64 s bound 100000
+    a = mul 520.0f64 two_up mul 1.8f64 chance 1
+    b = mul 520.0f64 two_up mul 1.8f64 chance 1
+    c = mul 520.0f64 two_up mul 1.8f64 chance 1
+    d = between 1 0.06f64 0.22f64
+    w = 0.0f64
+    if eq pick 1 4 0
+      w = 0.12f64
+    end
+    chirp_set a b c d w 32.0f64 0.35f64
+    put desk 2 0.10f64
+    if lt add t d s
+      chirp samples_of t 0.7f64 0.0f64
+    end
+    t = add t add d between 1 0.015f64 0.09f64
+  end
+end
+
+note ---- One sound from beginning to end ----
+fn finish_kind k ulong to void
+note Backgrounds rise and fall gently and all have the same loudness. Single sounds are as strong as they can be without harm.
+  high_pass 90.0f64 0.7071f64
+  filter_pool 2
+  filter_pool 3
+  long_room = 1.3f64
+  if or eq k 6 or eq k 16 le sub k 3 2
+    long_room = 2.4f64
+  end
+  if or eq k 8 eq k 20
+    long_room = 3.2f64
+  end
+  set_room long_room 0.6f64
+  room 0.012f64
+  s = get ask_f 0
+  if eq get ends_as 0 1
+    fade_ends fmin 0.5f64 mul 0.12f64 s fmin 0.9f64 mul 0.2f64 s
+    finish_sound -20.0f64
+    ret
+  end
+  fade_ends 0.002f64 fmin 0.25f64 mul 0.15f64 s
+  high_pass 28.0f64 0.7071f64
+  filter_pool 0
+  filter_pool 1
+  p = peak_all
+  if gt p 0.000001f64
+    scale_all div 0.7079457843841379 p
+  end
+  put mix_l 0 0.0f32
+  put mix_r 0 0.0f32
+end

@@ -277,7 +277,15 @@ global fit_n ulong 1
 note Answer of the search: the point to look at and the distance
 global fit_to f64 4
 
+fn sc_is_woods i ulong to bool
+note Many trees behind somebody: they fill the picture to its edge, and the camera stays with the one who plays there.
+ret and and sc_wild i ge sc_get i T_COUNT 4.0f64 sc_has_cast i
+end
+
 fn fit_sort i ulong to f64
+if sc_is_woods i
+ret 4.0f64
+end
 if sc_is_thing i KIND_LAND
 ret 3.0f64
 end

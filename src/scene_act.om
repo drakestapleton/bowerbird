@@ -9,6 +9,8 @@ text ma_poses "-|waves|cheers|hugs|points|thinks|-|sits|-|wave|cheer|hug|point|t
 text ma_looks "looks|looking|stares|staring|watches|watching|sees|gazes|gazing|watch|stare|notices|finds|discovers|admires|points|pointing|point|"
 text ma_talks "talks|talking|speaks|speaking|sings|singing|says|chats|chatting|tells|"
 text ma_talk_all "talk|speak|sing|chat|"
+text ma_up "up|stars|sky|clouds|heaven|"
+text l_up "up"
 text ma_viewer "us|me|viewer|camera|audience|"
 text ma_then "then|suddenly|finally|until|becomes|"
 text ma_takes "takes|take|taking|blasts|blasting|"
@@ -80,6 +82,14 @@ end
 fn act_word p ulong n ulong to bool
 note True when the word said something about a character, or about going up.
 who = act_who
+if and ne get mt 11 0 wish_has ma_up p n
+act_put get mt 11 12 LOOK_UP
+put mt 11 0
+if eq n 2
+ret true
+end
+ret false
+end
 waits = or eq who 0 ne get mt 4 0
 if act_small p n
 ret true
@@ -188,6 +198,11 @@ k = mr_at i add from 2
 if eq k 1
 note_all l_look
 note_all l_viewer
+end
+if eq k LOOK_UP
+note_all l_look
+note_all l_up
+ret
 end
 if gt k 1
 if and ne sub k 2 i eq mr_at sub k 2 9 0

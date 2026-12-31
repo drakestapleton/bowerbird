@@ -47,7 +47,11 @@ text h_line "\r\n"
 text h_size "content-length:"
 text h_chunked "transfer-encoding: chunked"
 text j_model "{\"model\":\""
-text j_settings "\",\"temperature\":0.3,\"max_tokens\":4000,\"stream\":false,"
+text j_settings "\",\"temperature\":0.3,\"stream\":false,\"max_tokens\":"
+text j_long "4000,"
+text j_short "1300,"
+note 1 when a short answer is enough: a new scene is some forty lines, and a model that never stops is cut off there
+global short_answer ulong 1
 text j_no_thinking "\"chat_template_kwargs\":{\"enable_thinking\":false},"
 text j_messages "\"messages\":[{\"role\":\"system\",\"content\":\""
 text j_user "\"},{\"role\":\"user\",\"content\":\""
@@ -810,6 +814,11 @@ put net_at 6 0
 ask_text j_model
 ask_quoted model_name 0 get model_n 0
 ask_text j_settings
+if ne get short_answer 0 0
+ask_text j_short
+else
+ask_text j_long
+end
 if with_setting
 ask_text j_no_thinking
 end

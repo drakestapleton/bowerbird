@@ -17,6 +17,14 @@ text k_behind_word "behind"
 text k_around_word "around"
 text k_held_word "held"
 text f_digit_comma ","
+text f_frame_a "0"
+text f_frame_e "30"
+text f_frame_b "80"
+text f_frame_c "0"
+text f_frame_d "75"
+text f_on_it " on="
+text f_second "-2"
+text f_apart " spread=2.5"
 text f_look_at " look="
 text f_front " front="
 text f_yes_talk " talk=yes"
@@ -155,14 +163,14 @@ fx_insert get src_n 0 made 0 get mt 0
 end
 
 fn fx_name j ulong to void
-note The name by which other lines can speak of thing j.
+note The name by which other lines can speak of thing j. The things were read from the kept text, and the text at hand may have changed since.
 m = get mt 0
 n = sc_num_of j T_LETTERS
 if gt add m n len made
 ret
 end
 for i ulong n bound 65536
-put made add m i get src_text add sc_num_of j T_NAME i
+put made add m i get kept_text add sc_num_of j T_NAME i
 end
 put mt 0 add m n
 end
@@ -220,8 +228,8 @@ ret
 end
 p = get fx_line 0
 e = get fx_line 1
-if and gt sub e p len word eq get src_text add p len word 32
-if src_is p len word word
+if gt sub e p len word
+if and src_is p len word word eq get src_text add p len word 32
 if lt e get src_n 0
 e = add e 1
 end
@@ -245,6 +253,9 @@ want = 2
 end
 if wish_says ck_nights
 want = 3
+end
+if wish_says ck_sunny
+want = 0
 end
 if and ne want NO_SLOT ne get sc_env ENV_TIME want
 fx_setting word_time
@@ -465,7 +476,21 @@ end
 end
 end
 look = mr_at i 12
-if gt look 1
+if and eq look LOOK_UP not ck_looks i LOOK_UP
+line = sc_num_of j T_LINE
+fx_cut line k_look
+for k ulong get sc_at 5 bound 4294967296
+if and eq get ky mul k KY f64 j ne get ky add mul k KY K_LOOKS 0.0f64
+fx_cut ulong fabs get ky add mul k KY K_LINE k_look
+end
+end
+put mt 0 0
+note_all f_look_at
+note_all l_up
+fx_write line
+z = fx_judge
+end
+if and gt look 1 ne look LOOK_UP
 t = ck_first sub look 2
 if and ne t NO_SLOT not ck_looks i sub look 2
 line = sc_num_of j T_LINE
@@ -527,30 +552,35 @@ end
 if ck_related i
 ret
 end
-line = sc_num_of j T_LINE
+for with_keys ulong 2
+note The second time without its ways: they may be what keeps it from there.
 put mt 0 0
 note_all l_space
 note_entry sc_relations rel
 note_all l_is
 fx_name t
+for n ulong 40
+j = fx_line_of i n
+if eq j NO_SLOT
+break
+end
+line = sc_num_of j T_LINE
+if and gt n 0 ck_one_related j rel mr_at i 7
+continue
+end
+if eq with_keys 1
+fx_stay j
+end
 fx_no_place line
 fx_write line
+end
 if fx_judge
 ret
 end
-note Its way may be what keeps it from there.
-if not sc_has_keys j K_AT
+if not sc_has_keys fx_line_of i 0 K_AT
 ret
 end
-put mt 0 0
-note_all l_space
-note_entry sc_relations rel
-note_all l_is
-fx_name t
-fx_stay j
-fx_no_place line
-fx_write line
-z = fx_judge
+end
 end
 
 fn fx_stay j ulong to void
@@ -645,6 +675,15 @@ ret
 end
 ret
 end
+if eq which 5
+fx_next j t
+ret
+end
+if eq which 4
+fx_out j t
+ret
+end
+fx_pin t
 z = fma 0.3f64 add sc_wide j 2 sc_wide t 2 sc_get t add T_POS 2
 fx_stay j
 fx_no_place line
@@ -665,6 +704,132 @@ end
 fx_number_at fma side x sc_get t T_POS
 note_all f_digit_comma
 fx_number_at z
+fx_new_line
+end
+ok = fx_judge
+end
+
+fn fx_key j ulong frame view uchar * x f64 y f64 z f64 to void
+note key NAME FRAME at=x,y,z as a new line. On the ground without the height.
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_space
+note_all frame
+note_all l_at
+fx_number_at x
+note_all f_digit_comma
+if gt y 0.05f64
+fx_number_at y
+note_all f_digit_comma
+end
+fx_number_at z
+fx_new_line
+end
+
+fn fx_pin t ulong to void
+note Thing t stays where it is now, whatever else moves away from its side.
+if or sc_flag t T_AT ne sc_num_of t T_REL 0
+ret
+end
+if or or sc_has_keys t K_AT gt sc_get t T_COUNT 1.0f64 ge sc_do t 4
+ret
+end
+if or sc_is_thing t KIND_SKY sc_is_thing t KIND_HANGS
+ret
+end
+put mt 0 0
+note_all l_at
+fx_number_at sc_get t T_POS
+note_all f_digit_comma
+fx_number_at sc_get t add T_POS 2
+fx_write sc_num_of t T_LINE
+end
+
+fn fx_out j ulong t ulong to void
+note Out of a gift, up into the air. Out of a house, to the front.
+line = sc_num_of j T_LINE
+x = sc_get t T_POS
+z = sc_get t add T_POS 2
+deep = fma 0.5f64 add sc_wide t 2 sc_wide j 2 0.1f64
+air = or sc_is_thing j KIND_HANGS sc_is_thing j KIND_SKY
+high = add sc_wide t 1 0.9f64
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+if not air
+fx_pin t
+end
+if air
+for n ulong 2
+note It waits in there for a moment.
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_space
+if eq n 0
+note_all f_frame_a
+else
+note_all f_frame_e
+end
+note_all f_on_it
+fx_name t
+fx_new_line
+end
+fx_key j f_frame_b add x 0.8f64 high z
+else
+fx_key j f_frame_a x 0.0f64 add z deep
+fx_key j f_frame_b add x 0.7f64 0.0f64 add z add deep 0.9f64
+end
+ok = fx_judge
+end
+
+fn fx_next j ulong t ulong to void
+note From the first one to the second one
+second = NO_SLOT
+for k ulong sc_things bound 4294967296
+if and ne k t and eq get ck_of k get ck_of t eq second NO_SLOT
+second = k
+end
+end
+if eq second NO_SLOT
+ret
+end
+line = sc_num_of j T_LINE
+main_line = sc_num_of t T_LINE
+if ne sc_num_of second T_LINE main_line
+fx_drop_line sc_num_of second T_LINE
+fx_cut main_line k_count
+put mt 0 0
+note_all l_count
+note_number 2
+fx_write main_line
+end
+if lt ck_way t second 0 fma 0.5f64 add sc_wide t 0 sc_wide second 0 0.5f64
+note Far enough from each other that the way is seen
+fx_cut main_line k_spread
+put mt 0 0
+note_all f_apart
+fx_write main_line
+end
+fx_stay j
+fx_no_place line
+fx_cut line k_do
+for n ulong 2
+put mt 0 0
+note_all l_key
+fx_name j
+note_all l_space
+if eq n 0
+note_all f_frame_c
+else
+note_all f_frame_d
+end
+note_all f_on_it
+fx_name t
+if eq n 1
+note_all f_second
+end
 fx_new_line
 end
 ok = fx_judge

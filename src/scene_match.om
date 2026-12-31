@@ -19,7 +19,10 @@ note 10 to 18 are for characters, see scene_act.om
 note What the wish says: 0 the settings that it names, as in mt 2, 1 that the matcher has read it for a new scene, 2 and 3 where the colour of the light is
 global asked ulong 4
 note 19 its number was guessed from an s at its end, 20 it goes toward something (1), away from it (2) or after it (3), 21 which thing that is
+note 20 may also be 4, out of something, and 5, from one of them to the next
 note 22 who does something with it: "reads a book on a bench" puts the reader on the bench, not the book
+note The look that means up
+const LOOK_UP ulong 200
 const MR ulong 23
 global mr ulong 2944
 const MOST_THINGS ulong 127
@@ -91,6 +94,11 @@ text mw_ordinal "another|second|third|fourth|fifth|"
 text mw_one "one|"
 text mw_hold "holds|holding|hold|carries|carrying|carry|reads|reading|read|eats|eating|eat|drinks|drinking|drink|brings|bringing|bring|plays|playing|play|wears|wearing|"
 text mw_uses "opens|opening|finds|finding|hugs|hugging|kicks|kicking|pulls|pulling|pushes|pushing|sees|kisses|throws|catches|paints|builds|gives|picks|meets|greets|touches|feeds|smells|"
+text mw_hug "hugs|hugging|hug|kisses|kissing|"
+text mw_out "out|"
+text mw_to "to|"
+text mw_stars "stars|"
+text mw_another "another|"
 text mw_flies "flies|flying|fly|"
 text mw_with "with|at|about|for|"
 text mw_lamp "light|lighting|"
@@ -336,6 +344,9 @@ end
 if wish_has mw_flies p n
 k = 3
 end
+if wish_has mw_hug p n
+k = 4
+end
 if ne k 0
 put mt 16 who
 put mt 17 k
@@ -354,6 +365,18 @@ ret
 end
 row = mr_at i 0
 mr_set i 22 who
+if and eq k 4 sc_is row KIND_FACE
+note Two who hug stand next to each other with open arms.
+mr_set i 22 0
+if eq mr_at i 6 0
+mr_set i 6 REL_BESIDE
+mr_set i 7 who
+end
+act_put i 11 4
+mr_set i 12 add who 2
+mr_set who 12 add i 2
+ret
+end
 if eq k 3
 note Who flies a kite stays on the ground.
 if eq mr_at who 4 4
@@ -562,7 +585,72 @@ end
 put mt 9 add m n
 end
 
+fn match_opens row ulong to bool
+note Something that somebody can come out of
+ret or or or eq row 0 eq row 54 or eq row 118 eq row 122 or or ms_built row eq row 25 or eq row 31 and ge row 105 le row 106
+end
+
+fn match_ways_out p ulong n ulong to bool
+who = get mt 1
+after_to = get mt 19
+put mt 19 0
+if wish_has mw_to p n
+put mt 19 1
+ret false
+end
+if or eq who 0 ne get mt 4 0
+ret false
+end
+if wish_has mw_out p n
+for k ulong who
+j = sub who k
+if and gt j 0 ne j who
+if match_opens mr_at j 0
+mr_set who 20 4
+mr_set who 21 j
+if eq mr_at who 4 NO_SLOT
+mr_set who 4 4
+end
+ret true
+end
+end
+end
+note "Out of a castle": what comes next
+put mt 13 4
+put mt 14 who
+ret true
+end
+if or eq after_to 0 lt who 2
+ret false
+end
+row = sc_find_row p n
+if or wish_has mw_another p n eq row mr_at who 0
+mover = sub who 1
+if ne mr_at who 22 0
+ret false
+end
+if not sc_is mr_at mover 0 KIND_AHEAD
+ret false
+end
+mr_set who 1 fmaxu 2 mr_at who 1
+mr_set mover 20 5
+mr_set mover 21 who
+ret true
+end
+ret false
+end
+
 fn match_way p ulong n ulong to bool
+if match_ways_out p n
+ret true
+end
+if and wish_has mw_stars p n eq mr_at 0 1 0
+if ne get mt 11 0
+act_put get mt 11 12 LOOK_UP
+put mt 11 0
+end
+ret match_setting p n
+end
 note Who goes where, and words that are a thing in one sentence and a deed in another.
 who = get mt 1
 if and and ne who 0 wish_has mw_it p n ne get mt 13 0
@@ -760,6 +848,7 @@ put mt 15 0
 put mt 16 0
 put mt 17 0
 put mt 18 0
+put mt 19 0
 put asked 2 0
 put asked 3 0
 match_forget

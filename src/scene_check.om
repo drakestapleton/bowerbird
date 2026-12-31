@@ -13,6 +13,8 @@ note The scene text that was the best until now, and what it was worth
 global kept_text uchar *
 global kept_n ulong 1
 text ck_nights "night|midnight|moonlight|moonlit|"
+text ck_water "sea|ocean|water|harbour|harbor|bay|"
+text ck_sunny "sunny|"
 text ck_beaches "beach|shore|"
 text ck_moons "moon|"
 text ck_there_is_no "There is no "
@@ -26,6 +28,9 @@ text ck_go " should move from place to place.\n"
 text ck_mood " should feel "
 text ck_pose_is " should have pose="
 text ck_look_at " should look at the "
+text ck_look_up " should have look=up.\n"
+text ck_out_of " should come out of the "
+text ck_next " should go from one to another "
 text ck_talks " should talk.\n"
 text ck_toward " should go toward the "
 text ck_away " should go away from the "
@@ -195,6 +200,14 @@ ret NO_SLOT
 end
 
 fn ck_wished i ulong to bool
+if eq mr_at i 0 57
+note A cake has its candles already.
+for j ulong get mt 1 bound 128
+if eq mr_at add j 1 0 55
+ret false
+end
+end
+end
 ret and eq mr_at i 9 0 eq mr_at i 8 0
 end
 
@@ -266,6 +279,17 @@ continue
 end
 t = get ky add q K_LOOK
 end
+if eq target LOOK_UP
+if eq t -5.0f64
+ret true
+end
+if ge t 0.0f64
+if sc_is_thing ulong t KIND_SKY
+ret true
+end
+end
+continue
+end
 if eq target 0
 if eq t -2.0f64
 ret true
@@ -327,6 +351,20 @@ ret or and eq sc_get j T_TARGET f64 k eq sc_num_of j T_REL rel and lt ck_way j k
 end
 note Is thing j where the word says, seen from thing k?
 declared = and eq sc_get j T_TARGET f64 k eq sc_num_of j T_REL rel
+if and declared sc_has_keys j K_AT
+note It says so on its line, but its keys take it to other places.
+declared = false
+for m ulong get sc_at 5 bound 4294967296
+if and eq get ky mul m KY f64 j ne get ky add mul m KY K_REL 0.0f64
+declared = true
+end
+end
+if or eq rel REL_ON eq rel REL_IN
+if not declared
+ret and lt ck_way j k f mul 0.5f64 sc_wide k 0 and eq sc_get j T_UPON f64 k gt seen_spot j f 2 fma 0.3f64 sc_wide k 1 seen_spot k f 2
+end
+end
+end
 if or eq rel REL_ON eq rel REL_IN
 if and eq sc_get j T_TARGET f64 k or eq sc_num_of j T_REL REL_ON eq sc_num_of j T_REL REL_IN
 ret true
@@ -361,18 +399,27 @@ end
 
 fn ck_related i ulong to bool
 rel = mr_at i 6
+some = false
 for j ulong sc_things bound 4294967296
 if ne get ck_of j i
 continue
 end
+some = true
+if not ck_one_related j rel mr_at i 7
+ret false
+end
+end
+ret some
+end
+
+fn ck_one_related j ulong rel ulong target ulong to bool
 for k ulong sc_things bound 4294967296
-if or ne get ck_of k mr_at i 7 eq j k
+if or ne get ck_of k target eq j k
 continue
 end
 for f ulong 3
 if ck_is_placed j k rel f
 ret true
-end
 end
 end
 end
@@ -406,6 +453,9 @@ want = 2
 end
 if wish_says ck_nights
 want = 3
+end
+if wish_says ck_sunny
+want = 0
 end
 if ne want NO_SLOT
 if ck_fact 1.5f64 eq get sc_env ENV_TIME want
@@ -462,7 +512,7 @@ end
 if wish_says mw_snow
 ret 3
 end
-if wish_says mw_water
+if wish_says ck_water
 ret 4
 end
 if wish_says mw_grass
@@ -629,7 +679,14 @@ look = mr_at i 12
 if eq look 1
 z = ck_fact 0.5f64 ck_looks i 0
 end
-if gt look 1
+if eq look LOOK_UP
+if ck_fact 1.0f64 ck_looks i LOOK_UP
+lack ck_should
+lack_kind row
+lack ck_look_up
+end
+end
+if and gt look 1 ne look LOOK_UP
 if ne ck_first sub look 2 NO_SLOT
 if ck_fact 1.0f64 ck_looks i sub look 2
 lack ck_should
@@ -671,6 +728,12 @@ end
 if eq mr_at i 20 3
 lack ck_after
 end
+if eq mr_at i 20 4
+lack ck_out_of
+end
+if eq mr_at i 20 5
+lack ck_next
+end
 gap_kind mr_at mr_at i 21 0
 lack ck_stop
 end
@@ -682,10 +745,25 @@ fn ck_direction j ulong t ulong which ulong to bool
 d0 = ck_way j t 0
 d2 = ck_way j t 2
 if eq which 1
-ret or lt d2 sub d0 0.35f64 lt ck_way j t 1 sub d0 0.5f64
+ret and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
 end
 if eq which 2
-ret and gt ck_gone j 0.4f64 gt d2 sub d0 0.25f64
+ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05f64
+end
+if eq which 4
+near = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.35f64
+ret and lt d0 near gt ck_gone j 0.6f64
+end
+if eq which 5
+for k ulong sc_things bound 4294967296
+if and ne k t eq get ck_of k get ck_of t
+near = fma 0.4f64 add sc_wide j 0 sc_wide t 0 0.15f64
+if and gt ck_gone j 0.4f64 or and lt d0 near lt ck_way j k 2 near and lt ck_way j k 0 near lt d2 near
+ret true
+end
+end
+end
+ret false
 end
 note It follows: both go, and it is never before the other.
 ret and gt ck_gone j 0.4f64 gt ck_gone t 0.4f64

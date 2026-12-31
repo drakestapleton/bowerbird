@@ -19,7 +19,7 @@ refuse() {
   [ ! -e no.omscene ] && [ ! -e no.scene.txt ] || fail "a refusal left a file: $1"
   count=$((count + 1))
 }
-refuse 'cat\ndragon\n' 'line 2: I do not know the word "dragon"'
+refuse 'cat\nzorp\n' 'line 2: I do not know the word "zorp"'
 refuse 'cat on=table\n' 'line 1: There is no thing named "table"'
 refuse 'cat\n\ntable on=table\n' 'line 3: A thing cannot stand on'
 refuse 'cat on=dog\ndog on=cat\n' 'line 1: This thing and another one wait for each other'
@@ -42,7 +42,7 @@ refuse 'cat\nball made=glass glow=2\n' 'line 2: This thing gives no light. Write
 refuse 'cat at=1\n' 'line 1: "at" needs numbers'
 refuse 'cat name=x\ndog name=x\n' 'line 2: "x" is already the name'
 refuse 'cat facing=nobody\n' 'line 1: "nobody" is not in this scene'
-refuse 'cat mood=sad\n' 'line 1: "mood" works only for characters with a face that can change: robot, pip.'
+refuse 'ball mood=sad\n' 'line 1: "mood" works only for characters with a face that can change: cat, dog,'
 refuse 'pip\nkey pip 10 mood=hungry\n' 'line 2: "hungry" needs a value from this list: calm'
 refuse 'pip look=moonbase\n' 'line 1: There is no thing named "moonbase"'
 refuse 'cat\ncamera zoom=0\n' 'line 2: "zoom=0" is outside'

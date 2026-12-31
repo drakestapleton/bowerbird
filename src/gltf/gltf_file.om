@@ -1,0 +1,682 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Loading: GLB file format, Buffers and buffer views, Accessors (sparse and normalized ones too), KHR_mesh_quantization.
+const T_ACCESSOR ulong 0
+const T_VIEW ulong 1
+const T_BUFFER ulong 2
+const T_NODE ulong 3
+const T_MESH ulong 4
+const T_MATERIAL ulong 5
+const T_TEXTURE ulong 6
+const T_IMAGE ulong 7
+const T_SAMPLER ulong 8
+const T_SKIN ulong 9
+const T_ANIMATION ulong 10
+const T_SCENE ulong 11
+global table_base ulong 12
+global table_count ulong 12
+global table_item ulong *
+note For each buffer, one more than where its bytes begin in model_bytes, and how many there are.
+global buffer_place ulong *
+global path_buf uchar 8192
+global path_size ulong 2
+note Every accessor in use, as numbers: one more than its place in the pool, its count and its components for each element.
+global accessor_facts ulong *
+global accessor_pool f64 *
+global accessor_end ulong 1
+text k_accessors "accessors"
+text k_views "bufferViews"
+text k_buffers "buffers"
+text k_nodes "nodes"
+text k_meshes "meshes"
+text k_materials "materials"
+text k_textures "textures"
+text k_images "images"
+text k_samplers "samplers"
+text k_skins "skins"
+text k_animations "animations"
+text k_scenes "scenes"
+text k_asset "asset"
+text k_version "version"
+text k_min_version "minVersion"
+text k_generator "generator"
+text k_uri "uri"
+text k_length "byteLength"
+text k_offset "byteOffset"
+text k_stride "byteStride"
+text k_buffer "buffer"
+text k_view "bufferView"
+text k_component "componentType"
+text k_count "count"
+text k_type "type"
+text k_normalized "normalized"
+text k_sparse "sparse"
+text k_indices "indices"
+text k_values "values"
+text k_required "extensionsRequired"
+text k_used "extensionsUsed"
+text k_extensions "extensions"
+text v_two "2.0"
+text t_scalar "SCALAR"
+text t_vec2 "VEC2"
+text t_vec3 "VEC3"
+text t_vec4 "VEC4"
+text t_mat2 "MAT2"
+text t_mat3 "MAT3"
+text t_mat4 "MAT4"
+text data_first "data:"
+text data_base64 ";base64"
+text dots ".."
+text w_empty "the file is empty"
+text w_header "its header is damaged"
+text w_cut "the file is cut short"
+text w_old "it is not version 2 of glTF"
+text w_index "it points to a part that is not there"
+text w_buffer "a buffer is shorter than it says"
+text w_no_buffer "a file that belongs next to it is missing or cannot be read"
+text w_outside "it points to a file outside its own folder"
+text w_base64 "data inside it is damaged"
+text w_view "a buffer view reaches past the end of its buffer"
+text w_accessor "an accessor reaches past the end of its data"
+text w_type "an accessor has a type that glTF does not have"
+text w_sparse "a sparse accessor is damaged"
+text w_infinite "a number in its data is not finite"
+text w_huge "it asks for far more data than the file holds"
+text w_extension "the extension "
+
+fn load_table cat ulong s view uchar * to void
+u = j_member 0 s J_ARRAY
+first = get table_base cat
+if eq u NONE
+put table_count cat 0
+if lt cat 11
+put table_base add cat 1 first
+end
+ret
+end
+n = j_get u 4
+if gt add first n len table_item
+r = enlarge table_item room len table_item add first n
+if ne r 0
+no_memory
+end
+end
+t = add u 1
+for k ulong n bound 4294967296
+if ne j_get t 0 J_OBJECT
+spoiled w_member
+end
+put table_item add first k t
+t = j_get t 3
+end
+put table_count cat n
+if lt cat 11
+put table_base add cat 1 add first n
+end
+end
+
+fn table_entry cat ulong idx ulong to ulong
+if ge idx get table_count cat
+spoiled w_index
+end
+ret get table_item add get table_base cat idx
+end
+
+fn index_or t ulong s view uchar * cat ulong to ulong
+note The number of another part, checked, or NONE.
+u = j_find t s
+if eq u NONE
+ret NONE
+end
+n = j_whole u 4294967295
+if ge n get table_count cat
+spoiled w_index
+end
+ret n
+end
+
+fn read_all size ulong to ulong
+note Add the file named in path_buf to model_bytes and give its size, or NONE.
+fd = int fopen path_buf 0 size 0 0
+if lt fd 0
+ret NONE
+end
+start = get model_size 0
+n = start
+while true bound 17179869184
+need_bytes add n 65536
+r = read fd model_bytes n sub len model_bytes n
+if lt r 0
+z = fclose fd
+ret NONE
+end
+if eq r 0
+break
+end
+n = add n ulong r
+end
+z = fclose fd
+put model_size 0 n
+ret sub n start
+end
+
+fn word_le p ulong to ulong
+note Four bytes, lowest first.
+a = or ulong get model_bytes p shl ulong get model_bytes add p 1 8
+ret or a or shl ulong get model_bytes add p 2 16 shl ulong get model_bytes add p 3 24
+end
+
+fn load_model to void
+note The path is in path_buf. model_size: end of all bytes, then the binary chunk's place and length, then 1 for a GLB.
+n = read_all get path_size 0
+if eq n NONE
+spoiled w_no_buffer
+end
+if lt n 2
+spoiled w_empty
+end
+from = ulong 0
+stop = n
+put model_size 1 0
+put model_size 2 0
+put model_size 3 0
+if word_le_or n 1179937895
+if lt n 20
+spoiled w_header
+end
+if ne word_le 4 2
+lack w_old
+end
+total = word_le 8
+if gt total n
+spoiled w_cut
+end
+size = word_le 12
+if or ne word_le 16 1313821514 gt size sub total 20
+spoiled w_header
+end
+from = 20
+stop = add 20 size
+put model_size 3 1
+note Other chunks may follow the description. The binary one comes first.
+if ge sub total stop 8
+if eq word_le add stop 4 5130562
+size = word_le stop
+if gt size sub sub total stop 8
+spoiled w_cut
+end
+put model_size 1 add stop 8
+put model_size 2 size
+end
+end
+else
+if and ge n 3 eq get model_bytes 0 239
+if and eq get model_bytes 1 187 eq get model_bytes 2 191
+from = 3
+end
+end
+end
+read_json from stop
+load_tables
+end
+
+fn word_le_or n ulong want ulong to bool
+note Safe for a file of fewer than four bytes, because both sides of an "and" are worked out.
+if lt n 4
+ret false
+end
+ret eq word_le 0 want
+end
+
+fn load_tables to void
+if ne j_get 0 0 J_OBJECT
+spoiled w_member
+end
+u = j_member 0 k_asset J_OBJECT
+if eq u NONE
+spoiled w_header
+end
+v = j_member u k_version J_STRING
+if eq v NONE
+spoiled w_header
+end
+n = j_text v
+if or lt n 2 or ne get json_word 0 50 ne get json_word 1 46
+lack w_old
+end
+v = j_member u k_min_version J_STRING
+if ne v NONE
+if not j_is v v_two
+lack w_old
+end
+end
+put table_base 0 0
+load_table T_ACCESSOR k_accessors
+load_table T_VIEW k_views
+load_table T_BUFFER k_buffers
+load_table T_NODE k_nodes
+load_table T_MESH k_meshes
+load_table T_MATERIAL k_materials
+load_table T_TEXTURE k_textures
+load_table T_IMAGE k_images
+load_table T_SAMPLER k_samplers
+load_table T_SKIN k_skins
+load_table T_ANIMATION k_animations
+load_table T_SCENE k_scenes
+r = enlarge buffer_place mul 2 add 1 get table_count T_BUFFER
+q = enlarge accessor_facts mul 3 add 1 get table_count T_ACCESSOR
+if ne or r q 0
+no_memory
+end
+end
+
+fn six_bits c uchar to ulong
+if and ge c 65 le c 90
+ret ulong sub c 65
+end
+if and ge c 97 le c 122
+ret ulong sub c 71
+end
+if and ge c 48 le c 57
+ret ulong add c 4
+end
+if or eq c 43 eq c 45
+ret 62
+end
+if or eq c 47 eq c 95
+ret 63
+end
+ret 64
+end
+
+fn unpack_data t ulong to ulong
+note A data: address. Its bytes go to the end of model_bytes, and their number comes back.
+p = j_get t 1
+stop = j_get t 2
+if ne j_get t 4 0
+spoiled w_base64
+end
+comma = p
+while lt comma stop bound 17179869184
+if eq get model_bytes comma 44
+break
+end
+comma = add comma 1
+end
+if or ge comma stop lt sub comma p len data_base64
+spoiled w_base64
+end
+if not j_plain sub comma len data_base64 comma data_base64
+spoiled w_base64
+end
+p = add comma 1
+start = get model_size 0
+need_bytes add start sub stop p
+n = start
+held = ulong 0
+bits = ulong 0
+while lt p stop bound 17179869184
+c = get model_bytes p
+p = add p 1
+if eq c 61
+break
+end
+v = six_bits c
+if eq v 64
+spoiled w_base64
+end
+held = or shl and held 63 6 v
+bits = add bits 6
+if ge bits 8
+bits = sub bits 8
+put model_bytes n uchar and shr held bits 255
+n = add n 1
+end
+end
+while lt p stop bound 4
+if ne get model_bytes p 61
+spoiled w_base64
+end
+p = add p 1
+end
+put model_size 0 n
+ret sub n start
+end
+
+fn is_data t ulong to bool
+ret j_plain j_get t 1 j_get t 2 data_first
+end
+
+fn near_path t ulong to ulong
+note A file next to the model: its folder and the address with %20 and the like turned back. Never upwards, never elsewhere.
+n = j_text t
+size = get path_size 1
+if gt add size n 4095
+spoiled w_outside
+end
+k = ulong 0
+first = size
+while lt k n bound 4096
+c = get json_word k
+if eq c 37
+if gt add k 3 n
+spoiled w_no_buffer
+end
+hi = hex_digit get json_word add k 1
+lo = hex_digit get json_word add k 2
+if or eq hi 16 eq lo 16
+spoiled w_no_buffer
+end
+c = uchar add mul hi 16 lo
+k = add k 2
+end
+if or or eq c 58 eq c 92 lt c 32
+spoiled w_outside
+end
+put path_buf size c
+size = add size 1
+k = add k 1
+end
+if eq size first
+spoiled w_no_buffer
+end
+if eq get path_buf first 47
+spoiled w_outside
+end
+note No piece of the address may be "..".
+segment = first
+for j ulong add 1 sub size first bound 8192
+q = add first j
+ends = eq q size
+if not ends
+ends = eq get path_buf q 47
+end
+if ends
+if eq sub q segment 2
+if and eq get path_buf segment 46 eq get path_buf add segment 1 46
+spoiled w_outside
+end
+end
+segment = add q 1
+end
+end
+ret size
+end
+
+fn load_buffer idx ulong to void
+note Only a buffer that something uses is read.
+t = table_entry T_BUFFER idx
+size = whole_or t k_length 9007199254740992 0
+if eq size 0
+spoiled w_buffer
+end
+u = j_member t k_uri J_STRING
+place = get model_size 0
+have = ulong 0
+if eq u NONE
+if or ne idx 0 eq get model_size 1 0
+spoiled w_no_buffer
+end
+place = get model_size 1
+have = get model_size 2
+else
+if is_data u
+have = unpack_data u
+else
+have = read_all near_path u
+if eq have NONE
+spoiled w_no_buffer
+end
+end
+end
+if lt have size
+spoiled w_buffer
+end
+put buffer_place mul idx 2 add place 1
+put buffer_place add mul idx 2 1 size
+end
+
+note The bytes of one buffer view: where they begin in model_bytes, how many there are, and the stride or 0.
+global view_facts ulong 3
+fn open_view idx ulong to void
+t = table_entry T_VIEW idx
+b = index_or t k_buffer T_BUFFER
+if eq b NONE
+spoiled w_index
+end
+if eq get buffer_place mul b 2 0
+load_buffer b
+end
+size = whole_or t k_length 9007199254740992 0
+from = whole_or t k_offset 9007199254740992 0
+most = get buffer_place add mul b 2 1
+if or or eq size 0 gt from most gt size sub most from
+note The two tests on the left keep the subtraction on the right from being used when it wrapped.
+spoiled w_view
+end
+stride = whole_or t k_stride 252 0
+put view_facts 0 add sub get buffer_place mul b 2 1 from
+put view_facts 1 size
+put view_facts 2 stride
+end
+
+fn kind_size sort ulong to ulong
+if or eq sort 5120 eq sort 5121
+ret 1
+end
+if or eq sort 5122 eq sort 5123
+ret 2
+end
+if or eq sort 5125 eq sort 5126
+ret 4
+end
+spoiled w_type
+ret 0
+end
+
+fn type_size t ulong to ulong
+u = j_member t k_type J_STRING
+if eq u NONE
+spoiled w_type
+end
+if j_is u t_scalar
+ret 1
+end
+if j_is u t_vec2
+ret 2
+end
+if j_is u t_vec3
+ret 3
+end
+if j_is u t_vec4
+ret 4
+end
+if j_is u t_mat4
+ret 16
+end
+if j_is u t_mat3
+ret 9
+end
+if j_is u t_mat2
+note Four numbers in two columns, like the others; nothing in a model that is drawn uses it.
+ret 4
+end
+spoiled w_type
+ret 0
+end
+
+fn component p ulong sort ulong unit bool to f64
+note One number of the data. A normalized one is a fraction, as Accessor Data Types says.
+if eq sort 5126
+x = f64 bitcast f32 uint word_le p
+if not le fabs x 1.0e39f64
+spoiled w_infinite
+end
+ret x
+end
+if eq sort 5125
+ret f64 word_le p
+end
+v = ulong get model_bytes p
+most = 255.0f64
+if ge sort 5122
+v = or v shl ulong get model_bytes add p 1 8
+most = 65535.0f64
+end
+x = f64 v
+if eq rem sort 2 0
+most = 127.0f64
+span = 256.0f64
+if eq sort 5122
+most = 32767.0f64
+span = 65536.0f64
+end
+if gt x most
+x = sub x span
+end
+end
+if unit
+ret fmax -1.0f64 div x most
+end
+ret x
+end
+
+fn grow_pool n ulong to void
+if le n len accessor_pool
+ret
+end
+note What a file can ask for grows with the file. Data that is not in it, all zeros, counts too.
+if gt n add 16777216 mul 16 get model_size 0
+spoiled w_huge
+end
+r = enlarge accessor_pool room len accessor_pool n
+if ne r 0
+no_memory
+end
+end
+
+fn fill_dense t ulong idx ulong place ulong count ulong wide ulong sort ulong unit bool to void
+open_view idx
+size = kind_size sort
+from = whole_or t k_offset 9007199254740992 0
+stride = get view_facts 2
+if eq stride 0
+stride = mul size wide
+end
+if lt stride mul size wide
+spoiled w_view
+end
+need = add mul stride sub count 1 mul size wide
+if or gt from get view_facts 1 gt need sub get view_facts 1 from
+spoiled w_accessor
+end
+p = add get view_facts 0 from
+for j ulong count bound 4294967296
+for k ulong wide
+put accessor_pool add add place mul j wide k component add p mul k size sort unit
+end
+p = add p stride
+end
+end
+
+fn fill_sparse t ulong place ulong count ulong wide ulong sort ulong unit bool to void
+note Sparse Accessors: some elements replaced, their numbers in rising order.
+n = whole_or t k_count 4294967295 0
+i = j_member t k_indices J_OBJECT
+v = j_member t k_values J_OBJECT
+if or or eq n 0 gt n count or eq i NONE eq v NONE
+spoiled w_sparse
+end
+a = index_or i k_view T_VIEW
+b = index_or v k_view T_VIEW
+kind2 = whole_or i k_component 5126 0
+if or or eq a NONE eq b NONE or eq kind2 5126 eq rem kind2 2 0
+spoiled w_sparse
+end
+spot = get accessor_end 0
+grow_pool add spot mul n add wide 1
+fill_dense i a spot n 1 kind2 false
+fill_dense v b add spot n n wide sort unit
+last = NONE
+for j ulong n bound 4294967296
+q = ulong get accessor_pool add spot j
+if ge q count
+spoiled w_sparse
+end
+if ne last NONE
+if le q last
+spoiled w_sparse
+end
+end
+last = q
+for k ulong wide
+put accessor_pool add add place mul q wide k get accessor_pool add add add spot n mul j wide k
+end
+end
+end
+
+fn accessor idx ulong want ulong to ulong
+note The place of an accessor's numbers. want is how many components each element must have, or 0.
+b = mul idx 3
+if ge idx get table_count T_ACCESSOR
+spoiled w_index
+end
+if eq get accessor_facts b 0
+load_accessor idx
+end
+if and ne want 0 ne want get accessor_facts add b 2
+spoiled w_type
+end
+ret sub get accessor_facts b 1
+end
+
+fn accessor_count idx ulong to ulong
+ret get accessor_facts add mul idx 3 1
+end
+
+fn load_accessor idx ulong to void
+t = table_entry T_ACCESSOR idx
+sort = whole_or t k_component 5126 0
+if or lt sort 5120 eq sort 5124
+spoiled w_type
+end
+wide = type_size t
+count = whole_or t k_count 4294967295 0
+if eq count 0
+spoiled w_accessor
+end
+u = j_find t k_normalized
+unit = false
+if ne u NONE
+unit = eq j_get u 0 J_TRUE
+end
+if and unit ge sort 5125
+spoiled w_type
+end
+place = get accessor_end 0
+seen = index_or t k_view T_VIEW
+if ne seen NONE
+note Look at the size first, so that a damaged count takes no memory.
+open_view seen
+if gt count get view_facts 1
+spoiled w_accessor
+end
+end
+grow_pool add place mul count wide
+put accessor_end 0 add place mul count wide
+if eq seen NONE
+for j ulong mul count wide bound 68719476736
+put accessor_pool add place j 0.0f64
+end
+else
+fill_dense t seen place count wide sort unit
+end
+u = j_member t k_sparse J_OBJECT
+if ne u NONE
+fill_sparse u place count wide sort unit
+end
+b = mul idx 3
+put accessor_facts add b 1 count
+put accessor_facts add b 2 wide
+put accessor_facts b add place 1
+end

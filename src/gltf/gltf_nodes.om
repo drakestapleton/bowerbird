@@ -1,0 +1,695 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Scenes, Node Hierarchy, Transformations and Animations.
+note Eight words for each node: 0 parent, 1 depth, 2 mesh, 3 skin, 4 has a matrix, 5 first of its shape weights, 6 how many, 7 seen.
+global node_fact ulong *
+note Sixteen numbers for each: a matrix, or 0 to 2 move, 3 to 6 turn, 7 to 9 size.
+global node_local f64 *
+global node_now f64 *
+global node_world f64 *
+global node_order ulong *
+global node_many ulong 1
+note Four for each shape weight of a node: as the file has it, now, least and most over the whole timeline.
+global node_weight f64 *
+global weight_end ulong 1
+note Eight words for each channel: node, path, place of times, count, place of values, way between keys, numbers for each key.
+global gl_channel ulong *
+global channel_count ulong 1
+global channel_used uchar *
+note 0 length in seconds, 1 seconds of the model for each second here, 2 where to start, 3 how many whole times it is played.
+global clock f64 4
+note What was asked for: 0 size of the longest side, 1 start in seconds, 2 the animation's number + 1, 3 animations in the file, 4 played.
+global asked f64 8
+global chosen_name uchar 512
+global chosen_size ulong 1
+text k_scene "scene"
+text k_children "children"
+text k_mesh "mesh"
+text k_skin "skin"
+text k_matrix "matrix"
+text k_translation "translation"
+text k_weights "weights"
+text k_name "name"
+text k_channels "channels"
+text k_target "target"
+text k_node "node"
+text k_path "path"
+text k_input "input"
+text k_output "output"
+text k_way "interpolation"
+text v_step "STEP"
+text v_cubic "CUBICSPLINE"
+text w_tree "its node tree is damaged"
+text w_times "the times of an animation are damaged"
+text w_animation "an animation does not have a value for each of its times"
+
+fn node_get n ulong k ulong to ulong
+ret get node_fact add mul n 8 k
+end
+
+fn node_put n ulong k ulong v ulong to void
+put node_fact add mul n 8 k v
+end
+
+fn load_node n ulong to void
+t = table_entry T_NODE n
+b = mul n 16
+for k ulong 16
+put node_local add b k 0.0f64
+end
+node_put n 4 0
+if floats_or t k_matrix 16
+node_put n 4 1
+for k ulong 16
+put node_local add b k get j_list k
+end
+else
+put node_local add b 6 1.0f64
+for k ulong 3
+put node_local add add b 7 k 1.0f64
+end
+if floats_or t k_translation 3
+for k ulong 3
+put node_local add b k get j_list k
+end
+end
+if floats_or t k_rotation 4
+for k ulong 4
+put node_local add add b 3 k get j_list k
+end
+end
+if floats_or t k_scale 3
+for k ulong 3
+put node_local add add b 7 k get j_list k
+end
+end
+end
+node_put n 2 index_or t k_mesh T_MESH
+node_put n 3 index_or t k_skin T_SKIN
+end
+
+fn load_weights n ulong to void
+note A node's own weights come before those of its mesh. The number of shapes is that of the mesh.
+node_put n 5 get weight_end 0
+node_put n 6 0
+mesh = node_get n 2
+if eq mesh NONE
+ret
+end
+many = ulong 0
+for p ulong get mesh_piece add mul mesh 2 1 bound 4294967296
+count = piece_get add sub get mesh_piece mul mesh 2 1 p 9
+if gt count many
+many = count
+end
+end
+if eq many 0
+ret
+end
+start = get weight_end 0
+r = enlarge node_weight room len node_weight mul add start many 4
+if ne r 0
+no_memory
+end
+u = j_member table_entry T_NODE n k_weights J_ARRAY
+if eq u NONE
+u = j_member table_entry T_MESH mesh k_weights J_ARRAY
+end
+for k ulong many bound 4294967296
+v = 0.0f64
+if ne u NONE
+if lt k j_get u 4
+v = fclamp j_float add add u 1 k -1000000.0f64 1000000.0f64
+end
+end
+b = mul add start k 4
+put node_weight b v
+put node_weight add b 1 v
+put node_weight add b 2 fmin v 0.0f64
+put node_weight add b 3 fmax v 1.0f64
+end
+put weight_end 0 add start many
+node_put n 6 many
+end
+
+fn visit n ulong parent ulong to void
+if ge n get table_count T_NODE
+spoiled w_index
+end
+if ne node_get n 7 0
+spoiled w_tree
+end
+node_put n 7 1
+node_put n 0 parent
+node_put n 1 0
+if ne parent NONE
+node_put n 1 add 1 node_get parent 1
+end
+put node_order get node_many 0 n
+put node_many 0 add get node_many 0 1
+end
+
+fn visit_list u ulong parent ulong to void
+if eq u NONE
+ret
+end
+t = add u 1
+for k ulong j_get u 4 bound 4294967296
+visit j_whole t 4294967295 parent
+t = j_get t 3
+end
+end
+
+fn load_nodes to void
+note Walk the scene from its roots, one level after the other. A node with two parents or a circle is refused.
+n = get table_count T_NODE
+a = enlarge node_fact add 8 mul n 8
+b = enlarge node_local add 16 mul n 16
+c = enlarge node_now add 16 mul n 16
+d = enlarge node_world add 16 mul n 16
+e = enlarge node_order add n 1
+f = enlarge mesh_piece add 2 mul 2 get table_count T_MESH
+if ne or or a b or or c d or e f 0
+no_memory
+end
+for i ulong mul 2 get table_count T_MESH bound 8589934592
+put mesh_piece i 0
+end
+for i ulong n bound 4294967296
+node_put i 7 0
+end
+scene = index_or 0 k_scene T_SCENE
+if and eq scene NONE gt get table_count T_SCENE 0
+scene = 0
+end
+if ne scene NONE
+visit_list j_member table_entry T_SCENE scene k_nodes J_ARRAY NONE
+else
+mark_children n
+end
+i = ulong 0
+while lt i get node_many 0 bound 4294967296
+one_node = get node_order i
+load_node one_node
+visit_list j_member table_entry T_NODE one_node k_children J_ARRAY one_node
+i = add i 1
+end
+end
+
+fn mark_children n ulong to void
+note No scene at all: start from every node that is nobody's child.
+for i ulong n bound 4294967296
+u = j_member table_entry T_NODE i k_children J_ARRAY
+if ne u NONE
+t = add u 1
+for k ulong j_get u 4 bound 4294967296
+c = j_whole t 4294967295
+if ge c n
+spoiled w_index
+end
+node_put c 7 2
+t = j_get t 3
+end
+end
+end
+for i ulong n bound 4294967296
+if eq node_get i 7 0
+visit i NONE
+else
+if eq node_get i 7 2
+node_put i 7 0
+end
+end
+end
+end
+
+note ---- matrices: sixteen numbers, one column after the other ----
+fn set_local dst edit Mat4 n ulong to void
+b = mul n 16
+if ne node_get n 4 0
+for k ulong 16
+put dst m k get node_now add b k
+end
+ret
+end
+q = new Quat get node_now add b 6 get node_now add b 3 get node_now add b 4 get node_now add b 5
+unit = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+size = q_norm unit q
+q_to_mat4 dst unit
+for j ulong 3
+s = get node_now add add b 7 j
+for k ulong 3
+i = add mul j 4 k
+put dst m i mul get dst m i s
+end
+put dst m add 12 j get node_now add b j
+end
+end
+
+fn world_of dst edit Mat4 n ulong to void
+for k ulong 16
+put dst m k get node_world add mul n 16 k
+end
+end
+
+fn update_worlds size f64 to void
+note The whole model is made size times as large, before anything else.
+local = new Mat4 0.0f64
+above = new Mat4 0.0f64
+all = new Mat4 0.0f64
+for i ulong get node_many 0 bound 4294967296
+n = get node_order i
+set_local local n
+parent = node_get n 0
+if eq parent NONE
+m4_scale above size size size
+else
+world_of above parent
+end
+m4_mul all above local
+for k ulong 16
+v = get all m k
+if not le fabs v 1.0e30f64
+spoiled w_infinite
+end
+put node_world add mul n 16 k v
+end
+end
+end
+
+fn rest_nodes to void
+for i ulong get node_many 0 bound 4294967296
+b = mul get node_order i 16
+for k ulong 16
+put node_now add b k get node_local add b k
+end
+end
+for k ulong get weight_end 0 bound 4294967296
+put node_weight add mul k 4 1 get node_weight mul k 4
+end
+end
+
+note ---- animation ----
+fn path_kind t ulong to ulong
+u = j_member t k_path J_STRING
+if eq u NONE
+ret 9
+end
+if j_is u k_translation
+ret 0
+end
+if j_is u k_rotation
+ret 1
+end
+if j_is u k_scale
+ret 2
+end
+if j_is u k_weights
+ret 3
+end
+ret 9
+end
+
+fn channel_values t ulong samplers ulong node ulong path ulong to void
+s = index_in samplers t
+input = index_or s k_input T_ACCESSOR
+output = index_or s k_output T_ACCESSOR
+if or eq input NONE eq output NONE
+spoiled w_animation
+end
+times = accessor input 1
+count = accessor_count input
+wide = ulong 3
+if eq path 1
+wide = 4
+end
+if eq path 3
+wide = node_get node 6
+end
+way = ulong 1
+u = j_member s k_way J_STRING
+if ne u NONE
+if j_is u v_step
+way = 0
+end
+if j_is u v_cubic
+way = 2
+end
+end
+each = wide
+if eq way 2
+each = mul wide 3
+end
+place = ulong 0
+have = ulong 0
+if eq path 3
+place = accessor output 1
+have = accessor_count output
+else
+place = accessor output wide
+have = mul wide accessor_count output
+end
+if ne have mul count each
+spoiled w_animation
+end
+last = -1.0f64
+for k ulong count bound 4294967296
+v = get accessor_pool add times k
+if or lt v 0.0f64 not gt v last
+spoiled w_times
+end
+last = v
+end
+put clock 0 fmax last get clock 0
+store_channel node path times count place or shl wide 2 way
+end
+
+fn store_channel node ulong path ulong times ulong count ulong place ulong wide_way ulong to void
+n = get channel_count 0
+if gt mul add n 1 8 len gl_channel
+r = enlarge gl_channel room len gl_channel mul add n 1 8
+if ne r 0
+no_memory
+end
+end
+b = mul n 8
+put gl_channel b node
+put gl_channel add b 1 path
+put gl_channel add b 2 times
+put gl_channel add b 3 count
+put gl_channel add b 4 place
+put gl_channel add b 5 and wide_way 3
+put gl_channel add b 6 shr wide_way 2
+put channel_count 0 add n 1
+end
+
+fn index_in samplers ulong t ulong to ulong
+note A channel's sampler, which is counted within its own animation.
+u = j_find t k_sampler
+if eq u NONE
+spoiled w_animation
+end
+n = j_whole u 4294967295
+if ge n j_get samplers 4
+spoiled w_index
+end
+s = add samplers 1
+for k ulong n bound 4294967296
+s = j_get s 3
+end
+if ne j_get s 0 J_OBJECT
+spoiled w_member
+end
+ret s
+end
+
+fn add_animation idx ulong publish bool to bool
+note True when nothing in this animation moves what an earlier one moves. Its channels count only when publish is set.
+t = table_entry T_ANIMATION idx
+channels = j_member t k_channels J_ARRAY
+samplers = j_member t k_samplers J_ARRAY
+if or eq channels NONE eq samplers NONE
+spoiled w_animation
+end
+c = add channels 1
+clear_way = true
+for k ulong j_get channels 4 bound 4294967296
+target = j_member c k_target J_OBJECT
+if eq target NONE
+spoiled w_animation
+end
+node = index_or target k_node T_NODE
+path = path_kind target
+if or eq node NONE eq path 9
+if eq path 9
+put remarks R_EXTENSION 1
+end
+c = j_get c 3
+continue
+end
+note A node outside the scene shows nothing.
+wanted = eq node_get node 7 1
+if and wanted eq path 3
+wanted = gt node_get node 6 0
+end
+if wanted
+spot = add mul node 4 path
+if publish
+if eq get channel_used spot 1
+spoiled w_animation
+end
+put channel_used spot 1
+channel_values c samplers node path
+else
+if eq get channel_used spot 1
+clear_way = false
+end
+end
+end
+c = j_get c 3
+end
+ret clear_way
+end
+
+fn load_animations to void
+r = enlarge channel_used add 4 mul 4 get table_count T_NODE
+if ne r 0
+no_memory
+end
+for i ulong mul 4 get table_count T_NODE bound 17179869184
+put channel_used i 0
+end
+n = get table_count T_ANIMATION
+put asked 3 f64 n
+put clock 1 1.0f64
+put clock 3 1.0f64
+if eq n 0
+ret
+end
+first = ulong 0
+if gt get chosen_size 0 0
+first = find_animation n
+end
+ok = add_animation first true
+played = 1.0f64
+if eq get chosen_size 0 0
+for i ulong n bound 4294967296
+if ne i first
+if add_animation i false
+ok = add_animation i true
+played = add played 1.0f64
+else
+put remarks R_OTHER_ANIMATION 1
+end
+end
+end
+else
+if gt n 1
+put remarks R_OTHER_ANIMATION 1
+end
+end
+put asked 4 played
+end
+text w_no_animation "bowerbird: this model has no animation with that name or number.\n"
+
+fn find_animation n ulong to ulong
+note By name, or by number from 1.
+for i ulong n bound 4294967296
+u = j_member table_entry T_ANIMATION i k_name J_STRING
+if ne u NONE
+m = j_text u
+if eq m get chosen_size 0
+same = true
+for k ulong m bound 512
+if ne get json_word k get chosen_name k
+same = false
+end
+end
+if same
+ret i
+end
+end
+end
+end
+v = ulong 0
+for k ulong get chosen_size 0 bound 512
+c = get chosen_name k
+if or or lt c 48 gt c 57 gt v 100000000
+v = 0
+break
+end
+v = add mul v 10 ulong sub c 48
+end
+if or eq v 0 gt v n
+tell w_no_animation
+exit 2
+end
+ret sub v 1
+end
+
+fn set_clock own_file bool to void
+note Bowerbird's timeline is four seconds. A longer animation is fitted into it, or four seconds of it are taken from a start.
+note A shorter one is played as many whole times as fit, unless Bowerbird wrote the file.
+long_way = get clock 0
+if ge get asked 1 0.0f64
+put clock 2 get asked 1
+put clock 1 1.0f64
+ret
+end
+put clock 2 0.0f64
+if gt long_way 4.002f64
+put clock 1 div long_way 4.0f64
+put remarks R_LONG 1
+ret
+end
+if or own_file lt long_way 0.0333f64
+ret
+end
+times = f64 ulong add div 4.0f64 long_way 0.0005f64
+put clock 3 times
+if gt times 1.0f64
+put remarks R_REPEATED 1
+end
+end
+
+fn model_time frame ulong to f64
+passed = div f64 frame 30.0f64
+long_way = get clock 0
+if gt get clock 3 1.0f64
+turn = div passed long_way
+if ge add turn 0.0000001f64 get clock 3
+ret long_way
+end
+ret fmax 0.0f64 sub passed mul long_way f64 ulong add turn 0.0000001f64
+end
+ret fmin long_way fma passed get clock 1 get clock 2
+end
+
+fn key_before b ulong t f64 to ulong
+note The last key at or before t, or the first one.
+times = get gl_channel add b 2
+lo = ulong 0
+hi = get gl_channel add b 3
+while gt sub hi lo 1 bound 64
+mid = div add lo hi 2
+if le get accessor_pool add times mid t
+lo = mid
+else
+hi = mid
+end
+end
+ret lo
+end
+
+global key_value f64 *
+fn channel_at b ulong t f64 to void
+note Interpolation: step, linear (turning along the shortest way) or cubic spline.
+wide = get gl_channel add b 6
+if gt wide len key_value
+r = enlarge key_value room len key_value wide
+if ne r 0
+no_memory
+end
+end
+k = key_before b t
+times = get gl_channel add b 2
+way = get gl_channel add b 5
+t0 = get accessor_pool add times k
+inside = and lt add k 1 get gl_channel add b 3 gt t t0
+span = 1.0f64
+u = 0.0f64
+if inside
+span = sub get accessor_pool add add times k 1 t0
+u = div sub t t0 span
+end
+if eq way 2
+cubic_at b k u span inside
+ret
+end
+from = add get gl_channel add b 4 mul k wide
+if and inside eq way 1
+if eq get gl_channel add b 1 1
+turn_between from add from wide u
+ret
+end
+for j ulong wide bound 4294967296
+put key_value j flerp get accessor_pool add from j get accessor_pool add add from wide j u
+end
+ret
+end
+for j ulong wide bound 4294967296
+put key_value j get accessor_pool add from j
+end
+end
+
+fn cubic_at b ulong k ulong u f64 span f64 inside bool to void
+wide = get gl_channel add b 6
+from = add get gl_channel add b 4 mul k mul wide 3
+u2 = mul u u
+u3 = mul u2 u
+ha = add fma 2.0f64 u3 mul -3.0f64 u2 1.0f64
+hb = mul span add u3 fma -2.0f64 u2 u
+hc = sub mul 3.0f64 u2 mul 2.0f64 u3
+hd = mul span sub u3 u2
+for j ulong wide bound 4294967296
+v = get accessor_pool add add from wide j
+if inside
+next = add add from mul wide 3 j
+v = fma ha v mul hb get accessor_pool add add from mul wide 2 j
+v = fma hc get accessor_pool add next wide v
+v = fma hd get accessor_pool next v
+end
+put key_value j v
+end
+end
+
+fn turn_between a ulong b ulong u f64 to void
+p = new Quat get accessor_pool add a 3 get accessor_pool a get accessor_pool add a 1 get accessor_pool add a 2
+q = new Quat get accessor_pool add b 3 get accessor_pool b get accessor_pool add b 1 get accessor_pool add b 2
+p2 = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+q2 = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+o = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+size = q_norm p2 p
+size = q_norm q2 q
+q_slerp o p2 q2 u
+put key_value 0 get o x
+put key_value 1 get o y
+put key_value 2 get o z
+put key_value 3 get o w
+end
+
+fn pose_nodes frame ulong size f64 to void
+note Every node as it is at one frame of the timeline.
+t = model_time frame
+for c ulong get channel_count 0 bound 4294967296
+b = mul c 8
+channel_at b t
+n = get gl_channel b
+path = get gl_channel add b 1
+if eq path 3
+for k ulong node_get n 6 bound 4294967296
+q = mul add node_get n 5 k 4
+v = fclamp get key_value k -1000000.0f64 1000000.0f64
+put node_weight add q 1 v
+put node_weight add q 2 fmin v get node_weight add q 2
+put node_weight add q 3 fmax v get node_weight add q 3
+end
+else
+note A matrix cannot be animated. Then the parts take its place.
+if ne node_get n 4 0
+spoiled w_animation
+end
+from = ulong 0
+if eq path 1
+from = 3
+end
+if eq path 2
+from = 7
+end
+for k ulong get gl_channel add b 6 bound 4
+put node_now add add mul n 16 from k get key_value k
+end
+end
+end
+update_worlds size
+end

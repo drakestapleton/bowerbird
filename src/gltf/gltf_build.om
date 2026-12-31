@@ -1,0 +1,1278 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note From the pieces and nodes of a model to Bowerbird objects: materials, colours, transform keys, shape keys and bones.
+note Eight words for each object made: slot, piece, node, skin, first bone, bones, moves on its own.
+global made ulong *
+global made_count ulong 1
+note For each bone: 0 node of the joint, 1 parent bone + 1. Then sixteen numbers: from the resting mesh to the joint's own space.
+global bone_fact ulong *
+global bone_back f64 *
+global bone_pose f64 *
+global bone_end ulong 1
+global bone_of ulong *
+global joint_load f64 *
+note Low and high corner of the model at rest, and how far everything is moved up or down at the end.
+global model_box f64 7
+global next_slot ulong 1
+global angle_last f64 *
+global made_total ulong 1
+global made_bake f64 *
+note Set while a model is only measured: a place that is too far away does not matter yet.
+global measuring uchar 1
+text k_joints "joints"
+text k_inverse "inverseBindMatrices"
+text w_joint "a skin uses a joint that is not there"
+text w_big "bowerbird: this model is too large. Add size=2 to make its longest side 2 metres.\n"
+text w_nothing "there is no surface in it to show"
+
+fn copy_mat dst edit Mat4 pool_at ulong to void
+for k ulong 16
+put dst m k get bone_back add pool_at k
+end
+end
+
+fn turned_over m view Mat4 to f64
+note The determinant of the upper three by three: negative for a mirror image.
+a = mul get m m 0 sub mul get m m 5 get m m 10 mul get m m 9 get m m 6
+b = mul get m m 4 sub mul get m m 1 get m m 10 mul get m m 9 get m m 2
+c = mul get m m 8 sub mul get m m 1 get m m 6 mul get m m 5 get m m 2
+ret add sub a b c
+end
+
+fn turn_back dst edit Mat4 m view Mat4 to int
+note The inverse of a transform, however small its size is. 0 when it has none.
+det = turned_over m
+if or not gt fabs det 1.0e-60f64 not le fabs det 1.0e60f64
+ret 0
+end
+m4_identity dst
+for col ulong 3
+for row ulong 3
+a = rem add row 1 3
+b = rem add row 2 3
+c = rem add col 1 3
+d = rem add col 2 3
+u = mul get m m add mul a 4 c get m m add mul b 4 d
+v = mul get m m add mul a 4 d get m m add mul b 4 c
+put dst m add mul col 4 row div sub u v det
+end
+end
+for row ulong 3
+v = 0.0f64
+for k ulong 3
+v = fma get dst m add mul k 4 row get m m add 12 k v
+end
+put dst m add 12 row neg v
+end
+ret 1
+end
+
+fn column_size m view Mat4 j ulong to f64
+x = get m m mul j 4
+y = get m m add mul j 4 1
+z = get m m add mul j 4 2
+ret fsqrt fma x x fma y y mul z z
+end
+
+fn column_dot m view Mat4 a ulong b ulong to f64
+s = 0.0f64
+for k ulong 3
+s = fma get m m add mul a 4 k get m m add mul b 4 k s
+end
+ret s
+end
+
+fn skewed m view Mat4 to bool
+note Are the three directions of the transform no longer at right angles?
+for j ulong 3
+k = rem add j 1 3
+if gt fabs column_dot m j k mul 0.0005f64 add 1.0e-12f64 mul column_size m j column_size m k
+ret true
+end
+end
+ret false
+end
+
+fn straight m edit Mat4 to void
+note Keep the turn and drop the size: the nearest right-angled directions, first column first.
+x = new Vec3 get m m 0 get m m 1 get m m 2
+y = new Vec3 get m m 4 get m m 5 get m m 6
+z = new Vec3 0.0f64 0.0f64 0.0f64
+a = new Vec3 1.0f64 0.0f64 0.0f64
+b = new Vec3 0.0f64 1.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 1.0f64
+size = v3_len x
+if gt size 1.0e-12f64
+v3_scale a x div 1.0f64 size
+end
+d = v3_dot a y
+v3_set y fma neg d get a x get y x fma neg d get a y get y y fma neg d get a z get y z
+size = v3_len y
+if gt size 1.0e-12f64
+v3_scale b y div 1.0f64 size
+else
+note Two directions fell together: take any that is at right angles to the first.
+v3_set z 0.0f64 0.0f64 1.0f64
+if gt fabs get a z 0.9f64
+v3_set z 1.0f64 0.0f64 0.0f64
+end
+v3_cross y z a
+size = v3_norm b y
+end
+v3_cross c a b
+put m m 0 get a x
+put m m 1 get a y
+put m m 2 get a z
+put m m 4 get b x
+put m m 5 get b y
+put m m 6 get b z
+put m m 8 get c x
+put m m 9 get c y
+put m m 10 get c z
+end
+
+fn turn_angles m view Mat4 to void
+note Bowerbird turns about X, then Z, then Y. Leaves X, Z and Y in degrees in j_list 0 to 2.
+cz = fsqrt fma get m m 0 get m m 0 mul get m m 2 get m m 2
+put j_list 1 frad2deg fatan2 get m m 1 cz
+if gt cz 0.0000001f64
+put j_list 0 frad2deg fatan2 neg get m m 9 get m m 5
+put j_list 2 frad2deg fatan2 neg get m m 2 get m m 0
+else
+put j_list 0 0.0f64
+put j_list 2 frad2deg fatan2 get m m 8 get m m 10
+end
+end
+
+fn follow_angles b ulong to void
+note The same turn can be written in many ways. Take the one nearest to the frame before, so that the keys run smoothly.
+near = 0.0f64
+other = 0.0f64
+v = new f64 6 0.0f64
+for k ulong 3
+last = get angle_last add b k
+a = get j_list k
+c = add a 180.0f64
+if eq k 1
+c = sub 180.0f64 a
+end
+a = nearest_angle a last
+c = nearest_angle c last
+put v k a
+put v add 3 k c
+near = fma sub a last sub a last near
+other = fma sub c last sub c last other
+end
+from = ulong 0
+if lt other sub near 0.000001f64
+from = 3
+end
+for k ulong 3
+x = get v add from k
+put j_list k x
+put angle_last add b k x
+end
+end
+
+fn checked_place x f64 to f64
+if not le fabs x 999000.0f64
+if ne get measuring 0 0
+ret fclamp x -999000.0f64 999000.0f64
+end
+tell w_big
+exit 55
+end
+ret x
+end
+
+fn set_transform o ulong m view Mat4 to void
+note Object o takes this transform. Each size is a uniform one, or three of them.
+i = get made mul o 8
+rot = new Mat4 0.0f64
+m4_copy rot m
+b = mul i 5
+size = new f64 3 0.0f64
+for k ulong 3
+s = column_size m k
+if lt s 0.01f64
+put remarks R_TINY 1
+end
+put size k fclamp s 0.01f64 100.0f64
+end
+straight rot
+turn_angles rot
+follow_angles mul o 3
+same = and le fabs sub get size 0 get size 1 mul 0.000001f64 get size 0 le fabs sub get size 0 get size 2 mul 0.000001f64 get size 0
+for k ulong 3
+put tx add b k checked_place get m m add 12 k
+if same
+put axes add b k 1.0f64
+else
+put axes add b k get size k
+end
+end
+put tx add b 3 1.0f64
+if same
+put tx add b 3 get size 0
+end
+put axes add b 3 get j_list 0
+put axes add b 4 get j_list 1
+put tx add b 4 get j_list 2
+end
+
+fn bake_matrix bake edit Mat4 world view Mat4 moves bool to void
+note What has to go into the points themselves because an object's transform cannot hold it: a mirror image, a skew, or an extreme size.
+m4_identity bake
+if and skewed world not moves
+m4_copy bake world
+for k ulong 3
+put bake m add 12 k 0.0f64
+end
+ret
+end
+if skewed world
+put remarks R_SKEW 1
+end
+for k ulong 3
+s = column_size world k
+if or lt s 0.02f64 gt s 50.0f64
+if and gt s 0.0f64 not and moves lt s 0.02f64
+put bake m mul k 5 s
+end
+end
+end
+if lt turned_over world 0.0f64
+put bake m 0 neg get bake m 0
+end
+end
+
+fn unbake dst edit Mat4 world view Mat4 bake view Mat4 to void
+note What is left for the object: world times the inverse of bake. A skew was baked whole and leaves only the place.
+m4_identity dst
+for k ulong 3
+put dst m add 12 k get world m add 12 k
+end
+if ne get bake m 1 0.0f64
+ret
+end
+if or ne get bake m 2 0.0f64 or ne get bake m 4 0.0f64 or ne get bake m 6 0.0f64 or ne get bake m 8 0.0f64 ne get bake m 9 0.0f64
+ret
+end
+for j ulong 3
+d = get bake m mul j 5
+if eq d 0.0f64
+d = 1.0f64
+end
+for k ulong 3
+i = add mul j 4 k
+put dst m i div get world m i d
+end
+end
+end
+
+note ---- names ----
+fn label_from u ulong size ulong to ulong
+note Add a name of the model to label_buf. Letters that Bowerbird does not show are left out, and a long name is cut at a whole letter.
+n = j_text u
+p = size
+k = ulong 0
+while lt k n bound 17179869184
+c = ulong get json_word k
+wide = ulong 1
+if ge c 192
+wide = 2
+end
+if ge c 224
+wide = 3
+end
+if ge c 240
+wide = 4
+end
+if or gt add p wide 200 gt add k wide n
+break
+end
+if and ge c 32 ne c 127
+for j ulong wide
+put label_buf add p j get json_word add k j
+end
+if valid_label add p wide
+p = add p wide
+end
+end
+k = add k wide
+end
+ret p
+end
+
+fn name_object i ulong p ulong node ulong to void
+u = j_member table_entry T_NODE node k_name J_STRING
+if eq u NONE
+u = j_member table_entry T_MESH node_get node 2 k_name J_STRING
+end
+size = ulong 0
+if ne u NONE
+size = label_from u 0
+end
+if gt get mesh_piece add mul piece_get p 12 2 1 1
+m = piece_get p 4
+if lt m get table_count T_MATERIAL
+u = j_member table_entry T_MATERIAL m k_name J_STRING
+if ne u NONE
+put label_buf size 32
+size = label_from u add size 1
+end
+end
+end
+if valid_label size
+set_label i size
+end
+end
+
+fn name_group i ulong g ulong s view uchar * to void
+p = add get group_base i g
+put group_lock p uchar 0
+for k ulong len s
+put group_names add mul p NAME_BYTES k get s k
+end
+put group_names add mul p NAME_BYTES len s uchar 0
+end
+
+fn name_bone i ulong g ulong node ulong to void
+p = add get group_base i g
+put group_lock p uchar 0
+put group_names mul p NAME_BYTES uchar 0
+u = j_member table_entry T_NODE node k_name J_STRING
+if eq u NONE
+ret
+end
+size = label_from u 0
+if valid_label size
+for k ulong size bound 256
+put group_names add mul p NAME_BYTES k get label_buf k
+end
+put group_names add mul p NAME_BYTES size uchar 0
+end
+end
+
+note ---- one object ----
+fn has_colors p ulong to bool
+note Coloured only when the points differ. One colour for all of them is an ordinary material.
+if and eq piece_get p 6 0 eq get look_picture add mul piece_get p 4 12 8 0
+ret false
+end
+n = piece_get p 1
+for k ulong 3
+low = 1.0f64
+high = 0.0f64
+for j ulong n bound 4294967296
+v = final_color p j k
+low = fmin low v
+high = fmax high v
+end
+if gt sub high low 0.004f64
+ret true
+end
+end
+ret false
+end
+
+fn final_color p ulong j ulong k ulong to f64
+note What a point shows: its colour, and with light of its own the material too, because then the two are added.
+q = add piece_get p 0 j
+v = get raw_color add mul q 4 k
+if has_glow piece_get p 4
+v = fma v get look add mul piece_get p 4 32 k get raw_glow add mul q 3 k
+end
+ret unit_clamp v
+end
+
+fn paint_object i ulong p ulong colored bool to void
+m = piece_get p 4
+b = mul m 32
+c = new f64 3 1.0f64
+glows = has_glow m
+if glows
+put remarks R_GLOW 1
+end
+for k ulong 3
+v = 1.0f64
+if not colored
+v = final_color p 0 k
+end
+if not glows
+v = mul v get look add b k
+end
+put c k unit_clamp v
+end
+set_surface i get c 0 get c 1 get c 2 look_shine m
+if gt get look add b 4 0.5f64
+put remarks R_METAL 1
+end
+end
+
+fn row_add v ulong g ulong value f64 to void
+if eq reserve_row v add get member_count v 1 0
+no_memory
+end
+q = add get member_base v get member_count v
+put member_group q uint g
+put member_value q value
+put member_count v add get member_count v 1
+end
+
+fn joint_row i ulong p ulong j ulong o ulong to void
+note Joints for each vertex. Equal joints are added up, and all the weights together become 1.
+v = member_vertex i j
+wide = piece_get p 7
+from = add piece_get p 8 mul j wide
+first_bone = get made add mul o 8 4
+bones = get made add mul o 8 5
+sum = 0.0f64
+for k ulong wide bound 256
+sum = add sum get raw_weight add from k
+end
+if not and gt sum 0.000001f64 le sum 1.0e30f64
+row_add v 0 1.0f64
+ret
+end
+for k ulong wide bound 256
+w = div get raw_weight add from k sum
+if le w 0.0f64
+continue
+end
+q = ulong get raw_joint add from k
+if ge q bones
+spoiled w_joint
+end
+g = get bone_of q
+seen = false
+for t ulong get member_count v bound 256
+r = add get member_base v t
+if eq ulong get member_group r g
+put member_value r fmin 1.0f64 add w get member_value r
+seen = true
+end
+end
+if not seen
+row_add v g fmin w 1.0f64
+end
+end
+end
+
+fn write_groups_of i ulong p ulong o ulong colored bool to void
+bones = get made add mul o 8 5
+n = bones
+smooth = eq piece_get p 5 1
+if colored
+n = add n 3
+end
+note The last group says how the surface is shaded. It has no members.
+n = add n 1
+if eq reserve_groups i n 0
+no_memory
+end
+put group_count i n
+for g ulong bones bound 4294967296
+name_bone i g get bone_fact mul 2 add get made add mul o 8 4 g
+end
+if colored
+name_group i bones g_red
+name_group i add bones 1 g_green
+name_group i add bones 2 g_blue
+end
+if smooth
+name_group i sub n 1 g_smooth
+else
+name_group i sub n 1 g_flat
+end
+for j ulong get nv i bound 4294967295
+v = member_vertex i j
+put member_count v ulong 0
+if gt bones 0
+joint_row i p j o
+end
+if colored
+for k ulong 3
+row_add v add bones k final_color p j k
+end
+end
+end
+end
+
+fn write_points i ulong p ulong node ulong bake view Mat4 to void
+note The points of the piece, moved by bake, with what a shape's lowest weight adds to all of them.
+first = piece_get p 0
+n = piece_get p 1
+shapes = piece_get p 9
+v = new Vec3 0.0f64 0.0f64 0.0f64
+w = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong n bound 4294967296
+a = mul add first j 3
+v3_set v get raw_point a get raw_point add a 1 get raw_point add a 2
+for s ulong shapes bound 4294967296
+low = get node_weight add mul add node_get node 5 s 4 2
+if lt low 0.0f64
+q = add piece_get p 10 mul 3 add mul s n j
+v3_set v fma low get raw_shape q get v x fma low get raw_shape add q 1 get v y fma low get raw_shape add q 2 get v z
+end
+end
+m4_transform_point w bake v
+d = add get vertex_base i mul j 3
+put local_v d checked_place get w x
+put local_v add d 1 checked_place get w y
+put local_v add d 2 checked_place get w z
+end
+flip = lt turned_over bake 0.0f64
+for j ulong piece_get p 3 bound 4294967296
+a2 = mul add piece_get p 2 j 3
+d2 = add get triangle_base i mul j 3
+put local_t d2 get raw_tri a2
+if flip
+put local_t add d2 1 get raw_tri add a2 2
+put local_t add d2 2 get raw_tri add a2 1
+else
+put local_t add d2 1 get raw_tri add a2 1
+put local_t add d2 2 get raw_tri add a2 2
+end
+end
+end
+
+fn write_shapes_of i ulong p ulong node ulong bake view Mat4 to void
+note Shape weights of Bowerbird run from 0 to 1. A wider range makes the shape larger instead.
+count = piece_get p 9
+if eq count 0
+ret
+end
+n = piece_get p 1
+if eq reserve_shapes i count n 0
+no_memory
+end
+v = new Vec3 0.0f64 0.0f64 0.0f64
+w = new Vec3 0.0f64 0.0f64 0.0f64
+for s ulong count bound 4294967296
+b = mul add node_get node 5 s 4
+span = sub get node_weight add b 3 get node_weight add b 2
+new_shape i unit_clamp div sub get node_weight b get node_weight add b 2 span
+d = add shape_pos i s SHAPE_HEAD
+q = add piece_get p 10 mul mul s n 3
+for j ulong n bound 4294967296
+a = add q mul j 3
+v3_set v mul span get raw_shape a mul span get raw_shape add a 1 mul span get raw_shape add a 2
+m4_transform_dir w bake v
+put shape_data add d mul j 3 checked_place get w x
+put shape_data add d add mul j 3 1 checked_place get w y
+put shape_data add d add mul j 3 2 checked_place get w z
+end
+end
+end
+
+fn new_object p ulong node ulong skin ulong to ulong
+o = get made_count 0
+if gt mul add o 1 8 len made
+r = enlarge made room len made mul add o 1 8
+if ne r 0
+no_memory
+end
+end
+if gt mul add o 1 3 len angle_last
+r = enlarge angle_last room len angle_last mul add o 1 3
+if ne r 0
+no_memory
+end
+end
+for k ulong 3
+put angle_last add mul o 3 k 0.0f64
+end
+i = get next_slot 0
+if eq reserve_slots add i 1 0
+no_memory
+end
+put next_slot 0 add i 1
+if eq reserve_mesh i piece_get p 1 piece_get p 3 0
+no_memory
+end
+b = mul o 8
+put made b i
+put made add b 1 p
+put made add b 2 node
+put made add b 3 skin
+put made add b 4 get bone_end 0
+put made add b 5 0
+put made add b 6 0
+put made_count 0 add o 1
+clear_poses i
+clear_effects i
+put kind i ulong 3
+put hidden i ulong 0
+put nv i piece_get p 1
+put nt i piece_get p 3
+put object_names mul i NAME_BYTES uchar 0
+put tx mul i 5 0.0f64
+put tx add mul i 5 1 0.0f64
+put tx add mul i 5 2 0.0f64
+put tx add mul i 5 3 1.0f64
+put tx add mul i 5 4 0.0f64
+ret o
+end
+
+note ---- bones ----
+fn joint_token skin ulong to ulong
+u = j_member table_entry T_SKIN skin k_joints J_ARRAY
+if eq u NONE
+spoiled w_joint
+end
+if eq j_get u 4 0
+spoiled w_joint
+end
+ret u
+end
+
+fn load_bones o ulong skin ulong to void
+note The joints of a skin, parents first, because that is how Bowerbird keeps them.
+u = joint_token skin
+n = j_get u 4
+first = get bone_end 0
+put made add mul o 8 5 n
+put bone_end 0 add first n
+if gt mul add first n 16 len bone_back
+cap = room div len bone_back 16 add first n
+a = enlarge bone_fact mul cap 2
+b = enlarge bone_back mul cap 16
+c = enlarge bone_pose mul cap 16
+if ne or or a b c 0
+no_memory
+end
+end
+if gt n len bone_of
+a = enlarge bone_of room len bone_of n
+b = enlarge joint_load room len joint_load n
+if ne or a b 0
+no_memory
+end
+end
+note Sort by depth: count how many joints come before each.
+place = first
+for depth ulong get node_many 0 bound 4294967296
+t = add u 1
+for k ulong n bound 4294967296
+node = j_whole t 4294967295
+t = j_get t 3
+if ge node get table_count T_NODE
+spoiled w_joint
+end
+if ne node_get node 7 1
+spoiled w_joint
+end
+if eq node_get node 1 depth
+put bone_fact mul place 2 node
+put bone_of k sub place first
+place = add place 1
+end
+end
+if eq place add first n
+break
+end
+end
+load_parents first n
+load_backs skin first n
+end
+
+fn load_parents first ulong n ulong to void
+note The nearest joint above. Node field 7 was 1 and holds the bone's number + 2 for the moment.
+for k ulong n bound 4294967296
+node = get bone_fact mul add first k 2
+if ne node_get node 7 1
+spoiled w_joint
+end
+node_put node 7 add k 2
+end
+for k ulong n bound 4294967296
+above = node_get get bone_fact mul add first k 2 0
+parent = ulong 0
+for step ulong get node_many 0 bound 4294967296
+if eq above NONE
+break
+end
+if gt node_get above 7 1
+parent = sub node_get above 7 1
+break
+end
+above = node_get above 0
+end
+put bone_fact add mul add first k 2 1 parent
+end
+for k ulong n bound 4294967296
+node_put get bone_fact mul add first k 2 7 1
+end
+end
+
+fn load_backs skin ulong first ulong n ulong to void
+idx = index_or table_entry T_SKIN skin k_inverse T_ACCESSOR
+a = NONE
+if ne idx NONE
+a = accessor idx 16
+if lt accessor_count idx n
+spoiled w_joint
+end
+end
+for k ulong n bound 4294967296
+b = mul 16 add first get bone_of k
+for j ulong 16
+v = 0.0f64
+if eq rem j 5 0
+v = 1.0f64
+end
+if ne a NONE
+v = get accessor_pool add a add mul k 16 j
+end
+put bone_back add b j v
+end
+end
+end
+
+fn main_joint p ulong n ulong to ulong
+note The joint that holds most of the piece.
+for k ulong n bound 4294967296
+put joint_load k 0.0f64
+end
+for j ulong mul piece_get p 1 piece_get p 7 bound 1099511627776
+q = ulong get raw_joint add piece_get p 8 j
+w = get raw_weight add piece_get p 8 j
+if gt w 0.0f64
+if ge q n
+spoiled w_joint
+end
+put joint_load q add w get joint_load q
+end
+end
+best = ulong 0
+for k ulong n bound 4294967296
+if gt get joint_load k get joint_load best
+best = k
+end
+end
+ret get bone_of best
+end
+
+fn set_rig o ulong bake edit Mat4 to void
+note Skins: a point is moved by joint * inverse bind matrix. The resting mesh is put where its main joint holds it, so that every bone starts near zero.
+i = get made mul o 8
+p = get made add mul o 8 1
+first = get made add mul o 8 4
+n = get made add mul o 8 5
+world = new Mat4 0.0f64
+back = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+b = add first main_joint p n
+world_of world get bone_fact mul b 2
+copy_mat back mul b 16
+m4_mul bake world back
+put bake m 3 0.0f64
+put bake m 7 0.0f64
+put bake m 11 0.0f64
+put bake m 15 1.0f64
+if eq turn_back tmp bake 0
+m4_identity bake
+m4_identity tmp
+end
+if or eq reserve_rig i n 0 eq reserve_chain i n 0
+no_memory
+end
+put rig_count i n
+put extensions i ulong 0
+if gt n 2
+put extensions i sub n 2
+end
+for j ulong mul get extensions i JOINT_WORDS bound 523986010112
+put chain_data add get chain_base i j 0.0f64
+end
+put fx mul i FX_SIZE 1.0f64
+for k ulong n bound 4294967296
+place_bone i add first k k bake tmp
+end
+for k ulong n bound 4294967296
+bone_end_of i k n
+end
+end
+
+fn place_bone i ulong b ulong k ulong bake view Mat4 inverse view Mat4 to void
+note A bone's head is where its joint is while the mesh rests.
+back = new Mat4 0.0f64
+rest = new Mat4 0.0f64
+tmp = new Mat4 0.0f64
+copy_mat back mul b 16
+p = rig_pos i k
+for j ulong RIG_STRIDE
+put rig_data add p j 0.0f64
+end
+put rig_data p f64 get bone_fact add mul b 2 1
+if ne turn_back rest back 0
+m4_mul tmp bake rest
+for j ulong 3
+v = get tmp m add 12 j
+if le fabs v 100000.0f64
+put rig_data add add p 1 j v
+end
+end
+end
+m4_mul tmp back inverse
+for j ulong 16
+put bone_back add mul b 16 j get tmp m j
+end
+end
+
+fn bone_end_of i ulong k ulong n ulong to void
+note Its tail is the head of the first bone that hangs from it, or a little further along.
+p = rig_pos i k
+parent = ulong get rig_data p
+for j ulong n bound 4294967296
+q = rig_pos i j
+if eq get rig_data q f64 add k 1
+for a ulong 3
+put rig_data add add p 4 a get rig_data add add q 1 a
+end
+ret
+end
+end
+for a ulong 3
+v = get rig_data add add p 1 a
+from = v
+if gt parent 0
+from = get rig_data add add rig_pos i sub parent 1 1 a
+end
+put rig_data add add p 4 a fma 0.5f64 sub v from v
+end
+end
+
+fn bone_matrix b ulong dst edit Mat4 to void
+note From the resting mesh to where the bone holds it now, as a turn and a move.
+world = new Mat4 0.0f64
+back = new Mat4 0.0f64
+world_of world get bone_fact mul b 2
+copy_mat back mul b 16
+m4_mul dst world back
+for k ulong 3
+s = column_size dst k
+if gt fabs sub s 1.0f64 0.02f64
+put remarks R_BONE_SIZE 1
+end
+end
+straight dst
+end
+
+fn pose_bones o ulong frame ulong keyed bool to void
+i = get made mul o 8
+first = get made add mul o 8 4
+n = get made add mul o 8 5
+m = new Mat4 0.0f64
+for k ulong n bound 4294967296
+bone_matrix add first k m
+for j ulong 16
+put bone_pose add mul add first k 16 j get m m j
+end
+end
+for k ulong n bound 4294967296
+pose_bone i first k
+end
+if keyed
+key_bones i frame 1.0f64
+end
+end
+
+fn pose_bone i ulong first ulong k ulong to void
+note The turn and move seen from the parent: transpose(parent turn) * (own - parent's).
+b = mul add first k 16
+p = rig_pos i k
+parent = ulong get rig_data p
+m = new Mat4 0.0f64
+m4_identity m
+for col ulong 4
+for row ulong 3
+v = get bone_pose add b add mul col 4 row
+if gt parent 0
+q = mul add first sub parent 1 16
+v = 0.0f64
+for t ulong 3
+x = get bone_pose add b add mul col 4 t
+if eq col 3
+x = sub x get bone_pose add q add 12 t
+end
+v = fma get bone_pose add q add mul row 4 t x v
+end
+end
+put m m add mul col 4 row v
+end
+end
+cy = fsqrt fma get m m 0 get m m 0 mul get m m 1 get m m 1
+put rig_data bone_track i k 1 frad2deg fatan2 neg get m m 2 cy
+if gt cy 0.0000001f64
+put rig_data bone_track i k 0 frad2deg fatan2 get m m 6 get m m 10
+set_joint_angle i k frad2deg fatan2 get m m 1 get m m 0
+else
+put rig_data bone_track i k 0 frad2deg fatan2 neg get m m 9 get m m 5
+set_joint_angle i k 0.0f64
+end
+bone_offset i k p m
+end
+
+fn bone_offset i ulong k ulong p ulong m view Mat4 to void
+note The bone turns about its head, so the offset is what remains of the move: t - head + turn * head.
+for row ulong 3
+v = sub get m m add 12 row get rig_data add add p 1 row
+for col ulong 3
+v = fma get m m add mul col 4 row get rig_data add add p 1 col v
+end
+put rig_data bone_track i k add 2 row checked_place v
+end
+end
+
+note ---- the whole model ----
+fn widen x f64 y f64 z f64 to void
+put model_box 0 fmin x get model_box 0
+put model_box 1 fmin y get model_box 1
+put model_box 2 fmin z get model_box 2
+put model_box 3 fmax x get model_box 3
+put model_box 4 fmax y get model_box 4
+put model_box 5 fmax z get model_box 5
+end
+
+fn start_extent to void
+for k ulong 3
+put model_box k 1.0e30f64
+put model_box add k 3 -1.0e30f64
+end
+end
+
+fn make_part p ulong node ulong to void
+if eq piece_get p 3 0
+ret
+end
+mesh_skin = node_get node 3
+if eq piece_get p 7 0
+mesh_skin = NONE
+end
+put made_total 0 add get made_total 0 piece_get p 1
+note The same mesh may stand in a model a million times. What a file may ask for grows with the file.
+if gt get made_total 0 add 10000000 mul 64 get model_size 0
+spoiled w_huge
+end
+o = new_object p node mesh_skin
+i = get made mul o 8
+bake = new Mat4 0.0f64
+world = new Mat4 0.0f64
+rest = new Mat4 0.0f64
+moves = node_moves node
+if ne mesh_skin NONE
+load_bones o mesh_skin
+set_rig o bake
+put made add mul o 8 6 2
+else
+world_of world node
+bake_matrix bake world moves
+if lt turned_over world 0.0f64
+put remarks R_MIRRORED 1
+end
+unbake rest world bake
+set_transform o rest
+if moves
+put made add mul o 8 6 1
+end
+end
+write_points i p node bake
+write_shapes_of i p node bake
+colored = has_colors p
+write_groups_of i p o colored
+paint_object i p colored
+name_object i p node
+keep_bake o bake
+end
+
+fn keep_bake o ulong bake view Mat4 to void
+if gt mul add o 1 16 len made_bake
+r = enlarge made_bake room len made_bake mul add o 1 16
+if ne r 0
+no_memory
+end
+end
+for k ulong 16
+put made_bake add mul o 16 k get bake m k
+end
+end
+
+fn node_moves node ulong to bool
+note Does the node itself or anything above it have an animation of its place, turn or size?
+n = node
+for step ulong get node_many 0 bound 4294967296
+for k ulong 3
+if ne get channel_used add mul n 4 k 0
+ret true
+end
+end
+n = node_get n 0
+if eq n NONE
+ret false
+end
+end
+ret false
+end
+
+fn weights_move node ulong to bool
+ret ne get channel_used add mul node 4 3 0
+end
+
+fn pose_solid o ulong i ulong node ulong frame ulong to void
+world = new Mat4 0.0f64
+bake = new Mat4 0.0f64
+rest = new Mat4 0.0f64
+world_of world node
+for k ulong 16
+put bake m k get made_bake add mul o 16 k
+end
+unbake rest world bake
+set_transform o rest
+record_pose i frame
+end
+
+fn pose_object o ulong frame ulong to void
+b = mul o 8
+i = get made b
+node = get made add b 2
+if eq get made add b 6 1
+pose_solid o i node frame
+end
+if eq get made add b 6 2
+pose_bones o frame gt get channel_count 0 0
+end
+if weights_move node
+for s ulong get shape_count i bound 4294967296
+q = mul add node_get node 5 s 4
+low = get node_weight add q 2
+v = unit_clamp div sub get node_weight add q 1 low sub get node_weight add q 3 low
+put shape_data add add shape_pos i s 1 frame v
+end
+end
+end
+
+note ---- fewer keys: a key that the line between its neighbours already gives is not needed ----
+fn pose_value i ulong t ulong k ulong to f64
+if lt k 5
+ret get poses add pose_pos i t k
+end
+ret get axis_keys add pose_pos i t sub k 5
+end
+
+fn line_holds i ulong a ulong b ulong shape ulong to bool
+for step ulong sub sub b a 1 bound 121
+t = add add a step 1
+u = div f64 sub t a f64 sub b a
+for k ulong 10
+v = 0.0f64
+w = 0.0f64
+gap = 0.0002f64
+if eq shape NONE
+v = pose_value i t k
+w = flerp pose_value i a k pose_value i b k u
+gap = 0.0002f64
+if or eq k 4 gt k 7
+gap = 0.01f64
+end
+else
+if gt k 0
+break
+end
+q = add shape_pos i shape 1
+v = get shape_data add q t
+w = flerp get shape_data add q a get shape_data add q b u
+gap = 0.0002f64
+end
+if gt fabs sub v w gap
+ret false
+end
+end
+end
+ret true
+end
+
+fn thin_keys i ulong shape ulong to void
+keep = new uchar 121 uchar 0
+a = ulong 0
+put keep 0 1
+while lt a 120 bound 121
+b = add a 1
+while lt b 120 bound 121
+if not line_holds i a add b 1 shape
+break
+end
+b = add b 1
+end
+put keep b 1
+a = b
+end
+still = and eq shape NONE line_flat i shape
+for t ulong 121
+if and eq get keep t 1 not still
+continue
+end
+if eq shape NONE
+put poses add pose_pos i t 3 0.0f64
+else
+put shape_data add add shape_pos i shape 1 t -1.0f64
+end
+end
+end
+
+fn line_flat i ulong shape ulong to bool
+note Nothing moves at all: no keys.
+for t ulong 121
+for k ulong 10
+if ne pose_value i t k pose_value i 0 k
+ret false
+end
+end
+end
+ret true
+end
+
+fn lift_all dy f64 to void
+for o ulong get made_count 0 bound 4294967296
+i = get made mul o 8
+b = add mul i 5 1
+put tx b add dy get tx b
+for t ulong 121
+p = pose_pos i t
+if ne get poses add p 3 0.0f64
+put poses add p 1 add dy get poses add p 1
+end
+end
+end
+end
+
+fn build_model size f64 own_file bool to void
+note Everything at rest first, then the 121 frames.
+rest_nodes
+update_worlds size
+start_extent
+put made_count 0 0
+put made_total 0 0
+put bone_end 0 0
+put next_slot 0 0
+note The range of every shape weight has to be known before the shapes are written.
+if gt get channel_count 0 0
+for t ulong 121
+pose_nodes t size
+end
+rest_nodes
+note Objects start as they are on the first frame.
+pose_nodes 0 size
+end
+for i ulong get node_many 0 bound 4294967296
+node = get node_order i
+mesh = node_get node 2
+if ne mesh NONE
+for k ulong get mesh_piece add mul mesh 2 1 bound 4294967296
+make_part add sub get mesh_piece mul mesh 2 1 k node
+end
+end
+end
+if eq get made_count 0 0
+spoiled w_nothing
+end
+if gt get channel_count 0 0
+for t ulong 121
+pose_nodes t size
+for o ulong get made_count 0 bound 4294967296
+pose_object o t
+end
+end
+for o ulong get made_count 0 bound 4294967296
+finish_keys o
+end
+else
+for o ulong get made_count 0 bound 4294967296
+if eq get made add mul o 8 6 2
+pose_bones o 0 false
+end
+end
+end
+end
+
+fn finish_keys o ulong to void
+b = mul o 8
+i = get made b
+if eq get made add b 6 1
+thin_keys i NONE
+end
+if weights_move get made add b 2
+for s ulong get shape_count i bound 4294967296
+thin_keys i s
+end
+end
+end
+
+fn measure_model to void
+note The box around everything on the first frame.
+rebuild
+if ne get geometry_error 0 0
+no_memory
+end
+start_extent
+for j ulong get counts 0 bound 4294967296
+b = mul j 3
+widen get world_v b get world_v add b 1 get world_v add b 2
+end
+end
+
+fn look_at_model to void
+note Point the camera at the whole of it, wherever it moves in the four seconds.
+low = new f64 3 0.0f64
+high = new f64 3 0.0f64
+for k ulong 3
+put low k get model_box k
+put high k get model_box add k 3
+end
+if gt get channel_count 0 0
+for t ulong 8
+seek_frame mul 15 add t 1
+measure_model
+for k ulong 3
+put low k fmin get low k get model_box k
+put high k fmax get high k get model_box add k 3
+end
+end
+seek_frame 0
+measure_model
+end
+reset_camera
+size = 0.0f64
+for k ulong 3
+half = mul 0.5f64 sub get high k get low k
+size = fma half half size
+end
+put camera 0 28.0f64
+put camera 1 14.0f64
+put camera 2 fclamp mul 3.1f64 fsqrt size 1.3f64 900000.0f64
+put camera 3 mul 0.5f64 add get low 1 get high 1
+put camera 4 mul 0.5f64 add get low 0 get high 0
+put camera 5 mul 0.5f64 add get low 2 get high 2
+end
+
+fn longest_side to f64
+v = 0.0f64
+for k ulong 3
+v = fmax v sub get model_box add k 3 get model_box k
+end
+ret v
+end
+
+fn place_model own_file bool to void
+note The floor of glTF is at height 0 and the floor of Bowerbird at -1. A model that would sink into it is put on top of it.
+measure_model
+low = sub get model_box 1 1.0f64
+up = -1.0f64
+if and not own_file lt low -1.0001f64
+up = neg add get model_box 1 1.0f64
+put remarks R_LIFTED 1
+end
+lift_all up
+rebuild
+end

@@ -111,12 +111,23 @@ end
 fn surface_normal i ulong dst edit Vec3 ray view Ray3 mh view MeshHit to void
 k = get kind i
 raw = new Vec3 0.0f64 0.0f64 0.0f64
-if or has_effects i and ge k 4 le k 10
+look_bits = get looks mul i 2
+if or ne look_bits 0 or has_effects i and ge k 4 le k 10
+if and ne look_bits 0 eq and look_bits 1 0
+v3_set dst get mh nx get mh ny get mh nz
+else
 p = mul ulong get mh tri_idx 3
 u = get mh u
 v = get mh v
 v3_set raw normal_channel p 0 u v normal_channel p 1 u v normal_channel p 2 u v
 l = v3_norm dst raw
+end
+if ne look_bits 0
+note A surface of an opened model may be seen from behind.
+if gt fma get mh nx get ray dx fma get mh ny get ray dy mul get mh nz get ray dz 0.0f64
+v3_set dst neg get dst x neg get dst y neg get dst z
+end
+end
 ret
 end
 if or eq k 1 and eq k 2 lt fabs get mh ny 0.7f64
@@ -139,6 +150,9 @@ fn ambient_floor x f64 z f64 to f64
 light = 1.0f64
 for j ulong get visible_count 0 bound 4294967295
 i = get visible_ids j
+if ne get looks mul i 2 0
+continue
+end
 if ge get kind i 4
 if eq get kind i 10
 d = mul 0.43f64 add mul x x mul z z
@@ -192,7 +206,7 @@ scene_reflect_ray rr ray distance normal
 if eq cast_world hit rr 1
 oi = get tri_owner ulong get hit tri_idx
 surface_normal oi n rr hit
-rc = studio_shade_obj rr n oi 0
+rc = shade_surface rr n oi hit 0
 ret color_mix base rc weight
 end
 ret base
@@ -547,7 +561,7 @@ if ne get print_style 0 0
 facing = neg fma get n x get ray dx fma get n y get ray dy mul get n z get ray dz
 ret print_surface i get n x get n y get n z facing
 end
-base = studio_shade_obj ray n i 2
+base = shade_surface ray n i hit 2
 t = get hit t
 hx = fma get ray dx t get ray ox
 hy = fma get ray dy t get ray oy
@@ -786,6 +800,7 @@ end
 
 fn start_frame w ulong h ulong ssaa ulong save ulong draft ulong to void
 put cutout 0 ulong 0
+find_looks
 choose_lighting
 set_palette
 put print_style 0 ulong 0

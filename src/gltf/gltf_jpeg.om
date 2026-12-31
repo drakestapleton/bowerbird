@@ -1,0 +1,803 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note JPEG pictures inside a model: baseline and progressive, one or three colours, any sampling, written from the JPEG standard (ITU T.81).
+note For each of four DC tables and then four AC tables: 256 letters, how many codes of each length, and a quick table for codes of up to 9 bits.
+global jp_letter uchar 2048
+global jp_count ulong 136
+global jp_quick ushort 4096
+global jp_ready uchar 8
+global jp_scale ulong 256
+global jp_scale_ready uchar 4
+note Bits waiting, their number, the read place, the end, and how many bytes past the end were asked for.
+global jp_bit ulong 5
+note 0 width, 1 height, 2 colours, 3 widest sampling, 4 tallest, 5 progressive, 6 restart every, 7 blocks left of a run, 8 Adobe transform + 1
+note 9 blocks in all, 10 blocks visited
+global jp_head ulong 16
+note For each colour ten words: name, across, down, quantity table, blocks across and down with padding, blocks across and down that count,
+note where its coefficients begin, where its samples begin.
+global jp_part ulong 30
+global jp_last long 3
+global jp_table ulong 6
+global jp_coef short *
+global jp_wave f64 64
+global jp_box f64 64
+global jp_zigzag uchar 80
+
+fn jp_start to void
+note The order in which a block of 64 is stored, and the cosine table.
+x = ulong 0
+y = ulong 0
+up = true
+for i ulong 64
+put jp_zigzag i uchar add mul y 8 x
+if up
+if eq x 7
+y = add y 1
+up = false
+else
+if eq y 0
+x = add x 1
+up = false
+else
+x = add x 1
+y = sub y 1
+end
+end
+else
+if eq y 7
+x = add x 1
+up = true
+else
+if eq x 0
+y = add y 1
+up = true
+else
+y = add y 1
+x = sub x 1
+end
+end
+end
+end
+for i ulong 16
+put jp_zigzag add 64 i 63
+end
+for i ulong 64
+u = div i 8
+c = 0.5f64
+if eq u 0
+c = 0.35355339059327373f64
+end
+put jp_wave i mul c fcos div mul mul f64 add mul 2 rem i 8 1 f64 u PI 16.0f64
+end
+for i ulong 8
+put jp_ready i 0
+end
+for i ulong 4
+put jp_scale_ready i 0
+end
+for i ulong 16
+put jp_head i 0
+end
+end
+
+fn jp_fill to void
+while le get jp_bit 1 48 bound 8
+c = ulong 0
+p = get jp_bit 2
+if lt p get jp_bit 3
+c = ulong get model_bytes p
+step = ulong 1
+if eq c 255
+d = uchar 1
+if lt add p 1 get jp_bit 3
+d = get model_bytes add p 1
+end
+if eq d 0
+step = 2
+else
+note A marker ends the data. The rest reads as zeros.
+c = 0
+step = 0
+put jp_bit 4 add get jp_bit 4 1
+end
+end
+put jp_bit 2 add p step
+else
+put jp_bit 4 add get jp_bit 4 1
+end
+put jp_bit 0 or shl get jp_bit 0 8 c
+put jp_bit 1 add get jp_bit 1 8
+end
+end
+
+fn jp_bits n ulong to ulong
+if eq n 0
+ret 0
+end
+if lt get jp_bit 1 n
+jp_fill
+end
+left = sub get jp_bit 1 n
+put jp_bit 1 left
+ret and shr get jp_bit 0 left sub shl ulong 1 n 1
+end
+
+fn jp_signed n ulong to long
+if eq n 0
+ret 0
+end
+v = long jp_bits n
+if lt v shl long 1 sub n 1
+ret add sub v shl long 1 n 1
+end
+ret v
+end
+
+fn jp_read t ulong to ulong
+note The next letter of table t.
+if lt get jp_bit 1 16
+jp_fill
+end
+left = get jp_bit 1
+b = and shr get jp_bit 0 sub left 16 65535
+q = ulong get jp_quick add mul t 512 shr b 7
+if ne q 0
+put jp_bit 1 sub left shr q 8
+ret and q 255
+end
+code = ulong 0
+first = ulong 0
+index = ulong 0
+for l ulong 16
+code = or code and shr b sub 15 l 1
+m = get jp_count add add mul t 17 l 1
+if and ge code first lt sub code first m
+put jp_bit 1 sub left add l 1
+ret ulong get jp_letter add mul t 256 and add index sub code first 255
+end
+index = add index m
+first = mul add first m 2
+code = mul code 2
+end
+put jp_bit 1 sub left 16
+ret 0
+end
+
+fn jp_tables from ulong stop ulong to bool
+p = from
+while lt p stop bound 65536
+if gt add p 17 stop
+ret false
+end
+c = ulong get model_bytes p
+t = add mul shr c 4 4 and c 15
+if or gt shr c 4 1 gt and c 15 3
+ret false
+end
+total = ulong 0
+room_left = long 1
+for l ulong 16
+m = ulong get model_bytes add add p 1 l
+put jp_count add add mul t 17 l 1 m
+total = add total m
+room_left = sub mul room_left 2 long m
+if lt room_left 0
+ret false
+end
+end
+if or gt total 256 gt add add p 17 total stop
+ret false
+end
+for i ulong total bound 256
+put jp_letter add mul t 256 i get model_bytes add add p 17 i
+end
+jp_quicken t
+put jp_ready t 1
+p = add add p 17 total
+end
+ret true
+end
+
+fn jp_quicken t ulong to void
+for i ulong 512
+put jp_quick add mul t 512 i 0
+end
+code = ulong 0
+index = ulong 0
+for k ulong 9
+l = add k 1
+for i ulong get jp_count add mul t 17 l bound 256
+first = shl code sub 9 l
+for j ulong shl ulong 1 sub 9 l bound 512
+if lt add first j 512
+put jp_quick add mul t 512 add first j ushort or shl l 8 ulong get jp_letter add mul t 256 index
+end
+end
+code = add code 1
+index = add index 1
+end
+code = mul code 2
+end
+end
+
+fn jp_scales from ulong stop ulong to bool
+p = from
+while lt p stop bound 65536
+c = ulong get model_bytes p
+wide = add 1 shr c 4
+t = and c 15
+if or or gt wide 2 gt t 3 gt add add p 1 mul 64 wide stop
+ret false
+end
+p = add p 1
+for i ulong 64
+v = ulong get model_bytes p
+if eq wide 2
+v = or shl v 8 ulong get model_bytes add p 1
+end
+put jp_scale add mul t 64 i v
+p = add p wide
+end
+put jp_scale_ready t 1
+end
+ret true
+end
+
+fn jp_two p ulong to ulong
+ret or shl ulong get model_bytes p 8 ulong get model_bytes add p 1
+end
+
+fn jp_frame from ulong stop ulong n ulong to bool
+if lt sub stop from 9
+ret false
+end
+h = jp_two add from 1
+w = jp_two add from 3
+parts = ulong get model_bytes add from 5
+if or or ne get model_bytes from 8 eq h 0 or eq w 0 not or eq parts 1 eq parts 3
+ret false
+end
+if or lt sub stop from add 6 mul parts 3 ne get jp_head 2 0
+ret false
+end
+note One bit can stand for many blocks, but not for this many pixels.
+if gt div mul w h 4096 n
+ret false
+end
+put jp_head 0 w
+put jp_head 1 h
+put jp_head 2 parts
+put jp_head 3 1
+put jp_head 4 1
+for i ulong parts bound 3
+p = add add from 6 mul i 3
+c = ulong get model_bytes add p 1
+b = mul i 10
+put jp_part b ulong get model_bytes p
+put jp_part add b 1 shr c 4
+put jp_part add b 2 and c 15
+put jp_part add b 3 ulong get model_bytes add p 2
+if or or eq shr c 4 0 gt shr c 4 4 or eq and c 15 0 gt and c 15 4
+ret false
+end
+if gt get model_bytes add p 2 3
+ret false
+end
+if gt shr c 4 get jp_head 3
+put jp_head 3 shr c 4
+end
+if gt and c 15 get jp_head 4
+put jp_head 4 and c 15
+end
+end
+ret jp_layout parts w h
+end
+
+fn jp_layout parts ulong w ulong h ulong to bool
+total = ulong 0
+for i ulong parts bound 3
+b = mul i 10
+for k ulong 2
+size = w
+if eq k 1
+size = h
+end
+own_way = get jp_part add add b 1 k
+most = get jp_head add 3 k
+units = div add size sub mul 8 most 1 mul 8 most
+put jp_part add add b 4 k mul units own_way
+put jp_part add add b 6 k div add div add mul size own_way sub most 1 most 7 8
+end
+put jp_part add b 8 mul total 64
+total = add total mul get jp_part add b 4 get jp_part add b 5
+end
+put jp_head 9 total
+if gt mul total 64 len jp_coef
+r = enlarge jp_coef mul total 64
+if ne r 0
+no_memory
+end
+end
+for j ulong mul total 64 bound 17179869184
+put jp_coef j 0
+end
+ret true
+end
+
+fn jp_put i ulong v long to void
+if gt v 32767
+put jp_coef i 32767
+ret
+end
+if lt v -32768
+put jp_coef i -32768
+ret
+end
+put jp_coef i short v
+end
+
+note A scan's settings: 0 first and 1 last coefficient, 2 bits seen before, 3 bits still to come, 4 colours in it.
+global jp_scan ulong 5
+
+fn jp_block part_no ulong q ulong to void
+note The block whose 64 coefficients begin at q.
+put jp_head 10 add get jp_head 10 1
+if eq get jp_head 5 0
+jp_dc part_no q
+jp_ac_all part_no q
+ret
+end
+if eq get jp_scan 0 0
+if eq get jp_scan 2 0
+jp_dc part_no q
+else
+if eq jp_bits 1 1
+jp_more_dc q
+end
+end
+ret
+end
+if eq get jp_scan 2 0
+jp_ac_first part_no q
+else
+jp_ac_more part_no q
+end
+end
+
+fn jp_more_dc q ulong to void
+note The next bit of a first coefficient, which was a multiple of twice this step.
+jp_put q add long get jp_coef q shl long 1 get jp_scan 3
+end
+
+fn jp_dc part_no ulong q ulong to void
+size = jp_read get jp_table mul part_no 2
+if gt size 16
+size = 0
+end
+v = add get jp_last part_no jp_signed size
+if or gt v 1000000 lt v -1000000
+v = 0
+end
+put jp_last part_no v
+jp_put q mul v shl long 1 get jp_scan 3
+end
+
+fn jp_ac_all part_no ulong q ulong to void
+t = add 4 get jp_table add mul part_no 2 1
+k = ulong 1
+while lt k 64 bound 64
+c = jp_read t
+size = and c 15
+if eq size 0
+if lt c 240
+ret
+end
+k = add k 16
+continue
+end
+k = add k shr c 4
+v = jp_signed size
+if le k 63
+jp_put add q ulong get jp_zigzag k v
+end
+k = add k 1
+end
+end
+
+fn jp_ac_first part_no ulong q ulong to void
+if gt get jp_head 7 0
+put jp_head 7 sub get jp_head 7 1
+ret
+end
+t = add 4 get jp_table add mul part_no 2 1
+k = get jp_scan 0
+last = get jp_scan 1
+while le k last bound 64
+c = jp_read t
+size = and c 15
+run = shr c 4
+if eq size 0
+if lt run 15
+put jp_head 7 add sub shl ulong 1 run 1 jp_bits run
+ret
+end
+k = add k 16
+continue
+end
+k = add k run
+v = jp_signed size
+if le k last
+jp_put add q ulong get jp_zigzag k mul v shl long 1 get jp_scan 3
+end
+k = add k 1
+end
+end
+
+fn jp_refine i ulong to void
+note One more bit for a coefficient that is not zero.
+if eq jp_bits 1 0
+ret
+end
+v = long get jp_coef i
+step = shl long 1 get jp_scan 3
+if lt v 0
+if eq rem div neg v step 2 0
+jp_put i sub v step
+end
+else
+if eq rem div v step 2 0
+jp_put i add v step
+end
+end
+end
+
+fn jp_ac_more part_no ulong q ulong to void
+t = add 4 get jp_table add mul part_no 2 1
+k = get jp_scan 0
+last = get jp_scan 1
+if eq get jp_head 7 0
+while le k last bound 64
+c = jp_read t
+run = shr c 4
+v = long 0
+if eq and c 15 0
+if lt run 15
+put jp_head 7 add shl ulong 1 run jp_bits run
+break
+end
+else
+v = shl long 1 get jp_scan 3
+if eq jp_bits 1 0
+v = neg v
+end
+end
+while le k last bound 64
+i = add q ulong get jp_zigzag k
+k = add k 1
+if ne get jp_coef i 0
+jp_refine i
+continue
+end
+if eq run 0
+jp_put i v
+break
+end
+run = sub run 1
+end
+end
+end
+if gt get jp_head 7 0
+while le k last bound 64
+i = add q ulong get jp_zigzag k
+if ne get jp_coef i 0
+jp_refine i
+end
+k = add k 1
+end
+put jp_head 7 sub get jp_head 7 1
+end
+end
+
+fn jp_restart to void
+note After every so many blocks the data starts afresh behind a marker.
+put jp_bit 0 0
+put jp_bit 1 0
+p = get jp_bit 2
+if lt add p 1 get jp_bit 3
+c = get model_bytes add p 1
+if and eq get model_bytes p 255 and ge c 208 le c 215
+put jp_bit 2 add p 2
+end
+end
+put jp_head 7 0
+for i ulong 3
+put jp_last i 0
+end
+end
+
+fn jp_unit u ulong single ulong to void
+note Unit u of a scan: one block of a single colour, or all the blocks of a group.
+if ne single 3
+b = mul single 10
+across = get jp_part add b 6
+row = div u across
+jp_block single add get jp_part add b 8 mul 64 add mul row get jp_part add b 4 rem u across
+ret
+end
+across = div add get jp_head 0 sub mul 8 get jp_head 3 1 mul 8 get jp_head 3
+for i ulong get jp_head 2 bound 3
+b = mul i 10
+for y ulong get jp_part add b 2 bound 4
+row = add mul div u across get jp_part add b 2 y
+for x ulong get jp_part add b 1 bound 4
+column = add mul rem u across get jp_part add b 1 x
+jp_block i add get jp_part add b 8 mul 64 add mul row get jp_part add b 4 column
+end
+end
+end
+end
+
+fn jp_units single ulong to ulong
+if ne single 3
+b = mul single 10
+ret mul get jp_part add b 6 get jp_part add b 7
+end
+b = mul 8 get jp_head 3
+d = mul 8 get jp_head 4
+ret mul div add get jp_head 0 sub b 1 b div add get jp_head 1 sub d 1 d
+end
+
+fn jp_scan_start from ulong stop ulong to ulong
+note Read a scan header. The colour it is about, 3 for all of them, or 9 when it does not fit.
+if or eq get jp_head 2 0 lt sub stop from 6
+ret 9
+end
+n = ulong get model_bytes from
+if or ne sub stop from add 4 mul n 2 not or eq n 1 eq n get jp_head 2
+ret 9
+end
+who = ulong 3
+for i ulong n bound 3
+p = add add from 1 mul i 2
+found = false
+for j ulong get jp_head 2 bound 3
+if eq get jp_part mul j 10 ulong get model_bytes p
+found = true
+c = ulong get model_bytes add p 1
+if or gt shr c 4 3 gt and c 15 3
+ret 9
+end
+put jp_table mul j 2 shr c 4
+put jp_table add mul j 2 1 and c 15
+if eq n 1
+who = j
+end
+break
+end
+end
+if not found
+ret 9
+end
+end
+p = add add from 1 mul n 2
+put jp_scan 0 ulong get model_bytes p
+put jp_scan 1 ulong get model_bytes add p 1
+c = ulong get model_bytes add p 2
+put jp_scan 2 shr c 4
+put jp_scan 3 and c 15
+if eq get jp_head 5 0
+put jp_scan 0 0
+put jp_scan 1 63
+put jp_scan 2 0
+put jp_scan 3 0
+end
+if or or gt get jp_scan 1 63 gt get jp_scan 0 get jp_scan 1 or gt get jp_scan 3 13 and gt get jp_scan 0 0 eq who 3
+if ne get jp_head 2 1
+ret 9
+end
+end
+if or gt get jp_scan 1 63 gt get jp_scan 3 13
+ret 9
+end
+if and eq get jp_head 2 1 eq who 3
+who = 0
+end
+ret who
+end
+
+fn jp_run single ulong p ulong stop ulong to ulong
+note Decode one scan from p and give the place where its data ends.
+put jp_bit 2 p
+put jp_bit 3 stop
+put jp_bit 4 0
+jp_restart
+for u ulong jp_units single bound 4294967296
+if and ne get jp_head 6 0 and gt u 0 eq rem u fmax_one get jp_head 6 0
+jp_restart
+end
+jp_unit u single
+if gt get jp_bit 4 64
+if eq get jp_head 6 0
+break
+end
+put jp_bit 4 0
+end
+end
+ret get jp_bit 2
+end
+
+fn fmax_one n ulong to ulong
+if eq n 0
+ret 1
+end
+ret n
+end
+
+fn jp_wave_row from ulong step ulong to void
+note One of the two passes of the cosine transform, eight numbers a step apart.
+v = new f64 8 0.0f64
+for x ulong 8
+s = 0.0f64
+for u ulong 8
+s = fma get jp_box add from mul u step get jp_wave add mul u 8 x s
+end
+put v x s
+end
+for x ulong 8
+put jp_box add from mul x step get v x
+end
+end
+
+fn jp_samples i ulong to void
+note Turn the coefficients of one colour into its samples.
+b = mul i 10
+across = get jp_part add b 4
+down = get jp_part add b 5
+place = take_bytes mul 64 mul across down
+put jp_part add b 9 place
+scale = mul 64 get jp_part add b 3
+for u ulong mul across down bound 4294967296
+q = add get jp_part add b 8 mul u 64
+flat = true
+for k ulong 64
+z = ulong get jp_zigzag k
+v = get jp_coef add q z
+if and gt k 0 ne v 0
+flat = false
+end
+put jp_box z mul f64 v f64 get jp_scale add scale k
+end
+if flat
+for k ulong 64
+put jp_box k mul 0.125f64 get jp_box 0
+end
+else
+for k ulong 8
+jp_wave_row mul k 8 1
+end
+for k ulong 8
+jp_wave_row k 8
+end
+end
+first_place = add place add mul mul 64 across div u across mul 8 rem u across
+for k ulong 64
+put model_bytes add first_place add mul mul 8 across div k 8 rem k 8 uchar fclamp add 128.5f64 get jp_box k 0.0f64 255.0f64
+end
+end
+end
+
+fn jp_sample i ulong x ulong y ulong to f64
+b = mul i 10
+sx = div mul x get jp_part add b 1 get jp_head 3
+sy = div mul y get jp_part add b 2 get jp_head 4
+ret f64 get model_bytes add get jp_part add b 9 add mul mul 8 get jp_part add b 4 sy sx
+end
+
+fn jp_colors to void
+w = get jp_head 0
+h = get jp_head 1
+q = take_bytes mul mul w h 4
+put shown 0 q
+put shown 1 w
+put shown 2 h
+for y ulong h bound 65536
+for x ulong w bound 65536
+a = jp_sample 0 x y
+b = a
+c = a
+if eq get jp_head 2 3
+b = jp_sample 1 x y
+c = jp_sample 2 x y
+if ne get jp_head 8 1
+cb = sub b 128.0f64
+cr = sub c 128.0f64
+c = fma 1.772f64 cb a
+b = sub fma -0.344136f64 cb a mul 0.714136f64 cr
+a = fma 1.402f64 cr a
+end
+end
+put model_bytes q uchar fclamp add a 0.5f64 0.0f64 255.0f64
+put model_bytes add q 1 uchar fclamp add b 0.5f64 0.0f64 255.0f64
+put model_bytes add q 2 uchar fclamp add c 0.5f64 0.0f64 255.0f64
+put model_bytes add q 3 255
+q = add q 4
+end
+end
+end
+
+fn open_jpeg from ulong n ulong to bool
+jp_start
+last = add from n
+p = add from 2
+scans = ulong 0
+while lt add p 3 last bound 4294967296
+if ne get model_bytes p 255
+p = add p 1
+continue
+end
+m = get model_bytes add p 1
+if or or eq m 0 eq m 255 or eq m 1 and ge m 208 le m 216
+p = add p 1
+continue
+end
+if eq m 217
+break
+end
+stop = add add p 2 jp_two add p 2
+body = add p 4
+if or gt stop last lt stop body
+break
+end
+good = true
+if eq m 196
+good = jp_tables body stop
+end
+if eq m 219
+good = jp_scales body stop
+end
+if and eq m 221 ge sub stop body 2
+put jp_head 6 jp_two body
+end
+if and eq m 238 ge sub stop body 12
+if eq be32 body 1097097570
+put jp_head 8 add 1 ulong get model_bytes add body 11
+end
+end
+if or eq m 192 or eq m 193 eq m 194
+if eq m 194
+put jp_head 5 1
+end
+good = jp_frame body stop n
+end
+if or eq m 195 and ge m 197 and le m 207 and ne m 200 ne m 204
+good = false
+end
+if not good
+ret false
+end
+p = stop
+if eq m 218
+who = jp_scan_start body stop
+if eq who 9
+ret false
+end
+p = jp_run who stop last
+scans = add scans 1
+note Many scans over the same large picture are a way to waste an hour.
+if gt get jp_head 10 mul 200 get jp_head 9
+break
+end
+end
+end
+if or eq scans 0 eq get jp_head 2 0
+ret false
+end
+for i ulong get jp_head 2 bound 3
+if eq get jp_scale_ready get jp_part add mul i 10 3 0
+ret false
+end
+jp_samples i
+end
+jp_colors
+ret true
+end

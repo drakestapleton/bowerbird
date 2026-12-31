@@ -53,7 +53,7 @@ studio_units() {
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
-    "$DIR/src/studio_topology.om" "$DIR/src/studio_branches.om"
+    "$DIR/src/studio_topology.om" "$DIR/src/studio_branches.om" "$DIR/src/studio_look.om"
 }
 
 # The shared renderer: no window, so it also builds on Linux.

@@ -1,0 +1,246 @@
+om2
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Open a glTF 2.0 model (.glb or .gltf) as a new Bowerbird project, and save a project as a .glb, with no window.
+note model open MODEL NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]
+note model export PROJECT.omscene NEW.glb
+note The reading happens in this program of its own. A damaged file can stop it, but not the window, and nothing is written before the end.
+global new_path uchar 4096
+global new_size ulong 1
+global option uchar 1024
+global glb_bytes uchar *
+text model_usage "bowerbird open MODEL.glb|MODEL.gltf NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]\nbowerbird export PROJECT.omscene NEW.glb\n"
+text do_open "open"
+text do_export "export"
+text end_project ".omscene"
+text end_glb ".glb"
+text w_project_name "bowerbird: name the new project with .omscene at the end.\n"
+text w_glb_name "bowerbird: name the new model with .glb at the end.\n"
+text w_there "bowerbird: that file is already there, or its folder is missing. Choose a new name.\n"
+text w_missing "bowerbird: could not read that file.\n"
+text w_not_project "bowerbird: could not open that project.\n"
+text w_disk "bowerbird: could not write the new file. Is the disk full?\n"
+text w_kept "it has something a Bowerbird project cannot hold"
+text o_size "size="
+text o_animation "animation="
+text o_start "start="
+text o_detail "detail="
+
+fn arg_is idx ulong s view uchar * to bool
+r = argread idx option 0 len option
+if ne r long len s
+ret false
+end
+for k ulong len s
+if ne get option k get s k
+ret false
+end
+end
+ret true
+end
+
+fn new_name idx ulong s view uchar * to bool
+note The name of the file to make, with the right ending.
+r = argread idx new_path 0 4096
+if le r long len s
+ret false
+end
+n = ulong r
+for k ulong len s
+if ne get new_path add sub n len s k get s k
+ret false
+end
+end
+put new_size 0 n
+ret true
+end
+
+fn model_name idx ulong to bool
+note The file to read, and how long the name of its folder is.
+r = argread idx path_buf 0 4096
+if le r 0
+ret false
+end
+n = ulong r
+put path_size 0 n
+put path_size 1 0
+for k ulong n bound 4096
+if eq get path_buf k 47
+put path_size 1 add k 1
+end
+end
+ret true
+end
+
+fn free_name to bool
+note Refuse early, before any work, when the new file cannot be made.
+fd = int fopen new_path 0 get new_size 0 193 420
+if lt fd 0
+ret false
+end
+z = fclose fd
+z = unlink new_path 0 get new_size 0
+ret true
+end
+
+fn begins n ulong s view uchar * to bool
+if le n len s
+ret false
+end
+for k ulong len s
+if ne get option k get s k
+ret false
+end
+end
+ret true
+end
+
+fn option_number from ulong n ulong to f64
+note Digits with at most one point, or -1.
+v = 0.0f64
+unit = 0.0f64
+any = false
+for k ulong sub n from bound 1024
+c = get option add from k
+if eq c 46
+if ne unit 0.0f64
+ret -1.0f64
+end
+unit = 1.0f64
+continue
+end
+if or lt c 48 gt c 57
+ret -1.0f64
+end
+any = true
+v = fma v 10.0f64 f64 sub c 48
+unit = mul unit 10.0f64
+end
+if or not any gt v 1.0e12f64
+ret -1.0f64
+end
+if gt unit 1.0f64
+v = div v unit
+end
+ret v
+end
+
+fn read_option idx ulong to bool
+r = argread idx option 0 len option
+if le r 0
+ret false
+end
+n = ulong r
+if begins n o_size
+v = option_number len o_size n
+put asked 0 v
+ret and ge v 0.01f64 le v 1000.0f64
+end
+if begins n o_start
+v2 = option_number len o_start n
+put asked 1 v2
+ret ge v2 0.0f64
+end
+if begins n o_detail
+v3 = option_number len o_detail n
+if or lt v3 0.0f64 gt v3 10000000.0f64
+ret false
+end
+put raw_end 4 ulong v3
+ret true
+end
+if begins n o_animation
+m = sub n len o_animation
+if gt m len chosen_name
+ret false
+end
+for k ulong m bound 512
+put chosen_name k get option add len o_animation k
+end
+put chosen_size 0 m
+ret true
+end
+ret false
+end
+
+fn save_bytes n ulong project bool to int
+note Never over another file. What could not be finished is removed.
+fd = int fopen new_path 0 get new_size 0 193 420
+if lt fd 0
+tell w_there
+ret 3
+end
+p = ulong 0
+good = true
+while lt p n bound 17179869184
+r = long 0
+if project
+r = write fd project_bytes p sub n p
+else
+r = write fd glb_bytes p sub n p
+end
+if le r 0
+good = false
+break
+end
+p = add p ulong r
+end
+z = fclose fd
+if or not good ne z 0
+z = unlink new_path 0 get new_size 0
+tell w_disk
+ret 70
+end
+ret 0
+end
+
+fn run_open to int
+if or not model_name 2 lt argcnt 4
+tell model_usage
+ret 2
+end
+if not new_name 3 end_project
+tell w_project_name
+ret 2
+end
+put asked 1 -1.0f64
+put raw_end 4 40000
+for k ulong sub ulong argcnt 4 bound 64
+if not read_option add k 4
+tell model_usage
+ret 2
+end
+end
+fd = int fopen path_buf 0 get path_size 0 0 0
+if lt fd 0
+tell w_missing
+ret 54
+end
+z = fclose fd
+if not free_name
+tell w_there
+ret 3
+end
+open_model
+n = pack_scene
+if eq n 0
+no_memory
+end
+note The new project has to open again. Then nothing that this program made can surprise the window.
+if eq read_scene n 0 0
+spoiled w_kept
+end
+code = save_bytes n true
+if eq code 0
+report_model
+end
+ret code
+end
+
+fn main to int
+if and ge argcnt 4 arg_is 1 do_open
+ret run_open
+end
+tell model_usage
+ret 2
+end

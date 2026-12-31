@@ -1,0 +1,1031 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Meshes: every primitive in use becomes one piece, with its triangles listed one by one.
+note Sixteen words for each piece: 0 first point, 1 points, 2 first triangle, 3 triangles, 4 material, 5 has normals, 6 coloured,
+note 7 joints for each point, 8 first of those, 9 shapes, 10 first of those, 11 points divided for a picture, 12 mesh.
+global gl_piece ulong *
+global piece_count ulong 1
+note First piece + 1 and how many, for each mesh.
+global mesh_piece ulong *
+global raw_point f64 *
+global raw_normal f64 *
+global raw_color f64 *
+global raw_glow f64 *
+global raw_uv f64 *
+global raw_joint uint *
+global raw_weight f64 *
+global raw_shape f64 *
+global raw_tri uint *
+note Ends of the pools: 0 points, 1 triangles, 2 joints, 3 shapes. 4 the triangles that dividing for pictures may use.
+global raw_end ulong 5
+global weld_table ulong *
+global weld_new ulong *
+global foot f64 *
+text k_primitives "primitives"
+text k_attributes "attributes"
+text k_mode "mode"
+text k_material "material"
+text k_targets "targets"
+text a_position "POSITION"
+text a_normal "NORMAL"
+text a_color "COLOR_0"
+text w_counts "the parts of a mesh do not have the same number of points"
+text w_corner "a triangle uses a point that is not there"
+text w_indices "the list of a mesh's corners has the wrong type"
+global attribute_name uchar 16
+
+fn piece_get p ulong k ulong to ulong
+ret get gl_piece add mul p 16 k
+end
+
+fn piece_put p ulong k ulong v ulong to void
+put gl_piece add mul p 16 k v
+end
+
+fn need_points n ulong to void
+if le mul n 4 len raw_color
+ret
+end
+cap = room div len raw_color 4 n
+a = enlarge raw_point mul cap 3
+b = enlarge raw_normal mul cap 3
+c = enlarge raw_color mul cap 4
+d = enlarge raw_glow mul cap 3
+e = enlarge raw_uv mul cap 4
+if ne or or a b or c or d e 0
+no_memory
+end
+end
+
+fn need_tris n ulong to void
+if gt mul n 3 len raw_tri
+r = enlarge raw_tri room len raw_tri mul n 3
+if ne r 0
+no_memory
+end
+end
+end
+
+fn need_joints n ulong to void
+if gt n len raw_joint
+cap = room len raw_joint n
+a = enlarge raw_joint cap
+b = enlarge raw_weight cap
+if ne or a b 0
+no_memory
+end
+end
+end
+
+fn need_shapes n ulong to void
+if gt n len raw_shape
+r = enlarge raw_shape room len raw_shape n
+if ne r 0
+no_memory
+end
+end
+end
+
+fn same_count idx ulong n ulong want ulong to ulong
+note The numbers of an accessor that must have n elements.
+a = accessor idx want
+if ne accessor_count idx n
+spoiled w_counts
+end
+ret a
+end
+
+fn numbered s view uchar * n ulong to ulong
+note The name of attribute n of a kind, like TEXCOORD_1, in attribute_name.
+for k ulong len s
+put attribute_name k get s k
+end
+size = len s
+if ge n 100
+put attribute_name size uchar add 48 div n 100
+size = add size 1
+end
+if ge n 10
+put attribute_name size uchar add 48 rem div n 10 10
+size = add size 1
+end
+put attribute_name size uchar add 48 rem n 10
+ret add size 1
+end
+
+fn find_numbered t ulong s view uchar * n ulong to ulong
+size = numbered s n
+u = add t 1
+while lt u j_get t 3 bound 17179869184
+from = j_get u 1
+if eq sub j_get u 2 from size
+same = true
+for k ulong size bound 16
+if ne get model_bytes add from k get attribute_name k
+same = false
+end
+end
+if same
+idx = j_whole add u 1 4294967295
+if ge idx get table_count T_ACCESSOR
+spoiled w_index
+end
+ret idx
+end
+end
+u = j_get add u 1 3
+end
+ret NONE
+end
+text a_uv "TEXCOORD_"
+text a_joints "JOINTS_"
+text a_weights "WEIGHTS_"
+
+fn read_uv t ulong p ulong which ulong to void
+note Coordinates for the base picture (which 0) or the picture of the light (2), moved as the material says.
+m = piece_get p 4
+q = add mul m 12 mul which 4
+if eq get look_picture q 0
+ret
+end
+first = piece_get p 0
+n = piece_get p 1
+idx = find_numbered t a_uv get look_picture add q 1
+if eq idx NONE
+ret
+end
+a = same_count idx n 2
+b = add mul m 32 add 14 mul which 3
+for j ulong n bound 4294967296
+u = get accessor_pool add a mul j 2
+v = get accessor_pool add add a mul j 2 1
+c = add mul add first j 4 which
+put raw_uv c fma u get look b fma v get look add b 1 get look add b 2
+put raw_uv add c 1 fma u get look add b 3 fma v get look add b 4 get look add b 5
+end
+end
+
+fn read_joints t ulong p ulong to void
+sets = ulong 0
+while lt sets 64 bound 64
+if or eq find_numbered t a_joints sets NONE eq find_numbered t a_weights sets NONE
+break
+end
+sets = add sets 1
+end
+if eq sets 0
+ret
+end
+n = piece_get p 1
+wide = mul sets 4
+start = get raw_end 2
+need_joints add start mul n wide
+put raw_end 2 add start mul n wide
+piece_put p 7 wide
+piece_put p 8 start
+for s ulong sets bound 64
+a = same_count find_numbered t a_joints s n 4
+b = same_count find_numbered t a_weights s n 4
+for j ulong mul n 4 bound 17179869184
+q = add start add mul div j 4 wide add mul s 4 rem j 4
+put raw_joint q uint fclamp get accessor_pool add a j 0.0f64 4294967295.0f64
+put raw_weight q fmax 0.0f64 get accessor_pool add b j
+end
+end
+end
+
+fn read_shapes_of t ulong p ulong to void
+note Morph Targets: how far each point moves. The turning of normals is worked out again from the triangles.
+u = j_member t k_targets J_ARRAY
+if eq u NONE
+ret
+end
+n = piece_get p 1
+count = j_get u 4
+start = get raw_end 3
+need_shapes add start mul mul count n 3
+put raw_end 3 add start mul mul count n 3
+piece_put p 9 count
+piece_put p 10 start
+t2 = add u 1
+for s ulong count bound 4294967296
+q = add start mul mul s n 3
+idx = index_or t2 a_position T_ACCESSOR
+if eq idx NONE
+for j ulong mul n 3 bound 12884901888
+put raw_shape add q j 0.0f64
+end
+else
+a = same_count idx n 3
+for j ulong mul n 3 bound 12884901888
+put raw_shape add q j get accessor_pool add a j
+end
+end
+t2 = j_get t2 3
+end
+end
+
+fn corner a ulong count ulong i ulong most ulong to uint
+note Corner i of the list, or i itself when there is no list.
+if eq a NONE
+ret uint i
+end
+v = ulong get accessor_pool add a i
+if ge v most
+spoiled w_corner
+end
+ret uint v
+end
+
+fn read_corners t ulong p ulong mode ulong to void
+most = piece_get p 1
+idx = index_or t k_indices T_ACCESSOR
+a = NONE
+count = most
+if ne idx NONE
+sort = whole_or table_entry T_ACCESSOR idx k_component 5126 0
+if or eq sort 5126 or eq sort 5120 eq sort 5122
+spoiled w_indices
+end
+if ne j_find table_entry T_ACCESSOR idx k_normalized NONE
+if eq j_get j_find table_entry T_ACCESSOR idx k_normalized 0 J_TRUE
+spoiled w_indices
+end
+end
+a = accessor idx 1
+count = accessor_count idx
+end
+n = div count 3
+if gt mode 4
+n = 0
+if ge count 3
+n = sub count 2
+end
+end
+start = get raw_end 1
+need_tris add start n
+q = mul start 3
+for i ulong n bound 4294967296
+x = mul i 3
+y = add x 1
+z = add x 2
+if eq mode 5
+x = i
+y = add i add 1 rem i 2
+z = add i sub 2 rem i 2
+end
+if eq mode 6
+x = add i 1
+y = add i 2
+z = 0
+end
+u = corner a count x most
+v = corner a count y most
+w = corner a count z most
+if and gt mode 4 or eq u v or eq v w eq u w
+note Strips use empty triangles to jump from one place to another.
+continue
+end
+put raw_tri q u
+put raw_tri add q 1 v
+put raw_tri add q 2 w
+q = add q 3
+end
+piece_put p 2 start
+piece_put p 3 sub div q 3 start
+put raw_end 1 div q 3
+end
+
+fn read_points t ulong p ulong idx ulong to void
+a = accessor idx 3
+n = accessor_count idx
+first = get raw_end 0
+need_points add first n
+put raw_end 0 add first n
+piece_put p 0 first
+piece_put p 1 n
+for j ulong mul n 3 bound 12884901888
+put raw_point add mul first 3 j get accessor_pool add a j
+put raw_normal add mul first 3 j 0.0f64
+put raw_glow add mul first 3 j 0.0f64
+end
+for j ulong mul n 4 bound 17179869184
+put raw_color add mul first 4 j 1.0f64
+put raw_uv add mul first 4 j 0.0f64
+end
+idx2 = index_or t a_normal T_ACCESSOR
+if ne idx2 NONE
+b = same_count idx2 n 3
+for j ulong mul n 3 bound 12884901888
+put raw_normal add mul first 3 j get accessor_pool add b j
+end
+piece_put p 5 1
+end
+idx3 = index_or t a_color T_ACCESSOR
+if ne idx3 NONE
+wide = get accessor_facts add mul idx3 3 2
+c = same_count idx3 n 0
+wide = get accessor_facts add mul idx3 3 2
+if or lt wide 3 gt wide 4
+spoiled w_type
+end
+for j ulong mul n wide bound 17179869184
+put raw_color add mul 4 add first div j wide rem j wide unit_clamp get accessor_pool add c j
+end
+piece_put p 6 1
+end
+end
+
+fn read_primitive t ulong mesh ulong to void
+mode = whole_or t k_mode 6 4
+u = j_member t k_attributes J_OBJECT
+if eq u NONE
+spoiled w_member
+end
+if lt mode 4
+put remarks R_POINTS 1
+ret
+end
+idx = index_or u a_position T_ACCESSOR
+if eq idx NONE
+ret
+end
+p = get piece_count 0
+if gt mul add p 1 16 len gl_piece
+r = enlarge gl_piece room len gl_piece mul add p 1 16
+if ne r 0
+no_memory
+end
+end
+for k ulong 16
+piece_put p k 0
+end
+m = index_or t k_material T_MATERIAL
+if eq m NONE
+m = get table_count T_MATERIAL
+end
+piece_put p 4 m
+piece_put p 12 mesh
+read_points u p idx
+read_corners t p mode
+if eq piece_get p 3 0
+ret
+end
+read_uv u p 0
+read_uv u p 2
+read_joints u p
+read_shapes_of t p
+put piece_count 0 add p 1
+end
+
+fn read_mesh mesh ulong to void
+if ne get mesh_piece mul mesh 2 0
+ret
+end
+first = get piece_count 0
+u = j_member table_entry T_MESH mesh k_primitives J_ARRAY
+if eq u NONE
+spoiled w_member
+end
+t = add u 1
+for k ulong j_get u 4 bound 4294967296
+read_primitive t mesh
+t = j_get t 3
+end
+put mesh_piece mul mesh 2 add first 1
+put mesh_piece add mul mesh 2 1 sub get piece_count 0 first
+end
+
+note ---- colours from pictures ----
+fn texels_each p ulong which ulong to f64
+note How many pixels of the picture one triangle of the piece covers, on average.
+first = piece_get p 0
+sum = 0.0f64
+for i ulong piece_get p 3 bound 4294967296
+q = mul add piece_get p 2 i 3
+a = add mul add first ulong get raw_tri q 4 which
+b = add mul add first ulong get raw_tri add q 1 4 which
+c = add mul add first ulong get raw_tri add q 2 4 which
+ux = sub get raw_uv b get raw_uv a
+uy = sub get raw_uv add b 1 get raw_uv add a 1
+vx = sub get raw_uv c get raw_uv a
+vy = sub get raw_uv add c 1 get raw_uv add a 1
+sum = add sum fabs sub mul ux vy mul uy vx
+end
+ret div mul mul sum 0.5f64 mul f64 get shown 1 f64 get shown 2 f64 piece_get p 3
+end
+
+fn mix_three pool_kind ulong wide ulong dst ulong abc ulong first ulong wb f64 wc f64 to void
+note One point between the corners of triangle abc, for one kind of number.
+wa = sub 1.0f64 add wb wc
+a = mul add first ulong get raw_tri abc wide
+b = mul add first ulong get raw_tri add abc 1 wide
+c = mul add first ulong get raw_tri add abc 2 wide
+for k ulong wide bound 4
+put_kind pool_kind add mul dst wide k fma wa get_kind pool_kind add a k fma wb get_kind pool_kind add b k mul wc get_kind pool_kind add c k
+end
+end
+
+fn get_kind which ulong i ulong to f64
+if eq which 0
+ret get raw_point i
+end
+if eq which 1
+ret get raw_normal i
+end
+if eq which 2
+ret get raw_glow i
+end
+if eq which 3
+ret get raw_color i
+end
+if eq which 4
+ret get raw_uv i
+end
+ret get raw_shape i
+end
+
+fn put_kind which ulong i ulong v f64 to void
+if eq which 0
+put raw_point i v
+ret
+end
+if eq which 1
+put raw_normal i v
+ret
+end
+if eq which 2
+put raw_glow i v
+ret
+end
+if eq which 3
+put raw_color i v
+ret
+end
+if eq which 4
+put raw_uv i v
+ret
+end
+put raw_shape i v
+end
+
+fn divide_piece p ulong n ulong to void
+note Cut every triangle into n times n smaller ones of the same shape, so that corners are close enough to carry the picture.
+tris = piece_get p 3
+each = div mul add n 1 add n 2 2
+first = get raw_end 0
+start = get raw_end 1
+need_points add first mul tris each
+need_tris add start mul tris mul n n
+put raw_end 0 add first mul tris each
+put raw_end 1 add start mul tris mul n n
+wide = piece_get p 7
+joints_at = get raw_end 2
+if gt wide 0
+need_joints add joints_at mul mul tris each mul wide 3
+put raw_end 2 add joints_at mul mul tris each mul wide 3
+end
+shapes = piece_get p 9
+base = get raw_end 3
+if gt shapes 0
+need_shapes add base mul mul shapes mul tris each 3
+put raw_end 3 add base mul mul shapes mul tris each 3
+end
+for i ulong tris bound 4294967296
+abc = mul add piece_get p 2 i 3
+dst = add first mul i each
+for row ulong add n 1 bound 129
+for step ulong sub add n 1 row bound 129
+divide_point p abc dst div f64 step f64 n div f64 row f64 n
+if gt shapes 0
+divide_shapes p abc base sub dst first mul tris each div f64 step f64 n div f64 row f64 n
+end
+if gt wide 0
+divide_joints p abc add joints_at mul sub dst first mul wide 3 div f64 step f64 n div f64 row f64 n
+end
+dst = add dst 1
+end
+end
+divide_corners mul 3 add start mul i mul n n mul i each n
+end
+piece_put p 0 first
+piece_put p 1 mul tris each
+piece_put p 2 start
+piece_put p 3 mul tris mul n n
+piece_put p 10 base
+piece_put p 7 mul wide 3
+piece_put p 8 joints_at
+piece_put p 11 1
+end
+
+fn divide_point p ulong abc ulong dst ulong wb f64 wc f64 to void
+old = piece_get p 0
+mix_three 0 3 dst abc old wb wc
+mix_three 1 3 dst abc old wb wc
+mix_three 2 3 dst abc old wb wc
+mix_three 3 4 dst abc old wb wc
+mix_three 4 4 dst abc old wb wc
+end
+
+fn divide_shapes p ulong abc ulong base ulong dst ulong points ulong wb f64 wc f64 to void
+wa = sub 1.0f64 add wb wc
+n = piece_get p 1
+for s ulong piece_get p 9 bound 4294967296
+from = add piece_get p 10 mul mul s n 3
+to_place = add base mul add mul s points dst 3
+for k ulong 3
+v = mul wa get raw_shape add from add mul ulong get raw_tri abc 3 k
+v = fma wb get raw_shape add from add mul ulong get raw_tri add abc 1 3 k v
+v = fma wc get raw_shape add from add mul ulong get raw_tri add abc 2 3 k v
+put raw_shape add to_place k v
+end
+end
+end
+
+fn divide_joints p ulong abc ulong dst ulong wb f64 wc f64 to void
+note The joints of all three corners, each with its share, equal ones added up and in rising order so that neighbours agree.
+wide = piece_get p 7
+for k ulong mul wide 3 bound 256
+put raw_joint add dst k 0
+put raw_weight add dst k 0.0f64
+end
+used = ulong 0
+for c ulong 3
+share = wb
+if eq c 0
+share = sub 1.0f64 add wb wc
+end
+if eq c 2
+share = wc
+end
+from = add piece_get p 8 mul wide ulong get raw_tri add abc c
+for k ulong wide bound 64
+w = mul share get raw_weight add from k
+if gt w 0.0000001f64
+used = add used insert_joint dst used get raw_joint add from k w
+end
+end
+end
+end
+
+fn insert_joint dst ulong used ulong joint uint w f64 to ulong
+note 1 when it takes a new place, 0 when the joint was there.
+spot = ulong 0
+while lt spot used bound 256
+v = get raw_joint add dst spot
+if eq v joint
+put raw_weight add dst spot add w get raw_weight add dst spot
+ret 0
+end
+if gt v joint
+break
+end
+spot = add spot 1
+end
+for k ulong sub used spot bound 256
+q = add dst sub used k
+put raw_joint q get raw_joint sub q 1
+put raw_weight q get raw_weight sub q 1
+end
+put raw_joint add dst spot joint
+put raw_weight add dst spot w
+ret 1
+end
+
+fn divide_corners from ulong base ulong n ulong to void
+q = from
+a = base
+for row ulong n bound 128
+wide = sub add n 1 row
+for step ulong sub wide 1 bound 128
+put raw_tri q uint add a step
+put raw_tri add q 1 uint add add a step 1
+put raw_tri add q 2 uint add add a step wide
+q = add q 3
+if lt add step 2 wide
+put raw_tri q uint add add a step 1
+put raw_tri add q 1 uint add add add a step wide 1
+put raw_tri add q 2 uint add add a step wide
+q = add q 3
+end
+end
+a = add a wide
+end
+end
+
+fn uv_gap a ulong b ulong to f64
+x = mul f64 get shown 1 sub get raw_uv a get raw_uv b
+y = mul f64 get shown 2 sub get raw_uv add a 1 get raw_uv add b 1
+ret fsqrt fma x x mul y y
+end
+
+fn color_piece p ulong which ulong to void
+note Give each point of the piece the colour of the picture that is open, over half the way to its nearest neighbour.
+first = piece_get p 0
+n = piece_get p 1
+if gt n len foot
+r = enlarge foot room len foot n
+if ne r 0
+no_memory
+end
+end
+for j ulong n bound 4294967296
+put foot j 1000000.0f64
+end
+for i ulong mul piece_get p 3 3 bound 12884901888
+q = add mul piece_get p 2 3 i
+turn = i
+if eq rem i 3 2
+turn = sub i 3
+end
+v = ulong get raw_tri q
+w = ulong get raw_tri add add mul piece_get p 2 3 turn 1
+gap = uv_gap add mul add first v 4 which add mul add first w 4 which
+if gt gap 0.0f64
+put foot v fmin gap get foot v
+put foot w fmin gap get foot w
+end
+end
+q2 = add mul piece_get p 4 12 mul which 4
+put sample_wrap 0 get look_picture add q2 2
+put sample_wrap 1 get look_picture add q2 3
+for j ulong n bound 4294967296
+u = add mul add first j 4 which
+sample_picture get raw_uv u get raw_uv add u 1 get foot j
+if eq which 0
+c = mul add first j 4
+for k ulong 4
+put raw_color add c k mul get raw_color add c k get sample_out k
+end
+else
+c2 = mul add first j 3
+b = add mul piece_get p 4 32 6
+for k ulong 3
+put raw_glow add c2 k mul get look add b k get sample_out k
+end
+end
+end
+if eq which 0
+piece_put p 6 1
+end
+end
+
+fn plain_glow p ulong to void
+note Light without a picture is the same everywhere.
+m = piece_get p 4
+if ne get look_picture add mul m 12 8 0
+ret
+end
+for j ulong mul piece_get p 1 3 bound 12884901888
+put raw_glow add mul piece_get p 0 3 j get look add add mul m 32 6 rem j 3
+end
+end
+
+fn picture_pieces to ulong
+n = ulong 0
+for p ulong get piece_count 0 bound 4294967296
+q = mul piece_get p 4 12
+if and le piece_get p 7 8 or ne get look_picture q 0 ne get look_picture add q 8 0
+n = add n 1
+end
+end
+ret n
+end
+
+fn maybe_divide p ulong which ulong share ulong to void
+if or or gt piece_get p 7 8 ne piece_get p 11 0 eq share 0
+ret
+end
+tris = piece_get p 3
+want = fsqrt div texels_each p which 12.0f64
+n = ulong fclamp want 1.0f64 128.0f64
+while and gt n 1 gt mul tris mul n n share bound 128
+n = sub n 1
+end
+if gt n 1
+divide_piece p n
+end
+end
+
+fn color_pieces to void
+note One picture at a time, for all the pieces that use it. Then its bytes make room for the next.
+for p ulong get piece_count 0 bound 4294967296
+plain_glow p
+end
+many = picture_pieces
+share = ulong 0
+if gt many 0
+share = div get raw_end 4 many
+end
+for image ulong get table_count T_IMAGE bound 4294967296
+use = picture_use image
+if eq use 0
+continue
+end
+keep = get model_size 0
+if not open_picture image
+put remarks R_BAD_PICTURE 1
+drop_picture image
+put model_size 0 keep
+continue
+end
+if ne and use 5 0
+put remarks R_PICTURES 1
+build_mips false
+for p ulong get piece_count 0 bound 4294967296
+q = mul piece_get p 4 12
+if eq get look_picture q add image 1
+maybe_divide p 0 share
+color_piece p 0
+end
+if eq get look_picture add q 8 add image 1
+maybe_divide p 2 share
+color_piece p 2
+end
+end
+end
+if ne and use 2 0
+build_mips true
+average_shine image
+end
+put model_size 0 keep
+end
+end
+
+fn picture_use image ulong to ulong
+note Bits: 1 base colour, 2 metal and roughness, 4 light. Only materials of pieces in use count.
+use = ulong 0
+for p ulong get piece_count 0 bound 4294967296
+q = mul piece_get p 4 12
+for k ulong 3
+if eq get look_picture add q mul k 4 add image 1
+use = or use shl ulong 1 k
+end
+end
+end
+ret use
+end
+
+fn drop_picture image ulong to void
+for q ulong mul 3 add 1 get table_count T_MATERIAL bound 12884901888
+if eq get look_picture mul q 4 add image 1
+put look_picture mul q 4 0
+end
+end
+for p ulong get piece_count 0 bound 4294967296
+plain_glow p
+end
+end
+
+fn average_shine image ulong to void
+note Roughness is in green and metal in blue. One shine for the whole material.
+rough = texel get mip_top 0 0 0 1 true
+metal = texel get mip_top 0 0 0 2 true
+for m ulong add 1 get table_count T_MATERIAL bound 4294967296
+if eq get look_picture add mul m 12 4 add image 1
+b = mul m 32
+put look add b 4 mul metal get look add b 4
+put look add b 5 mul rough get look add b 5
+end
+end
+end
+
+note ---- fewer points: corners that share place, direction, colour, joints and shapes become one ----
+fn near_enough a f64 b f64 gap f64 to bool
+ret le fabs sub a b gap
+end
+
+fn same_point p ulong a ulong b ulong to bool
+note a and b count from the piece's first point.
+first = piece_get p 0
+x = mul add first a 3
+y = mul add first b 3
+for k ulong 3
+if ne get raw_point add x k get raw_point add y k
+ret false
+end
+if not near_enough get raw_normal add x k get raw_normal add y k 0.0001f64
+ret false
+end
+if not near_enough get raw_glow add x k get raw_glow add y k 0.06f64
+ret false
+end
+end
+x = mul add first a 4
+y = mul add first b 4
+for k ulong 4
+if not near_enough get raw_color add x k get raw_color add y k 0.06f64
+ret false
+end
+end
+wide = piece_get p 7
+x = add piece_get p 8 mul a wide
+y = add piece_get p 8 mul b wide
+for k ulong wide bound 256
+if or ne get raw_joint add x k get raw_joint add y k not near_enough get raw_weight add x k get raw_weight add y k 0.0001f64
+ret false
+end
+end
+n = piece_get p 1
+for s ulong piece_get p 9 bound 4294967296
+q = add piece_get p 10 mul mul s n 3
+for k ulong 3
+if not near_enough get raw_shape add q add mul a 3 k get raw_shape add q add mul b 3 k 0.0000001f64
+ret false
+end
+end
+end
+ret true
+end
+
+fn point_hash p ulong a ulong to ulong
+x = mul add piece_get p 0 a 3
+h = ulong 1469598103934665603
+for k ulong 3
+v = get raw_point add x k
+if eq v 0.0f64
+note Minus zero is zero.
+v = 0.0f64
+end
+h = mul xor h bitcast ulong v 1099511628211
+h = xor h shr h 29
+end
+ret h
+end
+
+fn straighten_normals p ulong to void
+for j ulong piece_get p 1 bound 4294967296
+b = mul add piece_get p 0 j 3
+x = get raw_normal b
+y = get raw_normal add b 1
+z = get raw_normal add b 2
+size = fsqrt fma x x fma y y mul z z
+if and gt size 0.000001f64 le size 1.0e30f64
+put raw_normal b div x size
+put raw_normal add b 1 div y size
+put raw_normal add b 2 div z size
+end
+end
+end
+
+fn move_point p ulong a ulong b ulong to void
+note Point a takes the earlier place b.
+if eq a b
+ret
+end
+first = piece_get p 0
+for k ulong 3
+put raw_point add mul add first b 3 k get raw_point add mul add first a 3 k
+put raw_normal add mul add first b 3 k get raw_normal add mul add first a 3 k
+put raw_glow add mul add first b 3 k get raw_glow add mul add first a 3 k
+end
+for k ulong 4
+put raw_color add mul add first b 4 k get raw_color add mul add first a 4 k
+end
+wide = piece_get p 7
+q = piece_get p 8
+for k ulong wide bound 256
+put raw_joint add q add mul b wide k get raw_joint add q add mul a wide k
+put raw_weight add q add mul b wide k get raw_weight add q add mul a wide k
+end
+end
+
+fn weld_piece p ulong to void
+straighten_normals p
+n = piece_get p 1
+size = ulong 16
+while lt size mul n 2 bound 40
+size = mul size 2
+end
+if gt size len weld_table
+r = enlarge weld_table size
+if ne r 0
+no_memory
+end
+end
+if gt n len weld_new
+r = enlarge weld_new room len weld_new n
+if ne r 0
+no_memory
+end
+end
+for j ulong size bound 17179869184
+put weld_table j 0
+end
+note Pieces often share one long list of points and use a part of it each. What no triangle uses is dropped.
+for j ulong n bound 4294967296
+put weld_new j NONE
+end
+for i ulong mul piece_get p 3 3 bound 12884901888
+put weld_new ulong get raw_tri add mul piece_get p 2 3 i 0
+end
+note Shapes keep their order by point, so they are packed at the end, when every new place is known.
+kept = ulong 0
+for a ulong n bound 4294967296
+if eq get weld_new a NONE
+continue
+end
+h = and point_hash p a sub size 1
+tries = ulong 0
+place = NONE
+while ne get weld_table h 0 bound 17179869184
+b = sub get weld_table h 1
+if same_point p a b
+place = get weld_new b
+break
+end
+h = and add h 1 sub size 1
+tries = add tries 1
+if gt tries 64
+note Very many different points in one place: leave the rest as they are.
+break
+end
+end
+if eq place NONE
+place = kept
+kept = add kept 1
+if eq get weld_table h 0
+put weld_table h add a 1
+end
+end
+put weld_new a place
+end
+weld_pack p n kept
+if lt kept 3
+note A part that has shrunk to a point or a line shows nothing.
+piece_put p 3 0
+end
+end
+
+fn weld_pack p ulong n ulong kept ulong to void
+next = ulong 0
+for a ulong n bound 4294967296
+if eq get weld_new a next
+move_point p a next
+next = add next 1
+end
+end
+for s ulong piece_get p 9 bound 4294967296
+from = add piece_get p 10 mul mul s n 3
+dst = add piece_get p 10 mul mul s kept 3
+next = 0
+for a ulong n bound 4294967296
+if eq get weld_new a next
+for k ulong 3
+put raw_shape add dst add mul next 3 k get raw_shape add from add mul a 3 k
+end
+next = add next 1
+end
+end
+end
+for i ulong mul piece_get p 3 3 bound 12884901888
+q = add mul piece_get p 2 3 i
+put raw_tri q uint get weld_new ulong get raw_tri q
+end
+piece_put p 1 kept
+end
+
+fn clear_corner p ulong q ulong to bool
+note Is this corner cut out, or so clear that nobody sees it?
+b = mul piece_get p 4 32
+a = mul get look add b 3 get raw_color add mul add piece_get p 0 ulong get raw_tri q 4 3
+if eq get look add b 10 1.0f64
+ret lt a get look add b 11
+end
+ret lt a 0.08f64
+end
+
+fn drop_clear p ulong to void
+note Alpha Coverage: parts that are cut out of a leaf or a fence leave the mesh. What is only partly clear is drawn solid.
+b = mul piece_get p 4 32
+if gt get look add b 9 0.0f64
+put remarks R_SEE_THROUGH 1
+end
+if eq get look add b 10 0.0f64
+ret
+end
+if eq get look add b 10 2.0f64
+put remarks R_SEE_THROUGH 1
+end
+start = mul piece_get p 2 3
+dst = start
+for i ulong piece_get p 3 bound 4294967296
+q = add start mul i 3
+if and clear_corner p q and clear_corner p add q 1 clear_corner p add q 2
+continue
+end
+for k ulong 3
+put raw_tri add dst k get raw_tri add q k
+end
+dst = add dst 3
+end
+piece_put p 3 div sub dst start 3
+end
+
+fn finish_pieces to void
+color_pieces
+for p ulong get piece_count 0 bound 4294967296
+drop_clear p
+weld_piece p
+end
+end

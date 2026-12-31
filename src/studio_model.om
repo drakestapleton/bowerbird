@@ -1,0 +1,96 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note File menu: open a glTF model, and save the scene as one. The bowerbird program does both, so a damaged file cannot stop the window.
+text model_open_menu "Open glTF model (.glb, .gltf)..."
+text model_save_menu "Export visible scene as glTF (.glb)..."
+text word_open "open"
+text word_export "export"
+text model_opened "Model opened. Undo restores your previous scene."
+text model_saved "Model saved, with its materials and movement."
+text model_bad "That file is not a glTF model that can be read. Nothing was changed."
+text model_lacks "That model needs something Bowerbird does not have, or it is too large. In a terminal, bowerbird open tells what."
+text model_there "That file is already there. Choose a new name."
+text model_empty "Nothing is visible, so there is no model to save."
+note The project that travels between the window and the program. It is removed when the job ends.
+global model_scene ulong 1
+
+fn keep_scene_name path ulong to void
+if ne path 0
+unused = send0 path retain_obj
+end
+if ne get model_scene 0 0
+unused = send2 send0 cls ns_fm default_fm remove_file get model_scene 0 0
+unused = send0 get model_scene 0 release_obj
+end
+put model_scene 0 path
+end
+
+fn model_action tag ulong to void
+note 340 opens a model, 341 saves one.
+if ne get making MAKE_TASK 0
+create_note make_busy
+ret
+end
+picked = choose_file tag
+if eq picked 0
+create_note file_cancel
+ret
+end
+scene = film_name make_scene end_scene
+if eq tag 340
+keep_scene_name scene
+begin_film 7 send1 send1 first_word word_open array_more picked array_more scene scene
+ret
+end
+if eq save_scene scene 0
+create_note file_error
+ret
+end
+keep_scene_name scene
+begin_film 8 send1 send1 first_word word_export array_more scene array_more picked picked
+end
+
+fn model_done kind_now ulong to void
+if eq kind_now 8
+keep_scene_name 0
+create_note model_saved
+ret
+end
+n = load_project get model_scene 0
+ok = restore_project n
+keep_scene_name 0
+if eq ok 0
+create_note model_bad
+ret
+end
+create_note model_opened
+if and eq get photo I_OPEN 0 eq get video V_OPEN 0
+redraw
+update_ui
+end
+end
+
+fn model_failed kind_now ulong code ulong to void
+keep_scene_name 0
+if ne get making MAKE_STOPPED 0
+create_note make_stopped
+ret
+end
+if eq code 55
+create_note model_lacks
+ret
+end
+if eq kind_now 7
+create_note model_bad
+ret
+end
+if eq code 3
+create_note model_there
+ret
+end
+if eq code 2
+create_note model_empty
+ret
+end
+create_note make_failed
+end

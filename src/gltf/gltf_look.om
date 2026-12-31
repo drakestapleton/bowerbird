@@ -1,0 +1,453 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Materials, Texture Data, KHR_texture_transform, KHR_materials_emissive_strength, KHR_materials_transmission, KHR_materials_unlit.
+note Bowerbird colours points, not pictures: a texture becomes the colour of each corner of the mesh, averaged over the surface around it.
+note Thirty-two numbers for each material, and one more for a mesh without any: 0 to 2 base colour, 3 alpha, 4 metal, 5 roughness, 6 to 8 light it
+note gives off, 9 how much light goes through, 10 alpha mode (0 solid, 1 cut out, 2 see-through), 11 cutoff, 12 unlit, 13 has a shine picture,
+note 14 to 19 how the base picture is moved, 20 to 25 the same for the picture of its light.
+global look f64 *
+note Twelve words for each: picture + 1, set of coordinates, wrap across and down; for base colour, metal and roughness, and light.
+global look_picture ulong *
+note What was left out or changed, told at the end. The numbers are those of note_text.
+global remarks uchar 32
+global mip f32 *
+global mip_place ulong 24
+global mip_wide ulong 24
+global mip_high ulong 24
+global mip_top ulong 1
+global linear_of f64 256
+text k_pbr "pbrMetallicRoughness"
+text k_base "baseColorFactor"
+text k_base_tex "baseColorTexture"
+text k_metal "metallicFactor"
+text k_rough "roughnessFactor"
+text k_mr_tex "metallicRoughnessTexture"
+text k_glow "emissiveFactor"
+text k_glow_tex "emissiveTexture"
+text k_strength "emissiveStrength"
+text k_alpha_mode "alphaMode"
+text k_alpha_cut "alphaCutoff"
+text k_index "index"
+text k_coord "texCoord"
+text k_scale "scale"
+text k_rotation "rotation"
+text k_move "offset"
+text k_source "source"
+text k_sampler "sampler"
+text k_wrap_s "wrapS"
+text k_wrap_t "wrapT"
+text k_transmission "transmissionFactor"
+text k_diffuse "diffuseFactor"
+text k_diffuse_tex "diffuseTexture"
+text k_gloss "glossinessFactor"
+text v_mask "MASK"
+text v_blend "BLEND"
+text x_move "KHR_texture_transform"
+text x_strength "KHR_materials_emissive_strength"
+text x_glass "KHR_materials_transmission"
+text x_unlit "KHR_materials_unlit"
+text x_gloss "KHR_materials_pbrSpecularGlossiness"
+const R_PICTURES ulong 0
+const R_BAD_PICTURE ulong 1
+const R_SEE_THROUGH ulong 2
+const R_GLOW ulong 3
+const R_POINTS ulong 4
+const R_LONG ulong 5
+const R_SKEW ulong 6
+const R_BONE_SIZE ulong 7
+const R_OTHER_ANIMATION ulong 8
+const R_CAMERA ulong 9
+const R_LIGHTS ulong 10
+const R_EXTENSION ulong 11
+const R_REPEATED ulong 12
+const R_METAL ulong 13
+const R_SMALL ulong 14
+const R_LIFTED ulong 15
+const R_MIRRORED ulong 16
+const R_WEIGHT ulong 17
+const R_TINY ulong 18
+
+fn extension t ulong s view uchar * to ulong
+u = j_member t k_extensions J_OBJECT
+if eq u NONE
+ret NONE
+end
+ret j_member u s J_OBJECT
+end
+
+fn unit_clamp x f64 to f64
+ret fclamp x 0.0f64 1.0f64
+end
+
+fn set_move b ulong u ulong to void
+note uv' = offset + rotation * scale * uv, from the extension's matrix. Kept as two rows of three.
+sx = 1.0f64
+sy = 1.0f64
+ox = 0.0f64
+oy = 0.0f64
+angle = 0.0f64
+if ne u NONE
+if floats_or u k_scale 2
+sx = get j_list 0
+sy = get j_list 1
+end
+if floats_or u k_move 2
+ox = get j_list 0
+oy = get j_list 1
+end
+angle = float_or u k_rotation 0.0f64
+end
+c = fcos angle
+s = fsin angle
+put look b mul c sx
+put look add b 1 mul s sy
+put look add b 2 ox
+put look add b 3 neg mul s sx
+put look add b 4 mul c sy
+put look add b 5 oy
+end
+
+fn read_picture_use m ulong which ulong t ulong to void
+note t is a textureInfo or NONE. which: 0 base colour, 1 metal and roughness, 2 light.
+q = add mul m 12 mul which 4
+b = add mul m 32 14
+if eq which 2
+b = add b 6
+end
+for k ulong 4
+put look_picture add q k 0
+end
+if ne which 1
+set_move b NONE
+end
+if eq t NONE
+ret
+end
+texture = index_or t k_index T_TEXTURE
+if eq texture NONE
+spoiled w_index
+end
+put look_picture add q 1 whole_or t k_coord 255 0
+u = extension t x_move
+if ne u NONE
+if ne which 1
+set_move b u
+end
+put look_picture add q 1 whole_or u k_coord 255 get look_picture add q 1
+end
+t2 = table_entry T_TEXTURE texture
+image = index_or t2 k_source T_IMAGE
+if eq image NONE
+put remarks R_BAD_PICTURE 1
+ret
+end
+put look_picture q add image 1
+sampler = index_or t2 k_sampler T_SAMPLER
+if ne sampler NONE
+s = table_entry T_SAMPLER sampler
+put look_picture add q 2 whole_or s k_wrap_s 65535 10497
+put look_picture add q 3 whole_or s k_wrap_t 65535 10497
+else
+put look_picture add q 2 10497
+put look_picture add q 3 10497
+end
+end
+
+fn plain_look m ulong to void
+note The default material of the specification.
+b = mul m 32
+for k ulong 32
+put look add b k 0.0f64
+end
+for k ulong 6
+put look add b k 1.0f64
+end
+put look add b 11 0.5f64
+for which ulong 3
+read_picture_use m which NONE
+end
+end
+
+fn load_look m ulong to void
+plain_look m
+t = table_entry T_MATERIAL m
+b = mul m 32
+u = j_member t k_pbr J_OBJECT
+if ne u NONE
+if floats_or u k_base 4
+for k ulong 4
+put look add b k unit_clamp get j_list k
+end
+end
+put look add b 4 unit_clamp float_or u k_metal 1.0f64
+put look add b 5 unit_clamp float_or u k_rough 1.0f64
+read_picture_use m 0 j_member u k_base_tex J_OBJECT
+read_picture_use m 1 j_member u k_mr_tex J_OBJECT
+end
+u = extension t x_gloss
+if ne u NONE
+if floats_or u k_diffuse 4
+for k ulong 4
+put look add b k unit_clamp get j_list k
+end
+end
+put look add b 4 0.0f64
+put look add b 5 sub 1.0f64 unit_clamp float_or u k_gloss 1.0f64
+read_picture_use m 0 j_member u k_diffuse_tex J_OBJECT
+read_picture_use m 1 NONE
+end
+strength = 1.0f64
+u = extension t x_strength
+if ne u NONE
+strength = fclamp float_or u k_strength 1.0f64 0.0f64 1000000.0f64
+end
+if floats_or t k_glow 3
+for k ulong 3
+put look add add b 6 k mul strength fclamp get j_list k 0.0f64 1000000.0f64
+end
+end
+read_picture_use m 2 j_member t k_glow_tex J_OBJECT
+load_look_more t b
+end
+
+fn load_look_more t ulong b ulong to void
+u = extension t x_glass
+if ne u NONE
+put look add b 9 unit_clamp float_or u k_transmission 0.0f64
+end
+u = extension t x_unlit
+if ne u NONE
+put look add b 12 1.0f64
+end
+u = j_member t k_alpha_mode J_STRING
+if ne u NONE
+if j_is u v_mask
+put look add b 10 1.0f64
+end
+if j_is u v_blend
+put look add b 10 2.0f64
+end
+end
+put look add b 11 float_or t k_alpha_cut 0.5f64
+end
+
+fn load_looks to void
+n = get table_count T_MATERIAL
+r = enlarge look mul 32 add n 1
+q = enlarge look_picture mul 12 add n 1
+if ne or r q 0
+no_memory
+end
+for m ulong n bound 4294967296
+load_look m
+end
+plain_look n
+note The colour of a picture is stored so that dark steps are finer. Light adds up in plain numbers.
+for i ulong 256
+c = div f64 i 255.0f64
+v = div c 12.92f64
+if gt c 0.04045f64
+v = power_2_4 div add c 0.055f64 1.055f64
+end
+put linear_of i v
+end
+end
+
+fn power_2_4 x f64 to f64
+note x^2.4 is x^2 times the fifth root of x^2, found by Newton's method.
+y = mul x x
+r = 1.0f64
+for i ulong 60
+p = mul mul r r mul r r
+r = mul 0.2f64 fma 4.0f64 r div y p
+end
+ret mul y r
+end
+
+fn has_glow m ulong to bool
+b = add mul m 32 6
+ret gt add add get look b get look add b 1 get look add b 2 0.0f64
+end
+
+note The shine of a Bowerbird material: 1 is a mirror. The same rule as for .blend files. Clear parts shine like metal, because Bowerbird has no glass.
+fn look_shine m ulong to f64
+b = mul m 32
+if ne get look add b 12 0.0f64
+ret 0.0f64
+end
+bright = fmax get look add b 4 get look add b 9
+ret unit_clamp fma bright 0.65f64 mul sub 1.0f64 get look add b 5 0.35f64
+end
+
+note ---- one picture at a time ----
+fn need_mip n ulong to void
+if gt n len mip
+r = enlarge mip room len mip n
+if ne r 0
+no_memory
+end
+end
+end
+
+fn texel level ulong x ulong y ulong k ulong plain bool to f64
+if eq level 0
+v = get model_bytes add get shown 0 add mul 4 add mul y get shown 1 x k
+if or plain eq k 3
+ret div f64 v 255.0f64
+end
+ret get linear_of ulong v
+end
+ret f64 get mip add get mip_place level add mul 4 add mul y get mip_wide level x k
+end
+
+fn least a ulong b ulong to ulong
+if lt a b
+ret a
+end
+ret b
+end
+
+fn build_mips plain bool to void
+note Each level is half as wide and half as high, down to a single average colour.
+put mip_wide 0 get shown 1
+put mip_high 0 get shown 2
+place = ulong 0
+level = ulong 0
+while or gt get mip_wide level 1 gt get mip_high level 1 bound 20
+w = get mip_wide level
+h = get mip_high level
+a = div add w 1 2
+b = div add h 1 2
+next = add level 1
+put mip_wide next a
+put mip_high next b
+put mip_place next place
+need_mip add place mul mul a b 4
+for y ulong b bound 65536
+for x ulong a bound 65536
+mip_cell level place x y plain
+place = add place 4
+end
+end
+level = next
+end
+put mip_top 0 level
+end
+
+fn mip_cell level ulong place ulong x ulong y ulong plain bool to void
+x0 = mul x 2
+y0 = mul y 2
+x1 = least add x0 1 sub get mip_wide level 1
+y1 = least add y0 1 sub get mip_high level 1
+for k ulong 4
+s = add texel level x0 y0 k plain texel level x1 y0 k plain
+s = add s add texel level x0 y1 k plain texel level x1 y1 k plain
+put mip add place k f32 mul 0.25f64 s
+end
+end
+
+fn floor_f x f64 to f64
+v = f64 long x
+if gt v x
+ret sub v 1.0f64
+end
+ret v
+end
+
+fn wrapped i long n ulong mode ulong to ulong
+note Wrapping: repeat, mirrored repeat, or clamp to edge.
+m = long n
+if eq mode 33071
+if lt i 0
+ret 0
+end
+if ge i m
+ret sub n 1
+end
+ret ulong i
+end
+span = m
+if eq mode 33648
+span = mul m 2
+end
+v = rem i span
+if lt v 0
+v = add v span
+end
+if ge v m
+v = sub sub span 1 v
+end
+ret ulong v
+end
+
+global sample_out f64 4
+global sample_wrap ulong 2
+fn sample_picture u f64 v f64 across f64 to void
+note The colour at u, v averaged over about so many pixels, blended between the four nearest places.
+level = ulong 0
+size = across
+while and gt size 1.5f64 lt level get mip_top 0 bound 24
+size = mul size 0.5f64
+level = add level 1
+end
+w = get mip_wide level
+h = get mip_high level
+x = sub mul fclamp u -100000.0f64 100000.0f64 f64 w 0.5f64
+y = sub mul fclamp v -100000.0f64 100000.0f64 f64 h 0.5f64
+left_x = floor_f x
+left_y = floor_f y
+x0 = wrapped long left_x w get sample_wrap 0
+x1 = wrapped long add left_x 1.0f64 w get sample_wrap 0
+y0 = wrapped long left_y h get sample_wrap 1
+y1 = wrapped long add left_y 1.0f64 h get sample_wrap 1
+sample_mix level sub x left_x sub y left_y or shl x0 32 x1 or shl y0 32 y1
+end
+
+fn sample_mix level ulong across_part f64 down_part f64 xs ulong ys ulong to void
+x0 = shr xs 32
+x1 = and xs 4294967295
+y0 = shr ys 32
+y1 = and ys 4294967295
+for k ulong 4
+a = flerp texel level x0 y0 k false texel level x1 y0 k false across_part
+b = flerp texel level x0 y1 k false texel level x1 y1 k false across_part
+put sample_out k flerp a b down_part
+end
+end
+
+fn open_picture idx ulong to bool
+note Find the bytes of picture idx and unpack them. A picture that cannot be read leaves the plain colour.
+t = table_entry T_IMAGE idx
+from = ulong 0
+n = ulong 0
+seen = index_or t k_view T_VIEW
+if ne seen NONE
+open_view seen
+from = get view_facts 0
+n = get view_facts 1
+else
+u = j_member t k_uri J_STRING
+if eq u NONE
+ret false
+end
+from = get model_size 0
+if is_data u
+n = unpack_data u
+else
+n = read_all near_path u
+if eq n NONE
+ret false
+end
+end
+end
+if lt n 16
+ret false
+end
+if and eq be32 from 2303741511 eq be32 add from 4 218765834
+ret open_png from n
+end
+if and eq get model_bytes from 255 eq get model_bytes add from 1 216
+ret open_jpeg from n
+end
+ret false
+end

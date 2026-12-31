@@ -1,0 +1,267 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Open a glTF model as a new Bowerbird project: what the file must have, the scene around the model, and what is said about it.
+text x_quantized "KHR_mesh_quantization"
+text k_cameras "cameras"
+text our_name "Bowerbird"
+text comma_space ", "
+text said_opened "Opened the model: "
+text said_objects " objects, "
+text said_object " object, "
+text said_triangles " triangles, "
+text said_high " m long at its longest side"
+text said_moves ", "
+text said_seconds " seconds of movement"
+text n_pictures "Its pictures became the colours of its surface, so fine detail is softer than in the original.\n"
+text n_bad_picture "A picture in it could not be read, so that part has a plain colour.\n"
+text n_see_through "Glass and other see-through parts are drawn solid.\n"
+text n_glow "Parts that give off light are drawn bright. They do not light the rest.\n"
+text n_points "Points and lines in it were left out. Bowerbird shows surfaces.\n"
+text n_long "Its movement is longer than the timeline of 4 seconds, so it plays this many times faster: "
+text n_long_end ". Use start=SECONDS to take 4 seconds at normal speed.\n"
+text n_skew "A slanted, moving part keeps its movement but loses the slant.\n"
+text n_bone_size "Some bones change size. Their turns and moves were kept, and the change of size was not.\n"
+text n_other "It has more animations than were played. Choose one with animation=NAME or animation=NUMBER. They are:\n"
+text n_camera "The camera in the file was left out. Bowerbird looks at the whole model.\n"
+text n_extension "These extras were left out: "
+text n_repeated "Its movement is shorter than the timeline and plays more than once.\n"
+text n_small "It is small. Add size=2 to make its longest side 2 metres.\n"
+text n_lifted "Part of it was below the floor, so it was put on top of the floor.\n"
+text n_tiny "Something in it shrinks to nothing. It stays as a very small speck.\n"
+text three_blanks "   "
+text one_line "\n"
+global said uchar 64
+
+fn tell_out s view uchar * to void
+r = write 1 s 0 len s
+end
+
+fn number_out v ulong to void
+n = v
+p = ulong 64
+while true bound 20
+p = sub p 1
+put said p uchar add 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+r = write 1 said p sub 64 p
+end
+
+fn decimal_out x f64 to void
+note Two places, and none when they are zero.
+v = ulong fma x 100.0f64 0.5f64
+number_out div v 100
+c = rem v 100
+if eq c 0
+ret
+end
+put said 0 46
+put said 1 uchar add 48 div c 10
+put said 2 uchar add 48 rem c 10
+n = ulong 3
+if eq rem c 10 0
+n = 2
+end
+r = write 1 said 0 n
+end
+
+fn word_out n ulong to void
+note Control characters in a name of the file must not reach the terminal.
+for k ulong n bound 4294967296
+c = get json_word k
+if or lt c 32 eq c 127
+put json_word k 63
+end
+end
+r = write 1 json_word 0 least n 200
+end
+
+fn known_extension t ulong to bool
+if or j_is t x_quantized or j_is t x_move j_is t x_strength
+ret true
+end
+ret or j_is t x_glass or j_is t x_unlit j_is t x_gloss
+end
+
+fn check_extensions to void
+u = j_member 0 k_required J_ARRAY
+if eq u NONE
+ret
+end
+t = add u 1
+for k ulong j_get u 4 bound 4294967296
+n = j_text t
+if not known_extension t
+tell lack_first
+tell w_extension
+n = j_text t
+for j ulong n bound 4294967296
+c = get json_word j
+if or lt c 32 eq c 127
+put json_word j 63
+end
+end
+r = write 2 json_word 0 least n 200
+tell line_end
+exit 55
+end
+t = j_get t 3
+end
+end
+
+fn other_extensions to void
+u = j_member 0 k_used J_ARRAY
+if eq u NONE
+ret
+end
+t = add u 1
+any = false
+for k ulong j_get u 4 bound 4294967296
+if ne j_get t 0 J_STRING
+spoiled w_member
+end
+if not known_extension t
+if any
+tell_out comma_space
+else
+tell_out n_extension
+end
+word_out j_text t
+any = true
+end
+t = j_get t 3
+end
+if any
+tell_out line_end
+end
+end
+
+fn made_by_us to bool
+u = j_member j_member 0 k_asset J_OBJECT k_generator J_STRING
+if eq u NONE
+ret false
+end
+ret j_plain j_get u 1 j_get u 2 our_name
+end
+
+fn say_if which ulong s view uchar * to void
+if ne get remarks which 0
+tell_out s
+end
+end
+
+fn list_animations to void
+for i ulong get table_count T_ANIMATION bound 4294967296
+if ge i 40
+tell_out three_blanks
+tell_out dots
+tell_out one_line
+break
+end
+tell_out three_blanks
+number_out add i 1
+u = j_member table_entry T_ANIMATION i k_name J_STRING
+if ne u NONE
+r = write 1 three_blanks 0 1
+word_out j_text u
+end
+tell_out one_line
+end
+end
+
+fn report_model to void
+tris = ulong 0
+for o ulong get made_count 0 bound 4294967296
+tris = add tris get nt get made mul o 8
+end
+tell_out said_opened
+number_out get made_count 0
+if eq get made_count 0 1
+tell_out said_object
+else
+tell_out said_objects
+end
+number_out tris
+tell_out said_triangles
+decimal_out longest_side
+tell_out said_high
+if and gt get channel_count 0 0 gt get clock 0 0.0f64
+tell_out said_moves
+decimal_out get clock 0
+tell_out said_seconds
+end
+tell_out line_end
+say_if R_PICTURES n_pictures
+say_if R_BAD_PICTURE n_bad_picture
+say_if R_SEE_THROUGH n_see_through
+say_if R_GLOW n_glow
+say_if R_POINTS n_points
+if ne get remarks R_LONG 0
+tell_out n_long
+decimal_out get clock 1
+tell_out n_long_end
+end
+say_if R_REPEATED n_repeated
+say_if R_SKEW n_skew
+say_if R_BONE_SIZE n_bone_size
+say_if R_LIFTED n_lifted
+say_if R_TINY n_tiny
+if ne j_find 0 k_cameras NONE
+tell_out n_camera
+end
+other_extensions
+if ne get remarks R_OTHER_ANIMATION 0
+tell_out n_other
+list_animations
+end
+if and lt longest_side 0.4f64 le get asked 0 0.0f64
+tell_out n_small
+end
+end
+
+fn open_model to void
+note The model named in path_buf becomes the scene. Everything is checked on the way, and nothing is written.
+load_model
+check_extensions
+own_file = made_by_us
+load_looks
+load_nodes
+for i ulong get node_many 0 bound 4294967296
+mesh = node_get get node_order i 2
+if ne mesh NONE
+read_mesh mesh
+end
+end
+if eq get piece_count 0 0
+spoiled w_nothing
+end
+for i ulong get node_many 0 bound 4294967296
+load_weights get node_order i
+end
+load_animations
+set_clock own_file
+finish_pieces
+reset_scene
+for i ulong slot_count bound 4294967296
+put kind i EMPTY
+end
+put active 0 0
+size = 1.0f64
+if gt get asked 0 0.0f64
+put measuring 0 1
+build_model 1.0f64 own_file
+measure_model
+put measuring 0 0
+v = longest_side
+if gt v 0.0f64
+size = div get asked 0 v
+end
+end
+build_model size own_file
+place_model own_file
+measure_model
+look_at_model
+end

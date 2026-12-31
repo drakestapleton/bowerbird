@@ -1,0 +1,657 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The bytes of a glTF 2.0 model and its JSON part. Section names in these files are those of the Khronos glTF 2.0 specification.
+note A model comes from a stranger. Everything here runs in a program of its own that writes nothing until the whole model is read,
+note so the first thing that does not fit ends it with one sentence and an exit code: 54 not readable, 55 needs something Bowerbird lacks.
+global model_bytes uchar *
+global model_size ulong 4
+note Six words for each JSON value: kind, first byte, end, the value after it, how many values inside (1 for a string with escapes), container.
+global json_tape ulong *
+global json_count ulong 1
+global json_word uchar *
+const J_OBJECT ulong 1
+const J_ARRAY ulong 2
+const J_STRING ulong 3
+const J_NUMBER ulong 4
+const J_TRUE ulong 5
+const J_FALSE ulong 6
+const J_NULL ulong 7
+const NONE ulong 18446744073709551615
+text bad_first "bowerbird: this is not a glTF model that Bowerbird can read: "
+text lack_first "bowerbird: this model needs something Bowerbird does not have: "
+text line_end ".\n"
+text w_memory "bowerbird: this computer has not enough memory for that model.\n"
+text w_json "its description is damaged"
+text w_number "a number in it is damaged"
+text w_member "its description has a value of the wrong kind"
+
+fn tell s view uchar * to void
+r = write 2 s 0 len s
+end
+
+fn spoiled s view uchar * to void
+tell bad_first
+tell s
+tell line_end
+exit 54
+end
+
+fn lack s view uchar * to void
+tell lack_first
+tell s
+tell line_end
+exit 55
+end
+
+fn no_memory to void
+tell w_memory
+exit 70
+end
+
+note Growing arrays double, so that adding one item at a time stays cheap.
+fn room have ulong want ulong to ulong
+n = have
+if lt n 1024
+n = 1024
+end
+while lt n want bound 50
+n = mul n 2
+end
+ret n
+end
+
+fn need_bytes n ulong to void
+if le n len model_bytes
+ret
+end
+r = enlarge model_bytes room len model_bytes n
+if ne r 0
+no_memory
+end
+end
+
+fn need_word n ulong to void
+if le n len json_word
+ret
+end
+r = enlarge json_word room len json_word n
+if ne r 0
+no_memory
+end
+end
+
+fn j_get t ulong k ulong to ulong
+ret get json_tape add mul t 6 k
+end
+
+fn j_add sort ulong from ulong parent ulong to ulong
+t = get json_count 0
+if gt mul add t 1 6 len json_tape
+r = enlarge json_tape room len json_tape mul add t 1 6
+if ne r 0
+no_memory
+end
+end
+b = mul t 6
+put json_tape b sort
+put json_tape add b 1 from
+put json_tape add b 2 from
+put json_tape add b 3 add t 1
+put json_tape add b 4 0
+put json_tape add b 5 parent
+put json_count 0 add t 1
+if ne parent NONE
+p = add mul parent 6 4
+put json_tape p add get json_tape p 1
+end
+ret t
+end
+
+fn hex_digit c uchar to ulong
+if and ge c 48 le c 57
+ret ulong sub c 48
+end
+if and ge c 97 le c 102
+ret ulong sub c 87
+end
+if and ge c 65 le c 70
+ret ulong sub c 55
+end
+ret 16
+end
+
+fn j_string from ulong end_at ulong parent ulong to ulong
+note From the byte after the opening quote. The bytes are checked now and unpacked when they are asked for.
+t = j_add J_STRING from parent
+p = from
+while true bound 17179869184
+if ge p end_at
+spoiled w_json
+end
+c = get model_bytes p
+if eq c 34
+put json_tape add mul t 6 2 p
+ret t
+end
+if lt c 32
+spoiled w_json
+end
+if ne c 92
+p = add p 1
+continue
+end
+put json_tape add mul t 6 4 1
+if ge add p 1 end_at
+spoiled w_json
+end
+c = get model_bytes add p 1
+if eq c 117
+if gt add p 6 end_at
+spoiled w_json
+end
+for k ulong 4
+if eq hex_digit get model_bytes add add p 2 k 16
+spoiled w_json
+end
+end
+p = add p 6
+continue
+end
+if not or or or eq c 34 eq c 92 or eq c 47 eq c 98 or or eq c 102 eq c 110 or eq c 114 eq c 116
+spoiled w_json
+end
+p = add p 2
+end
+ret t
+end
+
+fn digit_at p ulong end_at ulong to bool
+if ge p end_at
+ret false
+end
+c = get model_bytes p
+ret and ge c 48 le c 57
+end
+
+fn digits_end from ulong end_at ulong to ulong
+p = from
+while digit_at p end_at bound 17179869184
+p = add p 1
+end
+if eq p from
+spoiled w_number
+end
+ret p
+end
+
+fn byte_is p ulong end_at ulong c uchar to bool
+if ge p end_at
+ret false
+end
+ret eq get model_bytes p c
+end
+
+fn j_number from ulong end_at ulong parent ulong to ulong
+t = j_add J_NUMBER from parent
+p = from
+if byte_is p end_at 45
+p = add p 1
+end
+first = p
+p = digits_end p end_at
+if and gt sub p first 1 byte_is first end_at 48
+spoiled w_number
+end
+if byte_is p end_at 46
+p = digits_end add p 1 end_at
+end
+if or byte_is p end_at 101 byte_is p end_at 69
+p = add p 1
+if or byte_is p end_at 43 byte_is p end_at 45
+p = add p 1
+end
+p = digits_end p end_at
+end
+put json_tape add mul t 6 2 p
+ret t
+end
+
+text j_true "true"
+text j_false "false"
+text j_null "null"
+fn j_plain from ulong end_at ulong s view uchar * to bool
+if gt add from len s end_at
+ret false
+end
+for k ulong len s
+if ne get model_bytes add from k get s k
+ret false
+end
+end
+ret true
+end
+
+fn j_value from ulong end_at ulong parent ulong to ulong
+note One value that is not a container.
+c = get model_bytes from
+if eq c 34
+ret j_string add from 1 end_at parent
+end
+if or eq c 45 and ge c 48 le c 57
+ret j_number from end_at parent
+end
+sort = ulong 0
+size = ulong 4
+if j_plain from end_at j_true
+sort = J_TRUE
+end
+if j_plain from end_at j_false
+sort = J_FALSE
+size = 5
+end
+if j_plain from end_at j_null
+sort = J_NULL
+end
+if eq sort 0
+spoiled w_json
+end
+t = j_add sort from parent
+put json_tape add mul t 6 2 add from size
+ret t
+end
+
+note Read the whole description without calling itself, so deep nesting cannot use up the stack.
+note What may come next: 0 a value, 1 a value or ], 2 a name or }, 3 a name, 4 a comma or the end of the container.
+fn read_json from ulong end_at ulong to void
+put json_count 0 0
+p = from
+inside = NONE
+next = ulong 0
+while lt p end_at bound 17179869184
+c = get model_bytes p
+if or or eq c 32 eq c 10 or eq c 13 eq c 9
+p = add p 1
+continue
+end
+if and eq inside NONE ne get json_count 0 0
+spoiled w_json
+end
+if eq next 4
+sort = j_get inside 0
+if eq c 44
+next = 0
+if eq sort J_OBJECT
+next = 3
+end
+p = add p 1
+continue
+end
+if or and eq sort J_OBJECT eq c 125 and eq sort J_ARRAY eq c 93
+p = add p 1
+inside = j_close inside p
+continue
+end
+spoiled w_json
+end
+if or eq next 2 eq next 3
+if and eq next 2 eq c 125
+p = add p 1
+inside = j_close inside p
+next = 4
+continue
+end
+if ne c 34
+spoiled w_json
+end
+t = j_string add p 1 end_at inside
+p = after_blank add j_get t 2 1 end_at
+if not byte_is p end_at 58
+spoiled w_json
+end
+p = add p 1
+next = 0
+continue
+end
+if and eq next 1 eq c 93
+p = add p 1
+inside = j_close inside p
+next = 4
+continue
+end
+if or eq c 123 eq c 91
+kind2 = J_OBJECT
+next = 2
+if eq c 91
+kind2 = J_ARRAY
+next = 1
+end
+inside = j_add kind2 p inside
+p = add p 1
+continue
+end
+u = j_value p end_at inside
+p = j_get u 2
+if eq c 34
+p = add p 1
+end
+next = 4
+end
+if or ne inside NONE eq get json_count 0 0
+spoiled w_json
+end
+end
+
+fn after_blank from ulong end_at ulong to ulong
+p = from
+while lt p end_at bound 17179869184
+c = get model_bytes p
+if not or or eq c 32 eq c 10 or eq c 13 eq c 9
+break
+end
+p = add p 1
+end
+ret p
+end
+
+fn j_close t ulong end_at ulong to ulong
+put json_tape add mul t 6 2 end_at
+put json_tape add mul t 6 3 get json_count 0
+ret j_get t 5
+end
+
+fn j_utf from ulong v ulong to ulong
+note Code point v as UTF-8 at json_word, giving the place after it.
+need_word add from 4
+if lt v 128
+put json_word from uchar v
+ret add from 1
+end
+if lt v 2048
+put json_word from uchar add 192 shr v 6
+put json_word add from 1 uchar add 128 and v 63
+ret add from 2
+end
+if lt v 65536
+put json_word from uchar add 224 shr v 12
+put json_word add from 1 uchar add 128 and shr v 6 63
+put json_word add from 2 uchar add 128 and v 63
+ret add from 3
+end
+put json_word from uchar add 240 shr v 18
+put json_word add from 1 uchar add 128 and shr v 12 63
+put json_word add from 2 uchar add 128 and shr v 6 63
+put json_word add from 3 uchar add 128 and v 63
+ret add from 4
+end
+
+fn j_hex p ulong to ulong
+v = ulong 0
+for k ulong 4
+v = add mul v 16 hex_digit get model_bytes add p k
+end
+ret v
+end
+
+fn j_escape c uchar to ulong
+if eq c 98
+ret 8
+end
+if eq c 102
+ret 12
+end
+if eq c 110
+ret 10
+end
+if eq c 114
+ret 13
+end
+if eq c 116
+ret 9
+end
+ret ulong c
+end
+
+fn j_text t ulong to ulong
+note Unpack a string into json_word and give its length.
+if ne j_get t 0 J_STRING
+spoiled w_member
+end
+p = j_get t 1
+end_at = j_get t 2
+need_word add sub end_at p 4
+n = ulong 0
+while lt p end_at bound 17179869184
+c = get model_bytes p
+if ne c 92
+put json_word n c
+n = add n 1
+p = add p 1
+continue
+end
+c = get model_bytes add p 1
+if ne c 117
+n = j_utf n j_escape c
+p = add p 2
+continue
+end
+v = j_hex add p 2
+p = add p 6
+if and ge v 56320 le v 57343
+spoiled w_json
+end
+if and ge v 55296 le v 56319
+if not and byte_is p end_at 92 byte_is add p 1 end_at 117
+spoiled w_json
+end
+w = j_hex add p 2
+if or lt w 56320 gt w 57343
+spoiled w_json
+end
+v = add 65536 add mul sub v 55296 1024 sub w 56320
+p = add p 6
+end
+n = j_utf n v
+end
+ret n
+end
+
+fn word_is n ulong s view uchar * to bool
+if ne n len s
+ret false
+end
+for k ulong n bound 4294967296
+if ne get json_word k get s k
+ret false
+end
+end
+ret true
+end
+
+fn j_is t ulong s view uchar * to bool
+note Compare without unpacking, unless the string has escapes.
+if eq j_get t 4 0
+from = j_get t 1
+if ne sub j_get t 2 from len s
+ret false
+end
+ret j_plain from j_get t 2 s
+end
+ret word_is j_text t s
+end
+
+fn j_find t ulong s view uchar * to ulong
+note The value with this name, or NONE. The first of two equal names counts.
+if ne j_get t 0 J_OBJECT
+spoiled w_member
+end
+u = add t 1
+stop = j_get t 3
+while lt u stop bound 17179869184
+if j_is u s
+ret add u 1
+end
+u = j_get add u 1 3
+end
+ret NONE
+end
+
+fn j_member t ulong s view uchar * sort ulong to ulong
+note As j_find, for a value that must be of one kind when it is there.
+u = j_find t s
+if ne u NONE
+if ne j_get u 0 sort
+spoiled w_member
+end
+end
+ret u
+end
+
+fn ten_power n ulong to f64
+v = 1.0f64
+base = 10.0f64
+k = n
+while gt k 0 bound 64
+if eq rem k 2 1
+v = mul v base
+end
+base = mul base base
+k = div k 2
+end
+ret v
+end
+
+fn j_float t ulong to f64
+note Up to 15 digits and a power of ten up to 22 give the nearest value, and everything longer is within one part in 10^15.
+if ne j_get t 0 J_NUMBER
+spoiled w_number
+end
+p = j_get t 1
+end_at = j_get t 2
+minus = byte_is p end_at 45
+if minus
+p = add p 1
+end
+v = ulong 0
+kept = ulong 0
+shift = long 0
+dot = false
+while lt p end_at bound 17179869184
+c = get model_bytes p
+if eq c 46
+dot = true
+p = add p 1
+continue
+end
+if or eq c 101 eq c 69
+break
+end
+if lt kept 18
+v = add mul v 10 ulong sub c 48
+if gt v 0
+kept = add kept 1
+end
+if dot
+shift = sub shift 1
+end
+else
+if not dot
+shift = add shift 1
+end
+end
+p = add p 1
+end
+if lt p end_at
+shift = add shift j_power add p 1 end_at
+end
+if eq v 0
+ret 0.0f64
+end
+x = f64 v
+if lt shift 0
+x = shrink_ten x ulong neg shift
+else
+x = mul x ten_power ulong shift
+end
+if not le fabs x 1.0e39f64
+spoiled w_number
+end
+if minus
+ret neg x
+end
+ret x
+end
+
+fn shrink_ten x f64 n ulong to f64
+note In two steps, so that a small number with many digits does not become zero too early.
+if gt n 700
+ret 0.0f64
+end
+if gt n 300
+ret div div x ten_power 300 ten_power sub n 300
+end
+ret div x ten_power n
+end
+
+fn j_power from ulong end_at ulong to long
+p = from
+minus = byte_is p end_at 45
+if or minus byte_is p end_at 43
+p = add p 1
+end
+v = long 0
+while lt p end_at bound 17179869184
+if lt v 100000
+v = add mul v 10 long sub get model_bytes p 48
+end
+p = add p 1
+end
+if minus
+ret neg v
+end
+ret v
+end
+
+fn j_whole t ulong most ulong to ulong
+note A whole number from 0 to most.
+x = j_float t
+if not and ge x 0.0f64 le x f64 most
+spoiled w_number
+end
+n = ulong x
+if ne f64 n x
+spoiled w_number
+end
+ret n
+end
+
+fn whole_or t ulong s view uchar * most ulong other ulong to ulong
+u = j_find t s
+if eq u NONE
+ret other
+end
+ret j_whole u most
+end
+
+fn float_or t ulong s view uchar * other f64 to f64
+u = j_find t s
+if eq u NONE
+ret other
+end
+ret j_float u
+end
+
+note Up to 16 numbers of one list, all of them there.
+global j_list f64 16
+fn floats_or t ulong s view uchar * n ulong to bool
+u = j_member t s J_ARRAY
+if eq u NONE
+ret false
+end
+if ne j_get u 4 n
+spoiled w_member
+end
+for k ulong n bound 16
+put j_list k j_float add add u 1 k
+end
+ret true
+end

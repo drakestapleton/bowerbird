@@ -128,6 +128,15 @@ The first command writes the project's own view as line one, so you only add lin
 - An upright film steps back here too, so one file works for both shapes. `zoom=` moves the whole path closer or farther.
 - If a line has a mistake, no film is made and Bowerbird says which line it is.
 
+## Film a model you already have
+
+```sh
+bowerbird open duck.glb duck.omscene size=2
+bowerbird shot duck.omscene duck.mp4 1080x1920 seconds=4 turn=30
+```
+
+`size=2` makes the longest side 2 metres, which suits the camera. [What is kept from a model](README.md#gltf-models).
+
 ## What makes a film easy to watch
 
 - Upright, 1080x1920, for a phone.

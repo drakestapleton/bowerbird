@@ -18,7 +18,7 @@ Everything is written in [Omega](https://omegese.com). On Linux that includes th
 
 | Part | What you can do |
 | --- | --- |
-| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Export PNG, GIF, OBJ and USD. |
+| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Open and save glTF models. Export PNG, GIF, OBJ and USD. |
 | **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
 | **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Have words read aloud. Get captions from the speech in a video. |
@@ -87,6 +87,8 @@ bowerbird say NEW.wav "English text." [VOICE]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS]...
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camera=FILE | camera=MOVE] [zoom=100]
 bowerbird titles CLIP.mp4 WORDS.srt NEW.mp4
+bowerbird open MODEL.glb NEW.omscene [size=METRES] [animation=NAME] [start=SECONDS] [detail=TRIANGLES]
+bowerbird export PROJECT.omscene NEW.glb
 bowerbird check PICTURE.png
 bowerbird check FILM.mp4 [again] [FOLDER]...
 bowerbird-still assets PROJECT.omscene SKY.ppm 1280 800 > NEW.ppm
@@ -139,8 +141,25 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 
 - **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN015`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
 - **Meshes**: import OBJ or binary STL, up to 16 MiB. Export the selected mesh, or the visible scene as OBJ.
+- **glTF**: open `.glb` and `.gltf`, and save the visible scene as `.glb`. See [glTF models](#gltf-models).
 - **USD**: export the visible scene as `.usda`, static or with 121 animated samples.
 - **Images**: PNG with a 1,440-pixel long edge, with an optional transparent background. GIF exports 24 frames.
+
+## glTF models
+
+**File > Open glTF model** and `bowerbird open` make a project from a `.glb` or `.gltf` file. **File > Export visible scene as glTF** and `bowerbird export` go the other way. Opening a model replaces the scene, and Undo brings it back.
+
+| Area | Opened | Not kept |
+| --- | --- | --- |
+| Shapes | All triangle kinds, quantized and sparse data, normals, morph targets | Points and lines. Parts over 40,000 triangles are made simpler unless you add `detail=0` |
+| Color | Base color and vertex colors. A picture on a model becomes one color at each corner, so small print on a large flat side blurs | The pictures themselves, normal maps |
+| Surface | Metal and roughness together become Bowerbird's one Reflection number. Light that a part gives off is added to its color | Glass. Clear parts look solid and shiny. Cut-out parts lose their clear triangles |
+| Movement | Moving parts, bones and shapes, in steps, straight lines or curves | Bowerbird has 4 seconds. A longer animation plays faster to fit, and `bowerbird open` says so. `start=2` takes 4 seconds from there at the real speed |
+| Other | | Cameras, lights, `EXT_mesh_gpu_instancing`. Files packed with Draco or Meshopt are refused by name |
+
+A file is saved with its materials, normals, bones, shape keys and 4 seconds of movement. Cloth, node graphs and simple bend bones are saved in the shape that they have on the current frame. The reflection number is saved as metal and roughness, so other programs show it a little differently. Both sides of a surface are always drawn, also where a file asks for one.
+
+On December 31, 2026, on a DGX Spark, 49 sample files from [Khronos](https://github.com/KhronosGroup/glTF-Sample-Assets) opened. Everything saved from them passed the Khronos glTF validator with no errors or warnings. 2,400 damaged files were opened or refused, and none stopped the program with a fault. On a Mac this part is compiled, not run yet.
 
 ## Blender compatibility
 

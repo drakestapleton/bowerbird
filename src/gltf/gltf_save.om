@@ -1,0 +1,1364 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Save the visible scene as one .glb file: GLB File Format, Meshes, Morph Targets, Skins, Materials and Animations.
+note First every object's numbers go into the binary part, and a row is kept for each list of them. The description is written from the rows.
+global glb_data uchar *
+global glb_size ulong 1
+global glb_text uchar *
+global text_size ulong 1
+global glb_bytes uchar *
+note Eight words for each list of numbers: place, bytes, how many, component type, numbers for each, use, has a range.
+global list_row ulong *
+global list_low f64 *
+global list_count ulong 1
+note Sixteen words for each object: 0 slot, 1 points, 2 normals, 3 colours or NONE, 4 triangles, 5 joints, 6 weights, 7 sets of joints, 8 shapes,
+note 9 first shape, 10 bones, 11 back matrices, 12 first bone's node, 13 way of deforming, 14 shape movement, 15 bones and the object itself.
+global save_row ulong *
+global save_count ulong 1
+note Three words for each thing that moves: node, path, values.
+global move_row ulong *
+global move_count ulong 1
+note Corners of the new mesh: the old point of each, and the next one of the same old point.
+global corner_old uint *
+global corner_next ulong *
+global corner_first ulong *
+global corner_normal f64 *
+global save_index uint *
+global corner_total ulong 1
+global time_list ulong 1
+global frozen uchar 1
+text out_start "{\"asset\":{\"version\":\"2.0\",\"generator\":\"Bowerbird\"},\"scene\":0,\"scenes\":[{\"nodes\":["
+text out_nodes "]}],\"nodes\":["
+text out_name "\"name\":\""
+text out_place "\"translation\":["
+text out_turn "\"rotation\":["
+text out_scale "\"scale\":["
+text out_mesh "\"mesh\":"
+text out_skin ",\"skin\":"
+text out_children ",\"children\":["
+text out_meshes "],\"meshes\":["
+text out_attributes "{\"primitives\":[{\"attributes\":{\"POSITION\":"
+text out_normal ",\"NORMAL\":"
+text out_color ",\"COLOR_0\":"
+text out_joints ",\"JOINTS_"
+text out_weights_of ",\"WEIGHTS_"
+text out_colon "\":"
+text out_indices "},\"indices\":"
+text out_material ",\"material\":"
+text out_targets ",\"targets\":["
+text out_target "{\"POSITION\":"
+text out_close_mesh "}]"
+text out_weights ",\"weights\":["
+text out_materials "],\"materials\":["
+text out_base "\"pbrMetallicRoughness\":{\"baseColorFactor\":["
+text out_metal ",1],\"metallicFactor\":"
+text out_rough ",\"roughnessFactor\":"
+text out_skins "],\"skins\":["
+text out_back "{\"inverseBindMatrices\":"
+text out_joint_list ",\"joints\":["
+text out_animations "],\"animations\":[{\"name\":\"Timeline\",\"channels\":["
+text out_channel "{\"sampler\":"
+text out_node ",\"target\":{\"node\":"
+text out_path ",\"path\":\""
+text out_samplers "],\"samplers\":["
+text out_input "{\"input\":"
+text out_output ",\"output\":"
+text out_end_animation "]}"
+text out_accessors "],\"accessors\":["
+text out_view "{\"bufferView\":"
+text out_component ",\"componentType\":"
+text out_count ",\"count\":"
+text out_type ",\"type\":\""
+text out_max "\",\"max\":["
+text out_min "],\"min\":["
+text out_views "],\"bufferViews\":["
+text out_buffer "{\"buffer\":0,\"byteOffset\":"
+text out_length ",\"byteLength\":"
+text out_use ",\"target\":"
+text out_buffers "],\"buffers\":[{\"byteLength\":"
+text out_end "}]}"
+text w_save_memory "bowerbird: this computer has not enough memory to save that model.\n"
+text w_empty_scene "bowerbird: nothing in this project is visible, so there is no model to save.\n"
+text w_too_long "bowerbird: this model is larger than 4 GB, and a .glb file cannot hold that.\n"
+text w_scene "bowerbird: could not work out the shapes in this project.\n"
+
+fn save_memory to void
+tell w_save_memory
+exit 70
+end
+
+fn need_data n ulong to void
+want = add get glb_size 0 n
+if gt want len glb_data
+r = enlarge glb_data room len glb_data want
+if ne r 0
+save_memory
+end
+end
+end
+
+fn data_word v uint to void
+p = get glb_size 0
+for k ulong 4
+put glb_data add p k uchar and shr v uint mul k 8 255
+end
+put glb_size 0 add p 4
+end
+
+fn data_float x f64 to void
+note Minus zero becomes zero.
+v = f32 x
+if eq x 0.0f64
+v = f32 0.0f64
+end
+data_word bitcast uint v
+end
+
+fn open_list number_kind ulong wide ulong use ulong count ulong bytes ulong to ulong
+note A new list. Its bytes follow at once.
+n = get list_count 0
+if gt mul add n 1 8 len list_row
+cap = room div len list_row 8 add n 1
+a = enlarge list_row mul cap 8
+b = enlarge list_low mul cap 6
+if ne or a b 0
+save_memory
+end
+end
+need_data add bytes 4
+b8 = mul n 8
+put list_row b8 get glb_size 0
+put list_row add b8 1 bytes
+put list_row add b8 2 count
+put list_row add b8 3 number_kind
+put list_row add b8 4 wide
+put list_row add b8 5 use
+put list_row add b8 6 0
+put list_count 0 add n 1
+ret n
+end
+
+fn set_range n ulong wide ulong to void
+note The lowest and highest of a list, from the numbers as they were stored.
+b = mul n 8
+put list_row add b 6 1
+for k ulong wide bound 3
+low = 1.0e300f64
+high = -1.0e300f64
+for j ulong get list_row add b 2 bound 4294967296
+v = data_at add get list_row b mul 4 add mul j wide k
+low = fmin low v
+high = fmax high v
+end
+put list_low add mul n 6 k low
+put list_low add add mul n 6 3 k high
+end
+end
+
+fn data_at p ulong to f64
+v = uint 0
+for k ulong 4
+v = or v shl uint get glb_data add p k uint mul k 8
+end
+ret f64 bitcast f32 v
+end
+
+note ---- the description ----
+fn out_byte c uchar to void
+n = get text_size 0
+if ge n len glb_text
+r = enlarge glb_text room len glb_text add n 1
+if ne r 0
+save_memory
+end
+end
+put glb_text n c
+put text_size 0 add n 1
+end
+
+fn put_words s view uchar * to void
+for k ulong len s
+out_byte get s k
+end
+end
+
+fn out_whole v ulong to void
+digits = new uchar 20 uchar 0
+n = v
+p = ulong 20
+while true bound 20
+p = sub p 1
+put digits p uchar add 48 rem n 10
+n = div n 10
+if eq n 0
+break
+end
+end
+for k ulong sub 20 p bound 20
+out_byte get digits add p k
+end
+end
+
+fn out_float x f64 to void
+note Nine digits and a power of ten, enough to give back every number that was stored.
+if eq x 0.0f64
+out_byte 48
+ret
+end
+v = fabs x
+if lt x 0.0f64
+out_byte 45
+end
+power = long 0
+while ge v 10.0f64 bound 400
+v = div v 10.0f64
+power = add power 1
+end
+while lt v 1.0f64 bound 400
+v = mul v 10.0f64
+power = sub power 1
+end
+m = ulong fma v 100000000.0f64 0.5f64
+if ge m 1000000000
+m = div m 10
+power = add power 1
+end
+note Take off the zeros at the end.
+while and ne m 0 eq rem m 10 0 bound 9
+m = div m 10
+power = add power 1
+end
+power = sub power 8
+if and le power 0 gt power -9
+out_point m ulong neg power
+ret
+end
+out_whole m
+if ne power 0
+out_byte 101
+if lt power 0
+out_byte 45
+power = neg power
+end
+out_whole ulong power
+end
+end
+
+fn out_point m ulong places ulong to void
+note Plain writing with a point when there are few places after it.
+unit = ulong 1
+for k ulong places bound 9
+unit = mul unit 10
+end
+out_whole div m unit
+part_left = rem m unit
+if eq part_left 0
+ret
+end
+out_byte 46
+for k ulong places bound 9
+unit = div unit 10
+out_byte uchar add 48 div part_left unit
+part_left = rem part_left unit
+if eq part_left 0
+break
+end
+end
+end
+
+fn out_comma k ulong to void
+if ne k 0
+out_byte 44
+end
+end
+
+text plain_cube "Cube"
+text plain_ball "Sphere"
+text plain_tube "Cylinder"
+text plain_other "Object"
+
+fn out_name_of i ulong to void
+put_words out_name
+n = name_length i
+for j ulong n
+c = get object_names add mul i NAME_BYTES j
+if or eq c 34 eq c 92
+out_byte 92
+end
+if ge c 32
+out_byte c
+end
+end
+if eq n 0
+k = get kind i
+if eq k 0
+put_words plain_cube
+end
+if eq k 1
+put_words plain_ball
+end
+if eq k 2
+put_words plain_tube
+end
+if gt k 2
+put_words plain_other
+end
+end
+out_byte 34
+end
+
+note ---- meshes ----
+fn axis_of i ulong k ulong to f64
+ret get axes add mul i 5 k
+end
+
+fn save_point i ulong frozen_one bool j ulong k ulong to f64
+note Point j of the object in its own space.
+if frozen_one
+if cloth_enabled i
+ret get work_v add mul j 3 k
+end
+ret get world_v add mul add get first_vertex i j 3 k
+end
+ret get local_v add add get vertex_base i mul j 3 k
+end
+
+fn save_corner i ulong frozen_one bool q ulong to ulong
+note The point at corner q of the triangles.
+if frozen_one
+ret sub ulong get world_t add mul get first_triangle i 3 q get first_vertex i
+end
+ret ulong get local_t add get triangle_base i q
+end
+
+fn normal_way i ulong to ulong
+note The same choice as the renderer: 0 flat, 1 smooth, 2 a ball, 3 a round side with flat ends.
+way = get looks mul i 2
+if ne way 0
+ret and way 1
+end
+k = get kind i
+if or has_effects i and ge k 4 le k 10
+ret 1
+end
+if eq k 1
+ret 2
+end
+if eq k 2
+ret 3
+end
+ret 0
+end
+
+fn add_corner v ulong x f64 y f64 z f64 to uint
+note One new point for each old point and direction.
+q = get corner_first v
+while ne q 0 bound 4294967296
+b = mul sub q 1 3
+if and near_enough x get corner_normal b 0.00001f64 and near_enough y get corner_normal add b 1 0.00001f64 near_enough z get corner_normal add b 2 0.00001f64
+ret uint sub q 1
+end
+q = get corner_next sub q 1
+end
+n = get corner_total 0
+put corner_total 0 add n 1
+put corner_old n uint v
+put corner_next n get corner_first v
+put corner_first v add n 1
+put corner_normal mul n 3 x
+put corner_normal add mul n 3 1 y
+put corner_normal add mul n 3 2 z
+ret uint n
+end
+
+global smooth_sum f64 *
+fn read_corner dst edit Vec3 i ulong frozen_one bool v ulong to void
+note Sizes along the three axes are taken into account, as a ray sees them.
+v3_set dst mul axis_of i 0 save_point i frozen_one v 0 mul axis_of i 1 save_point i frozen_one v 1 mul axis_of i 2 save_point i frozen_one v 2
+end
+
+fn sum_normals i ulong frozen_one bool verts ulong tris ulong to void
+a = new Vec3 0.0f64 0.0f64 0.0f64
+b = new Vec3 0.0f64 0.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 0.0f64
+n = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong mul verts 3 bound 12884901888
+put smooth_sum j 0.0f64
+end
+for j ulong tris bound 4294967296
+q = mul j 3
+read_corner a i frozen_one save_corner i frozen_one q
+read_corner b i frozen_one save_corner i frozen_one add q 1
+read_corner c i frozen_one save_corner i frozen_one add q 2
+mesh_tri_normal n a b c
+for k ulong 3
+v = mul 3 save_corner i frozen_one add q k
+put smooth_sum v add get smooth_sum v get n x
+put smooth_sum add v 1 add get smooth_sum add v 1 get n y
+put smooth_sum add v 2 add get smooth_sum add v 2 get n z
+end
+end
+end
+
+fn split_corners i ulong frozen_one bool verts ulong tris ulong to void
+way = normal_way i
+put corner_total 0 0
+for j ulong verts bound 4294967296
+put corner_first j 0
+end
+if eq way 1
+sum_normals i frozen_one verts tris
+end
+a = new Vec3 0.0f64 0.0f64 0.0f64
+b = new Vec3 0.0f64 0.0f64 0.0f64
+c = new Vec3 0.0f64 0.0f64 0.0f64
+flat = new Vec3 0.0f64 0.0f64 0.0f64
+for j ulong tris bound 4294967296
+q = mul j 3
+read_corner a i frozen_one save_corner i frozen_one q
+read_corner b i frozen_one save_corner i frozen_one add q 1
+read_corner c i frozen_one save_corner i frozen_one add q 2
+mesh_tri_normal flat a b c
+for k ulong 3
+split_one i frozen_one way add q k flat
+end
+end
+end
+
+fn split_one i ulong frozen_one bool way ulong q ulong flat view Vec3 to void
+v = save_corner i frozen_one q
+raw = new Vec3 get flat x get flat y get flat z
+if eq way 1
+v3_set raw get smooth_sum mul v 3 get smooth_sum add mul v 3 1 get smooth_sum add mul v 3 2
+end
+if or eq way 2 and eq way 3 lt fabs get flat y 0.7f64
+read_corner raw i frozen_one v
+if eq way 3
+v3_set raw get raw x 0.0f64 get raw z
+end
+end
+unit = new Vec3 0.0f64 1.0f64 0.0f64
+size = v3_len raw
+if not gt size 1.0e-12f64
+v3_set raw 0.0f64 1.0f64 0.0f64
+end
+note Back into the object's own space, where the reader will turn it by the inverse of the sizes.
+v3_set raw mul axis_of i 0 get raw x mul axis_of i 1 get raw y mul axis_of i 2 get raw z
+size = v3_len raw
+v3_scale unit raw div 1.0f64 fmax size 1.0e-300f64
+put save_index q add_corner v get unit x get unit y get unit z
+end
+
+fn one_if yes bool to ulong
+if yes
+ret 1
+end
+ret 0
+end
+
+fn need_corners verts ulong tris ulong to void
+n = mul tris 3
+a = enlarge corner_first add verts 1
+b = enlarge corner_old add n 1
+c = enlarge corner_next add n 1
+d = enlarge corner_normal add mul n 3 1
+e = enlarge save_index add n 1
+f = enlarge smooth_sum add mul verts 3 1
+if ne or or a b or or c d or e f 0
+save_memory
+end
+end
+
+fn whole_mesh i ulong to bool
+note Can the file hold this object's way of deforming? Otherwise it is saved in the shape that it has now.
+if or or cloth_enabled i ne get graph_size i 0 ne get amount_count i 0
+ret false
+end
+if eq get fx mul i FX_SIZE 0.0f64
+ret true
+end
+ret and ne get rig_count i 0 eq get painted i 0
+end
+
+fn still_moves i ulong to bool
+note Does it deform over time in a way that is lost here?
+if cloth_enabled i
+ret true
+end
+if ne get graph_size i 0
+ret true
+end
+ret ne get fx mul i FX_SIZE 0.0f64
+end
+
+fn save_object i ulong to void
+s = get save_count 0
+if gt mul add s 1 16 len save_row
+r = enlarge save_row room len save_row mul add s 1 16
+if ne r 0
+save_memory
+end
+end
+put save_count 0 add s 1
+row = mul s 16
+for k ulong 16
+put save_row add row k 0
+end
+put save_row row i
+frozen_one = not whole_mesh i
+verts = get nv i
+tris = get nt i
+if frozen_one
+if still_moves i
+put frozen 0 1
+end
+freeze_shape i
+verts = evaluated_vertices i
+tris = evaluated_triangles i
+end
+put save_row add row 13 one_if frozen_one
+need_corners verts tris
+split_corners i frozen_one verts tris
+save_mesh i row frozen_one tris
+if not frozen_one
+save_shapes i row
+if ne get fx mul i FX_SIZE 0.0f64
+save_joints i row
+end
+end
+end
+
+fn freeze_shape i ulong to void
+if cloth_enabled i
+if eq evaluated_local i 0
+tell w_scene
+exit 70
+end
+ret
+end
+evaluate_positions i true
+if ne get geometry_error 0 0
+tell w_scene
+exit 70
+end
+end
+
+fn save_mesh i ulong row ulong frozen_one bool tris ulong to void
+n = get corner_total 0
+a = open_list 5126 3 34962 n mul n 12
+for j ulong n bound 4294967296
+for k ulong 3
+data_float save_point i frozen_one ulong get corner_old j k
+end
+end
+set_range a 3
+put save_row add row 1 a
+b = open_list 5126 3 34962 n mul n 12
+for j ulong mul n 3 bound 12884901888
+data_float get corner_normal j
+end
+put save_row add row 2 b
+put save_row add row 3 NONE
+if ne and get looks mul i 2 2 0
+c = open_list 5126 3 34962 n mul n 12
+for j ulong n bound 4294967296
+v = member_vertex i rem ulong get corner_old j get nv i
+for k ulong 3
+data_float unit_clamp group_value v add get looks add mul i 2 1 k
+end
+end
+put save_row add row 3 c
+end
+d = open_list 5125 1 34963 mul tris 3 mul tris 12
+for j ulong mul tris 3 bound 12884901888
+data_word get save_index j
+end
+put save_row add row 4 d
+end
+
+fn save_shapes i ulong row ulong to void
+count = get shape_count i
+put save_row add row 8 count
+put save_row add row 9 get list_count 0
+n = get corner_total 0
+for s ulong count bound 4294967296
+a = open_list 5126 3 34962 n mul n 12
+from = add shape_pos i s SHAPE_HEAD
+for j ulong n bound 4294967296
+for k ulong 3
+data_float get shape_data add from add mul 3 ulong get corner_old j k
+end
+end
+set_range a 3
+end
+end
+
+fn save_joints i ulong row ulong to void
+note Joints and their shares for every point. What no bone holds stays with the object itself, which is then one more joint.
+bones = get rig_count i
+n = get corner_total 0
+most = ulong 1
+loose = false
+for j ulong get nv i bound 4294967296
+c = bound_members i j
+if eq c 0
+loose = true
+end
+if gt c most
+most = c
+end
+end
+sets = div add most 3 4
+put save_row add row 7 sets
+put save_row add row 10 bones
+put save_row add row 15 add bones one_if loose
+put save_row add row 5 get list_count 0
+for s ulong sets bound 1073741824
+a = open_list 5123 4 34962 n mul n 8
+if gt bones 65534
+put list_row add mul a 8 3 5125
+put list_row add mul a 8 1 mul n 16
+need_data mul n 16
+end
+for j ulong n bound 4294967296
+save_four i ulong get corner_old j s bones false
+end
+b = open_list 5126 4 34962 n mul n 16
+for j ulong n bound 4294967296
+save_four i ulong get corner_old j s bones true
+end
+end
+save_back i row add bones one_if loose
+end
+
+fn bound_members i ulong j ulong to ulong
+note How many bones hold point j.
+c = ulong 0
+if eq get group_count i 0
+ret 0
+end
+v = member_vertex i j
+for t ulong get member_count v bound 4294967295
+q = add get member_base v t
+if and lt ulong get member_group q get rig_count i gt get member_value q 0.0f64
+c = add c 1
+end
+end
+ret c
+end
+
+fn save_four i ulong j ulong s ulong bones ulong weights bool to void
+note Four of the joints of point j, or their shares.
+got = new f64 4 0.0f64
+total = 0.0f64
+c = ulong 0
+if ne get group_count i 0
+v = member_vertex i j
+for t ulong get member_count v bound 4294967295
+q = add get member_base v t
+if and lt ulong get member_group q get rig_count i gt get member_value q 0.0f64
+if eq div c 4 s
+x = get member_value q
+if not weights
+x = f64 get member_group q
+end
+put got rem c 4 x
+end
+total = add total get member_value q
+c = add c 1
+end
+end
+end
+if and eq c 0 eq s 0
+put got 0 f64 bones
+if weights
+put got 0 1.0f64
+end
+total = 1.0f64
+end
+for k ulong 4
+if weights
+data_float div get got k total
+else
+save_joint_number ulong get got k bones
+end
+end
+end
+
+fn save_joint_number v ulong bones ulong to void
+if gt bones 65534
+data_word uint v
+ret
+end
+p = get glb_size 0
+put glb_data p uchar and v 255
+put glb_data add p 1 uchar shr v 8
+put glb_size 0 add p 2
+end
+
+fn save_back i ulong row ulong joint_many ulong to void
+note Inverse bind matrices: a bone turns about its head.
+a = open_list 5126 16 0 joint_many mul joint_many 64
+for k ulong joint_many bound 4294967296
+for j ulong 16
+v = 0.0f64
+if eq rem j 5 0
+v = 1.0f64
+end
+if and lt k get rig_count i and ge j 12 lt j 15
+v = neg get rig_data add rig_pos i k sub j 11
+end
+data_float v
+end
+end
+put save_row add row 11 a
+end
+
+note ---- movement ----
+fn turn_of dst edit Quat x f64 y f64 z f64 bone bool to void
+note Angles in degrees. An object turns about X, then Z, then Y. A bone about X, then Y, then Z.
+a = mul 0.5f64 fdeg2rad x
+b = mul 0.5f64 fdeg2rad y
+c = mul 0.5f64 fdeg2rad z
+sx = fsin a
+cx = fcos a
+sy = fsin b
+cy = fcos b
+sz = fsin c
+cz = fcos c
+if bone
+put dst w fma mul cx cy cz mul mul sx sy sz
+put dst x fma mul sx cy cz neg mul mul cx sy sz
+put dst y fma mul cx sy cz mul mul sx cy sz
+put dst z fma mul cx cy sz neg mul mul sx sy cz
+else
+put dst w fma mul cx cy cz neg mul mul sx sy sz
+put dst x fma mul sx cy cz mul mul cx sy sz
+put dst y fma mul cx sy cz mul mul sx cy sz
+put dst z fma mul cx cy sz neg mul mul sx sy cz
+end
+end
+
+global pose_now f64 10
+fn save_pose i ulong t ulong to void
+note Place, turn and size of an object at frame t. The floor of Bowerbird is at -1 and that of glTF at 0.
+p = pose_pos i t
+put pose_now 0 get baked_tracks p
+put pose_now 1 add 1.0f64 get baked_tracks add p 1
+put pose_now 2 get baked_tracks add p 2
+q = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+turn_of q get baked_axes add p 3 get baked_tracks add p 4 get baked_axes add p 4 false
+store_turn q
+for k ulong 3
+put pose_now add 7 k mul get baked_tracks add p 3 get baked_axes add p k
+end
+end
+
+fn store_turn q view Quat to void
+put pose_now 3 get q x
+put pose_now 4 get q y
+put pose_now 5 get q z
+put pose_now 6 get q w
+end
+
+fn bone_pose_now i ulong k ulong to void
+note A bone at the frame that was set, seen from the bone above it.
+p = rig_pos i k
+parent = ulong get rig_data p
+for a ulong 3
+v = add get rig_data add add p 1 a get rig_data bone_track i k add 2 a
+if gt parent 0
+v = sub v get rig_data add add rig_pos i sub parent 1 1 a
+end
+put pose_now a v
+put pose_now add 7 a 1.0f64
+end
+q = new Quat 1.0f64 0.0f64 0.0f64 0.0f64
+turn_of q get rig_data bone_track i k 0 get rig_data bone_track i k 1 joint_angle i k true
+store_turn q
+end
+
+fn add_move node ulong path ulong values ulong to void
+n = get move_count 0
+if gt mul add n 1 3 len move_row
+r = enlarge move_row room len move_row mul add n 1 3
+if ne r 0
+save_memory
+end
+end
+put move_row mul n 3 node
+put move_row add mul n 3 1 path
+put move_row add mul n 3 2 values
+put move_count 0 add n 1
+end
+
+global pose_all f64 *
+fn save_moves node ulong at_place ulong to void
+note Place, turn and size of one node over the 121 frames, each only when it changes.
+for path ulong 3
+from = ulong 0
+wide = ulong 3
+if eq path 1
+from = 3
+wide = 4
+end
+if eq path 2
+from = 7
+end
+moves = false
+for t ulong 121
+for k ulong wide bound 4
+if ne f32 get pose_all add at_place add mul t 10 add from k f32 get pose_all add at_place add from k
+moves = true
+end
+end
+end
+if moves
+a = open_list 5126 wide 0 121 mul 484 wide
+for t ulong 121
+sign = turn_sign at_place t path
+for k ulong wide bound 4
+data_float mul sign get pose_all add at_place add mul t 10 add from k
+end
+end
+add_move node path a
+end
+end
+end
+
+global turn_flip f64 1
+fn turn_sign at_place ulong t ulong path ulong to f64
+note A turn and its negative are the same. Keep each on the side of the one before, for programs that do not look.
+if ne path 1
+ret 1.0f64
+end
+if eq t 0
+put turn_flip 0 1.0f64
+ret 1.0f64
+end
+s = 0.0f64
+b = add at_place mul t 10
+for k ulong 4
+s = fma get pose_all add b add 3 k get pose_all sub add b add 3 k 10 s
+end
+if lt s 0.0f64
+put turn_flip 0 neg get turn_flip 0
+end
+ret get turn_flip 0
+end
+
+fn need_poses n ulong to void
+r = enlarge pose_all mul n 1210
+if ne r 0
+save_memory
+end
+end
+
+fn keep_pose place ulong t ulong to void
+for k ulong 10
+put pose_all add place add mul t 10 k get pose_now k
+end
+end
+
+fn save_object_moves s ulong to void
+row = mul s 16
+i = get save_row row
+need_poses 1
+for t ulong 121
+save_pose i t
+keep_pose 0 t
+end
+save_moves s 0
+shapes = get save_row add row 8
+if gt shapes 0
+save_shape_moves i s shapes
+end
+bones = get save_row add row 10
+if gt bones 0
+need_poses bones
+for t ulong 121
+evaluate_bones i t
+for k ulong bones bound 4294967296
+bone_pose_now i k
+keep_pose mul k 1210 t
+end
+end
+for k ulong bones bound 4294967296
+save_moves add get save_row add row 12 k mul k 1210
+end
+end
+end
+
+fn save_shape_moves i ulong s ulong shapes ulong to void
+note The strengths of all shapes together, frame after frame.
+need_poses add 1 div mul shapes 121 1210
+moves = false
+for t ulong 121
+evaluate_shapes i t
+for k ulong shapes bound 4294967296
+v = get shape_data shape_pos i k
+put pose_all add mul t shapes k v
+if ne v get pose_all k
+moves = true
+end
+end
+end
+if not moves
+ret
+end
+a = open_list 5126 1 0 mul 121 shapes mul 484 shapes
+for j ulong mul 121 shapes bound 519691042816
+data_float get pose_all j
+end
+node = s
+if gt get save_row add mul s 16 10 0
+note A mesh with bones hangs from a node of its own.
+node = add get save_row add mul s 16 12 get save_row add mul s 16 10
+end
+add_move node 3 a
+put save_row add mul s 16 14 1
+end
+
+note ---- writing the description ----
+fn out_three from ulong n ulong to void
+for k ulong n bound 4
+out_comma k
+out_float f64 f32 get pose_now add from k
+end
+out_byte 93
+end
+
+fn out_pose to void
+put_words out_place
+out_three 0 3
+out_byte 44
+put_words out_turn
+out_three 3 4
+out_byte 44
+put_words out_scale
+out_three 7 3
+end
+
+fn write_nodes to void
+put_words out_start
+n = get save_count 0
+for s ulong n bound 4294967296
+out_comma s
+out_whole s
+end
+for s ulong n bound 4294967296
+if gt get save_row add mul s 16 10 0
+out_byte 44
+out_whole add get save_row add mul s 16 12 get save_row add mul s 16 10
+end
+end
+put_words out_nodes
+for s ulong n bound 4294967296
+row = mul s 16
+i = get save_row row
+out_comma s
+out_byte 123
+out_name_of i
+out_byte 44
+save_pose i 0
+out_pose
+if eq get save_row add row 10 0
+out_byte 44
+put_words out_mesh
+out_whole s
+else
+put_words out_children
+list_children i 0 get save_row add row 12
+out_byte 93
+end
+out_byte 125
+end
+skin = ulong 0
+for s ulong n bound 4294967296
+row = mul s 16
+if gt get save_row add row 10 0
+write_bones get save_row row row s skin
+skin = add skin 1
+end
+end
+end
+
+fn list_children i ulong parent ulong first ulong to void
+note Bones whose parent + 1 is this number.
+some = ulong 0
+for k ulong get rig_count i bound 4294967296
+if eq ulong get rig_data rig_pos i k parent
+out_comma some
+out_whole add first k
+some = 1
+end
+end
+end
+
+fn has_children i ulong parent ulong to bool
+for k ulong get rig_count i bound 4294967296
+if eq ulong get rig_data rig_pos i k parent
+ret true
+end
+end
+ret false
+end
+
+fn write_bones i ulong row ulong s ulong skin ulong to void
+first = get save_row add row 12
+evaluate_bones i 0
+for k ulong get save_row add row 10 bound 4294967296
+out_byte 44
+out_byte 123
+g = add get group_base i k
+if and lt k get group_count i ne get group_names mul g NAME_BYTES uchar 0
+put_words out_name
+for j ulong NAME_BYTES
+c = get group_names add mul g NAME_BYTES j
+if eq c 0
+break
+end
+if or eq c 34 eq c 92
+out_byte 92
+end
+if ge c 32
+out_byte c
+end
+end
+out_byte 34
+out_byte 44
+end
+bone_pose_now i k
+out_pose
+if has_children i add k 1
+put_words out_children
+list_children i add k 1 first
+out_byte 93
+end
+out_byte 125
+end
+out_byte 44
+out_byte 123
+put_words out_mesh
+out_whole s
+put_words out_skin
+out_whole skin
+out_byte 125
+end
+
+fn write_meshes to void
+put_words out_meshes
+for s ulong get save_count 0 bound 4294967296
+row = mul s 16
+i = get save_row row
+out_comma s
+put_words out_attributes
+out_whole get save_row add row 1
+put_words out_normal
+out_whole get save_row add row 2
+if ne get save_row add row 3 NONE
+put_words out_color
+out_whole get save_row add row 3
+end
+for k ulong get save_row add row 7 bound 1073741824
+put_words out_joints
+out_whole k
+put_words out_colon
+out_whole add get save_row add row 5 mul k 2
+put_words out_weights_of
+out_whole k
+put_words out_colon
+out_whole add add get save_row add row 5 mul k 2 1
+end
+put_words out_indices
+out_whole get save_row add row 4
+put_words out_material
+out_whole s
+write_targets i row
+out_byte 125
+end
+end
+
+fn write_targets i ulong row ulong to void
+shapes = get save_row add row 8
+if eq shapes 0
+put_words out_close_mesh
+ret
+end
+put_words out_targets
+for k ulong shapes bound 4294967296
+out_comma k
+put_words out_target
+out_whole add get save_row add row 9 k
+out_byte 125
+end
+out_byte 93
+put_words out_close_mesh
+put_words out_weights
+evaluate_shapes i 0
+for k ulong shapes bound 4294967296
+out_comma k
+out_float f64 f32 get shape_data shape_pos i k
+end
+out_byte 93
+end
+
+fn write_materials to void
+put_words out_materials
+for s ulong get save_count 0 bound 4294967296
+i = get save_row mul s 16
+b = mul i 7
+out_comma s
+out_byte 123
+out_name_of i
+out_byte 44
+put_words out_base
+for k ulong 3
+out_comma k
+out_float unit_clamp get mats add b k
+end
+note Metal is the shine and roughness is the rest: look_shine gives the same shine back.
+put_words out_metal
+out_float unit_clamp get mats add b 5
+put_words out_rough
+out_float unit_clamp sub 1.0f64 get mats add b 5
+out_byte 125
+out_byte 125
+end
+end
+
+fn write_skins to void
+some = ulong 0
+for s ulong get save_count 0 bound 4294967296
+row = mul s 16
+if eq get save_row add row 10 0
+continue
+end
+if eq some 0
+put_words out_skins
+end
+out_comma some
+some = 1
+put_words out_back
+out_whole get save_row add row 11
+put_words out_joint_list
+for k ulong get save_row add row 15 bound 4294967296
+out_comma k
+if lt k get save_row add row 10
+out_whole add get save_row add row 12 k
+else
+out_whole s
+end
+end
+out_byte 93
+out_byte 125
+end
+end
+
+fn write_moves to void
+n = get move_count 0
+if eq n 0
+ret
+end
+put_words out_animations
+for k ulong n bound 4294967296
+out_comma k
+put_words out_channel
+out_whole k
+put_words out_node
+out_whole get move_row mul k 3
+put_words out_path
+path = get move_row add mul k 3 1
+if eq path 0
+put_words k_translation
+end
+if eq path 1
+put_words k_rotation
+end
+if eq path 2
+put_words k_scale
+end
+if eq path 3
+put_words k_weights
+end
+out_byte 34
+out_byte 125
+out_byte 125
+end
+put_words out_samplers
+for k ulong n bound 4294967296
+out_comma k
+put_words out_input
+out_whole get time_list 0
+put_words out_output
+out_whole get move_row add mul k 3 2
+out_byte 125
+end
+put_words out_end_animation
+end
+
+fn write_lists to void
+put_words out_accessors
+for n ulong get list_count 0 bound 4294967296
+b = mul n 8
+out_comma n
+put_words out_view
+out_whole n
+put_words out_component
+out_whole get list_row add b 3
+put_words out_count
+out_whole get list_row add b 2
+put_words out_type
+wide = get list_row add b 4
+if eq wide 1
+put_words t_scalar
+end
+if eq wide 3
+put_words t_vec3
+end
+if eq wide 4
+put_words t_vec4
+end
+if eq wide 16
+put_words t_mat4
+end
+if ne get list_row add b 6 0
+put_words out_max
+for k ulong wide bound 3
+out_comma k
+out_float get list_low add add mul n 6 3 k
+end
+put_words out_min
+for k ulong wide bound 3
+out_comma k
+out_float get list_low add mul n 6 k
+end
+out_byte 93
+else
+out_byte 34
+end
+out_byte 125
+end
+put_words out_views
+for n ulong get list_count 0 bound 4294967296
+b = mul n 8
+out_comma n
+put_words out_buffer
+out_whole get list_row b
+put_words out_length
+out_whole get list_row add b 1
+if ne get list_row add b 5 0
+put_words out_use
+out_whole get list_row add b 5
+end
+out_byte 125
+end
+put_words out_buffers
+out_whole get glb_size 0
+put_words out_end
+while ne rem get text_size 0 4 0 bound 4
+out_byte 32
+end
+end
+
+fn join_word p ulong v ulong to ulong
+for k ulong 4
+put glb_bytes add p k uchar and shr v mul k 8 255
+end
+ret add p 4
+end
+
+fn join_parts to ulong
+note Header, description, binary data. The size of the whole.
+a = get text_size 0
+b = get glb_size 0
+total = add add a b 28
+if gt total 4294967295
+tell w_too_long
+exit 70
+end
+r = enlarge glb_bytes total
+if ne r 0
+save_memory
+end
+p = join_word 0 1179937895
+p = join_word p 2
+p = join_word p total
+p = join_word p a
+p = join_word p 1313821514
+for k ulong a bound 4294967296
+put glb_bytes add p k get glb_text k
+end
+p = add p a
+p = join_word p b
+p = join_word p 5130562
+for k ulong b bound 4294967296
+put glb_bytes add p k get glb_data k
+end
+ret total
+end
+
+fn save_model project ulong to ulong
+note The open project becomes a .glb in glb_bytes. project is its size in project_bytes. The size of the model is returned.
+rebuild
+if ne get geometry_error 0 0
+tell w_scene
+exit 70
+end
+if eq get visible_count 0 0
+tell w_empty_scene
+exit 2
+end
+now = get playhead 0
+r = enlarge baked_tracks mul slot_count 605
+if ne r 0
+save_memory
+end
+if eq capture_tracks 0
+tell w_scene
+exit 70
+end
+if eq read_scene project 1 0
+tell w_scene
+exit 70
+end
+put playhead 0 now
+rebuild
+find_looks
+put save_count 0 0
+put list_count 0 0
+put move_count 0 0
+put glb_size 0 0
+put text_size 0 0
+for v ulong get visible_count 0 bound 4294967296
+save_object get visible_ids v
+end
+next = get save_count 0
+for s ulong get save_count 0 bound 4294967296
+row = mul s 16
+put save_row add row 12 next
+if gt get save_row add row 10 0
+next = add next add 1 get save_row add row 10
+end
+end
+put time_list 0 open_list 5126 1 0 121 484
+for t ulong 121
+data_float div f64 t 30.0f64
+end
+set_range get time_list 0 1
+for s ulong get save_count 0 bound 4294967296
+save_object_moves s
+end
+if eq get move_count 0 0
+note Nothing moves: the list of times is not needed.
+put list_count 0 sub get list_count 0 1
+put glb_size 0 sub get glb_size 0 484
+end
+write_nodes
+write_meshes
+write_materials
+write_skins
+write_moves
+write_lists
+ret join_parts
+end

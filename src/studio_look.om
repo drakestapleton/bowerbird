@@ -1,0 +1,91 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A model that was opened can have a colour at every point and a smooth surface. Both are kept as vertex groups with these names,
+note so that they follow the mesh when it is edited, and so that the project file needs no new version.
+text g_smooth "Smooth"
+text g_flat "Flat"
+text g_red "Color red"
+text g_green "Color green"
+text g_blue "Color blue"
+note Two words for each object: 1 smooth + 2 coloured + 4 with flat faces, and the group of its red. Green and blue come right after it.
+global looks ulong *
+
+fn group_called i ulong g ulong s view uchar * to bool
+p = mul add get group_base i g NAME_BYTES
+for k ulong len s
+if ne get group_names add p k get s k
+ret false
+end
+end
+ret eq get group_names add p len s uchar 0
+end
+
+fn find_look i ulong to void
+put looks mul i 2 0
+n = get group_count i
+v = ulong 0
+for g ulong n bound 4294967295
+if group_called i g g_smooth
+v = or v 1
+end
+if group_called i g g_flat
+v = or v 4
+end
+if lt add g 2 n
+if and group_called i g g_red and group_called i add g 1 g_green group_called i add g 2 g_blue
+v = or v 2
+put looks add mul i 2 1 g
+end
+end
+end
+put looks mul i 2 v
+end
+
+fn find_looks to void
+r = enlarge looks mul slot_count 2
+if ne r 0
+exit 53
+end
+for i ulong slot_count bound 4294967295
+put looks mul i 2 0
+if and ne get kind i EMPTY ne get group_count i 0
+find_look i
+end
+end
+end
+
+fn point_color i ulong world_index ulong k ulong to f64
+j = rem sub world_index get first_vertex i get nv i
+ret group_value member_vertex i j add get looks add mul i 2 1 k
+end
+
+note The colour of an object where a ray meets it: its material, tinted by the colours of the three corners.
+global plain_color f64 3
+fn tint_material i ulong tri ulong u f64 v f64 to void
+p = mul tri 3
+w = sub 1.0f64 add u v
+for k ulong 3
+q = add mul i 7 k
+put plain_color k get mats q
+x = mul w point_color i ulong get world_t p k
+x = fma u point_color i ulong get world_t add p 1 k x
+x = fma v point_color i ulong get world_t add p 2 k x
+put mats q mul x get mats q
+end
+end
+
+fn untint_material i ulong to void
+for k ulong 3
+put mats add mul i 7 k get plain_color k
+end
+end
+
+fn shade_surface ray view Ray3 n view Vec3 i ulong hit view MeshHit flags ulong to uint
+if eq and get looks mul i 2 2 0
+ret studio_shade_obj ray n i flags
+end
+tint_material i ulong get hit tri_idx get hit u get hit v
+c = studio_shade_obj ray n i flags
+untint_material i
+ret c
+end

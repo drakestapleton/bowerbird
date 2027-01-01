@@ -1,0 +1,313 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Where does light come from? In a room most of it enters by a window or comes back from one bright patch, and a path that leaves a wall
+note in any direction finds those only by luck. So before the picture a few thousand paths go ahead. For each small piece of space and each
+note way a surface can face they note from which directions light came (after Lafortune and Willems, Jensen, Mueller). In the picture half of
+note the paths then go that way, and both chances are weighed together, so the light stays the same on the whole.
+const GL_CELLS ulong 8192
+const GL_WIDE ulong 16
+const GL_BINS ulong 256
+note For each cell, where it is, for its neighbors: x y z, size, side
+global gl_spot int *
+note For each cell: its name as bits 0, and when all is settled the mean light from there on 1, the share of the lamps in it 2, and from 3 on
+note the running sum, from 0 to 1, of what came from each of 256 directions. All in one table, because the chip has room for few.
+const GL_ROW ulong 259
+const GL_FROM ulong 3
+global gl_way f32 *
+note What came from each direction, while learning
+global gl_sum f32 *
+note Cells in use, in the order in which they were found
+global gl_used uint 8192
+note 0 how many cells, 1 1 while learning, 2 notes of the path in work, 3 1 when the picture uses what was learned
+global gl_state ulong 4
+note 0 how large a cell is for one unit of distance from the camera
+global gl_fine f32 1
+note For the surface at hand: 0 the part of the paths that follow what was learned, and its cell 1
+global gl_part f32 1
+global gl_cell ulong 1
+note For each bounce of a path that learns: cell, direction, what was left of the path before, its light until then
+global gl_note f32 80
+note For each cell, while learning: 0 how many paths came by, 1 how much light they found from there on, 2 how much of it by asking the lamps right there
+global gl_mean f32 *
+note 0 how much light the picture is expected to get from the first surface of this path, 0 when nothing is known
+global gl_goal f32 1
+note 1 when something is known about the surface at hand, so that worth_going_on decides about the path
+global gl_known ulong 1
+const GL_NOTES ulong 16
+
+fn reserve_learning to bool
+  b = enlarge gl_spot mul 5 GL_CELLS
+  c = enlarge gl_sum mul GL_CELLS GL_BINS
+  d = enlarge gl_way mul GL_CELLS GL_ROW
+  e = enlarge gl_mean mul 3 GL_CELLS
+  ret eq or or b c or d e 0
+end
+
+fn forget_all to void
+  for j ulong GL_CELLS
+    put gl_way mul GL_ROW j 0.0f32
+  end
+  for j ulong mul GL_CELLS GL_BINS bound 4294967295
+    put gl_sum j 0.0f32
+  end
+  for j ulong mul 3 GL_CELLS
+    put gl_mean j 0.0f32
+  end
+  put gl_state 0 0
+end
+
+note Where a place is among the cells: x y z, size, side
+global gl_at long 5
+fn low_bits x long to uint
+  ret uint and x long 4294967295
+end
+
+fn cell_name x long y long z long size long side long to uint
+  a = mix_bits add low_bits x uint 2654435769
+  a = mix_bits add a low_bits y
+  a = mix_bits add a low_bits z
+  ret or mix_bits add a low_bits add mul size 8 side uint 1
+end
+
+fn name_of j ulong to uint
+  ret bitcast uint get gl_way mul GL_ROW j
+end
+
+fn find_cell name uint to ulong
+note The number of the cell with this name, and GL_CELLS when there is none.
+  j = and ulong shr name 7 sub GL_CELLS 1
+  n = ulong 12
+  while gt n 0 bound 12
+    b = name_of j
+    if or eq b name eq b uint 0
+      break
+    end
+    j = and add j 1 sub GL_CELLS 1
+    n = sub n 1
+  end
+  if eq name_of j name
+    ret j
+  end
+  ret GL_CELLS
+end
+
+fn make_cell name uint to ulong
+note Take a free cell for this name. Its place is in gl_at.
+  if ge get gl_state 0 6000
+    ret GL_CELLS
+  end
+  j = and ulong shr name 7 sub GL_CELLS 1
+  for n ulong 12
+    if eq name_of j uint 0
+      put gl_way mul GL_ROW j bitcast f32 name
+      for k ulong 5
+        put gl_spot add mul 5 j k int get gl_at k
+      end
+      put gl_used get gl_state 0 uint j
+      put gl_state 0 add get gl_state 0 1
+      ret j
+    end
+    j = and add j 1 sub GL_CELLS 1
+  end
+  ret GL_CELLS
+end
+
+fn cell_at x f32 y f32 z f32 nx f32 ny f32 nz f32 to uint
+note The name of the cell around a place, for a surface that faces this way.
+  a = sub x get pc_view 0
+  b = sub y get pc_view 1
+  c = sub z get pc_view 2
+  far = mul get gl_fine 0 fsqrt fma a a fma b b fma c c 0.01f32
+  note The next power of two below it
+  bits = and bitcast uint far uint 2139095040
+  s = div 1.0f32 bitcast f32 bits
+  a = fabs nx
+  b = fabs ny
+  c = fabs nz
+  side = long 0
+  n = nx
+  if and ge b a ge b c
+    side = long 2
+    n = ny
+  else
+    if gt c a
+      side = long 4
+      n = nz
+    end
+  end
+  if lt n 0.0f32
+    side = add side long 1
+  end
+  note Floors and walls often lie at round places. The odd numbers keep them off the borders between cells.
+  put gl_at 0 long floor_of fma x s 0.3719f32
+  put gl_at 1 long floor_of fma y s 0.4271f32
+  put gl_at 2 long floor_of fma z s 0.5837f32
+  put gl_at 3 long shr bits 23
+  put gl_at 4 side
+  ret cell_name get gl_at 0 get gl_at 1 get gl_at 2 get gl_at 3 get gl_at 4
+end
+
+note Directions: 16 rings of the same height, so all 256 parts are equally large, and 16 parts round.
+fn way_bin x f32 y f32 z f32 to ulong
+  j = ulong hold32 mul 8.0f32 add y 1.0f32 0.0f32 15.0f32
+  i = and ulong mul 16.0f32 turns_of x z 15
+  ret add mul j GL_WIDE i
+end
+
+fn learned_chance cell ulong x f32 y f32 z f32 to f32
+note The chance of this direction, per part of the sphere, when the path follows what was learned.
+  b = way_bin x y z
+  p = add add mul cell GL_ROW GL_FROM b
+  a = get gl_way p
+  if gt b 0
+    a = sub a get gl_way sub p 1
+  end
+  ret mul 20.3718327f32 a
+end
+
+global gl_to f32 3
+fn learned_way cell ulong luck f32 u f32 v f32 to void
+note A direction into gl_to, more often where more light came from.
+  p = add mul cell GL_ROW GL_FROM
+  lo = ulong 0
+  half = ulong 128
+  for k ulong 8 unroll
+    if le get gl_way add p sub add lo half 1 luck
+      lo = add lo half
+    end
+    half = shr half 1
+  end
+  y = sub mul 0.125f32 add f32 shr lo 4 u 1.0f32
+  r = fsqrt fmax 0.0f32 sub 1.0f32 mul y y
+  note turns_of begins half a turn further on.
+  turn_of fma 0.0625f32 add f32 and lo 15 v 0.5f32
+  put gl_to 0 mul r get pr_turn 0
+  put gl_to 1 y
+  put gl_to 2 mul r get pr_turn 1
+end
+
+note ---- Learning ----
+fn note_way cell ulong x f32 y f32 z f32 left f32 light f32 first f32 to void
+  n = get gl_state 2
+  if or ge n GL_NOTES ge cell GL_CELLS
+    ret
+  end
+  p = mul 5 n
+  put gl_note p f32 cell
+  put gl_note add p 1 f32 way_bin x y z
+  put gl_note add p 2 left
+  put gl_note add p 3 light
+  put gl_note add p 4 first
+  put gl_state 2 add n 1
+end
+
+fn learn_from light f32 to void
+note The path has ended with this much light. What came after each bounce goes to the direction it came from.
+  for n ulong get gl_state 2 bound 16
+    p = mul 5 n
+    q = add mul ulong get gl_note p GL_BINS ulong get gl_note add p 1
+    came = div sub light get gl_note add p 3 fmax 1.0e-6f32 get gl_note add p 2
+    if and gt came 0.0f32 lt came 1.0e12f32
+      put gl_sum q add came get gl_sum q
+    end
+    q = mul 3 ulong get gl_note p
+    came = div sub light get gl_note add p 4 fmax 1.0e-6f32 get gl_note add p 2
+    if lt came 1.0e12f32
+      put gl_mean q add 1.0f32 get gl_mean q
+      put gl_mean add q 1 add came get gl_mean add q 1
+      direct = div sub get gl_note add p 3 get gl_note add p 4 fmax 1.0e-6f32 get gl_note add p 2
+      put gl_mean add q 2 add direct get gl_mean add q 2
+    end
+  end
+  put gl_state 2 0
+end
+
+fn worth_learning to bool
+note After the first round: where the lamps and the sky, asked directly, give most of the light, there is little to learn.
+  all = 0.0f64
+  direct = 0.0f64
+  for n ulong get gl_state 0 bound 8192
+    p = mul 3 ulong get gl_used n
+    all = add all f64 get gl_mean add p 1
+    direct = add direct f64 get gl_mean add p 2
+  end
+  ret lt direct mul 0.6f64 all
+end
+
+fn settle_all to void
+note From what was noted to chances. A cell takes a part from its neighbors, and each direction a part from those beside it.
+  for n ulong get gl_state 0 bound 8192
+    settle_cell ulong get gl_used n
+  end
+end
+
+global gl_mix f32 256
+global gl_all f32 3
+fn take_part from ulong share f32 to void
+  p = mul from GL_BINS
+  for b ulong GL_BINS
+    put gl_mix b fma share get gl_sum add p b get gl_mix b
+  end
+  q = mul 3 from
+  for k ulong 3
+    put gl_all k fma share get gl_mean add q k get gl_all k
+  end
+end
+
+fn settle_cell cell ulong to void
+  for b ulong GL_BINS
+    put gl_mix b 0.0f32
+  end
+  put gl_all 0 0.0f32
+  put gl_all 1 0.0f32
+  put gl_all 2 0.0f32
+  take_part cell 1.0f32
+  p = mul 5 cell
+  for k ulong 6
+    d = sub mul 2 long and k 1 1
+    x = long get gl_spot p
+    y = long get gl_spot add p 1
+    z = long get gl_spot add p 2
+    if lt k 2
+      x = add x d
+    else
+      if lt k 4
+        y = add y d
+      else
+        z = add z d
+      end
+    end
+    other = find_cell cell_name x y z long get gl_spot add p 3 long get gl_spot add p 4
+    if lt other GL_CELLS
+      take_part other 0.35f32
+    end
+  end
+  q = mul GL_ROW cell
+  put gl_way add q 1 0.0f32
+  put gl_way add q 2 1.0f32
+  if and ge get gl_all 0 8.0f32 gt get gl_all 1 0.0f32
+    put gl_way add q 1 div get gl_all 1 get gl_all 0
+    put gl_way add q 2 div get gl_all 2 get gl_all 1
+  end
+  p = add mul cell GL_ROW GL_FROM
+  s = 0.0f32
+  for b ulong GL_BINS
+    i = and b 15
+    j = sub b i
+    a = add get gl_mix add j and add i 1 15 get gl_mix add j and add i 15 15
+    if ge b 16
+      a = add a get gl_mix sub b 16
+    end
+    if lt b 240
+      a = add a get gl_mix add b 16
+    end
+    s = add s fma 0.15f32 a get gl_mix b
+    put gl_way add p b s
+  end
+  if gt s 0.0f32
+    s = div 1.0f32 s
+  end
+  for b ulong GL_BINS
+    put gl_way add p b mul s get gl_way add p b
+  end
+end

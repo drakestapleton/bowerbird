@@ -5,7 +5,8 @@ note fewer registers, more teams stand in a unit of the chip at the same time, a
 note Each place has one number for each of the 32 rays of a team, side by side, so that one line of the memory serves the whole team.
 note The places: the surface 0, its color 18, what is behind a stage that one sees through 40, the questions about light 43, the guide of the
 note sample before 49, the sums of the pixel 56, the last
-note place in a room 70, the ray through the air 74. The last two are used only where there is a room, or light in the air.
+note place in a room 70, the ray through the air 74, what was learned about the surface 81, what the path is expected to bring 82, who asked for lamps 83, and the guide for the
+note filter 90.note Those from 70 on are used only where there is a room, light in the air, something learned, or a lamp.
 const PARK_SURFACE uint 0
 const PARK_COLOR uint 18
 const PARK_BACK uint 40
@@ -14,6 +15,10 @@ const PARK_BEFORE uint 49
 const PARK_SUMS uint 56
 const PARK_ROOM uint 70
 const PARK_AIR uint 74
+const PARK_LEARNED uint 81
+const PARK_GOAL uint 82
+const PARK_FROM uint 83
+const PARK_GUIDE uint 90
 
 fn park k uint v f32 to void
   put cw_kept add get cw_park 0 mul 32 k v
@@ -37,6 +42,9 @@ note Directions, place and color of the surface, as the questions and the next d
   end
   park add PARK_COLOR 20 get pc_leaf 0
   park add PARK_COLOR 21 f32 get pc_met 0
+  if ne get gl_state 3 0
+    park PARK_LEARNED f32 or or uint get gl_cell 0 chip_pick gt get gl_part 0 0.0f32 uint 16384 uint 0 shl uint get gl_known 0 15
+  end
   forget_surface
 end
 
@@ -53,6 +61,12 @@ fn take_surface to void
   end
   put pc_leaf 0 parked add PARK_COLOR 20
   put pc_met 0 ulong parked add PARK_COLOR 21
+  if ne get gl_state 3 0
+    b = uint parked PARK_LEARNED
+    put gl_cell 0 ulong and b 16383
+    put gl_part 0 chip_pick ne and b 16384 0 0.5f32 0.0f32
+    put gl_known 0 ulong shr b 15
+  end
 end
 
 fn forget_surface to void
@@ -153,4 +167,66 @@ fn take_air to void
   for k ulong 7 unroll
     put pm_ray k parked add PARK_AIR uint k
   end
+end
+
+fn start_goal to void
+  if ne get gl_state 3 0
+    park PARK_GOAL 0.0f32
+  end
+end
+
+fn park_from to void
+note The next surface may be a lamp. Then it wants to know how likely this place was to ask it.
+  if ne get pl_count 0 0
+    for k ulong 7 unroll
+      park add PARK_FROM uint k get pl_from k
+    end
+  end
+end
+
+fn take_from to void
+  for k ulong 7 unroll
+    put pl_from k parked add PARK_FROM uint k
+  end
+end
+
+fn hold_guide to void
+note The guide is written once or twice on a path and read at its end. In between it stays in the memory.
+  for k ulong 6 unroll
+    park add PARK_GUIDE uint k get pc_guide k
+    put pc_guide k 0.0f32
+  end
+end
+
+fn take_guide to void
+  for k ulong 6 unroll
+    put pc_guide k parked add PARK_GUIDE uint k
+  end
+end
+
+note The next three are those of src/path_trace.om, and then the guide goes to the memory.
+fn keep_guide to void
+  for k ulong 3 unroll
+    c = fma sub 1.0f32 get pf 12 fma get pf k 0.96f32 0.04f32 get pf 12
+    put pc_guide k fmax 0.02f32 mul c get ps add PS_T k
+    put pc_guide add k 3 get ps add PS_N k
+  end
+  hold_guide
+end
+
+fn frosted_guide to void
+  for k ulong 3 unroll
+    put pc_guide k fmax 0.02f32 mul 0.8f32 get ps add PS_T k
+    put pc_guide add k 3 get ps add PS_N k
+  end
+  hold_guide
+  put pc_guide 7 1.0f32
+end
+
+fn guide_light to void
+  for k ulong 3 unroll
+    put pc_guide k hold32 get ps add PS_L k 0.02f32 1000.0f32
+    put pc_guide add k 3 0.0f32
+  end
+  hold_guide
 end

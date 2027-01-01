@@ -24,7 +24,7 @@ broken() {
   if [ "$got" = "$2" ]; then echo "caught $1, exit $got"; else echo "FAIL $1: wanted $2, got $got"; bad=1; fi
 }
 broken metal-loses-light 14 src/path_surface.om "put pf 10 lost" "put pf 10 0.0f32"
-broken lamp-too-strong 21 src/path_trace.om "c = div c fsqrt fmax" "c = div mul 0.9f32 c fsqrt fmax"
+broken lamp-too-strong 21 src/path_trace.om "  ret div mul mul 2.0f32 share s" "  ret div mul mul 1.8f32 share s"
 broken dark-ball-gives-light 23 src/path_trace.om "if gt get pt_made add mul i PM PM_GLOW 0.0f32" "if gt get pt_made add mul i PM PM_GLOW 0.001f32"
 broken no-shadow-from-the-sky 27 src/path_trace.om "    chance = mul sky get pk_pick 6" "    put pt_ray 7 0.01f32
     chance = mul sky get pk_pick 6"
@@ -60,4 +60,9 @@ broken room-is-forgotten 1 src/path_room.om "  if eq nature_is NAT_ROOM 0" "  if
 broken evening-has-streaks 79 src/path_sky.om "    if ne get pk_look 0 0" "    if eq get pk_look 0 5"
 broken day-sky-has-steps 1 src/path_trace.om "  if in_the_vault i" "  if and in_the_vault i eq i 100000"
 broken glass-sparkles 1 src/path_frame.om "  if ne get pc_glassy 0 0" "  if gt get pc_glassy 0 1"
-[ $bad = 0 ] && echo "PASS each of the 34 broken versions was caught by its own test" || exit 1
+broken lamp-share-is-wrong 21 src/path_lamps.om "      share = mul share div b both" "      share = mul share div a both"
+broken small-lamp-is-lost 84 src/path_lamps.om "      if many_owners from to_end" "      if and many_owners from to_end eq from to_end"
+broken learned-way-is-turned 86 src/path_learn.om "add f32 and lo 15 v 0.5f32" "add f32 and lo 15 v 0.0f32"
+broken weak-paths-are-lost 87 src/path_trace.om "  weaken div 1.0f32 keep" "  weaken 1.0f32"
+broken thin-shapes-are-black 89 src/path_trace.om "    way = -1.0f32" "    way = 1.0f32"
+[ $bad = 0 ] && echo "PASS each of the 39 broken versions was caught by its own test" || exit 1

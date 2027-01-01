@@ -162,7 +162,7 @@ note The next ray of the path, or the end of it.
   end
 end
 
-note The questions of a place. 0 the one at hand, 1 the one after the last, 2 1 when its answer is on the way, 3 1 when four lamps are asked
+note The questions of a place. 0 the one at hand, 1 the one after the last, 2 1 when its answer is on the way, 3 1 when three lamps are asked
 global cq_now uint 4
 note 1 when the place before already saw the sun from here, 1 when it will be seen from here
 global cq_known uint 1
@@ -202,11 +202,17 @@ fn air_has p ulong to void
   end
 end
 
+fn asks_from_here to void
+note The surface at hand asks for lamps.
+  lamps_seen_from chip_pick gt get pc_leaf 0 0.0f32 0.0f32 1.0f32
+end
+
 fn start_asking to void
 note All questions of a place one after the other: in a room the sun, the window and a spot that the sun lights, then the sky or a lamp,
-note once, or four times where the light comes from small lamps.
-  many = and eq get cw_guided 0 0 lamps_count
-  last = chip_pick many uint 7 uint 4
+note once, or three times where the light comes from small lamps.
+  asks_from_here
+  many = and and eq get cw_guided 0 0 lamps_count not lamps_hidden
+  last = chip_pick many uint 6 uint 4
   q = uint 3
   known = false
   rough = false
@@ -281,9 +287,10 @@ note The answer to the last question, if one is on its way, and then the next qu
       end
     else
       if and many eq q 3
-        put pk_asks 0 4.0f32
-        weaken 0.25f32
+        put pk_asks 0 3.0f32
+        weaken 0.333333333f32
       end
+      asks_from_here
       ask_lamps
     end
     s = 0.0f32
@@ -350,6 +357,39 @@ note As the first part of skin_on_floor in src/path_skin.om. The pattern itself 
   end
   put cp_skin 0 uint k
   put cp_skin 1 uint 1
+end
+
+fn low_bits x long to uint
+  ret bitcast uint int x
+end
+
+fn note_way cell ulong x f32 y f32 z f32 left f32 light f32 first f32 to void
+note Learning is over when the chip begins.
+end
+
+fn look_up to bool
+note As in the shared file, for the picture only.
+  put gl_part 0 0.0f32
+  put gl_known 0 0
+  if eq get gl_state 3 0
+    ret true
+  end
+  if or or gt get pc_leaf 0 0.0f32 lt get pf 16 0.3f32 lt get pf 4 0.02f32
+    ret true
+  end
+  put pc_rule 3 1.0f32
+  c = find_cell cell_at get ps PS_P get ps add PS_P 1 get ps add PS_P 2 get ps PS_N get ps add PS_N 1 get ps add PS_N 2
+  put gl_cell 0 c
+  if eq c GL_CELLS
+    ret true
+  end
+  if gt get gl_way add mul c GL_ROW 258 0.5f32
+    put gl_part 0 0.5f32
+  end
+  put gl_goal 0 parked PARK_GOAL
+  on = worth_going_on get gl_way add mul GL_ROW c 1
+  park PARK_GOAL get gl_goal 0
+  ret on
 end
 
 fn load_floor to void
@@ -490,6 +530,8 @@ note The pattern or the waves of whatever is at hand, in one place for all, and 
       put pf 4 fmax get pf 4 0.09f32
       put pf 6 fmax get pf 6 0.09f32
     end
+    note The corners are fetched again, so that they take no registers while the pattern is laid.
+    corner_at get pt_met 0
     lift_place get pt_met 0
   end
 end
@@ -522,6 +564,9 @@ note A triangle: something that glows ends the path, glass sends it on, everythi
     put pc_guide 6 get pt_hit 0
   end
   if gt get pt_made add mul i PM PM_GLOW 0.0f32
+    if ne get cp_last 0 0.0f32
+      take_from
+    end
     meet_glow i bounce get cp_last 0
     if not guided
       guide_light
@@ -610,6 +655,13 @@ note What belongs to one bounce only. Saying so here keeps it from holding regis
   put cp_tone 0 1.0f32
   put cp_part 0 0.0f32
   put pc_leaf 0 0.0f32
+  for k ulong 7 unroll
+    put pl_from k 0.0f32
+  end
+  put gl_part 0 0.0f32
+  put gl_goal 0 0.0f32
+  put gl_cell 0 0
+  put gl_known 0 0
 end
 
 fn meet_now to void
@@ -692,7 +744,13 @@ note A walk has ended. What the ray met, its color and how it gives light back. 
         put pc_guide 7 1.0f32
       end
     end
-    start_asking
+    if look_up
+      start_asking
+      park_from
+    else
+      put cp_go 0 uint 0
+      put cw_job 0 JOB_GO
+    end
   else
     end_bounce
   end
@@ -734,7 +792,7 @@ note The rest of go_on of src/path_trace.om, after the questions. Gives the chan
   end
   s = div 1.0f32 get ps PS_CHANCE
   set3 PS_T mul mul s get ps PS_F get ps PS_T mul mul s get ps add PS_F 1 get ps add PS_T 1 mul mul s get ps add PS_F 2 get ps add PS_T 2
-  if ge bounce 2
+  if and ge bounce 2 eq get gl_known 0 0
     note Paths that carry little light end early. The rest carry more, so that nothing is lost on the whole.
     keep = fmin 0.96f32 fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
     if ge luck keep
@@ -770,7 +828,10 @@ fn go_now to void
   take_rest
   bounce = ulong get cw_bounce 0
   guided = ne get cw_guided 0 0
-  next = way_on bounce guided
+  next = -1.0f32
+  if ne get cp_go 0 0
+    next = way_on bounce guided
+  end
   put cp_last 0 next
   if lt next 0.0f32
     put cp_go 0 uint 0
@@ -778,7 +839,9 @@ fn go_now to void
   if and not guided ne get cp_behind 0 0
     solid = get cp_part 0
     for k ulong 3 unroll
-      put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+      put pc_guide k hold32 fma solid parked add PARK_GUIDE uint k get pc_back k 0.02f32 4.0f32
+      park add PARK_GUIDE uint k get pc_guide k
+      put pc_guide k 0.0f32
     end
   end
   end_bounce
@@ -795,7 +858,9 @@ fn begin_path to void
   for k ulong 6 unroll
     put pc_guide k 0.02f32
   end
+  hold_guide
   put pc_guide 7 0.0f32
   put pt_ray 7 PT_BIG
   put cp_last 0 0.0f32
+  start_goal
 end

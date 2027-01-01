@@ -77,10 +77,12 @@ PATH_UNITS="
   $DIR/src/path_sky.om
   $DIR/src/path_room.om
   $DIR/src/path_scene.om
+  $DIR/src/path_lamps.om
   $DIR/src/path_dye.om
   $DIR/src/path_skin.om
   $DIR/src/path_round.om
   $DIR/src/path_way.om
+  $DIR/src/path_learn.om
   $DIR/src/path_surface.om
   $DIR/src/path_leaf.om
   $DIR/src/path_ground.om

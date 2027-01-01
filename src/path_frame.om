@@ -226,7 +226,47 @@ fn real_ready w ulong h ulong to bool
   end
   put pc_rule 0 14.0f32
   put pc_rule 1 6.0f32
+  put gl_state 1 0
+  put gl_state 3 0
+  put gl_part 0 0.0f32
   ret true
+end
+
+const LEARN_MOST ulong 200000
+fn learn_light w ulong h ulong to void
+note Paths from the camera through places all over the picture, in four rounds. Each round follows what the ones before have found.
+  put gl_state 1 0
+  put gl_state 3 0
+  put gl_part 0 0.0f32
+  if not reserve_learning
+    ret
+  end
+  forget_all
+  put gl_fine 0 0.11f32
+  n = ulong fmin f64 LEARN_MOST div f64 mul mul w h get real_look 1 12.0f64
+  put gl_state 1 1
+  put gl_state 2 0
+  put pc_looks 0 0
+  put pc_before 6 0.0f32
+  done = ulong 0
+  for round ulong 4
+    ends = shr n sub 3 round
+    seed_pixel 70001 round get real_time 0
+    for k ulong sub ends done bound 1000000
+      seed_sample k
+      next_pair
+      camera_ray ulong mul get pr_pair 0 f32 w ulong mul get pr_pair 1 f32 h w h
+      follow_path
+      learn_from add get ps PS_L add get ps add PS_L 1 get ps add PS_L 2
+    end
+    done = ends
+    if and eq round 0 not worth_learning
+      break
+    end
+    settle_all
+    put gl_state 3 1
+  end
+  put gl_state 1 0
 end
 
 fn real_exposure to f32
@@ -415,6 +455,7 @@ fn real_picture w ulong h ulong to bool
   if not real_ready w h
     ret false
   end
+  learn_light w h
   ret draw_ready
 end
 

@@ -994,6 +994,10 @@ note Steps that leave no instruction: copies into the same register, and joins t
 end
 
 fn write_jump goal ulong guard ulong minus uint to void
+note Place 7 is always true. Its opposite is a jump that is never made: a loop can show late that a question has only one answer.
+  if and eq guard 7 ne minus 0
+    ret
+  end
   turn_code 2375 58720256
   if ne guard 7
     put_guard guard minus

@@ -19,6 +19,8 @@
 | `src/path_ground.om` | The ground and the sea of a written scene |
 | `src/path_grass.om` | Blades of grass, worked out while a ray passes |
 | `src/path_water.om` | Waves, rings of drops and wakes on water |
+| `src/path_lamps.om` | Which lamp a place should ask |
+| `src/path_learn.om` | Learns, before the picture, from where light comes to each place |
 | `src/path_surface.om` | How a surface gives light back |
 | `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
@@ -37,7 +39,7 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 
 1. A ray starts at the camera. Its place in the pixel, its place on the lens and its moment while the shutter is open come from the random points.
 2. The tree gives the nearest triangle. The round stage, or the sea of the coast scenes, is a plane that is worked out directly.
-3. At a surface, one ray goes straight to a light. The sky map and the glowing triangles are chosen by how bright they are, so the sun makes no noise. When both exist, each gets half of the rays.
+3. At a surface, one ray goes straight to a light. A direction of the sky map is chosen by how bright it is, so the sun makes no noise. A glowing triangle is chosen by how bright and how near it is (see Lamps). When both exist, each gets half of the rays.
 4. The path then goes on in a direction that suits the surface. Light found this way and light found by step 3 share the credit by their chances (Veach's power rule), so nothing counts twice.
 5. From the third bounce on, dim paths end by chance and the others count for more. A path ends after 14 bounces at the latest.
 
@@ -49,13 +51,29 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 
 **What is left out.** A light seen through glass from a matte place is taken straight through, without the bend. So glass throws a tinted, lighter shadow, but not the bright curved lines that a real wine glass throws on a table. A matte place sees polished things a little less polished, and a single sample may add only so much light after the first bounce. Both keep single bright dots away and lose a little light. The tests run without the second one.
 
+## Lamps
+
+The glowing triangles stand in a tree. At each fork `find_lamp` weighs both halves with `lamp_worth`: their light, divided by the square of the distance, times how high they stand over the surface. Then it takes one by chance (after Conty Estevez and Kulla). A half that is all below the horizon is never taken. Different objects part before one object is split, so that a small lamp does not share a branch with pieces of a huge one. `share_of_lamp` walks the same way down and gives the chance of a triangle that a path has met by itself. For light in the air, `lamp_worth` uses the distance from the whole ray.
+
+## Learning where light comes from
+
+In a room most light comes back from one bright patch or enters by a window. A path that leaves a wall finds those only by luck. So `learn_light` first sends paths through the picture, a twelfth as many as the picture has samples and at most 200000, in four rounds. Each round uses what the ones before have found.
+
+Space is cut into cells, about a ninth of the distance from the camera wide, one for each of six ways a surface can face. A cell keeps the light that came from each of 256 directions of equal size. `settle_cell` adds a part of the cells and directions beside it. In the picture half of the paths leave a matte surface in a learned direction. `weigh_surface` gives the chance of both ways together, so the mean stays the same.
+
+A cell also knows how much light paths find from there on. `worth_going_on` compares that with what the first surface of the path gets. A path that will bring little ends by chance and the others count for more (after Vorba and Krivanek). Without this, few paths carried very much, and a dim wall was full of bright dots. Where lamps give less than a fifth of the light, a surface asks them once and not three times.
+
+After the first round, learning stops when lamps and sky, asked directly, give more than six tenths of the light. Then the picture is drawn as if there were no learning.
+
+On the graphics chip both are one table each, `pl_node` and `gl_way`, because the chip has room for 39 tables in all. They are read only while the picture is drawn. Learning writes, so the processor does it before, and its sums are added in the order of the paths to give the same bytes.
+
 ## The ground of a written scene
 
 `bowerbird build` paints the ground as a plate just below the app's floor, and at night as low hills. Both suit the quick look only. `find_ground` finds them by name (`Ground: grass`, `Ground: band 2`, `Sea`) and by their height, hides them, and takes the plate's color back from the paint. The app's round floor then becomes the ground, with boards, slabs or tufts worked out from the place. `Sea` turns on the sea of the coast scenes. At night the sky and the moon of a written scene give four tenths of their light, so that lamps count.
 
 Behind the ground stand two rows of low hills, worked out from the angle alone, so they cost nothing. They take the color of the ground and the light of the sky behind them. Boards and slabs have no hills. In the evening the sky picture is tinted gold near the ground and violet high up. A sky that somebody made is left as it is.
 
-In a written scene at night, or in any picture with less than `sky=100`, most of the light comes from small lamps. There the first matte surface asks for light four times, and four of five questions go to the lamps. `even_odds` counts the four questions too, so the brightness stays the same.
+In a written scene at night, or in any picture with less than `sky=100`, most of the light comes from small lamps. There the first matte surface asks for light three times, and four of five questions go to the lamps. `even_odds` counts the three questions too, so the brightness stays the same.
 
 At clear glass a few samples of a pixel turn back and see something else than the rest. In written scenes, and with `sky=` or `bright=`, those samples take the filter's guide of the sample before. Otherwise the filter saw edges where there are none, and left grain on everything behind glass. Older projects keep their pictures to the byte.
 
@@ -170,7 +188,10 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
-| `pl_tri`, `pl_sum` | glowing triangle | 1 each: which one, and the running sum of its light |
+| `pl_tri` | glowing triangle | 1: which one |
+| `pl_node` | node of the lamp tree | 7: middle, half its diagonal squared, light, half its diagonal, and as bits the first of its two halves or a triangle. After the nodes, for each triangle, the turns from the top to it. `pl_turns` tells where those begin |
+| `gl_way` | learned cell | 259: its name as bits, mean light from there on, share of the lamps in it, running sum of the light from 256 directions. 8192 cells |
+| `gl_sum`, `gl_mean`, `gl_spot` | learned cell | 256, 3 and 5: what came from each direction, sums of light, where the cell is. Only while learning |
 | `ps`, `pf` | path | 40 and 24: the state of the one path in work |
 
 The tree is built with 16 bins on each side by surface area, then folded so that each node has four children. When things move, every box covers the way from start to end.
@@ -208,8 +229,11 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | Glow of a lamp in the air against a sum of 4000 steps | 2 percent |
 | A sunlit room with its table of spots against plain paths without, in 8 directions | 3 percent |
 | Slope of the evening sky from one direction to the next | 0.0004 |
+| A lamp is taken as often as `share_of_lamp` says, and a small near lamp gets its part | 0.01 |
+| A learned direction comes as often as `learned_chance` says, and even light stays even with any learning | 1 and 2 percent |
+| A hollow ball with a lamp in it, seen from within | 0.006 of the light |
 | Sky of a day, step from row to row at 400 rows | 2.5 of 255 |
 | Still glass, pixels that jump from picture to picture | 310 of 6144 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks 34 things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 39 things, one at a time, and shows that the check for each one fails.

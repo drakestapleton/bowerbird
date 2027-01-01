@@ -190,6 +190,10 @@ note One place on the first d of the ray asks one light.
   note First find the place on the lamp, seen from the camera. Then choose the place in the air so that near the lamp it is likely (Kulla and Fajardo).
   which = div sub which sky fmax 0.000001f32 sub 1.0f32 sky
   air_at 0.0f32
+  for k ulong 6 unroll
+    put pl_from k get pm_ray k
+  end
+  put pl_from 6 2.0f32
   a = pick_lamp which u v
   if le a 0.0f32
     ret
@@ -207,7 +211,7 @@ note One place on the first d of the ray asks one light.
   e = sub t b
   chance = div h mul mul 6.283185307f32 fmax 0.00001f32 sub high low fma h h mul e e
   air_at t
-  a = pick_lamp which u v
+  a = lamp_at_hand u v
   air_gives p t mul mul chance sub 1.0f32 sky a
 end
 

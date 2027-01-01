@@ -1,0 +1,401 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Which lamp should a place ask? Not the one that gives the most light in all, but the one from which most can arrive here. A small flame
+note close by counts more than a huge dim sky far behind. The glowing triangles stand in a tree. At each fork the place looks at both
+note halves, how bright, how near and whether they are above its horizon, and takes one by chance (Conty Estevez and Kulla).
+note For each node: middle of its box 0 to 2, half its diagonal squared 3, its light 4, half its diagonal 5. And 6, as the bits of a whole number:
+note the first of its two halves, the other one follows, or a triangle with PL_LEAF added. After all nodes, for each triangle of the scene
+note that glows, also as bits: the turns from the top to it, the first in bit 0. All in one table, because the chip has room for few.
+const PL_NODE ulong 7
+global pl_node f32 *
+const PL_LEAF uint 2147483648
+note Where the turns begin
+global pl_turns ulong 1
+note Who asks: place 0 to 2, direction of the surface 3 to 5, 6 how: 0 a place that gets light from all sides, 1 a surface, 2 a ray through the air
+global pl_from f32 7
+note The lamp that was picked: its triangle, and the chance that it was picked
+global pl_took ulong 1
+global pl_share f32 1
+const PL_BINS ulong 16
+note For each bin: least 0 to 2, most 3 to 5, light 6, how many 7
+global pl_bin f64 128
+global pl_side f64 7
+global pl_todo ulong 256
+global pl_mid f32 3
+
+fn lamp_middle t ulong to void
+  p = mul 9 t
+  for k ulong 3
+    put pl_mid k mul 0.333333333f32 add get pt_corner add p k add get pt_corner add add p 3 k get pt_corner add add p 6 k
+  end
+end
+
+note For each object that glows: the middle of its lamps 0 to 2, how many 3
+global pl_heart f64 *
+note 1 while the lamps at hand belong to more than one object. Then whole objects go to one side or the other: a small lamp must not share
+note a branch with the nearest pieces of a huge one.
+global pl_whole ulong 1
+
+fn split_middle t ulong to void
+  lamp_middle t
+  if ne get pl_whole 0 0
+    p = mul 4 ulong get pt_owner t
+    for k ulong 3
+      put pl_mid k f32 div get pl_heart add p k get pl_heart add p 3
+    end
+  end
+end
+
+fn find_hearts n ulong to bool
+  most = ulong 0
+  for j ulong n bound 4294967295
+    i = ulong get pt_owner ulong get pl_tri j
+    if gt i most
+      most = i
+    end
+  end
+  e = enlarge pl_heart mul 4 add most 1
+  if ne e 0
+    ret false
+  end
+  for j ulong mul 4 add most 1
+    put pl_heart j 0.0f64
+  end
+  for j ulong n bound 4294967295
+    t = ulong get pl_tri j
+    p = mul 4 ulong get pt_owner t
+    lamp_middle t
+    for k ulong 3
+      put pl_heart add p k add f64 get pl_mid k get pl_heart add p k
+    end
+    put pl_heart add p 3 add 1.0f64 get pl_heart add p 3
+  end
+  ret true
+end
+
+fn many_owners a ulong b ulong to bool
+  i = get pt_owner ulong get pl_tri a
+  for j ulong sub b a bound 4294967295
+    if ne i get pt_owner ulong get pl_tri add a j
+      ret true
+    end
+  end
+  ret false
+end
+
+fn lamp_gives t ulong to f32
+  p = add mul PM ulong get pt_owner t PM_GLOW
+  ret mul corner_area t bright32 get pt_made p get pt_made add p 1 get pt_made add p 2
+end
+
+fn empty_bin q ulong to void
+  for k ulong 3
+    put pl_bin add q k 1.0e30f64
+    put pl_bin add add q 3 k -1.0e30f64
+  end
+  put pl_bin add q 6 0.0f64
+  put pl_bin add q 7 0.0f64
+end
+
+fn into_bin q ulong t ulong to void
+  p = mul 9 t
+  for j ulong 3
+    for k ulong 3
+      x = f64 get pt_corner add add p mul 3 j k
+      put pl_bin add q k fmin x get pl_bin add q k
+      put pl_bin add add q 3 k fmax x get pl_bin add add q 3 k
+    end
+  end
+  put pl_bin add q 6 add f64 lamp_gives t get pl_bin add q 6
+  put pl_bin add q 7 add 1.0f64 get pl_bin add q 7
+end
+
+fn clear_side to void
+  for k ulong 3
+    put pl_side k 1.0e30f64
+    put pl_side add 3 k -1.0e30f64
+  end
+  put pl_side 6 0.0f64
+end
+
+fn side_with q ulong to f64
+note Take a bin into the side. What it then costs: its light times the square of its size.
+  s = 0.0f64
+  for k ulong 3
+    put pl_side k fmin get pl_side k get pl_bin add q k
+    put pl_side add 3 k fmax get pl_side add 3 k get pl_bin add add q 3 k
+    d = fmax 0.0f64 sub get pl_side add 3 k get pl_side k
+    s = fma d d s
+  end
+  put pl_side 6 add get pl_side 6 get pl_bin add q 6
+  ret mul add s 1.0e-9f64 get pl_side 6
+end
+
+fn lamp_bin x f32 low f32 wide f32 to ulong
+  ret ulong hold32 mul 16.0f32 div sub x low wide 0.0f32 15.0f32
+end
+
+fn split_lamps a ulong b ulong to ulong
+note Put the lamps a up to b in two groups so that each is small and bright. Gives where the second begins, or a when they cannot be told apart.
+  lx = 1.0e30f32
+  ly = 1.0e30f32
+  lz = 1.0e30f32
+  hx = -1.0e30f32
+  hy = -1.0e30f32
+  hz = -1.0e30f32
+  for j ulong sub b a bound 2147483647
+    split_middle ulong get pl_tri add a j
+    lx = fmin lx get pl_mid 0
+    ly = fmin ly get pl_mid 1
+    lz = fmin lz get pl_mid 2
+    hx = fmax hx get pl_mid 0
+    hy = fmax hy get pl_mid 1
+    hz = fmax hz get pl_mid 2
+  end
+  best = 1.0e300f64
+  best_axis = ulong 3
+  best_bin = ulong 0
+  for axis ulong 3
+    low = lx
+    wide = sub hx lx
+    if eq axis 1
+      low = ly
+      wide = sub hy ly
+    end
+    if eq axis 2
+      low = lz
+      wide = sub hz lz
+    end
+    if lt wide 1.0e-6f32
+      continue
+    end
+    for k ulong PL_BINS
+      empty_bin mul 8 k
+    end
+    for j ulong sub b a bound 2147483647
+      t = ulong get pl_tri add a j
+      split_middle t
+      into_bin mul 8 lamp_bin get pl_mid axis low wide t
+    end
+    for cut ulong 15
+      clear_side
+      left = 0.0f64
+      right = 0.0f64
+      n = 0.0f64
+      for k ulong add cut 1 bound 16
+        left = side_with mul 8 k
+        n = add n get pl_bin add mul 8 k 7
+      end
+      clear_side
+      for k ulong sub 15 cut bound 16
+        right = side_with mul 8 add add cut 1 k
+      end
+      if and and gt n 0.0f64 lt n f64 sub b a lt add left right best
+        best = add left right
+        best_axis = axis
+        best_bin = cut
+      end
+    end
+  end
+  if eq best_axis 3
+    ret a
+  end
+  low = lx
+  wide = sub hx lx
+  if eq best_axis 1
+    low = ly
+    wide = sub hy ly
+  end
+  if eq best_axis 2
+    low = lz
+    wide = sub hz lz
+  end
+  m = a
+  for j ulong sub b a bound 2147483647
+    t = get pl_tri add a j
+    split_middle ulong t
+    if le lamp_bin get pl_mid best_axis low wide best_bin
+      put pl_tri add a j get pl_tri m
+      put pl_tri m t
+      m = add m 1
+    end
+  end
+  ret m
+end
+
+fn lamp_node i ulong a ulong b ulong to void
+  empty_bin 0
+  for j ulong sub b a bound 2147483647
+    into_bin 0 ulong get pl_tri add a j
+  end
+  p = mul PL_NODE i
+  s = 0.0f64
+  for k ulong 3
+    d = mul 0.5f64 sub get pl_bin add 3 k get pl_bin k
+    put pl_node add p k f32 add d get pl_bin k
+    s = fma d d s
+  end
+  put pl_node add p 3 f32 s
+  put pl_node add p 4 f32 get pl_bin 6
+  put pl_node add p 5 fsqrt f32 s
+end
+
+fn plant_lamps tc ulong to bool
+note The tree over pl_tri. The order of pl_tri changes.
+  n = get pl_count 0
+  if eq n 0
+    ret true
+  end
+  if not find_hearts n
+    ret false
+  end
+  put pl_turns 0 mul mul 2 n PL_NODE
+  a = enlarge pl_node add tc get pl_turns 0
+  if ne a 0
+    ret false
+  end
+  note To do: node, from, to, and depth with the turns so far
+  put pl_todo 0 0
+  put pl_todo 1 0
+  put pl_todo 2 n
+  put pl_todo 3 0
+  sp = ulong 1
+  nodes = ulong 1
+  while gt sp 0 bound 4294967295
+    sp = sub sp 1
+    q = mul 4 sp
+    i = get pl_todo q
+    from = get pl_todo add q 1
+    to_end = get pl_todo add q 2
+    depth = and get pl_todo add q 3 63
+    turns = shr get pl_todo add q 3 6
+    lamp_node i from to_end
+    if eq sub to_end from 1
+      t = get pl_tri from
+      put pl_node add 6 mul PL_NODE i bitcast f32 add PL_LEAF t
+      put pl_node add get pl_turns 0 ulong t bitcast f32 uint turns
+      continue
+    end
+    m = from
+    if lt depth 12
+      put pl_whole 0 0
+      if many_owners from to_end
+        put pl_whole 0 1
+      end
+      m = split_lamps from to_end
+      if and eq m from ne get pl_whole 0 0
+        put pl_whole 0 0
+        m = split_lamps from to_end
+      end
+    end
+    if eq m from
+      m = add from shr sub to_end from 1
+    end
+    put pl_node add 6 mul PL_NODE i bitcast f32 uint nodes
+    for half ulong 2
+      q = mul 4 sp
+      put pl_todo q add nodes half
+      if eq half 0
+        put pl_todo add q 1 from
+        put pl_todo add q 2 m
+      else
+        put pl_todo add q 1 m
+        put pl_todo add q 2 to_end
+      end
+      put pl_todo add q 3 add add depth 1 shl or turns shl half depth 6
+      sp = add sp 1
+    end
+    nodes = add nodes 2
+  end
+  ret true
+end
+
+note ---- Asking ----
+fn lamp_worth i ulong to f32
+note About how much light can come from this part of the tree to pl_from.
+  p = mul PL_NODE i
+  x = sub get pl_node p get pl_from 0
+  y = sub get pl_node add p 1 get pl_from 1
+  z = sub get pl_node add p 2 get pl_from 2
+  s = fma x x fma y y mul z z
+  r = fmax 1.0e-10f32 get pl_node add p 3
+  c = fma x get pl_from 3 fma y get pl_from 4 mul z get pl_from 5
+  if eq get pl_from 6 2.0f32
+    note How far the lamp is from the line of sight. s minus the square of c would be the same, but loses nearly all its digits for a small lamp.
+    if gt c 0.0f32
+      a = sub mul y get pl_from 5 mul z get pl_from 4
+      b = sub mul z get pl_from 3 mul x get pl_from 5
+      c = sub mul x get pl_from 4 mul y get pl_from 3
+      s = fma a a fma b b mul c c
+    end
+    ret div get pl_node add p 4 fsqrt fmax r s
+  end
+  if eq get pl_from 6 0.0f32
+    ret div get pl_node add p 4 fmax s r
+  end
+  note The box is a ball here. Its highest point over the surface counts, so that only what is all below the horizon gets nothing.
+  wide = get pl_node add p 5
+  c = add c wide
+  if le c 0.0f32
+    ret 0.0f32
+  end
+  ret div mul c get pl_node add p 4 mul fmax s r add wide fsqrt s
+end
+
+fn lamp_kid i ulong to uint
+  ret bitcast uint get pl_node add 6 mul PL_NODE i
+end
+
+fn find_lamp which f32 to void
+  i = ulong 0
+  luck = which
+  share = 1.0f32
+  while lt lamp_kid i PL_LEAF bound 64
+    i = ulong lamp_kid i
+    a = lamp_worth i
+    b = lamp_worth add i 1
+    if le add a b 0.0f32
+      share = 0.0f32
+      break
+    end
+    q = div a add a b
+    if lt luck q
+      luck = div luck q
+    else
+      luck = sub luck q
+      q = sub 1.0f32 q
+      luck = fmin 0.9999999f32 div luck fmax 1.0e-20f32 q
+      i = add i 1
+    end
+    share = mul share q
+  end
+  put pl_share 0 share
+  if gt share 0.0f32
+    put pl_took 0 ulong sub lamp_kid i PL_LEAF
+  end
+end
+
+fn share_of_lamp t ulong to f32
+note The chance that find_lamp takes triangle t, for the same pl_from.
+  turns = bitcast uint get pl_node add get pl_turns 0 t
+  i = ulong 0
+  share = 1.0f32
+  while lt lamp_kid i PL_LEAF bound 64
+    i = ulong lamp_kid i
+    a = lamp_worth i
+    b = lamp_worth add i 1
+    both = add a b
+    if le both 0.0f32
+      share = 0.0f32
+      break
+    end
+    if eq and turns 1 1
+      i = add i 1
+      share = mul share div b both
+    else
+      share = mul share div a both
+    end
+    turns = shr turns 1
+  end
+  ret share
+end

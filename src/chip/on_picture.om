@@ -97,6 +97,7 @@ end
 fn end_sample air ulong misty bool to void
 note A path has ended. With light in the air one more question is asked first, and its answer comes another time.
   take_pixel
+  take_guide
   if eq get cq_now 2 2
     air_has air
     put cq_now 2 uint 0
@@ -112,6 +113,8 @@ note A path has ended. With light in the air one more question is asked first, a
   end
   if eq get cw_job 0 JOB_NEW
     sum_sample
+  else
+    hold_guide
   end
   park_pixel
   forget_work

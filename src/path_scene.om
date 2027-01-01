@@ -23,12 +23,9 @@ const PM_GLOW ulong 9
 const PM_GRAIN ulong 12
 const PM_TAKES ulong 13
 global pt_made f32 *
-note Triangles that glow, and the running sum of the light they give, from 0 to 1.
+note Triangles that glow. path_lamps.om puts them in order.
 global pl_tri uint *
-global pl_sum f32 *
 global pl_count ulong 1
-note 0 all the light of the glowing triangles
-global pl_total f32 1
 global pt_glass ulong 1
 
 note ---- What it is made of ----
@@ -317,7 +314,6 @@ end
 
 fn find_lamps tc ulong to bool
   put pl_count 0 0
-  put pl_total 0 0.0f32
   n = ulong 0
   for t ulong tc bound 2147483647
     if eq get finish ulong get pt_owner t FINISH_GLOW
@@ -325,13 +321,10 @@ fn find_lamps tc ulong to bool
     end
   end
   a = enlarge pl_tri add n 1
-  b = enlarge pl_sum add n 1
-  if ne or a b 0
+  if ne a 0
     ret false
   end
-  total = 0.0f64
   n = 0
-  put pl_sum 0 0.0f32
   for t ulong tc bound 2147483647
     i = ulong get pt_owner t
     if ne get finish i FINISH_GLOW
@@ -341,18 +334,9 @@ fn find_lamps tc ulong to bool
     gives = mul corner_area t bright32 get pt_made p get pt_made add p 1 get pt_made add p 2
     if gt gives 0.0f32
       put pl_tri n uint t
-      total = add total f64 gives
       n = add n 1
-      put pl_sum n f32 total
     end
   end
-  put pl_total 0 f32 total
   put pl_count 0 n
-  for j ulong n bound 2147483647
-    put pl_sum add j 1 f32 div f64 get pl_sum add j 1 total
-  end
-  if gt n 0
-    put pl_sum n 1.0f32
-  end
   ret true
 end

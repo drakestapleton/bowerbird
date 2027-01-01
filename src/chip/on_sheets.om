@@ -9,6 +9,6 @@ global cp_size ulong 6
 note How many children for later each ray can keep in the fast memory. See on_ray.om.
 const CS_FAST uint 16
 note How many other numbers a ray keeps in the memory while it walks. See on_park.om.
-const PARK_PLACES uint 81
+const PARK_PLACES uint 96
 note For each surface pattern how much its soft lumps are stretched along three directions, five lumps, and in the last place how many it has
 global sk_sizes f32 176

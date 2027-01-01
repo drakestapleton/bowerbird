@@ -50,6 +50,7 @@ note One picture of the realistic look. look_ask 9 says where: 0 the chip when t
   if not real_ready w h
     ret false
   end
+  learn_light w h
   if ne get look_ask 9 2
     if lt get chip_state 0 2
       ok = chip_samples

@@ -52,10 +52,14 @@ broken blades-missing "meadow is not the picture" src/chip/on_grass.om "  while 
 broken room-boards-missing "room is not the picture" src/chip/on_places.om "  last = chip_pick low uint RM_BOXES uint RM_WINDOW_BOXES" "  last = uint RM_WINDOW_BOXES"
 broken surface-kept-in-the-wrong-place "is not the picture" src/chip/on_park.om "    put ps add PS_N k parked add PARK_SURFACE uint k" "    put ps add PS_N k parked add PARK_SURFACE add 9 uint k"
 broken answer-about-light-lost "is not the picture" src/chip/on_path.om "        add_light get cq_share 0 ulong bounce" "        add_light mul 0.9f32 get cq_share 0 ulong bounce"
-broken deep-children-forgotten "is not the picture" src/chip/on_ray.om "        put cw_kept add p 32 f" "        put cw_kept add p 32 PT_BIG"
+broken deep-children-forgotten "thick is not the picture" src/chip/on_ray.om "        put cw_kept add p 32 f" "        put cw_kept add p 32 PT_BIG"
+broken seen-through-glass-lost-in-the-air "haze is not the picture" src/chip/on_picture.om "    hold_guide" "    take_guide"
+broken lamp-forgets-who-asked "is not the picture" src/chip/on_park.om "    put pl_from k parked add PARK_FROM uint k" "    put pl_from k parked PARK_FROM"
+broken room-forgets-what-it-learned "is not the picture" src/chip/on_park.om "    b = uint parked PARK_LEARNED" "    b = uint 0"
+broken jump-made-anyway "beams is not the picture" src/chip/chip_code.om "  if and eq guard 7 ne minus 0" "  if and eq guard 8 ne minus 0"
 stops chip-stops-in-the-middle "full or did not answer" src/chip/on_launch.om "  if not gbbsubmit 10000000000" "  if or gt get chip_count 3 2 not gbbsubmit 10000000000"
 stops too-many-numbers "more than the graphics chip can take" src/chip/on_draw.om "  if eq need 0" "  if gt need 0"
 stops work-cut-short "full or did not answer" src/chip/on_picture.om "const ROUNDS_MOST uint 100000" "const ROUNDS_MOST uint 30"
 stops chip-is-full "full or did not answer" src/chip/on_launch.om "  m = nvalloc total true" "  put nverr 0 -12
   m = long 0"
-[ $bad = 0 ] && echo "PASS 16 broken versions were caught, and 4 times the processor finished the picture" || exit 1
+[ $bad = 0 ] && echo "PASS 20 broken versions were caught, and 4 times the processor finished the picture" || exit 1

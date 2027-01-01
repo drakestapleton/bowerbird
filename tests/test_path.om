@@ -18,6 +18,9 @@ text t_mist "PASS mist in even white light cannot be seen, its depth is that of 
 text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
 text t_dusk "PASS the evening sky has no steps from one direction to the next, in millionths, biggest change of its slope: "
 text t_clean "PASS no sample is negative or no number: "
+text t_lamps "PASS every lamp is picked as often as it is said to be, a small near one before a big far one, its share and its part of all light, in millionths: "
+text t_learn "PASS learned directions come as often as they are said to, and even light stays even with any learning, in millionths, off by: "
+text t_inside "PASS a hollow ball with a lamp in it is as bright from within as worked out, in millionths, measured and worked out: "
 global shown uchar 64
 
 fn show v f64 to void
@@ -955,6 +958,179 @@ note A sky that gets lighter very slowly, with grain. Seen in steps of a sixteen
   ret 0
 end
 
+note A wide dim ball far up, a small bright one near, and a plate below them.
+fn lamps_scene to bool
+  reset_scene
+  r = reserve_slots 8
+  put kind 2 EMPTY
+  create_object 3 1 4.0f64 30.0f64 0.0f64 20.0f64 5
+  create_object 4 1 0.5f64 0.3f64 0.2f64 0.1f64 4
+  a = set_finish 3 FINISH_GLOW 1.0f64
+  b = set_finish 4 FINISH_GLOW 4.0f64
+  ret start_scene 2 256
+end
+
+fn lamp_answers to int
+  if not lamps_scene
+    ret 80
+  end
+  for k ulong 7
+    put pl_from k 0.0f32
+  end
+  put pl_from 4 1.0f32
+  put pl_from 6 1.0f32
+  seed_pixel 1 2 3
+  seed_sample 1
+  sum = 0.0f64
+  light = 0.0f64
+  near_sum = 0.0f64
+  near_light = 0.0f64
+  for k ulong get pl_count 0
+    t = ulong get pl_tri k
+    a = f64 share_of_lamp t
+    g = f64 lamp_gives t
+    sum = add sum a
+    light = add light g
+    if eq get pt_owner t 4
+      near_sum = add near_sum a
+      near_light = add near_light g
+    end
+  end
+  if gt fabs sub sum 1.0f64 0.0001f64
+    ret 81
+  end
+  hits = 0.0f64
+  for k ulong 20000
+    seed_sample k
+    next_pair
+    find_lamp get pr_pair 0
+    a = f64 get pl_share 0
+    if gt fabs sub a f64 share_of_lamp get pl_took 0 mul 0.0001f64 a
+      ret 82
+    end
+    if eq get pt_owner get pl_took 0 4
+      hits = add hits 1.0f64
+    end
+  end
+  if gt fabs sub div hits 20000.0f64 near_sum 0.01f64
+    ret 83
+  end
+  z = write 1 t_lamps 0 len t_lamps
+  show near_sum
+  show div near_light light
+  line_end
+  note The near ball gives the place 0.052 by hand, the far one 0.444: a tenth of the questions is right.
+  if or lt near_sum 0.07f64 gt near_sum 0.2f64
+    ret 84
+  end
+  ret learn_answers
+end
+
+fn any_learning to void
+note Fill every cell with chance numbers, as if that had been learned.
+  for n ulong get gl_state 0 bound 8192
+    c = ulong get gl_used n
+    for b ulong GL_BINS
+      if eq and b 3 0
+        next_pair
+      end
+      a = get pr_pair and b 1
+      put gl_sum add mul c GL_BINS b mul mul a a a
+    end
+    next_pair
+    put gl_mean mul 3 c 20.0f32
+    put gl_mean add mul 3 c 1 mul 20.0f32 get pr_pair 0
+    put gl_mean add mul 3 c 2 mul 20.0f32 mul get pr_pair 0 get pr_pair 1
+  end
+  settle_all
+end
+
+fn learn_answers to int
+  reset_scene
+  put kind 2 EMPTY
+  put tx 1 -2.0f64
+  put tx 3 3.0f64
+  put tx 5 0.3f64
+  put tx 6 0.3f64
+  put tx 7 0.0f64
+  if not start_scene 1 256
+    ret 85
+  end
+  for k ulong 2
+    made k 1.0f32
+    surface_is k 0.0f32 0.6f32 0.0f32 0.1f32
+  end
+  if not reserve_learning
+    ret 85
+  end
+  forget_all
+  put gl_fine 0 0.5f32
+  put gl_state 1 1
+  a = mean_light 0.0f32 3.0f32 3.0f32 0.0f32 -1.0f32 -1.0f32 4096 1
+  any_learning
+  put gl_state 1 0
+  put gl_state 3 1
+  c = ulong get gl_used 0
+  sum = 0.0f64
+  for k ulong 65536
+    seed_sample k
+    next_pair
+    luck = get pr_pair 0
+    next_pair
+    learned_way c luck get pr_pair 0 get pr_pair 1
+    sum = add sum div 1.0f64 f64 fmax 1.0e-9f32 learned_chance c get gl_to 0 get gl_to 1 get gl_to 2
+  end
+  off = fabs sub div sum 823549.664f64 1.0f64
+  z = write 1 t_learn 0 len t_learn
+  show off
+  if gt off 0.01f64
+    ret 86
+  end
+  worst = 0.0f64
+  for k ulong 4
+    a = mean_light 0.0f32 3.0f32 3.0f32 mul 0.2f32 f32 k -1.0f32 -1.0f32 65536 k
+    worst = fmax worst fabs sub a 1.0f64
+  end
+  show worst
+  line_end
+  put gl_state 3 0
+  if gt worst 0.02f64
+    ret 87
+  end
+  ret inside_answers
+end
+
+fn inside_answers to int
+note Light L of a small ball with radius r, in a hollow ball with radius R that gives back half: each place sends out L * r * r / (R * R).
+note The walls are seen from behind, with the smooth shade of a ball. The flat sides of the small ball take about 3 in 100 off.
+  reset_scene
+  put kind 2 EMPTY
+  alone 1 0.0f64 3.0f64
+  r = reserve_slots 8
+  create_object 3 1 0.0f64 0.0f64 0.0f64 0.3f64 5
+  fine = set_finish 3 FINISH_GLOW 10.0f64
+  if not start_scene 2 1024
+    ret 88
+  end
+  made 1 0.5f32
+  surface_is 1 0.0f32 0.02f32 0.0f32 0.1f32
+  put pt_made add PM PM_BEND 1.0f32
+  sum = 0.0f64
+  for k ulong 64
+    turn_of mul 0.059f32 f32 k
+    sum = add sum mean_light 1.0f32 0.2f32 0.3f32 get pr_turn 0 0.5f32 get pr_turn 1 1024 k
+  end
+  a = mul 0.015625f64 sum
+  z = write 1 t_inside 0 len t_inside
+  show a
+  show 0.1f64
+  line_end
+  if gt fabs sub a 0.1f64 0.006f64
+    ret 89
+  end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -1042,5 +1218,9 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret dusk_answers
+  r = dusk_answers
+  if ne r 0
+    ret r
+  end
+  ret lamp_answers
 end

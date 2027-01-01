@@ -317,6 +317,7 @@ SCENE_UNITS="
   $DIR/src/scene_act.om
   $DIR/src/scene_mend.om
   $DIR/src/scene_sense.om
+  $DIR/src/scene_apart.om
   $DIR/src/scene_check.om
   $DIR/src/scene_finish.om
 "

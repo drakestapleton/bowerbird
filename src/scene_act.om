@@ -14,6 +14,7 @@ text ma_sleep "sleeps|asleep|sleeping|sleep|naps|napping|snores|snoring|dozes|do
 text ma_lies "lies|lying|lie|"
 text ma_up "up|stars|sky|clouds|heaven|"
 text l_up "up"
+text l_around "around"
 text ma_viewer "us|me|viewer|camera|audience|"
 text ma_then "then|suddenly|finally|until|becomes|"
 text ma_takes "takes|take|taking|blasts|blasting|"
@@ -270,6 +271,148 @@ end
 ret and ne get mt 4 0 wish_has ma_round p n
 end
 
+text mw_look_plain "look|"
+
+fn match_new_words p ulong n ulong to bool
+note Words for hiding, searching, coming up to somebody, going by, and for what two do with each other.
+last = get mt 1
+if and wish_has mw_or p n ne get mt 8 0
+put mt 49 1
+ret true
+end
+if match_side p n
+ret true
+end
+if and wish_has mw_floor p n eq mr_at 0 6 REL_ON
+if gt last 0
+if ne last get mt 23
+note "With a ball on the floor": nobody holds it.
+if or eq mr_at last 6 0 and eq mr_at last 6 REL_HELD eq get mt 52 last
+mr_set last 6 0
+mr_set last 7 0
+mr_set last 22 0
+put mt 51 last
+put mt 52 0
+mr_set 0 6 0
+put mt 4 0
+put mt 7 0
+ret match_setting p n
+end
+end
+end
+end
+if eq last 0
+ret false
+end
+if and wish_has mw_row p n eq mr_at 0 6 REL_IN
+note Four flowers in a row
+mr_set last MR_DEED or mr_at last MR_DEED 16
+mr_set 0 6 0
+mr_set 0 1 0
+put mt 4 0
+ret true
+end
+if and wish_has mw_each p n eq match_next p n mw_other_one 1
+match_each
+ret true
+end
+if and wish_has mw_bare p n eq match_next p n mw_by 1
+if and eq get mt 4 0 or sc_is mr_at last 0 KIND_AHEAD sc_is mr_at last 0 KIND_MOVES
+note "Watches a boat go by": the boat goes.
+mr_set last 4 4
+mr_set last MR_DEED or mr_at last MR_DEED 8
+put mt 11 0
+put mt 3 add last 1
+put mt 21 add add p n 1
+ret true
+end
+end
+who = match_subject
+if or eq who 0 ne get mt 4 0
+ret false
+end
+if and wish_has mw_climbs p n eq match_next p n mw_up_only 1
+q = add add p n 1
+if ne match_next q 2 mw_hill_next 1
+note Floats up, flies up, lifts off. Who flies up a hill does not.
+if or sc_is mr_at who 0 KIND_HANGS or sc_is mr_at who 0 KIND_SKY eq mr_at who 0 ROW_TOYBALLOON
+mr_set who 4 7
+put mt 21 q
+match_did
+ret true
+end
+end
+end
+if or wish_has mw_comes p n and wish_has mw_bare p n eq match_next p n mw_up_word 1
+q = add add p n 1
+if or wish_has mw_comes p n ne match_next q 2 mw_hill_next 1
+mr_set who MR_DEED or mr_at who MR_DEED 4
+end
+ret false
+end
+if not sc_is mr_at who 0 KIND_FACE
+ret false
+end
+if and wish_has mw_arms p n eq match_next p n mw_arms_up 1
+act_put who 11 3
+put mt 21 add add p n 1
+match_did
+ret true
+end
+if wish_has mw_triumph p n
+if eq mr_at who 11 0
+act_put who 11 3
+end
+if eq mr_at who 10 0
+act_put who 10 11
+end
+mr_set 0 6 0
+ret true
+end
+if wish_has mw_hide p n
+mr_set who MR_DEED or mr_at who MR_DEED 1
+match_did
+ret true
+end
+if or wish_has mw_search p n and or wish_has ma_looks p n wish_has mw_look_plain p n eq match_next p n mw_for 1
+mr_set who MR_DEED or mr_at who MR_DEED 2
+put mt 11 0
+match_did
+if eq match_next p n mw_for 1
+put mt 21 add add p n 1
+end
+ret true
+end
+ret false
+end
+
+fn match_each to void
+note They do it with each other, so they look at each other too.
+put mt 11 0
+mr_set 0 6 0
+first_one = ulong 0
+for k ulong get mt 1 bound 128
+i = add k 1
+if not sc_is mr_at i 0 KIND_FACE
+continue
+end
+if gt mr_at i 1 1
+mr_set i MR_EACH 1
+mr_set i 12 add i 2
+ret
+end
+if eq first_one 0
+first_one = i
+else
+mr_set i 12 add first_one 2
+mr_set first_one 12 add i 2
+mr_set i MR_EACH 1
+mr_set first_one MR_EACH 1
+ret
+end
+end
+end
+
 fn note_three i ulong from ulong to void
 k = mr_at i from
 if ne k 0
@@ -291,8 +434,13 @@ note_all l_look
 note_all l_up
 ret
 end
+if eq k LOOK_AROUND
+note_all l_look
+note_all l_around
+ret
+end
 if gt k 1
-if and ne sub k 2 i eq mr_at sub k 2 9 0
+if and or ne sub k 2 i gt mr_at i 1 1 eq mr_at sub k 2 9 0
 note_all l_look
 note_name sub k 2
 end

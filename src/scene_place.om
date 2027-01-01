@@ -30,6 +30,7 @@ const KIND_FACE ulong 67
 const KIND_FOUR ulong 81
 note 1 more than the place of lie among the poses
 const LIES ulong 9
+const HIDES ulong 10
 text no_stand "There is no place to stand on \""
 text no_stand_end "\" there. Leave outward at=, or use smaller numbers."
 text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
@@ -699,7 +700,7 @@ sc_set i T_PARENT f64 t
 sc_set i T_UPON f64 t
 ret
 end
-if and and sc_is_thing i KIND_FACE eq sc_num_of i T_POSE 0 or and sc_is_thing t KIND_FOUR not sc_is_thing i KIND_FOUR or or eq row 46 eq row 60 eq row ROW_SOFA
+if and and and sc_is_thing i KIND_FACE lt sc_get i T_DO 1.0f64 le sc_num_of i T_POSE 1 or and sc_is_thing t KIND_FOUR not sc_is_thing i KIND_FOUR or or eq row 46 eq row 60 eq row ROW_SOFA
 if not sc_has_keys i K_POSE
 note On a bench or a chair people sit.
 sc_set i T_POSE 8.0f64
@@ -958,6 +959,17 @@ end
 sc_same_floor i t best_x best_z
 end
 
+fn sc_eye_height t ulong to f64
+note How high the eyes of t are above its feet, 0 when it has none that move.
+for n ulong sc_num_of t T_PIECES bound 64
+p = mul PC add n sc_num_of t T_PIECE
+if eq ulong get piece add p 4 RIG_EYE
+ret sub get piece add p 2 sc_get t add T_BOX 1
+end
+end
+ret 0.0f64
+end
+
 fn sc_place_held i ulong given ulong to void
 t = given
 if and gt sc_get t T_COUNT 1.0f64 gt sc_get i T_COUNT 1.0f64
@@ -966,9 +978,27 @@ t = add t rem sub sc_num_of i T_INDEX 1 sc_num_of t T_COUNT
 end
 note In the hands: before the body and a little to the side, and it goes along with whoever holds it.
 tall = sc_wide t 1
-if not sc_is_thing t KIND_FACE
+if or not sc_is_thing t KIND_FACE and and sc_is_thing t KIND_FOUR ge sc_get t T_UPON 0.0f64 gt fmax sc_wide i 1 sc_wide i 0 mul 0.35f64 tall
+note A cat on a chair has no hands for a ball: it lies beside the chair.
+if ge sc_get t T_UPON 0.0f64
+t = ulong sc_get t T_UPON
+end
 sc_place_beside i t REL_BESIDE
 ret
+end
+if and and ge sc_get i add T_SIZE 1 1.3f64 sc_is_thing t KIND_FACE and sc_ever_moves t not sc_is_thing i KIND_HANGS
+if and ne sc_num_of i T_ROW ROW_TOYBALLOON gt fmax sc_wide i 0 sc_wide i 1 mul 0.5f64 tall
+note Something big in the hands of one who walks: it is pushed along, before the feet.
+a = fdeg2rad sc_get t T_YAW
+reach_z = fma 0.5f64 add fmin sc_wide t 0 sc_wide t 2 fmax sc_wide i 0 sc_wide i 2 0.02f64
+if le sc_num_of t T_POSE 1
+sc_set t T_POSE 5.0f64
+end
+sc_stand i fma reach_z fsin a sc_get t T_POS add sc_get t add T_POS 1 sc_get t add T_BOX 1 fma reach_z fcos a sc_get t add T_POS 2
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
 end
 most = fmax sc_wide i 0 fmax sc_wide i 2 mul 0.6f64 sc_wide i 1
 fits = mul 0.38f64 tall
@@ -1013,6 +1043,24 @@ note An umbrella is over the head, its handle in the hand.
 side = mul 0.30f64 sc_wide t 0
 reach_z = mul 0.45f64 reach_z
 y = mul 0.50f64 tall
+end
+y = add fmax 0.05f64 y 0.0f64
+hangs = or or sc_is_thing i KIND_HANGS eq sc_num_of i T_ROW ROW_TOYBALLOON eq sc_num_of i T_ROW 104
+eye = sc_eye_height t
+if and and gt eye 0.0f64 not hangs gt add y sc_wide i 1 mul 0.80f64 eye
+note What is held must not stand before the face: lower, or else at the side.
+low = sub mul 0.78f64 eye sc_wide i 1
+if ge low mul 0.10f64 tall
+y = low
+else
+y = fmax 0.05f64 fmin y mul 0.2f64 tall
+side = fma 0.5f64 sc_wide t 0 mul 0.32f64 sc_wide i 0
+reach_z = mul 0.45f64 reach_z
+if eq sc_num_of t T_POSE HOLDS
+note The arm goes out to the side to hold it.
+sc_set t T_POSE 4.0f64
+end
+end
 end
 note Several things: one in each hand
 if and eq and sc_num_of i T_INDEX 1 0 eq sc_get t T_COUNT 1.0f64
@@ -1186,6 +1234,29 @@ k = sub sc_num_of i T_INDEX 1
 n = sc_get i T_COUNT
 spread = sc_get i T_SPREAD
 wide = add sc_wide i 0 0.12f64
+if sc_flag i T_ROWED
+step = add wide 0.14f64
+deep = z
+for lap ulong 12
+deep = sub z mul 0.5f64 f64 lap
+empty_row = true
+for m ulong sc_num_of i T_COUNT bound 200
+u = fma step sub f64 m mul 0.5f64 sub sc_get i T_COUNT 1.0f64 x
+for j ulong sc_things bound 4294967296
+if and and sc_flag j T_PLACED ne sc_num_of j T_LINE sc_num_of i T_LINE and eq sc_get j T_GROUP sc_get i T_GROUP not sc_is_thing j KIND_LAND
+if sc_boxes_meet i j u 0.0f64 deep
+empty_row = false
+end
+end
+end
+end
+if empty_row
+break
+end
+end
+sc_settle i fma step sub f64 k mul 0.5f64 sub sc_get i T_COUNT 1.0f64 x deep
+ret
+end
 if not or sc_wild i or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_SKY
 sc_settle i fma mul wide spread sub f64 k mul 0.5f64 sub n 1.0f64 x z
 ret

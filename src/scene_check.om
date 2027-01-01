@@ -12,6 +12,21 @@ global gaps_n ulong 1
 note The scene text that was the best until now, and what it was worth
 global kept_text uchar *
 global kept_n ulong 1
+note Words that single out one of several: what is told then is not told of all
+text ck_one_of "one|another|second|third|fourth|fifth|last|first|"
+text ck_other "other|"
+text ck_each "each|"
+text ck_stars "stars|starry|night|midnight|"
+text ck_moon_words "moon|moonlight|moonlit|"
+text ck_sun_words "sun|sunny|sunset|sunrise|sunshine|sunlight|"
+text ck_inside "Things stand inside of each other.\n"
+text ck_nobody "Nobody asked for the "
+text ck_no_stars "There should be no stars in the sky, and light of the day.\n"
+text ck_half " should hide: most of it behind the other thing, and only the head looks out.\n"
+text ck_bigger " should be larger than everybody beside it.\n"
+text ck_seeks " should look around, as one who searches.\n"
+text ck_from_side " should come from the other side.\n"
+text ck_up " should go up.\n"
 text ck_nights "night|midnight|moonlight|moonlit|"
 text ck_water "sea|ocean|water|harbour|harbor|bay|"
 text ck_sunny "sunny|"
@@ -136,18 +151,45 @@ end
 
 fn ck_wish_colour i ulong to ulong
 note The colour that the wish gives to its thing i.
-if eq mr_at i 3 0
+ret ck_wish_colour_of i 0
+end
+
+fn ck_wish_colour_of i ulong nth ulong to ulong
+note The first colour, or another one of several
+cell = ulong 2
+if gt nth 0
+cell = add MR_COLOURS sub mul 2 nth 1
+end
+size = mr_at i add cell 1
+if eq size 0
 ret NO_SLOT
 end
 n = get src_n 0
 r = enlarge src_text add n 64
-if or ne r 0 gt mr_at i 3 60
+if or ne r 0 gt size 60
 ret NO_SLOT
 end
-for j ulong mr_at i 3 bound 64
-put src_text add add n 1 j get wish add mr_at i 2 j
+for j ulong size bound 64
+put src_text add add n 1 j get wish add mr_at i cell j
 end
-ret sc_colour add n 1 mr_at i 3
+ret sc_colour add n 1 size
+end
+
+fn ck_all_colours i ulong to bool
+note Is each of the colours there?
+for k ulong add 1 mr_at i MR_COLOURS bound 8
+rgb = ck_wish_colour_of i k
+some = eq rgb NO_SLOT
+for j ulong sc_things bound 4294967296
+if eq get ck_of j i
+some = or some ck_near_colour rgb sc_num_of j T_COLOUR
+end
+end
+if not some
+ret false
+end
+end
+ret true
 end
 
 fn ck_near_colour a ulong b ulong to bool
@@ -254,6 +296,183 @@ end
 ret false
 end
 
+fn ck_has_word j ulong base ulong cell ulong value ulong to bool
+if and eq sc_num_of j base value not ck_early j cell
+ret true
+end
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if and and eq get ky q f64 j eq ulong get ky add q cell value le get ky add q K_FRAME 90.0f64
+ret true
+end
+end
+ret false
+end
+
+fn ck_singles to bool
+note Is something told of one of them only? "Each other" means both.
+ret or wish_says ck_one_of and wish_says ck_other not wish_says ck_each
+end
+
+fn ck_all_of i ulong cell ulong to bool
+note Is this said of every one of them? Of two robots that sit both sit, unless the wish says something else of the second.
+ret and and ge ck_need i 2 le ck_need i 8 and eq mr_at i add cell 4 0 not ck_singles
+end
+
+fn ck_each_word i ulong n ulong base ulong cell ulong value ulong to bool
+mine = ulong 10
+if eq base T_POSE
+mine = 11
+end
+if or ne n 0 not ck_all_of i mine
+ret ck_any_word i base cell value
+end
+some = false
+for j ulong sc_things bound 4294967296
+if ne get ck_of j i
+continue
+end
+some = true
+if not ck_has_word j base cell value
+ret false
+end
+end
+ret some
+end
+
+fn ck_star_sky want ulong to bool
+note A sky full of stars, or the light of the night, at a time that the wish gives and that is not the night
+if or eq want NO_SLOT eq want 3
+ret false
+end
+if wish_says ck_stars
+ret false
+end
+ret or eq get sc_env ENV_SKY 5 or eq get sc_env ENV_LIGHT 3 and eq get sc_env ENV_LIGHT 2 eq want 0
+end
+
+fn ck_high j ulong to f64
+note How high a thing is in the picture, as a part of the height of the picture, when it is nearest
+near = 1000.0f64
+for f ulong 3
+if gt seen_at j f 1 0.0f64
+near = fmin near seen_at j f 5
+end
+end
+ret div sc_wide j 1 mul 0.72f64 fmax 0.1f64 near
+end
+
+fn ck_share j ulong f ulong to f64
+note The part of a thing that nothing hides, from 0 to 1
+if lt seen_at j f 0 1.0f64
+ret 0.0f64
+end
+ret div seen_at j f 1 seen_at j f 0
+end
+
+fn ck_hides j ulong to bool
+note Behind something, with only the head or a side to be seen
+ret and and eq sc_num_of j T_POSE HIDES ge ck_share j 0 0.12f64 le ck_share j 0 0.56f64
+end
+
+fn ck_tallest i ulong to f64
+note How high the people and animals beside thing i of the wish are, those that are not big themselves
+most = 0.0f64
+for j ulong sc_things bound 4294967296
+who = get ck_of j
+if or eq who i not or sc_is_thing j KIND_FACE sc_is_thing j KIND_AHEAD
+continue
+end
+if ne who 0
+if eq mr_at who 5 1
+continue
+end
+end
+if and eq sc_get j T_UPON f64 ck_first i ne ck_first i NO_SLOT
+continue
+end
+most = fmax most sc_wide j 1
+end
+ret fmin 3.0f64 most
+end
+
+fn ck_big i ulong j ulong to bool
+note Is something big clearly larger than who stands beside it?
+if or or sc_is mr_at i 0 KIND_LAND sc_is mr_at i 0 KIND_SKY or eq mr_at i 6 REL_ON eq mr_at i 6 REL_HELD
+ret true
+end
+ret ge fmax sc_wide j 1 mul 0.5f64 sc_wide j 0 mul 1.2f64 ck_tallest i
+end
+
+fn ck_missed_words to ulong
+note How many words of the wish said nothing to the program
+if eq get mt 9 0
+ret 0
+end
+n = ulong 1
+for k ulong get mt 9 bound 1024
+if eq get missed k 44
+n = add n 1
+end
+end
+ret n
+end
+
+fn ck_extra j ulong to bool
+note Something that nobody asked for. For each word that the program does not know, such as party, the model may have added three kinds of things.
+note When the wish names nothing that the program knows, everything is the model's own choice.
+if eq get mt 1 0
+ret false
+end
+if or ne get ck_of j 0 or eq get asked 1 0 ne sc_num_of j T_INDEX 1
+ret false
+end
+row = sc_num_of j T_ROW
+if eq row GROUP_ROW
+ret false
+end
+if or and eq row 19 wish_says ck_moon_words and eq row 18 wish_says ck_sun_words
+ret false
+end
+if and eq row 17 or wish_says mw_cloudy wish_says mw_storm
+ret false
+end
+for k ulong sc_things bound 4294967296
+if or eq get ck_of k 0 eq k j
+continue
+end
+if or eq sc_get k T_UPON f64 j and eq sc_get k T_TARGET f64 j or or eq sc_num_of k T_REL REL_ON eq sc_num_of k T_REL REL_IN or eq sc_num_of k T_REL REL_UNDER eq sc_num_of k T_REL REL_HELD
+note It carries what was asked for.
+ret false
+end
+end
+for n ulong get mt 1 bound 128
+i = add n 1
+if and ck_wished i or eq mr_at i 0 row ck_like mr_at i 0 row
+note One more of the same. When the wish gives no number that is fine.
+ret and eq mr_at i 19 0 lt ck_need i 9
+end
+end
+if eq row 20
+ret true
+end
+kinds = ulong 0
+for k ulong j bound 4294967296
+if and eq get ck_of k 0 ne sc_num_of k T_ROW row
+first_one = true
+for m ulong k bound 4294967296
+if eq sc_num_of m T_ROW sc_num_of k T_ROW
+first_one = false
+end
+end
+if first_one
+kinds = add kinds 1
+end
+end
+end
+ret ge kinds mul 3 ck_missed_words
+end
+
 fn ck_any_word i ulong base ulong cell ulong value ulong to bool
 note Has one of the things for i this mood or pose, at the start or on a key? What comes at the very end is not seen.
 for j ulong sc_things bound 4294967296
@@ -292,6 +511,12 @@ if or ne get ky q f64 j eq get ky add q K_LOOKS 0.0f64
 continue
 end
 t = get ky add q K_LOOK
+end
+if eq target LOOK_AROUND
+if eq t AROUND
+ret true
+end
+continue
 end
 if eq target LOOK_UP
 if eq t -5.0f64
@@ -340,27 +565,53 @@ ret most
 end
 
 fn ck_moves i ulong how ulong to bool
+note Does it move as the wish says? Of a few that are named together each has to.
+some = false
+every = and and ge ck_need i 2 le ck_need i 8 not ck_singles
 for j ulong sc_things bound 4294967296
 if ne get ck_of j i
 continue
 end
+if ck_moves_one j how
+if not every
+ret true
+end
+some = true
+else
+if every
+ret false
+end
+end
+end
+ret some
+end
+
+fn ck_moves_one j ulong how ulong to bool
 do_it = sc_do j
 if eq how 5
 note Round and round: not only from side to side.
-if or eq do_it 5 and gt fabs sub seen_spot j 1 1 seen_spot j 0 1 0.4f64 gt fabs sub seen_spot j 1 0 seen_spot j 0 0 0.4f64
+ret or eq do_it 5 and gt fabs sub seen_spot j 1 1 seen_spot j 0 1 0.4f64 gt fabs sub seen_spot j 1 0 seen_spot j 0 0 0.4f64
+end
+if or or le how 3 eq how 6 eq how 8
+ret or ge do_it 1 sc_has_keys j K_AT
+end
+if eq how 7
+ret gt sub seen_spot j 2 2 seen_spot j 0 2 0.6f64
+end
+ret or gt ck_gone j 0.5f64 or eq do_it 5 eq do_it 4
+end
+
+fn ck_mood_leak i ulong j ulong to bool
+note The wish says how somebody else feels, and this one feels it instead.
+if or ne mr_at i 10 0 ne mr_at i 14 0
+ret false
+end
+if or eq sc_get j T_MOOD 0.0f64 not sc_is mr_at i 0 KIND_FACE
+ret false
+end
+for k ulong get mt 1 bound 128
+if eq mr_at add k 1 10 sc_num_of j T_MOOD
 ret true
-end
-continue
-end
-if or le how 3 eq how 6
-if or ge do_it 1 sc_has_keys j K_AT
-ret true
-end
-end
-if ge how 4
-if or gt ck_gone j 0.5f64 or eq do_it 5 eq do_it 4
-ret true
-end
 end
 end
 ret false
@@ -403,7 +654,16 @@ if or eq rel REL_UNDER eq rel REL_AROUND
 ret or declared and eq rel REL_AROUND lt ck_way j k f fma 0.5f64 add sc_wide j 0 sc_wide k 0 1.3f64
 end
 if eq rel REL_ABOVE
+if or declared not sc_has_keys j K_AT
 ret or declared gt seen_spot j f 2 fma 0.4f64 sc_wide k 1 seen_spot k f 2
+end
+note Who flies over something is higher than that all the way, and comes past it.
+for m ulong 3
+if lt seen_spot j m 2 fma 0.85f64 sc_wide k 1 seen_spot k m 2
+ret false
+end
+end
+ret lt fmin ck_way j k 0 fmin ck_way j k 1 ck_way j k 2 fma 0.5f64 add sc_wide j 0 sc_wide k 0 1.2f64
 end
 if and eq rel REL_BESIDE and sc_is_thing j KIND_FACE sc_is_thing k KIND_FACE
 note Two who belong together are together at the end.
@@ -506,6 +766,10 @@ gap_entry sc_times want
 lack ck_stop
 end
 end
+if ck_star_sky want
+z = ck_fact 1.5f64 false
+lack ck_no_stars
+end
 want = ck_wish_ground
 if ne want NO_SLOT
 if ck_fact 1.5f64 eq get sc_env ENV_GROUND want
@@ -596,6 +860,30 @@ end
 ck_one i
 end
 ck_blocker
+if not ap_find
+ret false
+end
+if gt get ap_found 3 0
+z = ck_fact fmin 4.0f64 mul 1.5f64 f64 get ap_found 3 false
+lack ck_inside
+end
+for n ulong get mt 1 bound 128
+if and ck_wished add n 1 sc_is mr_at add n 1 0 KIND_FACE
+j = ck_first add n 1
+if and ne j NO_SLOT ne mr_at add n 1 5 2
+z = ck_fact 1.0f64 or ge ck_high j 0.13f64 eq ck_high j 0.0f64
+end
+break
+end
+end
+for j ulong sc_things bound 4294967296
+if ck_extra j
+z = ck_fact 0.8f64 false
+lack ck_nobody
+gap_kind sc_num_of j T_ROW
+lack ck_stop
+end
+end
 ret true
 end
 
@@ -650,7 +938,7 @@ lack ck_stop
 end
 rgb = ck_wish_colour i
 if ne rgb NO_SLOT
-if ck_fact 1.0f64 ck_near_colour rgb sc_num_of j T_COLOUR
+if ck_fact 1.0f64 ck_all_colours i
 lack ck_should
 gap_kind row
 lack ck_be
@@ -671,6 +959,32 @@ gap_kind mr_at t 0
 lack ck_stop
 end
 end
+end
+if eq mr_at i 5 1
+if ck_fact 1.5f64 ck_big i j
+lack ck_should
+gap_kind row
+lack ck_bigger
+end
+end
+if ne mr_at i MR_FROM 0
+way_x = sub seen_at j 2 2 seen_at j 0 2
+if eq mr_at i MR_FROM 2
+way_x = neg way_x
+end
+if ck_fact 1.5f64 gt way_x 0.15f64
+lack ck_should
+gap_kind row
+lack ck_from_side
+end
+end
+if and ne and mr_at i MR_DEED 1 0 and eq mr_at i 6 REL_BEHIND sc_is row KIND_FACE
+if ck_fact 2.0f64 ck_hides j
+lack ck_should
+gap_kind row
+lack ck_half
+end
+ret
 end
 view_is = ck_best_view i
 if ck_fact 1.5f64 gt view_is 0.28f64
@@ -704,7 +1018,7 @@ if sc_is row KIND_FACE
 for n ulong 2
 mood = mr_at i add 10 mul 4 n
 if ne mood 0
-if ck_fact 1.0f64 ck_any_word i T_MOOD K_MOOD mood
+if ck_fact 1.0f64 ck_each_word i n T_MOOD K_MOOD mood
 lack ck_should
 gap_kind row
 lack ck_mood
@@ -714,7 +1028,7 @@ end
 end
 pose = mr_at i add 11 mul 4 n
 if gt pose 1
-if ck_fact 1.0f64 ck_any_word i T_POSE K_POSE pose
+if ck_fact 1.0f64 ck_each_word i n T_POSE K_POSE pose
 lack ck_should
 gap_kind row
 lack ck_pose_is
@@ -730,11 +1044,18 @@ end
 if eq look LOOK_UP
 if ck_fact 1.0f64 ck_looks i LOOK_UP
 lack ck_should
-lack_kind row
+gap_kind row
 lack ck_look_up
 end
 end
-if and gt look 1 ne look LOOK_UP
+if eq look LOOK_AROUND
+if ck_fact 1.5f64 ck_looks i LOOK_AROUND
+lack ck_should
+gap_kind row
+lack ck_seeks
+end
+end
+if and gt look 1 lt look LOOK_UP
 if ne ck_first sub look 2 NO_SLOT
 if ck_fact 1.0f64 ck_looks i sub look 2
 lack ck_should
@@ -752,6 +1073,9 @@ gap_kind row
 lack ck_talks
 end
 end
+end
+if ck_mood_leak i j
+z = ck_fact 0.5f64 false
 end
 how = mr_at i 4
 if and ne how NO_SLOT ne how 0
@@ -807,7 +1131,19 @@ fn ck_direction j ulong t ulong which ulong to bool
 d0 = ck_way j t 0
 d2 = ck_way j t 2
 if eq which 1
-ret and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
+if not and lt d2 sub d0 0.35f64 lt d2 add ck_way j t 1 0.1f64
+ret false
+end
+if sc_is_thing t KIND_LAND
+ret true
+end
+note It gets there, and not past it.
+if gt d2 fma 0.5f64 add sc_wide j 0 sc_wide t 0 1.2f64
+ret false
+end
+a = sub seen_spot j 0 0 seen_spot t 0 0
+b = sub seen_spot j 2 0 seen_spot t 2 0
+ret or gt mul a b 0.0f64 lt fabs b 0.3f64
 end
 if eq which 2
 ret and and gt ck_gone j 0.4f64 gt d2 add d0 0.25f64 gt ck_way j t 1 sub d0 0.05f64

@@ -1038,7 +1038,12 @@ mk_ring 0.014f64 0.32f64
 mk_ring 0.0f64 0.32f64
 mk_soft
 mk_spin 28
-sc_piece w_shade 0xffd98a 0.1f64 MAIN
+cloth_ink = ulong 0xffd98a
+if sc_is_night
+note A lamp that is lit is the brightest thing at night.
+cloth_ink = 0xfff3c4
+end
+sc_piece w_shade cloth_ink 0.1f64 MAIN
 mk_edge 0.178f64 0.275f64
 mk_edge 0.105f64 0.475f64
 mk_edge 0.098f64 0.475f64

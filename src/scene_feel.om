@@ -3,8 +3,10 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Characters: things with a face. mood= and pose= say how they hold themselves, look= where they look, talk= when they speak.
 note Every frame gets its pose from here, and it goes into ordinary keys of ordinary objects.
 text sc_moods "calm|happy|excited|sad|surprised|scared|angry|sleepy|shy|curious|proud|"
-text sc_poses "auto|wave|cheer|open|reach|think|hips|sit|lie|"
-text sc_looks "viewer|left|right|up|down|ahead|"
+note Is the head, or the helmet, of who moves as wide as its arms are long?
+global wide_head ulong 1
+text sc_poses "auto|wave|cheer|open|reach|think|hips|sit|lie|hide|"
+text sc_looks "viewer|left|right|up|down|ahead|around|"
 text sc_yes "no|yes|"
 text k_mood "mood"
 text k_pose "pose"
@@ -145,6 +147,14 @@ if sc_flag i T_LOOKS
 sc_set i T_LOOK sc_bind_look sc_num_of i T_LOOK_AT sc_num_of i T_LOOK_N line
 if sc_refused
 ret false
+end
+t = sc_get i T_LOOK
+if and ge t 0.0f64 gt sc_get i T_COUNT 1.0f64
+if eq sc_num_of ulong t T_LINE line
+note Two robots that look at robot look at each other.
+first_one = sub add i 1 sc_num_of i T_INDEX
+sc_set i T_LOOK f64 add first_one rem sc_num_of i T_INDEX sc_num_of i T_COUNT
+end
 end
 end
 if sc_has_face i
@@ -339,6 +349,9 @@ end
 lift = get feel 4
 ahead = get feel 5
 if eq k 4
+if eq w 9
+ret 0.8f64
+end
 ret f64 sc_one_if eq w 7
 end
 if eq k 10
@@ -348,7 +361,11 @@ right = ge k 2
 want_lift = eq and k 1 0
 if and eq w 1 right
 if want_lift
-ret fma 15.0f64 sc_wave_at f 8.0f64 0.0f64 118.0f64
+if ne get wide_head 0 0
+note Beside the wide head, and not behind it
+ret fma 24.0f64 sc_wave_at f 8.0f64 0.9f64 88.0f64
+end
+ret fma 26.0f64 sc_wave_at f 8.0f64 0.9f64 132.0f64
 end
 ret 22.0f64
 end
@@ -379,6 +396,11 @@ end
 if eq w 7
 lift = fmax 20.0f64 lift
 end
+if eq w 9
+note Crouched, with both hands on what it hides behind
+lift = 16.0f64
+ahead = 96.0f64
+end
 if want_lift
 ret lift
 end
@@ -393,6 +415,8 @@ ret 0
 end
 
 fn sc_gesture i ulong f f64 to void
+row = sc_num_of i T_ROW
+put wide_head 0 sc_one_if or or eq row 56 and ge row 62 le row 68 or eq row 88 eq row 89
 sc_held i K_POSE sc_get i T_POSE f
 a = get held_now 1
 b = get held_now 0
@@ -401,6 +425,11 @@ for k ulong 5
 put gesture k flerp sc_gesture_cell a k f sc_gesture_cell b k f u
 end
 put gesture 10 flerp sc_gesture_cell a 10 f sc_gesture_cell b 10 f u
+if and eq b 10.0f64 sc_is_thing i KIND_FOUR
+note On four legs all of it goes down, not only the back.
+put gesture 10 mul 0.75f64 u
+put gesture 4 0.0f64
+end
 note Arms swing against the legs in walking.
 step = mul mul 26.0f64 sc_get i T_WALK sc_step_wave i
 put gesture 1 add get gesture 1 step
@@ -411,10 +440,18 @@ fn sc_step_wave i ulong to f64
 ret fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
 end
 
+note The look of somebody who searches
+const AROUND f64 -8.0
+
+fn sc_search f f64 to f64
+note From -1 to 1 and back twice in the film. It rests at each side for a moment.
+ret fclamp mul 1.5f64 sc_wave_at f 2.0f64 0.4f64 -1.0f64 1.0f64
+end
+
 note Where to look: 0 turn, 1 nod, in degrees from straight ahead
 global looks_to f64 2
 
-fn sc_look_way i ulong t f64 to void
+fn sc_look_way i ulong t f64 f f64 to void
 put looks_to 0 0.0f64
 put looks_to 1 0.0f64
 if eq t -3.0f64
@@ -428,6 +465,12 @@ put looks_to 1 -40.0f64
 end
 if eq t -6.0f64
 put looks_to 1 36.0f64
+end
+if eq t AROUND
+note It searches: far to one side, then far to the other, and a little down.
+put looks_to 0 mul 78.0f64 sc_search f
+put looks_to 1 fma 9.0f64 sc_wave_at f 3.0f64 0.0f64 8.0f64
+ret
 end
 q = add mul i TH T_NOW
 note A direction in the world: to the camera, or to the middle of a thing
@@ -478,11 +521,11 @@ end
 sc_look_held i given f
 u = get held_now 2
 a = get held_now 1
-sc_look_way i get held_now 0
+sc_look_way i get held_now 0 f
 yaw = get looks_to 0
 nod = get looks_to 1
 if lt u 1.0f64
-sc_look_way i a
+sc_look_way i a f
 yaw = flerp get looks_to 0 yaw u
 nod = flerp get looks_to 1 nod u
 end
@@ -584,6 +627,11 @@ end
 fn rig_ready i ulong f f64 to void
 note The body and the head of character i at frame f. The hip is at 30, the neck at 33, and the neck as it is now at 36.
 sc_feel_at i f
+if eq sc_num_of i T_ROW 44
+note A snowman has no legs to fold.
+put gesture 4 0.0f64
+put gesture 10 0.0f64
+end
 rig_joint i RIG_BODY 30
 rig_joint i RIG_HEAD 33
 s = mul 0.01f64 get feel 1

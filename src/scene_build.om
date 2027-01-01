@@ -2,13 +2,15 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note From the read scene text to an ordinary project: objects, sky, ground, light and camera.
 text w_sky "Sky"
+note The sky of an evening when the text asks for no other one. The realistic look has a better one and hides this.
+text w_evening "Evening"
 text w_wall "Wall"
 text w_far "far"
 text w_ground "Ground"
 text w_ground_sea "Sea"
 text w_band "band "
 note Sky colours from the horizon to the top, three for each kind of sky
-text sc_sky_inks "e9f1ee a9d3ea 4f97d3|f3ead8 b9cfdf 6f9fcb|d9dfe2 b7c3cc 8b9cab|aeb6bb 7d8993 4b5763|ffd9b0 f5aeb0 8f8fc6|f9c58e d9809a 5a5596|2b3a5e 182444 0b1229|"
+text sc_sky_inks "e9f1ee a9d3ea 4f97d3|f3ead8 b9cfdf 6f9fcb|d9dfe2 b7c3cc 8b9cab|aeb6bb 7d8993 4b5763|ffd9b0 f5aeb0 8f8fc6|ffb866 ec7f74 75589c|2b3a5e 182444 0b1229|"
 note How far the ground comes toward the camera, and how wide it is there, as a part of the camera's distance
 global field_front f64 2
 note How far away the camera wants to be
@@ -373,7 +375,12 @@ sc_far_point 42.0f64 sub low 5.0f64 near_v
 mk_tri add q 2 add q 3 add q 1
 mk_tri add q 2 add q 1 q
 end
+i = NO_SLOT
+if and eq get sc_env ENV_TIME 2 eq get sc_env ENV_SKY 0
+i = sc_scenery w_evening add n 1 4
+else
 i = sc_scenery w_sky add n 1 4
+end
 if eq i NO_SLOT
 ret false
 end
@@ -492,6 +499,7 @@ rise = mul mul t t sub 3.0f64 mul 2.0f64 t
 for k ulong 49
 u = mul 1.25f64 sub f64 k 24.0f64
 top = fma fsin mul u 0.55f64 0.45f64 fma fsin fma u 0.23f64 1.3f64 0.55f64 1.75f64
+top = mul 0.62f64 top
 sc_far_point u fma top rise -1.002f64 neg fma 4.2f64 t start
 if and gt j 0 gt k 0
 q = add mul j 49 k
@@ -567,6 +575,96 @@ end
 ret true
 end
 
+text w_pool "light"
+const POOL_RINGS ulong 16
+
+fn sc_is_night to bool
+ret eq get sc_env ENV_TIME 3
+end
+
+fn sc_pool_ink i ulong to ulong
+note The colour of what the lamp i stands on, NO_SLOT when no light can be painted there.
+t = sc_get i T_UPON
+if lt t 0.0f64
+k = get sc_env ENV_GROUND
+if or or eq k 9 eq k 4 eq k 0
+ret NO_SLOT
+end
+rgb = get sc_env ENV_COLOUR
+if eq rgb NO_SLOT
+rgb = sc_ink sc_ground_inks mul k 7
+end
+ret rgb
+end
+row = sc_num_of ulong t T_ROW
+if or eq row 45 eq row 61
+ret 0xb98552
+end
+ret NO_SLOT
+end
+
+fn sc_pools to bool
+note In the quick look a lamp at night shows what it shines on: rings of light round its foot, brighter toward the middle.
+if or ne get sc_env ENV_TIME 3 or ne get light_tint 0 0 ne get sc_env ENV_LIGHT 0
+ret true
+end
+g = get sc_whole 0
+n = ulong 0
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if or not or or eq row 48 eq row 27 or eq row 30 eq row 57 ge n 3
+continue
+end
+rgb = sc_pool_ink i
+if or eq rgb NO_SLOT sc_ever_moves i
+continue
+end
+n = add n 1
+far = fma 1.1f64 sc_wide i 1 0.35f64
+q = add mul i TH T_NOW
+x = mul g get th add q 9
+z = mul g get th add q 11
+y = mul g add get th add q 10 sc_get i add T_BOX 1
+t = sc_get i T_UPON
+if ge t 0.0f64
+far = fmin far mul 0.46f64 fmin sc_wide ulong t 0 sc_wide ulong t 2
+end
+note The ground as sc_field paints it
+dark = 0.95f64
+if lt t 0.0f64
+dark = 0.80f64
+rgb = sc_blend rgb 0x35507f 0.45f64
+if eq get sc_env ENV_GROUND 3
+rgb = sc_blend rgb 0x5f86d6 0.50f64
+dark = 1.24f64
+end
+end
+for k ulong POOL_RINGS
+u = div f64 add k 1 f64 add 1 POOL_RINGS
+mk_reset
+mk_home x sub y 1.0f64 z
+mk_disk mul mul g far sub 1.0f64 mul 0.93f64 div f64 k f64 POOL_RINGS 0.0f64 add 0.0022f64 mul 0.0005f64 f64 k 48
+s = sc_scenery w_pool add 1 add k mul POOL_RINGS sub n 1 4
+if eq s NO_SLOT
+ret false
+end
+sc_set_scenery s sc_add_light rgb 0xffc878 mul 0.62f64 mul u u 0.0f64 1.0f64 0.0f64 flerp dark 1.0f64 mul u u
+end
+end
+ret true
+end
+
+fn sc_add_light a ulong b ulong t f64 to ulong
+note Light b falls on colour a as well.
+v = ulong 0
+for k ulong 3
+s = mul 8 sub 2 k
+x = fmin 255.0f64 fma f64 and shr b s 255 t f64 and shr a s 255
+v = add mul v 256 ulong add x 0.5f64
+end
+ret v
+end
+
 fn sc_mood to bool
 note Light and sky for the time of day. The studio keeps the app's own floor.
 hour = get sc_env ENV_TIME
@@ -591,6 +689,9 @@ end
 if eq hour 3
 mood = 3
 dark = 0.80f64
+end
+if eq hour 2
+which = 5
 end
 if and eq hour 4 gt sky 0
 which = 0
@@ -707,6 +808,10 @@ put camera 0 get side_turn 0
 put camera 1 11.0f64
 if eq get sc_env ENV_TIME 3
 put camera 1 13.0f64
+end
+if sc_on_a_hill
+note From below, so that the sky is behind who stands up there.
+put camera 1 5.0f64
 end
 if ne get sc_cam 3 0.0f64
 put camera 0 get sc_cam 0
@@ -842,6 +947,9 @@ end
 ok = true
 if eq get sc_env ENV_STYLE 0
 ok = sc_mood
+if ok
+ok = sc_pools
+end
 else
 ok = sc_print_mood
 end

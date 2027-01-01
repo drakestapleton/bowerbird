@@ -141,14 +141,14 @@ with scene a.omscene 'a cat'; stepped_in 'no reply' 'took too long'
 bad() { begin; model; says "$1"; with scene a.omscene 'a cat'; stepped_in "$2" 'three times'; [ ! -e ../evil ] || fail "$2 made a file"; }
 # These have a part that can be used. The rest is left out, which the user is told, and it never becomes a file.
 partly() { # ANSWER RESULT TRIES WHAT
-  begin; model; says "$1"; with scene a.omscene 'a cat'
+  begin; model; says "$1"; with scene a.omscene "${wish:-a cat}"
   expect 0 "$4"; said "Tries: $3."; said 'I left out what cannot be built'
   only 'a.omscene a.scene.txt '; [ "$(cat a.scene.txt)" = "$2" ] || fail "$4 became: $(cat a.scene.txt)"
   [ ! -e ../evil ] || fail "$4 made a file"; clean
 }
 partly 'cat name=../evil\n' 'cat' 1 'a path for a name'
 partly 'cat colour=$(touch ../evil)\n' 'cat' 1 'a command for a colour'
-partly 'tree count=99999999999\n' "$(printf 'tree\ncat')" 1 'too many trees'
+partly 'tree count=99999999999\n' 'cat' 1 'too many trees, and nobody asked for one'
 partly 'cat\n\u0000\u001b[2J\u0001\n' 'cat' 1 'signs that are not text'
 grep -q '[[:cntrl:]]' ../said && fail 'strange signs reached the screen'
 partly 'cat turn=1e300\n' 'cat' 1 'an endless cat'
@@ -181,10 +181,10 @@ means 'balloon colour=red\nballoon do=rising\ntree size=1\ntree at=1,1\n' 'party
 means 'car name=car\nkey car 0 at=0,0\nkey car 90 at=1,0\ncar do=forward\n' 'car name=car do=forward' 'key car 0 at=0,0' 'key car 90 at=1,0'
 means 'pip mood=frightened pose=standing look=camera talk=true\n' 'pip mood=scared pose=auto look=viewer talk=yes'
 means 'bench\npip pose=sit\n' 'bench' 'pip pose=sit on=bench'
-means 'pip at=1,0.5,0\nbird at=1,0.5,0\n' 'pip at=1,0' 'bird at=1,0.5,0'
+means 'pip at=1,0.5,0\nbird at=-1,0.5,0\n' 'pip at=1,0' 'bird at=-1,0.5,0'
 means 'cat\nkey cat 0 at=0,0,0\nkey cat 40 at=0,1,0\nkey cat 80 at=0,0,0\n' 'cat' 'key cat 0 at=0,0,0' 'key cat 40 at=0,1,0' 'key cat 80 at=0,0,0'
-partly 'ball mood=sleepy material=wool\nkey ball 40 mood=happy\n' "$(printf 'ball\ncat')" 1 'feelings of a ball'
-partly 'cat\ndog on=dragon\nkey dragon 0 at=1,1\nbird\n' "$(printf 'cat\ndog\nbird')" 1 'a thing that is not there'
+wish='a sleepy ball' partly 'ball mood=sleepy material=wool\nkey ball 40 mood=happy\n' 'ball size=0.45' 1 'feelings of a ball'
+wish='a cat, a dog and a bird' partly 'cat\ndog on=dragon\nkey dragon 0 at=1,1\nbird\n' "$(printf 'cat\ndog\nbird')" 1 'a thing that is not there'
 
 # An answer is held against the wish. What is missing is put in, what stands wrong is moved, and nobody is asked again.
 fits() { # WISH ANSWER LINE...
@@ -201,7 +201,7 @@ fits 'a sleepy owl on a stack of books next to a burning candle' 'stack name=boo
 fits 'a sleepy owl on a stack of books' 'stack name=heap\nowl on=heap\n'; clean
 fits 'a boat with two people on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'person in=boat\\n'; done)person in=" 'ground water'
 [ "$(grep -c '^person' a.scene.txt)" = 2 ] || fail "a reply that ran away left: $(cat a.scene.txt)"; clean
-fits 'a boat on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'fish do=forward\\n'; done)" 'boat'
+fits 'a boat and a few fish on a lake' "ground water\nboat\n$(for k in 1 2 3 4 5 6 7 8 9 10 11 12; do printf 'fish do=forward\\n'; done)" 'boat'
 [ "$(grep -c '^fish' a.scene.txt)" = 3 ] || fail "one line twelve times left: $(cat a.scene.txt)"; clean
 fits 'two robots, one is happy and the other is sad' 'robot name=happy robot mood=happy\nrobot name=sad robot mood=sad\nkey happy robot 60 pose=wave\n' \
   'robot name=happy-robot mood=happy' 'robot name=sad-robot mood=sad' 'key happy-robot 60 pose=wave'; clean
@@ -218,6 +218,24 @@ fits 'a tiny mouse' 'mouse size=0.2\n' 'mouse size=0.5'; clean
 fits 'a pigeon walks in front of a man' 'man\npigeon front=man do=forward\n' 'pigeon front=man do=forward high=0'; clean
 fits 'a chicken crosses the road' 'road\nchicken\nkey chicken 0 at=-2,0\nkey chicken 60 at=2,0\n' 'road'; [ "$(grep -c '^key chicken [0-9]* at=0.0,' a.scene.txt)" = 2 ] || fail "the chicken went along the road: $(cat a.scene.txt)"; clean
 fits 'a cat does a dance' 'cat\nkey cat 40 do=spin\n' 'cat do=spin'; clean
+
+# Kinds of fault that were found with stories that nobody here had seen before
+has() { # WISH ANSWER WORDS...
+  w=$1; x=$2; shift 2; fits "$w" "$x"
+  for line in "$@"; do grep -q -- "$line" a.scene.txt || fail "'$w': no '$line' in: $(cat a.scene.txt)"; done
+}
+has 'two robots sit at a table with a cake on it and look at each other' 'table\ncake on=table\nrobot name=a around=table pose=sit\nrobot name=b around=table\n' 'robot name=a around=table pose=sit' 'robot name=b around=table pose=sit'; clean
+has 'a car drives to a tree at sunset' 'time night\nsky stars\ncar do=forward\ntree\n' 'time sunset'; gone 'sky stars'; clean
+has 'a cat sleeps on a chair, with a ball on the floor in front' 'chair\ncat on=chair pose=lie mood=sleepy\nball held=cat\n' 'front=chair'; gone 'held='; clean
+has 'a creature is jumping on the sofa' 'sofa\npip do=hop beside=sofa\n' 'on=sofa' 'do=hop'; clean
+has 'a rabbit hides behind a log while a fox looks for it' 'log\nrabbit beside=log\nfox\n' 'pose=hide' 'behind=log' 'look=around'; clean
+has 'a small creature is scared of a big mushroom' 'mushroom\npip mood=scared look=mushroom\n' 'mushroom size='; clean
+has 'a horse stands beside a house' 'house name=barn\nhorse beside=barn\nhouse\n' 'horse beside='
+[ "$(grep -c '^house' a.scene.txt)" = 1 ] || fail "a house that nobody asked for stayed: $(cat a.scene.txt)"; clean
+has 'a robot on top of a hill at night, with stars above' 'time night\nhill\nrobot on=hill\nstar count=5\n' 'robot'; gone '^star'; clean
+has 'three balloons float up over a fence' 'fence\npartyballoon above=fence\npartyballoon above=fence\npartyballoon above=fence\n' 'do=rise'; clean
+
+has 'a boat on a lake' 'ground water\nboat\nfish do=forward\nfish do=forward\n' 'boat'; gone fish; clean
 
 # A change begins with the saved text.
 printf 'table\ncat on=table colour=red\n' > old.txt; "$scene" build old.omscene old.txt > /dev/null
@@ -249,7 +267,7 @@ words() {
 }
 words 'a shy creature stands in the snow at night and looks up at a star, then gets excited and waves at us' \
   'ground snow' 'time night' 'pip mood=shy look=star' 'key pip 60 mood=excited pose=wave look=viewer' 'star'
-words 'a ball beside a robot that waves' 'ball beside=robot' 'robot pose=wave'
+words 'a ball beside a robot that waves' 'ball size=0.3 beside=robot' 'robot pose=wave'
 words 'a robot and a creature talk to each other' 'robot look=pip talk=yes' 'pip look=robot talk=yes'
 words 'a cake on a round table' 'cake on=table' 'table'
 words 'a rocket takes off from a hill' 'rocket do=rise' 'hill'
@@ -259,7 +277,7 @@ words 'a cat sits on the roof of a red house' 'cat on=house pose=sit' 'house col
 words 'a robot carries a box, a dog sits next to a tree' 'robot' 'box held=robot' 'dog beside=tree pose=sit' 'tree'
 words 'a knight on a white horse walks past a castle' 'knight on=horse' 'horse colour=white do=forward' 'castle'
 words 'a girl blows out the candles on her cake' 'girl' 'candle count=3 on=cake' 'cake'
-words 'a tower of blocks next to a boy' 'box count=5 spread=0 beside=boy' 'boy'
+words 'a tower of blocks next to a boy' 'box count=5 spread=0 beside=boy' 'boy size=1.5'
 words 'a nurse gives a teddy bear to a boy who sits on a bed' 'woman do=forward' 'bear size=0.6 held=woman' 'boy on=bed pose=sit' 'bed'
 words 'an owl watches a fox from a tree' 'owl on=tree look=fox' 'fox' 'tree'
 words 'a turtle carries a tiny house on its back up a hill' 'turtle on=hill' 'house size=0.2 on=turtle' 'hill'
@@ -269,7 +287,15 @@ words 'a robot in the rain, then the sun comes out' 'sky storm' 'robot' 'sun do=
 words 'a dog in a red car' 'dog on=car' 'car colour=red'
 words 'a chef shows a pizza and a dog looks up at it' 'person' 'pizza' 'dog look=pizza'
 words 'a fox and a rabbit dance around a campfire' 'fox do=sway around=campfire' 'rabbit do=sway around=campfire' 'campfire'
-words 'a sleepy ball' 'ball'
+want 0 "$scene" scene $nobody a.omscene 'a sleepy ball'; said 'It has no face, so its feeling cannot be shown: ball'; clean
+words 'a sleepy ball' 'ball size=0.3'
+words 'a sad snowman in the snow' 'ground snow' 'snowman mood=sad'
+words 'three balloons, red, yellow and blue, float up over a fence' 'partyballoon count=3 colour=red,yellow,blue do=rise above=fence' 'fence'
+words 'two robots sit at a table and look at each other' 'robot count=2 around=table pose=sit look=robot' 'table'
+words 'a whale swims past a boat with a man in it' 'whale do=forward' 'boat' 'person on=boat'
+words 'a boat sails past an island with one palm' 'boat do=forward' 'island' 'palm on=island'
+words 'four flowers in a row' 'flower count=4 spread=row'
+words 'a creature jumps on a sofa' 'pip do=hop on=sofa' 'sofa'
 want 51 env BOWERBIRD_WRITER=$nobody "$bird" scene a.omscene 'justice and freedom'; only ''
 want 2 env BOWERBIRD_WRITER=https://127.0.0.1:1 "$bird" scene a.omscene 'a cat'; said 'https is not supported'; only ''
 want 2 env BOWERBIRD_WRITER=$nobody "$bird" scene a.txt 'a cat'; only ''

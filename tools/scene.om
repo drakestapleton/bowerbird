@@ -47,6 +47,7 @@ text s_side "Scene text: "
 text s_try "Tries: "
 text s_model "Written by "
 text s_left "I left out what cannot be built: "
+text s_no_face "It has no face, so its feeling cannot be shown: "
 text s_seconds "BOWERBIRD_WRITER_SECONDS="
 
 fn show_text s view uchar * to void
@@ -624,6 +625,23 @@ end
 ret true
 end
 
+fn no_feelings changed bool to void
+note A sad ball stays a ball. Say so, and do not leave the person to look for it.
+if changed
+ret
+end
+for k ulong get mt 1 bound 128
+i = add k 1
+if or eq mr_at i 10 0 sc_is mr_at i 0 KIND_FACE
+continue
+end
+p = sc_column mr_at i 0 TC_NAME
+r = write 1 s_no_face 0 len s_no_face
+r = write 1 sc_table p sub sc_column_end p p
+r = write 1 g_nl 0 1
+end
+end
+
 fn scene_from_words changed bool to int
 want = ulong 5
 if changed
@@ -704,6 +722,7 @@ r = write 1 s_left 0 len s_left
 r = write 1 md_left 0 get md_left_n 0
 r = write 1 g_nl 0 1
 end
+no_feelings changed
 ret save false
 end
 say_why code
@@ -712,6 +731,7 @@ code = from_words changed
 if ne code 0
 ret code
 end
+no_feelings changed
 ret save false
 end
 

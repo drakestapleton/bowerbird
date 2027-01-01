@@ -5,6 +5,7 @@ note The realistic look against answers that can be worked out by hand. The exit
 text t_even "PASS a white object in even white light cannot be seen, worst difference in millionths: "
 text t_lamp "PASS a matte plate under a glowing ball, in millionths, measured and worked out: "
 text t_spark "PASS a spark 50 times smaller and 2500 times brighter than that ball gives the same light, in millionths, measured and worked out: "
+text t_dyed "PASS a lamp with colours at its points: as the eye sees it, as a place asks it, and on a plate, in millionths, off by, off by, measured and worked out: "
 text t_shade "PASS a matte plate under a dark ball in even light, in millionths, measured and worked out: "
 text t_patch "PASS a bright patch overhead lights the plate, in millionths, measured and worked out, and a ball in the way leaves: "
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
@@ -162,6 +163,28 @@ note A cube whose top is at -1 and a ball above it. The plate is matte: glass nu
 note How much smaller the ball is than usual, 0 for not at all
 global plate_small f64 1
 
+note 1 when the ball is white below and black above, by the colours at its points
+global plate_dyed ulong 1
+
+fn dye_group i ulong s view uchar * to void
+note A group with this name. Each point has a half at the middle of the ball, 1 at its bottom and 0 at its top.
+  g = get group_count i
+  if eq append_group i 0
+    exit 53
+  end
+  p = mul NAME_BYTES add get group_base i g
+  for k ulong len s
+    put group_names add p k get s k
+  end
+  put group_names add p len s uchar 0
+  for j ulong get nv i bound 100000
+    y = get local_v add get vertex_base i add mul 3 j 1
+    if eq assign_member member_vertex i j g sub 0.5f64 div y 1.8f64 0
+      exit 53
+    end
+  end
+end
+
 fn plate_scene light ulong glow f32 aside f64 to bool
   reset_scene
   put kind 2 EMPTY
@@ -182,6 +205,11 @@ fn plate_scene light ulong glow f32 aside f64 to bool
   set_surface 1 1.0f64 1.0f64 1.0f64 0.2f64
   if not set_finish 1 FINISH_GLOW f64 glow
     ret false
+  end
+  if ne get plate_dyed 0 0
+    dye_group 1 g_red
+    dye_group 1 g_green
+    dye_group 1 g_blue
   end
   if not start_scene light 2048
     ret false
@@ -256,6 +284,75 @@ fn patch_answers to int
   line_end
   if gt a 0.00001f64
     ret 27
+  end
+  ret 0
+end
+
+fn glow_at y f64 to f64
+note What the coloured ball gives at the height y.
+  ret mul 4.0f64 sub 0.5f64 div sub y 1.0f64 1.8f64
+end
+
+fn dyed_answers to int
+note A glowing ball with colours at its points, as seen by an eye, by a question for a lamp, and by the plate below it.
+  put plate_dyed 0 1
+  if not plate_scene 2 4.0f32 0.0f64
+    ret 95
+  end
+  put plate_dyed 0 0
+  worst = 0.0f64
+  for k ulong 9
+    x = sub mul 0.2f32 f32 k 0.8f32
+    aim x -0.5f32 0.1f32 0.0f32 1.0f32 0.0f32
+    follow_path
+    y = sub 1.0f64 fsqrt sub 0.8f64 mul f64 x f64 x
+    worst = fmax worst fabs sub f64 get ps PS_L glow_at y
+  end
+  z = write 1 t_dyed 0 len t_dyed
+  show worst
+  if gt worst 0.05f64
+    ret 96
+  end
+  worst = 0.0f64
+  set3 PS_P 0.3f32 -0.9f32 0.2f32
+  set3 PS_N 0.0f32 1.0f32 0.0f32
+  lamps_seen_from 1.0f32
+  seed_pixel 1 2 3
+  for k ulong 2000
+    seed_sample k
+    next_pair
+    which = get pr_pair 0
+    next_pair
+    for j ulong 3
+      put pt_ray j get ps add PS_P j
+    end
+    c = pick_lamp which get pr_pair 0 get pr_pair 1
+    if gt c 0.0f32
+      y = fma f64 get pt_ray 4 div f64 get pt_ray 7 0.9995f64 f64 get pt_ray 1
+      worst = fmax worst fabs sub f64 get pk_rgb 0 glow_at y
+    end
+  end
+  show worst
+  if gt worst 0.05f64
+    ret 97
+  end
+  note By hand: each ring of the ball that the plate sees, as bright as it is, times the cosine.
+  b = 0.0f64
+  most = fatan2 0.45f64 fsqrt 0.7975f64
+  for k ulong 10000
+    a = mul most div add f64 k 0.5f64 10000.0f64
+    s = mul 2.0f64 fsin a
+    far = sub mul 2.0f64 fcos a fsqrt sub 0.81f64 mul s s
+    y = sub mul far fcos a 1.0f64
+    b = fma glow_at y mul fsin a fcos a b
+  end
+  b = mul b div most 10000.0f64
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 1
+  show a
+  show b
+  line_end
+  if gt fabs sub a b 0.006f64
+    ret 98
   end
   ret 0
 end
@@ -1379,6 +1476,10 @@ fn main to int
     ret r
   end
   r = plate_answers
+  if ne r 0
+    ret r
+  end
+  r = dyed_answers
   if ne r 0
     ret r
   end

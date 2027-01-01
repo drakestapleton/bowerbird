@@ -330,9 +330,7 @@ fn find_lamps tc ulong to bool
     if ne get finish i FINISH_GLOW
       continue
     end
-    p = add mul i PM PM_GLOW
-    gives = mul corner_area t bright32 get pt_made p get pt_made add p 1 get pt_made add p 2
-    if gt gives 0.0f32
+    if gt lamp_gives t 0.0f32
       put pl_tri n uint t
       n = add n 1
     end

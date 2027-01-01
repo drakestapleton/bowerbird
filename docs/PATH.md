@@ -228,6 +228,7 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | A white object in even white light cannot be seen: matte, lacquer, two metals | 1.2 percent |
 | The same for clear and for frosted glass | 0.1 percent |
 | A matte plate under a glowing ball, under a dark ball, and under a bright round patch of sky | 0.003 of the light, for the patch 0.002 |
+| A lamp with colours at its points, seen, asked, and by the light that it gives a plate | 0.05 of 4, 0.05 of 4, 0.006 |
 | A spark 50 times smaller and 2500 times brighter than that ball | 0.003 of the light |
 | The same plate with a ball in front of the patch | dark |
 | A ray through a glass slab leaves in its old direction, moved aside by Snell's law, at 0, 30 and 60 degrees | 0.0003 |

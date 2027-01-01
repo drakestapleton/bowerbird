@@ -85,7 +85,10 @@ end
 
 fn lamp_gives t ulong to f32
   p = add mul PM ulong get pt_owner t PM_GLOW
-  ret mul corner_area t bright32 get pt_made p get pt_made add p 1 get pt_made add p 2
+  r = mul get pt_made p pdye_mean t 0
+  g = mul get pt_made add p 1 pdye_mean t 1
+  b = mul get pt_made add p 2 pdye_mean t 2
+  ret mul corner_area t bright32 r g b
 end
 
 fn empty_bin q ulong to void

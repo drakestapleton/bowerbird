@@ -32,6 +32,8 @@ with() {
   tries=0
   while :; do
     port=$((port + 1)); tries=$((tries + 1))
+    # The last server's READY must be gone. Else this one is stopped before it has begun, and the test waits for it for ever.
+    : > ../asked
     "$fake" "$port" < ../replies > ../asked & server=$!
     for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
       grep -aq '^READY' ../asked && break

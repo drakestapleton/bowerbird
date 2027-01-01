@@ -14,12 +14,42 @@ bowerbird picture bird.png "a satin bowerbird beside its bower of twigs decorate
 
 Everything is written in [Omega](https://omegese.com). On Linux that includes the window itself: the menus, buttons, letters, file panels and pictures are drawn by Omega code that talks to the display directly, with no toolkit. There is no Python, no CUDA and no web service. I use artificial intelligence in my work on it.
 
+## A few words make a scene
+
+![A brick house at sunset with mist in the grass, a pond that mirrors it, a duck, and a small orange creature looking at the duck](docs/words.jpg)
+
+These eight lines are the whole scene:
+
+```
+time sunset
+grass meadow
+mist low
+pond surface=water
+duck on=pond
+pip right=pond mood=happy look=duck
+house behind=pond surface=brick
+tree left=house
+```
+
+```sh
+bowerbird build pond.omscene pond.txt
+bowerbird-still assets pond.omscene - 1600 900 light=real samples=256 > pond.ppm
+```
+
+On January 1, 2027 the graphics chip of a DGX Spark drew it in 11 seconds. The result is an ordinary project: open it in the window and move anything. [All the words](FILMS.md#write-a-3d-scene-down)
+
+With a language model on your own computer you can also say it in your own words: `bowerbird scene NEW.omscene "a duck in a pond at sunset"`. I tested that on December 31, 2026 with 12 descriptions it had not seen and a 9B model. All 12 became scenes, and 58 of the 72 details I had listed were right. Falling rain and snow cannot be shown yet, and it says so.
+
+![Four moments of a film: a creature beside a lamp at night, the words that make its world, that world in evening light, and all of it inside a glass globe](docs/showcase.jpg)
+
+These are four moments of a 48 second film. The pictures, movement, voice, music, small sounds, captions and the words on the screen were all made with Bowerbird. [How to make a film](FILMS.md)
+
 ## What it does
 
 | Part | What you can do |
 | --- | --- |
-| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles. Open and save glTF models. Export PNG, GIF, OBJ and USD. |
-| **Film** | Turn a 3D scene into a film, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. [How to make a film](FILMS.md) |
+| **3D** | Build, bend, rig and animate meshes. Cloth, falling bodies, a node graph, four render styles and a [realistic look](#the-realistic-look) with grass, water, mist, glass and metal. Open and save glTF models. Export PNG, GIF, OBJ and USD. |
+| **Film** | Turn a 3D scene into a film, move the camera along a path, fade between shots, cut and trim an MP4 without losing quality, join clips and pictures, add a voice, put captions on the picture. Every film gets a record that says how to make it again. [How to make a film](FILMS.md) |
 | **Pictures** | Put text on a PNG. |
 | **Create** | Describe a picture and get it. Describe a sky and it lights your 3D scene. Describe a 3D scene and get one that you can edit, with characters that show how they feel ([how](FILMS.md#write-a-3d-scene-down)). Have words read aloud. Get [music](FILMS.md#make-music) in eight moods and 28 small sounds, with no recordings in them. Get captions from the speech in a video. |
 
@@ -45,7 +75,9 @@ These are six of the [example projects](examples), rendered by `bowerbird-still`
 | Drawing on a CPU, skies, speech, listening, captions | Run on a DGX Spark (Linux ARM64) on December 30, 2026 |
 | The same programs on a Mac and on Linux x86-64 | Compiled, not run yet |
 | 3D scenes on Linux x86-64 | Work with Omega 2.1.5. **Older compilers build a program that fails its tests** |
-| Drawing on the GB10 GPU | Compiled here. It ran in my omega-mv repository, not from this one |
+| The realistic look on the GB10 graphics chip | Run on a DGX Spark on January 1, 2027. Tests compare its pictures with those of the processor |
+| The realistic look on a Mac and on Linux x86-64 | The processor draws it there. Compiled, not run yet |
+| Pictures from words on the GB10 graphics chip | Compiled here. It ran in my omega-mv repository, not from this one |
 
 The Mac app is signed only for local use and Apple has not notarized it. It has no autosave. Projects do not store a described sky, so keep the PNG.
 
@@ -110,7 +142,7 @@ It never writes over a file. The same words, size and seed give the same picture
 
 ![Chess pieces of glass and brass around a glowing pawn, and a table with a candle, fruit and wine at dusk](docs/light.jpg)
 
-Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. It takes much longer than the quick look. On a DGX Spark the graphics chip draws it. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
+Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. Scenes can have real grass that moves in the wind, water with rings and wakes, mist, a sunlit room, and surfaces such as wood, brick, stone and snow. It takes much longer than the quick look. On a DGX Spark the graphics chip draws it, and no CUDA is involved ([how](docs/CHIP.md)). Everywhere else the processor does. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
 
 ## Try the 3D editor
 
@@ -156,7 +188,7 @@ Single-key shortcuts use the viewport's keyboard focus and US key positions. Cli
 
 ## Files
 
-- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN016`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
+- **Projects**: `.omscene` uses the lowest format version that preserves the scene, from `OMSCN002` through `OMSCN017`. The reader also accepts both `OMSCN001` layouts and checks the whole file before replacing the document. The original editor cannot open version 3 or later. There is no autosave or unsaved-changes prompt.
 - **Meshes**: import OBJ or binary STL, up to 16 MiB. Export the selected mesh, or the visible scene as OBJ.
 - **glTF**: open `.glb` and `.gltf`, and save the visible scene as `.glb`. See [glTF models](#gltf-models).
 - **USD**: export the visible scene as `.usda`, static or with 121 animated samples.

@@ -5,6 +5,7 @@
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --chip       run only the tests of the realistic look on the graphics chip. tests/break_chip.sh shows that they can fail
 # sh build.sh --materials  run only the tests of metal, glass and lamps in glTF models. tests/break_materials.sh shows that they can fail
 # sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
 # sh build.sh --codegen    compile everything for every supported computer, without running it
@@ -182,10 +183,43 @@ compile_app() {
   app_source "$1" | "$OMC" $CHIP --out "$2"
 }
 
+# chip_unit: the realistic look as code for the graphics chip of an NVIDIA GB10, with everything that starts it. src/chip has a small compiler,
+# written in Omega, that reads the same path_*.om files as the processor's program. It runs here, on the computer that builds.
+chip_unit() {
+  c="$DIR/src/chip"; n="$DIR/engine/support/gpu/nvidia/native"
+  if [ -z "${chip_ready:-}" ]; then
+    chip_ready=1
+    { printf 'target %s\nom2\n' "$target"
+      cat "$c/chip_words.om" "$c/chip_steps.om" "$c/chip_flow.om" "$c/chip_tidy.om" "$c/chip_place.om" "$c/chip_code.om" "$c/chip_main.om"
+    } | "$OMC" $CHIP --out "$OUT_DIR/chip_compiler"
+    if [ "$target" = a64macos ]; then codesign -s - -f "$OUT_DIR/chip_compiler"; fi
+    chmod +x "$OUT_DIR/chip_compiler"
+    world="$DIR/src/bli_math_base.om $DIR/src/bli_render.om $DIR/src/bli_studio_render.om"
+    # shellcheck disable=SC2086
+    cat "$c/on_math.om" "$c/on_ray.om" "$c/on_grass.om" "$c/on_skin.om" "$c/on_places.om" "$c/on_path.om" "$c/on_picture.om" "$c/on_sheets.om" $world "$DIR/src/studio_scene.om" "$DIR/src/studio_nature.om" "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" $PATH_UNITS > "$OUT_DIR/chip_paths.txt"
+    # shellcheck disable=SC2086
+    cat "$c/on_math.om" "$c/on_sheets.om" "$c/on_clean.om" $world $PATH_UNITS > "$OUT_DIR/chip_tidy.txt"
+    "$OUT_DIR/chip_compiler" < "$OUT_DIR/chip_paths.txt" > "$OUT_DIR/chip_paths.om"
+    "$OUT_DIR/chip_compiler" < "$OUT_DIR/chip_tidy.txt" > "$OUT_DIR/chip_tidy.om"
+    cat "$n/nvrm/context.om" "$n/blackwell/vector.om" "$n/blackwell/launch.om" "$n/blackwell/batch.om" | grep -v '^om2$' > "$OUT_DIR/chip.new"
+    { cat "$c/on_sheets.om"; sed -n '/^global sh_/p;/^const DO_/p' "$c/on_clean.om"
+      cat "$c/on_open.om" "$c/on_stack.om" "$OUT_DIR/chip_paths.om" "$OUT_DIR/chip_tidy.om" "$c/on_two.om" "$c/on_launch.om" "$c/on_draw.om" "$DIR/tools/on_chip.om"
+    } >> "$OUT_DIR/chip.new"
+    mv "$OUT_DIR/chip.new" "$OUT_DIR/chip.om"
+  fi
+}
+
 # compile_render TARGET MAIN OUT [UNIT...]: a program over the shared renderer, with more units before MAIN
 compile_render() {
   cores=linux
   if [ "$1" = a64macos ]; then cores=mac; fi
+  where=/dev/null
+  case "$2" in
+    */still.om)
+      where="$DIR/tools/on_none.om"
+      if [ "$1" = a64linux ]; then chip_unit; where="$OUT_DIR/chip.om"; fi
+      ;;
+  esac
   {
     printf 'target %s\nom2\n' "$1"
     # shellcheck disable=SC2086
@@ -195,7 +229,7 @@ compile_render() {
     cat $RENDER_UNITS
     # shellcheck disable=SC2086
     cat $PATH_UNITS "$DIR/tools/look_words.om" "$DIR/tools/cores_$cores.om"
-    cat "${4:-/dev/null}" "${5:-/dev/null}"
+    cat "${4:-/dev/null}" "${5:-/dev/null}" "$where"
     grep -v '^om2$' "$2"
   } | "$OMC" $CHIP --out "$3"
   if [ "$1" = "a64macos" ]; then
@@ -268,17 +302,26 @@ SCENE_UNITS="
   $DIR/src/scene_living.om
   $DIR/src/scene_stars.om
   $DIR/src/scene_lights.om
+  $DIR/src/scene_cast.om
+  $DIR/src/scene_people.om
+  $DIR/src/scene_goods.om
   $DIR/src/scene_words.om
   $DIR/src/scene_air.om
   $DIR/src/scene_place.om
   $DIR/src/scene_feel.om
   $DIR/src/scene_motion.om
+  $DIR/src/scene_view.om
   $DIR/src/scene_build.om
   $DIR/src/scene_json.om
   $DIR/src/scene_model.om
   $DIR/src/scene_guide.om
   $DIR/src/scene_match.om
   $DIR/src/scene_act.om
+  $DIR/src/scene_mend.om
+  $DIR/src/scene_sense.om
+  $DIR/src/scene_apart.om
+  $DIR/src/scene_check.om
+  $DIR/src/scene_finish.om
 "
 
 # compile_scene TARGET MAIN OUT: a program over the scene language, with no window and no renderer
@@ -421,6 +464,13 @@ case "${1:-}" in
     light_tests "$OUT_DIR/programs/bowerbird-still"
     exit 0
     ;;
+  --chip)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_scene "$target" "$DIR/tools/scene.om" "$OUT_DIR/programs/bowerbird-scene"
+    sh "$DIR/tests/chip.sh" "$OUT_DIR/programs" "$DIR"
+    exit 0
+    ;;
   --materials)
     mkdir -p "$OUT_DIR/programs"
     compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
@@ -466,6 +516,7 @@ build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
 light_tests "$OUT_DIR/programs/bowerbird-still"
+sh "$DIR/tests/chip.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film_fades.sh" "$OUT_DIR/programs"
 sh "$DIR/tests/film_write.sh" "$OUT_DIR/programs" "$DIR"

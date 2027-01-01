@@ -3,8 +3,10 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Characters: things with a face. mood= and pose= say how they hold themselves, look= where they look, talk= when they speak.
 note Every frame gets its pose from here, and it goes into ordinary keys of ordinary objects.
 text sc_moods "calm|happy|excited|sad|surprised|scared|angry|sleepy|shy|curious|proud|"
-text sc_poses "auto|wave|cheer|open|reach|think|hips|sit|"
-text sc_looks "viewer|left|right|up|down|ahead|"
+note Is the head, or the helmet, of who moves as wide as its arms are long?
+global wide_head ulong 1
+text sc_poses "auto|wave|cheer|open|reach|think|hips|sit|lie|hide|"
+text sc_looks "viewer|left|right|up|down|ahead|around|"
 text sc_yes "no|yes|"
 text k_mood "mood"
 text k_pose "pose"
@@ -18,11 +20,11 @@ const FEELS ulong 18
 global mood_cells f64 256
 note How the character at hand feels at this frame, in the order of the table
 global feel f64 32
+note 10 lies, 11 how a tail swings, 12 one that goes on four legs, 13 how far it leans back in sitting.
 note Arms: 0 left lifted, 1 left forward, 2 right lifted, 3 right forward. 4 sits, 5 head turns, 6 head nods, 7 eyes turn, 8 eyes nod, 9 the height that sitting takes away
 global gesture f64 16
 note Three turnings: body, head, and the piece at hand. Then its place, the hip, the neck.
 global rig f64 40
-const KIND_FACE ulong 67
 
 note What a piece does by itself: turning about X, Y and Z in degrees, a lift, and its stretch in three directions
 global own_move f64 7
@@ -103,11 +105,12 @@ fn sc_no_face line ulong word view uchar * to void
 if not sc_begin_no line
 ret
 end
+put sc_bad 2 1
 tell say_quote
 tell word
 tell no_face
 first_one = true
-for row ulong sc_rows bound 128
+for row ulong sc_rows bound 4096
 if not sc_is row KIND_FACE
 continue
 end
@@ -144,6 +147,14 @@ if sc_flag i T_LOOKS
 sc_set i T_LOOK sc_bind_look sc_num_of i T_LOOK_AT sc_num_of i T_LOOK_N line
 if sc_refused
 ret false
+end
+t = sc_get i T_LOOK
+if and ge t 0.0f64 gt sc_get i T_COUNT 1.0f64
+if eq sc_num_of ulong t T_LINE line
+note Two robots that look at robot look at each other.
+first_one = sub add i 1 sc_num_of i T_INDEX
+sc_set i T_LOOK f64 add first_one rem sc_num_of i T_INDEX sc_num_of i T_COUNT
+end
 end
 end
 if sc_has_face i
@@ -338,13 +349,23 @@ end
 lift = get feel 4
 ahead = get feel 5
 if eq k 4
+if eq w 9
+ret 0.8f64
+end
 ret f64 sc_one_if eq w 7
+end
+if eq k 10
+ret f64 sc_one_if eq w 8
 end
 right = ge k 2
 want_lift = eq and k 1 0
 if and eq w 1 right
 if want_lift
-ret fma 15.0f64 sc_wave_at f 8.0f64 0.0f64 118.0f64
+if ne get wide_head 0 0
+note Beside the wide head, and not behind it
+ret fma 24.0f64 sc_wave_at f 8.0f64 0.9f64 88.0f64
+end
+ret fma 26.0f64 sc_wave_at f 8.0f64 0.9f64 132.0f64
 end
 ret 22.0f64
 end
@@ -375,6 +396,11 @@ end
 if eq w 7
 lift = fmax 20.0f64 lift
 end
+if eq w 9
+note Crouched, with both hands on what it hides behind
+lift = 16.0f64
+ahead = 96.0f64
+end
 if want_lift
 ret lift
 end
@@ -389,12 +415,20 @@ ret 0
 end
 
 fn sc_gesture i ulong f f64 to void
+row = sc_num_of i T_ROW
+put wide_head 0 sc_one_if or or eq row 56 and ge row 62 le row 68 or eq row 88 eq row 89
 sc_held i K_POSE sc_get i T_POSE f
 a = get held_now 1
 b = get held_now 0
 u = get held_now 2
 for k ulong 5
 put gesture k flerp sc_gesture_cell a k f sc_gesture_cell b k f u
+end
+put gesture 10 flerp sc_gesture_cell a 10 f sc_gesture_cell b 10 f u
+if and eq b 10.0f64 sc_is_thing i KIND_FOUR
+note On four legs all of it goes down, not only the back.
+put gesture 10 mul 0.75f64 u
+put gesture 4 0.0f64
 end
 note Arms swing against the legs in walking.
 step = mul mul 26.0f64 sc_get i T_WALK sc_step_wave i
@@ -406,10 +440,18 @@ fn sc_step_wave i ulong to f64
 ret fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
 end
 
+note The look of somebody who searches
+const AROUND f64 -8.0
+
+fn sc_search f f64 to f64
+note From -1 to 1 and back twice in the film. It rests at each side for a moment.
+ret fclamp mul 1.5f64 sc_wave_at f 2.0f64 0.4f64 -1.0f64 1.0f64
+end
+
 note Where to look: 0 turn, 1 nod, in degrees from straight ahead
 global looks_to f64 2
 
-fn sc_look_way i ulong t f64 to void
+fn sc_look_way i ulong t f64 f f64 to void
 put looks_to 0 0.0f64
 put looks_to 1 0.0f64
 if eq t -3.0f64
@@ -424,13 +466,19 @@ end
 if eq t -6.0f64
 put looks_to 1 36.0f64
 end
+if eq t AROUND
+note It searches: far to one side, then far to the other, and a little down.
+put looks_to 0 mul 78.0f64 sc_search f
+put looks_to 1 fma 9.0f64 sc_wave_at f 3.0f64 0.0f64 8.0f64
+ret
+end
 q = add mul i TH T_NOW
 note A direction in the world: to the camera, or to the middle of a thing
 x = 0.0f64
 y = 0.1f64
 z = 1.0f64
 if eq t -2.0f64
-yaw = 16.0f64
+yaw = get side_turn 0
 if ne get sc_cam 3 0.0f64
 yaw = get sc_cam 0
 end
@@ -473,11 +521,11 @@ end
 sc_look_held i given f
 u = get held_now 2
 a = get held_now 1
-sc_look_way i get held_now 0
+sc_look_way i get held_now 0 f
 yaw = get looks_to 0
 nod = get looks_to 1
 if lt u 1.0f64
-sc_look_way i a
+sc_look_way i a f
 yaw = flerp get looks_to 0 yaw u
 nod = flerp get looks_to 1 nod u
 end
@@ -579,22 +627,66 @@ end
 fn rig_ready i ulong f f64 to void
 note The body and the head of character i at frame f. The hip is at 30, the neck at 33, and the neck as it is now at 36.
 sc_feel_at i f
+if eq sc_num_of i T_ROW 44
+note A snowman has no legs to fold.
+put gesture 4 0.0f64
+put gesture 10 0.0f64
+end
 rig_joint i RIG_BODY 30
 rig_joint i RIG_HEAD 33
 s = mul 0.01f64 get feel 1
+four = and ne sc_num_of i T_ROW GROUP_ROW sc_is_thing i KIND_FOUR
+put gesture 11 mul 13.0f64 sc_wave_at f 4.0f64 0.0f64
+if four
+put gesture 12 1.0f64
+rig_four i
+else
+put gesture 12 0.0f64
+note Lying is sitting and leaning back all the way.
+put gesture 4 fmax get gesture 4 get gesture 10
+put feel 0 flerp get feel 0 -84.0f64 get gesture 10
+put feel 2 flerp get feel 2 0.0f64 get gesture 10
+end
 rig_lean 0 get feel 0 0.0f64 0.0f64
 x = sub get rig 33 get rig 30
 y = mul s sub get rig 34 get rig 31
 z = sub get rig 35 get rig 32
 put gesture 9 mul mul 0.58f64 get gesture 4 get rig 31
+if ne get gesture 12 0.0f64
+put gesture 9 mul get rig 31 fma 0.55f64 get gesture 4 mul 0.78f64 get gesture 10
+end
 put rig 31 sub get rig 31 get gesture 9
 rig_place 0 x y z 30
 for k ulong 3
 put rig add 36 k get rig add 27 k
 end
 note A head that nods goes along with half of the lean.
-rig_lean 1 add get feel 2 sub get gesture 6 mul 0.5f64 get feel 0 get gesture 5 get feel 3
+rig_lean 1 add get feel 2 sub get gesture 6 mul rig_share get feel 0 get gesture 5 get feel 3
 rig_join 1 0
+end
+
+fn rig_share to f64
+note How much of the lean of the body the head takes back. On four legs it is free of the body.
+if ne get gesture 12 0.0f64
+ret get gesture 13
+end
+ret flerp 0.5f64 0.0f64 get gesture 10
+end
+
+fn rig_four i ulong to void
+note On four legs the back stays nearly level. In sitting the front goes up, in lying all of it goes down.
+lean = 0.0f64
+for n ulong sc_num_of i T_PIECES bound 64
+p = mul PC add n sc_num_of i T_PIECE
+if eq ulong get piece add p 4 RIG_BODY
+lean = get piece add p 5
+break
+end
+end
+tip = mul 0.25f64 get feel 0
+put feel 0 sub tip mul lean get gesture 4
+put feel 1 fma 0.35f64 sub get feel 1 100.0f64 100.0f64
+put gesture 13 1.0f64
 end
 
 fn rig_on_head p ulong to void
@@ -651,6 +743,10 @@ ret
 end
 if eq how RIG_LEG
 rig_leg p i much
+ret
+end
+if eq how RIG_TAIL
+rig_tail p much
 ret
 end
 rig_on_head p
@@ -713,7 +809,33 @@ put rig add 24 k fma s y mul c z
 end
 end
 
+fn rig_tail p ulong much f64 to void
+note A tail goes with the body and swings by itself. It swings more when its owner is glad.
+rig_place 0 sub get piece add p 1 get rig 30 mul mul 0.01f64 get feel 1 sub get piece add p 2 add get rig 31 get gesture 9 sub get piece add p 3 get rig 32 30
+rig_lean 2 mul 0.3f64 get feel 13 mul mul much get gesture 11 fma 0.04f64 get feel 15 0.7f64 0.0f64
+rig_join 2 0
+end
+
+fn rig_paw p ulong i ulong much f64 to void
+note One of four legs. The front ones hang from the shoulders, the back ones fold in sitting.
+rig_place 0 sub get piece add p 1 get rig 30 mul mul 0.01f64 get feel 1 sub get piece add p 2 add get rig 31 get gesture 9 sub get piece add p 3 get rig 32 30
+step = mul mul mul 26.0f64 much sc_get i T_WALK sc_step_wave i
+fold = get gesture 10
+if lt get piece add p 3 get rig 32
+fold = fmax fold get gesture 4
+end
+if le fabs sub get piece add p 3 get rig 32 0.001f64
+fold = fmax fold get gesture 4
+end
+put rig 28 fma mul 0.12f64 fold add get rig 31 get gesture 9 get rig 28
+rig_lean 2 fma -80.0f64 fold step 0.0f64 0.0f64
+end
+
 fn rig_leg p ulong i ulong much f64 to void
+if ne get gesture 12 0.0f64
+rig_paw p i much
+ret
+end
 for k ulong 3
 put rig add 27 k get piece add add p 1 k
 end

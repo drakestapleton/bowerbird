@@ -1,0 +1,1451 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 3: it walks through the source as the chip would and writes down the steps.
+note Every call is opened in its place and short loops with a plain count are written out. What the source keeps in variables, and in small
+note arrays that belong to one path of light, becomes values. Where two ways come together, a merge picks the value of the way that was taken.
+
+note Every place that can hold a value: first the cells of the small arrays, then the variables of the functions being opened.
+global ev_value uint *
+global ev_type uint *
+note 0 places in use, 1 cells, 2 variables known by name, 3 where the names of this function begin, 4 saved places, 5 joins, 6 edges,
+note 7 open joins, 8 the word being read, 9 what kind of number the last value was, 10 the join of this function's return, 11 the value it returned,
+note 12 its kind, 13 the join after this loop, 14 the join at the end of this loop's round, 15 room for places, 16 arguments waiting
+global ev_n ulong 32
+global lo_name uint *
+global lo_slot uint *
+global lo_array uint *
+global ar_value uint *
+global ar_type uint *
+note Places as they were at a fork or at the end of a way.
+global sv_value uint *
+global sv_type uint *
+note Joins: where ways meet again. The block before, first and last edge, how many, how many places count, the step that announces it, its block, the join around it.
+global jn_over uint *
+global jn_first uint *
+global jn_last uint *
+global jn_edges uint *
+global jn_top uint *
+global jn_step uint *
+global jn_block uint *
+global jn_open uint 256
+global jn_around uint *
+note 1 for the end of a loop that rays may leave at different times. They wait there for each other even when only one way leads out.
+global jn_loop uint *
+note Edges: a way that ends in a join.
+global ed_block uint *
+global ed_saved uint *
+global ed_next uint *
+global ed_value uint *
+global ed_type uint *
+note For every line that opens a block of lines: its else and its end.
+global kl_else uint *
+global kl_end uint *
+global kl_stack uint 1024
+note Arrays: the first cell, 1 when the chip writes it, 1 when the chip uses it.
+global ka_cell uint *
+global ka_written uint *
+global ka_used uint *
+global kf_seen uint *
+const PL_VALUES uint 1
+const PL_OWN uint 2
+const PL_STACK uint 3
+const PL_PLAIN uint 4
+const PL_TABLE uint 5
+const SHORT_LOOP ulong 12
+const CHEAP uint 14
+text fl_name "chip_begin"
+text fl_what "what is this word?"
+text fl_array "an array should stand here"
+text fl_index "a value array needs a plain index"
+text fl_range "an index outside of its array"
+text fl_unset "a variable without a value"
+text fl_large "the chip writes an array that is too large to keep in registers. Name it in a CHIP MEMORY line"
+text fl_start "there is no function chip_begin"
+text fl_deep "too many joins inside each other"
+text fl_truth "true or false should stand here"
+text fl_size "the size of this array is not known"
+
+fn pair_lines to void
+note Find the else and the end of every if, while and for.
+  n = get kt_n 2
+  grown = enlarge kl_else add n 1
+  need_room grown
+  grown = enlarge kl_end add n 1
+  need_room grown
+  deep = ulong 0
+  for l ulong n bound 4294967295
+    w = get kt_word ulong get kt_line l
+    put kl_else l NONE
+    put kl_end l NONE
+    if or or eq w KW_FN eq w KW_IF or eq w KW_WHILE eq w KW_FOR
+      put kl_stack deep uint l
+      deep = add deep 1
+    end
+    if and eq w KW_ELSE gt deep 0
+      put kl_else ulong get kl_stack sub deep 1 uint l
+    end
+    if and eq w KW_END gt deep 0
+      deep = sub deep 1
+      put kl_end ulong get kl_stack deep uint l
+    end
+  end
+end
+
+note ---- What the program uses ----
+fn see_function f ulong to void
+note Mark everything that a function reads, writes and calls.
+  if ne get kf_seen f 0
+    ret
+  end
+  put kf_seen f 1
+  l = ulong get kf_line f
+  t = add ulong get kt_line l 2
+  most = ulong get kt_line add ulong get kl_end l 1
+  while lt t most bound 4294967295
+    w = ulong get kt_word t
+    kind = get kn_kind w
+    if and eq kind NK_FN ne get kt_word add t 1 KW_IS
+      see_function get kn_means w
+    end
+    if eq kind NK_ARRAY
+      a = get kn_means w
+      put ka_used a 1
+      if eq get kt_word sub t 1 KW_PUT
+        put ka_written a 1
+      end
+    end
+    t = add t 1
+  end
+end
+
+fn place_arrays to void
+note Decide where each array lives.
+  n = get kt_n 5
+  cells = ulong 0
+  for a ulong n bound 4294967295
+    put kt_n 6 get kt_n 2
+    p = get ka_place a
+    count = get ka_count a
+    if eq p 0
+      p = PL_TABLE
+      if and ne count 0 le count 64
+        p = PL_PLAIN
+      end
+      if ne get ka_written a 0
+        p = PL_VALUES
+        if or eq count 0 gt count 64
+          tell_name ulong get ka_name a
+          tell_text kt_colon
+          give_up fl_large
+        end
+      end
+    end
+    if eq get ka_used a 0
+      p = 0
+    end
+    put ka_place a p
+    put ka_cell a NONE
+    if or eq p PL_VALUES eq p PL_PLAIN
+      put ka_cell a uint cells
+      cells = add cells ulong count
+    end
+  end
+  put ev_n 1 cells
+end
+
+fn see_program to void
+  n = get kt_n 5
+  grown = enlarge ka_cell add n 1
+  need_room grown
+  grown = enlarge ka_written add n 1
+  need_room grown
+  grown = enlarge ka_used add n 1
+  need_room grown
+  grown = enlarge kf_seen add get kf_count 0 1
+  need_room grown
+  for a ulong n bound 4294967295
+    put ka_written a 0
+    put ka_used a 0
+  end
+  for f ulong get kf_count 0 bound 4294967295
+    put kf_seen f 0
+  end
+  add_text fl_name len fl_name
+  w = ulong name_of sub get kt_n 0 len fl_name len fl_name
+  if ne get kn_kind w NK_FN
+    give_up fl_start
+  end
+  see_function get kn_means w
+  place_arrays
+  put ev_n 20 get kn_means w
+end
+
+note ---- Places ----
+fn room_for_places n ulong to void
+  if lt n get ev_n 15
+    ret
+  end
+  most = add n 4096
+  grown = enlarge ev_value most
+  need_room grown
+  grown = enlarge ev_type most
+  need_room grown
+  grown = enlarge lo_name most
+  need_room grown
+  grown = enlarge lo_slot most
+  need_room grown
+  grown = enlarge lo_array most
+  need_room grown
+  grown = enlarge ar_value most
+  need_room grown
+  grown = enlarge ar_type most
+  need_room grown
+  put ev_n 15 most
+end
+
+fn new_place to ulong
+  n = get ev_n 0
+  room_for_places n
+  put ev_value n NONE
+  put ev_type n uint TY_ANY
+  put ev_n 0 add n 1
+  ret n
+end
+
+fn save_places to ulong
+note Give back where the copy begins.
+  from = get ev_n 4
+  n = get ev_n 0
+  grown = enlarge sv_value add from n
+  need_room grown
+  grown = enlarge sv_type add from n
+  need_room grown
+  for k ulong n bound 4294967295
+    put sv_value add from k get ev_value k
+    put sv_type add from k get ev_type k
+  end
+  put ev_n 4 add from n
+  ret from
+end
+
+fn restore_places from ulong top ulong to void
+  for k ulong get ev_n 0 bound 4294967295
+    if lt k top
+      put ev_value k get sv_value add from k
+      put ev_type k get sv_type add from k
+    else
+      put ev_value k NONE
+    end
+  end
+end
+
+fn find_local w ulong to ulong
+note Which entry of the names, or as many as there are.
+  k = get ev_n 2
+  base = get ev_n 3
+  while gt k base bound 4294967295
+    k = sub k 1
+    if eq ulong get lo_name k w
+      ret k
+    end
+  end
+  ret get ev_n 2
+end
+
+fn name_place w ulong slot ulong array uint to void
+  n = get ev_n 2
+  room_for_places n
+  put lo_name n uint w
+  put lo_slot n uint slot
+  put lo_array n array
+  put ev_n 2 add n 1
+end
+
+note ---- Joins ----
+fn open_join to ulong
+  j = get ev_n 5
+  most = add j 1
+  grown = enlarge jn_over most
+  need_room grown
+  grown = enlarge jn_first most
+  need_room grown
+  grown = enlarge jn_last most
+  need_room grown
+  grown = enlarge jn_edges most
+  need_room grown
+  grown = enlarge jn_top most
+  need_room grown
+  grown = enlarge jn_step most
+  need_room grown
+  grown = enlarge jn_block most
+  need_room grown
+  grown = enlarge jn_around most
+  need_room grown
+  put jn_over j uint get s_n 2
+  put jn_first j NONE
+  put jn_last j NONE
+  put jn_edges j 0
+  put jn_top j uint get ev_n 0
+  put jn_block j 0
+  put jn_step j uint add_step OP_MEET 0 0 0 uint j 0
+  level = get ev_n 7
+  if ge level 256
+    give_up fl_deep
+  end
+  grown = enlarge jn_loop most
+  need_room grown
+  put jn_loop j 0
+  put jn_around j NONE
+  if gt level 0
+    put jn_around j get jn_open sub level 1
+  end
+  put jn_open level uint j
+  put ev_n 7 add level 1
+  put ev_n 5 most
+  ret j
+end
+
+fn end_way j ulong value ulong type ulong to void
+note This way ends in join j. Tell the joins in between not to wait for it.
+  e = get ev_n 6
+  most = add e 1
+  grown = enlarge ed_block most
+  need_room grown
+  grown = enlarge ed_saved most
+  need_room grown
+  grown = enlarge ed_next most
+  need_room grown
+  grown = enlarge ed_value most
+  need_room grown
+  grown = enlarge ed_type most
+  need_room grown
+  put ed_block e uint get s_n 2
+  put ed_saved e uint save_places
+  put ed_next e NONE
+  put ed_value e uint value
+  put ed_type e uint type
+  if eq get jn_edges j 0
+    put jn_first j uint e
+  else
+    put ed_next ulong get jn_last j uint e
+  end
+  put jn_last j uint e
+  put jn_edges j add get jn_edges j 1
+  put ev_n 6 most
+  level = get ev_n 7
+  while gt level 0 bound 256
+    level = sub level 1
+    inner = get jn_open level
+    if eq ulong inner j
+      break
+    end
+    n = add_step OP_QUIT 0 0 0 inner 0
+  end
+  n = add_step OP_JUMP 1 0 0 uint j 0
+  put s_n 2 0
+end
+
+fn new_merge ways ulong to ulong
+note A step with room for so many values.
+  from = get s_n 5
+  grown = enlarge mg_value add from ways
+  need_room grown
+  grown = enlarge mg_block add from ways
+  need_room grown
+  put s_n 5 add from ways
+  ret add_step OP_MERGE ways from 0 0 0
+end
+
+fn merge_edges j ulong slot ulong to void
+note The value of one place after a join. slot NONE stands for the value that a function gives back.
+  value = NONE
+  type = uint TY_ANY
+  same = true
+  unset = false
+  e = get jn_first j
+  for w ulong ulong get jn_edges j bound 4294967295
+    v = get ed_value ulong e
+    t = get ed_type ulong e
+    if ne slot ulong NONE
+      v = get sv_value add ulong get ed_saved ulong e slot
+      t = get sv_type add ulong get ed_saved ulong e slot
+    end
+    if eq v NONE
+      unset = true
+    end
+    if eq w 0
+      value = v
+    end
+    if ne v value
+      same = false
+    end
+    if eq type uint TY_ANY
+      type = t
+    end
+    e = get ed_next ulong e
+  end
+  if unset
+    value = NONE
+  end
+  if not or same unset
+    m = new_merge ulong get jn_edges j
+    put sa m type
+    from = ulong get s2 m
+    e = get jn_first j
+    for w ulong ulong get jn_edges j bound 4294967295
+      v = get ed_value ulong e
+      if ne slot ulong NONE
+        v = get sv_value add ulong get ed_saved ulong e slot
+      end
+      put mg_value add from w v
+      put mg_block add from w get ed_block ulong e
+      e = get ed_next ulong e
+    end
+    value = uint m
+  end
+  if eq slot ulong NONE
+    put ev_n 11 ulong value
+    put ev_n 12 ulong type
+  else
+    put ev_value slot value
+    put ev_type slot type
+  end
+end
+
+fn close_join j ulong to void
+note Go on after the join. When no way leads here, nothing follows.
+  put ev_n 7 sub get ev_n 7 1
+  ways = get jn_edges j
+  waits = or gt ways 1 and eq ways 1 ne get jn_loop j 0
+  if not waits
+    put so ulong get jn_step j OP_NOTHING
+  end
+  if eq ways 0
+    put s_n 2 0
+    ret
+  end
+  over = ulong get jn_over j
+  if eq ways 1
+    over = ulong get ed_block ulong get jn_first j
+  end
+  b = new_block over
+  put jn_block j uint b
+  top = ulong get jn_top j
+  for k ulong get ev_n 0 bound 4294967295
+    if lt k top
+      merge_edges j k
+    else
+      put ev_value k NONE
+    end
+  end
+  merge_edges j ulong NONE
+  if waits
+    n = add_step OP_MET 0 0 0 uint j 0
+  end
+end
+
+note ---- Values ----
+fn give v ulong type ulong to ulong
+  put ev_n 9 type
+  ret v
+end
+
+fn next_word to uint
+  t = get ev_n 8
+  put ev_n 8 add t 1
+  ret get kt_word t
+end
+
+fn array_named w ulong to ulong
+  k = find_local w
+  if lt k get ev_n 2
+    a = get lo_array k
+    if eq a NONE
+      give_up fl_array
+    end
+    ret ulong a
+  end
+  if ne get kn_kind w NK_ARRAY
+    give_up fl_array
+  end
+  ret get kn_means w
+end
+
+fn size_of_type w uint to ulong
+note How many bytes a number takes on the chip.
+  if or eq w KW_UCHAR eq w KW_BYTE
+    ret 1
+  end
+  if or eq w KW_USHORT eq w KW_SHORT
+    ret 2
+  end
+  ret 4
+end
+
+fn may_dip v ulong deep ulong to bool
+note May this whole number go below zero before a plain part is added? The chip adds the parts of an address in 64 bits, so there
+note a number below zero in 32 bits would be a very large one.
+  o = get so v
+  if gt deep 12
+    ret true
+  end
+  if eq o OP_CONST
+    ret ge get sk v 2147483648
+  end
+  if or eq o OP_NEG eq o OP_MERGE
+    ret eq o OP_NEG
+  end
+  if or eq o OP_ADD eq o OP_MUL
+    if may_dip ulong get s1 v add deep 1
+      ret true
+    end
+    ret may_dip ulong get s2 v add deep 1
+  end
+  if eq o OP_SHL
+    ret may_dip ulong get s1 v add deep 1
+  end
+  if eq o OP_PICK
+    if may_dip ulong get s2 v add deep 1
+      ret true
+    end
+    ret may_dip ulong get s3 v add deep 1
+  end
+  ret false
+end
+
+note The plain part of the last address.
+global ad_plain ulong 1
+fn address_of index ulong size ulong to ulong
+note Split a place in an array into a value and a plain part.
+  v = i_mul index plain uint size
+  put ad_plain 0 0
+  if is_plain v
+    put ad_plain 0 ulong get sk v
+    ret plain 0
+  end
+  if and eq get so v OP_ADD is_plain ulong get s2 v
+    if not may_dip ulong get s1 v 0
+      put ad_plain 0 ulong get sk ulong get s2 v
+      ret ulong get s1 v
+    end
+  end
+  ret v
+end
+
+fn stack_place a ulong index ulong to ulong
+note Each of the 32 rays of a team has its own column: 128 bytes hold one number of every ray.
+  v = i_add i_mul index plain uint mul 128 get ev_n 21 i_mul pure OP_LANE 0 0 0 0 0 plain 4
+  v = address_of i_add v plain mul 128 get ka_cell a 1
+  ret v
+end
+
+fn read_place a ulong index ulong to ulong
+note One number of an array.
+  type = type_of_word get ka_type a
+  place = get ka_place a
+  if eq place PL_VALUES
+    if not is_plain index
+      give_up fl_index
+    end
+    if ge get sk index get ka_count a
+      give_up fl_range
+    end
+    slot = add ulong get ka_cell a ulong get sk index
+    ret give ulong get ev_value slot type
+  end
+  if eq place PL_PLAIN
+    if is_plain index
+      if ge get sk index get ka_count a
+        give_up fl_range
+      end
+      ret give cell add ulong get ka_cell a ulong get sk index type
+    end
+    v = i_mul index plain 4
+    ret give pure OP_LOAD_CELL v 0 0 get ka_cell a 0 type
+  end
+  if eq place PL_STACK
+    v = stack_place a index
+    ret give add_step OP_POP v 0 0 uint get ad_plain 0 a type
+  end
+  v = address_of index size_of_type get ka_type a
+  if eq place PL_OWN
+    ret give add_step OP_LOAD_OWN v 0 0 uint get ad_plain 0 a type
+  end
+  ret give pure OP_LOAD v 0 0 uint get ad_plain 0 a type
+end
+
+fn write_place a ulong index ulong value ulong to void
+  place = get ka_place a
+  if eq place PL_VALUES
+    if not is_plain index
+      give_up fl_index
+    end
+    if ge get sk index get ka_count a
+      give_up fl_range
+    end
+    slot = add ulong get ka_cell a ulong get sk index
+    put ev_value slot uint value
+    put ev_type slot uint type_of_word get ka_type a
+    ret
+  end
+  if eq place PL_STACK
+    v = stack_place a index
+    n = add_step OP_PUSH v value 0 uint get ad_plain 0 a
+    ret
+  end
+  if ne place PL_OWN
+    give_up fl_large
+  end
+  v = address_of index size_of_type get ka_type a
+  n = add_step OP_STORE v value 0 uint get ad_plain 0 a
+end
+
+fn as_real v ulong type ulong to ulong
+  if eq type TY_F
+    ret v
+  end
+  if eq type TY_B
+    ret pick v plain_f 1.0f32 plain 0 false
+  end
+  ret to_real v or eq type TY_I eq type TY_ANY
+end
+
+fn as_whole v ulong type ulong signed bool to ulong
+  if eq type TY_F
+    ret to_whole v signed
+  end
+  if eq type TY_B
+    ret pick v plain 1 plain 0 false
+  end
+  ret v
+end
+
+fn read_truth to ulong
+  v = read_value
+  if ne get ev_n 9 TY_B
+    give_up fl_truth
+  end
+  ret v
+end
+
+fn order_of_word w uint to uint
+note eq ne lt le gt ge
+  k = sub w KW_EQ
+  if eq k 0
+    ret 2
+  end
+  if eq k 1
+    ret 5
+  end
+  if eq k 2
+    ret 1
+  end
+  if eq k 3
+    ret 3
+  end
+  if eq k 4
+    ret 4
+  end
+  ret 6
+end
+
+fn two_values w uint to ulong
+note add sub mul div rem and or xor shl shr eq ne lt le gt ge
+  a = read_value
+  ta = get ev_n 9
+  b = read_value
+  type = ta
+  if eq type TY_ANY
+    type = get ev_n 9
+  end
+  if and ge w KW_EQ le w KW_GE
+    order = order_of_word w
+    if eq type TY_B
+      v = t_xor a b
+      if eq order 2
+        v = opposite v
+      end
+      ret give v TY_B
+    end
+    kind = ulong 2
+    if eq type TY_F
+      kind = 1
+    end
+    if eq type TY_I
+      kind = 3
+    end
+    ret give compare order kind a b TY_B
+  end
+  if eq type TY_B
+    v = t_and a b
+    if eq w KW_OR
+      v = t_or a b
+    end
+    if eq w KW_XOR
+      v = t_xor a b
+    end
+    ret give v TY_B
+  end
+  if eq type TY_F
+    if eq w KW_ADD
+      ret give f_add a b TY_F
+    end
+    if eq w KW_SUB
+      ret give f_add a f_neg b TY_F
+    end
+    if eq w KW_MUL
+      ret give f_mul a b TY_F
+    end
+    if eq w KW_DIV
+      ret give f_div a b TY_F
+    end
+    give_up fl_what
+  end
+  v = ulong 0
+  if eq w KW_ADD
+    v = i_add a b
+  end
+  if eq w KW_SUB
+    v = i_add a i_neg b
+  end
+  if eq w KW_MUL
+    v = i_mul a b
+  end
+  if eq w KW_DIV
+    v = i_div a b false
+  end
+  if eq w KW_REM
+    v = i_div a b true
+  end
+  if eq w KW_AND
+    v = i_bits OP_AND a b
+  end
+  if eq w KW_OR
+    v = i_bits OP_OR a b
+  end
+  if eq w KW_XOR
+    v = i_bits OP_XOR a b
+  end
+  if eq w KW_SHL
+    v = i_shift OP_SHL a b
+    type = ta
+  end
+  if eq w KW_SHR
+    v = i_shift OP_SHR a b
+    if eq ta TY_I
+      v = i_shift OP_SAR a b
+    end
+    type = ta
+  end
+  ret give v type
+end
+
+fn slow_step w uint to ulong
+note chip_rcp chip_root chip_overroot chip_sine chip_cosine chip_log chip_power chip_down
+  a = read_value
+  o = OP_RCP
+  if eq w KW_ROOT
+    o = OP_ROOT
+  end
+  if eq w KW_OVERROOT
+    o = OP_OVERROOT
+  end
+  if eq w KW_SINE
+    o = OP_SINE
+  end
+  if eq w KW_COSINE
+    o = OP_COSINE
+  end
+  if eq w KW_LOG
+    o = OP_LOG
+  end
+  if eq w KW_POWER
+    o = OP_POWER
+  end
+  if eq w KW_DOWN
+    o = OP_FLOOR
+  end
+  ret give f_one o a TY_F
+end
+
+fn read_word_value w uint to ulong
+note A value that begins with a word of the language.
+  if and ge w KW_ADD le w KW_GE
+    ret two_values w
+  end
+  if eq w KW_GET
+    a = array_named ulong next_word
+    index = read_value
+    ret read_place a index
+  end
+  if or eq w KW_F32 eq w KW_F64
+    a = read_value
+    ret give as_real a get ev_n 9 TY_F
+  end
+  if or eq w KW_UINT eq w KW_ULONG
+    a = read_value
+    ret give as_whole a get ev_n 9 false TY_U
+  end
+  if or eq w KW_INT eq w KW_LONG
+    a = read_value
+    ret give as_whole a get ev_n 9 true TY_I
+  end
+  if eq w KW_UCHAR
+    a = read_value
+    ret give i_bits OP_AND as_whole a get ev_n 9 false plain 255 TY_U
+  end
+  if eq w KW_USHORT
+    a = read_value
+    ret give i_bits OP_AND as_whole a get ev_n 9 false plain 65535 TY_U
+  end
+  if eq w KW_BITCAST
+    t = type_of_word next_word
+    a = read_value
+    ret give a t
+  end
+  if eq w KW_NEG
+    a = read_value
+    if eq get ev_n 9 TY_F
+      ret give f_neg a TY_F
+    end
+    ret give i_neg a get ev_n 9
+  end
+  if eq w KW_NOT
+    a = read_value
+    if eq get ev_n 9 TY_B
+      ret give opposite a TY_B
+    end
+    ret give i_bits OP_XOR a plain NONE get ev_n 9
+  end
+  if eq w KW_FSQRT
+    a = read_value
+    ret give f_one OP_ROOT a TY_F
+  end
+  if eq w KW_FABS
+    a = read_value
+    ret give f_abs a TY_F
+  end
+  if or eq w KW_FMIN eq w KW_FMAX
+    a = read_value
+    b = read_value
+    ret give f_least a b eq w KW_FMAX TY_F
+  end
+  if eq w KW_FMA
+    a = read_value
+    b = read_value
+    c = read_value
+    ret give f_fma a b c TY_F
+  end
+  if or eq w KW_TRUE eq w KW_FALSE
+    ret give truth_of eq w KW_TRUE TY_B
+  end
+  if eq w KW_LEN
+    a = array_named ulong next_word
+    if eq get ka_count a 0
+      give_up fl_size
+    end
+    ret give plain get ka_count a TY_U
+  end
+  if and ge w KW_RCP le w KW_DOWN
+    ret slow_step w
+  end
+  if eq w KW_CTZ
+    a = read_value
+    ret give i_add plain 31 i_neg pure OP_HIGHEST i_one OP_FLIP a 0 0 0 0 TY_U
+  end
+  if eq w KW_ROW
+    ret give pure OP_GROUP 0 0 0 1 0 TY_U
+  end
+  if or eq w KW_LANE or eq w KW_BLOCK eq w KW_CLOCK
+    o = OP_LANE
+    if eq w KW_BLOCK
+      o = OP_GROUP
+    end
+    if eq w KW_CLOCK
+      ret give add_step OP_CLOCK 0 0 0 0 0 TY_U
+    end
+    ret give pure o 0 0 0 0 0 TY_U
+  end
+  if or eq w KW_LEAST eq w KW_MOST
+    a = read_value
+    b = read_value
+    o = OP_UMIN
+    if eq w KW_MOST
+      o = OP_UMAX
+    end
+    ret give pure o a b 0 0 0 TY_U
+  end
+  if or eq w KW_FLIP eq w KW_COUNT
+    a = read_value
+    o = OP_FLIP
+    if eq w KW_COUNT
+      o = OP_COUNT
+    end
+    ret give i_one o a TY_U
+  end
+  if eq w KW_HIGH
+    a = read_value
+    b = read_value
+    ret give pure OP_MULHIGH a b 0 0 0 TY_U
+  end
+  if eq w KW_PICK
+    c = read_truth
+    a = read_value
+    t = get ev_n 9
+    b = read_value
+    if eq t TY_ANY
+      t = get ev_n 9
+    end
+    ret give pick c a b eq t TY_B t
+  end
+  if eq w KW_ATOM
+    a = array_named ulong next_word
+    index = read_value
+    b = read_value
+    v = address_of index 4
+    ret give add_step OP_ATOM v b 0 uint get ad_plain 0 a TY_U
+  end
+  give_up fl_what
+  ret 0
+end
+
+fn read_value to ulong
+note Read one value from the words of the line. Its number is the answer, what kind it is stands in ev_n 9.
+  w = next_word
+  k = find_local ulong w
+  if lt k get ev_n 2
+    slot = ulong get lo_slot k
+    v = get ev_value slot
+    if eq v NONE
+      give_up fl_unset
+    end
+    ret give ulong v ulong get ev_type slot
+  end
+  if lt w KW_ALL
+    ret read_word_value w
+  end
+  kind = get kn_kind ulong w
+  means = get kn_means ulong w
+  if eq kind NK_FN
+    ret open_call means
+  end
+  if eq kind NK_CONST
+    ret give plain low_bits means shr means 32
+  end
+  c = get kt_text ulong get kn_from ulong w
+  if not or and ge c 48 le c 57 eq c 45
+    give_up fl_what
+  end
+  bits = read_number ulong w
+  ret give plain bits get kv_kind 0
+end
+
+note ---- Calls ----
+fn open_call f ulong to ulong
+note Write the function out in this place.
+  l = ulong get kf_line f
+  t = add ulong get kt_line l 2
+  waiting = get ev_n 16
+  n = ulong 0
+  while ne get kt_word t KW_TO bound 64
+    spot = add waiting n
+    room_for_places spot
+    if or eq get kt_word add t 1 KW_VIEW eq get kt_word add t 1 KW_EDIT
+      w = next_word
+      if or eq w KW_VIEW eq w KW_EDIT
+        w = next_word
+      end
+      put ar_type spot NONE
+      put ar_value spot uint array_named ulong w
+      t = add t 4
+    else
+      put ev_n 16 add spot 1
+      v = read_value
+      put ar_value spot uint v
+      kind = type_of_word get kt_word add t 1
+      put ar_type spot uint kind
+      t = add t 2
+    end
+    n = add n 1
+    put ev_n 16 add waiting n
+  end
+  gives = ne get kt_word add t 1 KW_VOID
+  type = type_of_word get kt_word add t 1
+  note Everything that belongs to the caller waits here.
+  names = get ev_n 2
+  base = get ev_n 3
+  places = get ev_n 0
+  word = get ev_n 8
+  after = get ev_n 10
+  loop_end = get ev_n 13
+  round_end = get ev_n 14
+  line = get kt_n 6
+  inside = get kt_n 7
+  t = add ulong get kt_line l 2
+  for k ulong n bound 64
+    spot = add waiting k
+    if eq get ar_type spot NONE
+      name_place ulong get kt_word t 0 get ar_value spot
+      t = add t 4
+    else
+      slot = new_place
+      put ev_value slot get ar_value spot
+      put ev_type slot get ar_type spot
+      name_place ulong get kt_word t slot NONE
+      t = add t 2
+    end
+  end
+  put ev_n 3 names
+  put ev_n 16 waiting
+  put kt_n 7 f
+  direct = or eq get kf_rets f 0 eq get kf_tidy f 1
+  put ev_n 10 ulong NONE
+  j = ulong 0
+  if not direct
+    j = open_join
+    put ev_n 10 j
+  end
+  put ev_n 11 ulong NONE
+  walk_lines add l 1 ulong get kl_end l
+  if not direct
+    if ne get s_n 2 0
+      end_way j ulong NONE TY_VOID
+    end
+    close_join j
+  end
+  put ev_n 0 places
+  put ev_n 2 names
+  put ev_n 3 base
+  put ev_n 8 word
+  put ev_n 10 after
+  put ev_n 13 loop_end
+  put ev_n 14 round_end
+  put kt_n 6 line
+  put kt_n 7 inside
+  v = get ev_n 11
+  if and gives eq v ulong NONE
+    if ne get s_n 2 0
+      give_up fl_unset
+    end
+    v = plain 0
+  end
+  ret give v type
+end
+
+note ---- Lines ----
+fn is_cheap from ulong to bool
+note Are the steps since the fork so few and harmless that both ways can be worked out and the right one picked?
+  cost = uint 0
+  for i ulong sub get s_n 0 from bound 4294967295
+    o = get so add from i
+    if or or eq o OP_LOAD eq o OP_LOAD_CELL and has_effect o not or eq o OP_BLOCK eq o OP_JUMP
+      ret false
+    end
+    if eq o OP_MERGE
+      ret false
+    end
+    if ge o OP_FADD
+      cost = add cost 1
+    end
+    if and ge o OP_RCP le o OP_LOG
+      cost = add cost 3
+    end
+    if gt cost CHEAP
+      ret false
+    end
+  end
+  ret true
+end
+
+fn join_or_pick j ulong c ulong splits ulong yes ulong no ulong to void
+note Close the join of an if. A small one needs no jump at all.
+  small = eq get jn_edges j 2
+  if small
+    a = get jn_first j
+    b = get ed_next ulong a
+    small = and eq ulong get ed_block ulong a yes eq ulong get ed_block ulong b no
+    small = and small eq get s_n 1 add no 1
+    if small
+      small = is_cheap add splits 1
+    end
+  end
+  if not small
+    close_join j
+    ret
+  end
+  put ev_n 7 sub get ev_n 7 1
+  over = get jn_over j
+  put so ulong get jn_step j OP_NOTHING
+  put so splits OP_NOTHING
+  for i ulong sub get s_n 0 splits bound 4294967295
+    k = add splits i
+    o = get so k
+    if or eq o OP_BLOCK eq o OP_JUMP
+      put so k OP_NOTHING
+    end
+    if or eq ulong get sb k yes eq ulong get sb k no
+      put sb k over
+    end
+  end
+  put s_n 2 ulong over
+  yes_at = ulong get ed_saved ulong get jn_first j
+  no_at = ulong get ed_saved ulong get jn_last j
+  top = ulong get jn_top j
+  for k ulong get ev_n 0 bound 4294967295
+    a = NONE
+    t = uint TY_ANY
+    if lt k top
+      a = get sv_value add yes_at k
+      b = get sv_value add no_at k
+      t = get sv_type add yes_at k
+      if eq t uint TY_ANY
+        t = get sv_type add no_at k
+      end
+      if or eq a NONE eq b NONE
+        a = NONE
+      else
+        a = uint pick c ulong a ulong b eq t uint TY_B
+      end
+    end
+    put ev_value k a
+    put ev_type k t
+  end
+end
+
+fn walk_if l ulong to void
+  c = read_truth
+  end_line = ulong get kl_end l
+  other = get kl_else l
+  first_end = end_line
+  if ne other NONE
+    first_end = ulong other
+  end
+  if is_plain c
+    if ne get sk c 0
+      walk_lines add l 1 first_end
+    else
+      if ne other NONE
+        walk_lines add ulong other 1 end_line
+      end
+    end
+    ret
+  end
+  before = save_places
+  top = get ev_n 0
+  here = get s_n 2
+  j = open_join
+  splits = add_step OP_BRANCH c 0 0 0 0
+  yes = new_block here
+  put sk splits uint yes
+  walk_lines add l 1 first_end
+  if ne get s_n 2 0
+    end_way j ulong NONE TY_VOID
+  end
+  restore_places before top
+  no = new_block here
+  put s2 splits uint no
+  if ne other NONE
+    walk_lines add ulong other 1 end_line
+  end
+  if ne get s_n 2 0
+    end_way j ulong NONE TY_VOID
+  end
+  join_or_pick j c splits yes no
+end
+
+fn is_changed w uint from ulong until ulong to bool
+note Is the variable given a value in these lines?
+  for k ulong sub until from bound 4294967295
+    t = ulong get kt_line add from k
+    if and eq get kt_word t w eq get kt_word add t 1 KW_IS
+      ret true
+    end
+  end
+  ret false
+end
+
+fn begin_rounds l ulong counter ulong to ulong
+note The head of a loop: everything that a round may change becomes a merge of what it was before and what the last round left. Gives the first merge.
+  before = get s_n 2
+  n = add_step OP_JUMP 0 0 0 uint get s_n 1 0
+  head_block = new_block before
+  first = get s_n 0
+  base = get ev_n 3
+  cells = get ev_n 1
+  for k ulong add cells sub get ev_n 2 base bound 4294967295
+    slot = k
+    if ge k cells
+      name = add base sub k cells
+      slot = ulong get lo_slot name
+      if ne get lo_array name NONE
+        continue
+      end
+      if and ne slot counter not is_changed get lo_name name l ulong get kl_end l
+        continue
+      end
+    end
+    v = get ev_value slot
+    if eq v NONE
+      continue
+    end
+    m = new_merge 2
+    put sa m get ev_type slot
+    put s3 m uint slot
+    from = ulong get s2 m
+    put mg_value from v
+    put mg_block from uint before
+    put mg_value add from 1 uint m
+    put mg_block add from 1 uint before
+    put ev_value slot uint m
+  end
+  ret first
+end
+
+fn end_rounds first ulong head_block ulong to void
+note Back to the head of the loop with the values as they are now.
+  m = first
+  while eq get so m OP_MERGE bound 4294967295
+    from = ulong get s2 m
+    slot = ulong get s3 m
+    put mg_value add from 1 get ev_value slot
+    put mg_block add from 1 uint get s_n 2
+    if eq get sa m uint TY_ANY
+      put sa m get ev_type slot
+    end
+    m = add m 1
+  end
+  n = add_step OP_JUMP 0 0 0 uint head_block 0
+  put s_n 2 0
+end
+
+fn walk_rounds l ulong counter ulong most ulong to void
+note A loop that goes on while something is true. With a counter it goes on until that reaches most.
+  loop_end = get ev_n 13
+  round_end = get ev_n 14
+  x = open_join
+  if or eq counter ulong NONE not is_plain most
+    put jn_loop x 1
+  end
+  put ev_n 13 x
+  put s_n 7 add get s_n 7 1
+  first = begin_rounds l counter
+  head_block = get s_n 2
+  c = ulong 0
+  if eq counter ulong NONE
+    c = read_truth
+  else
+    c = compare 1 2 ulong get ev_value counter most
+  end
+  goes = true
+  if is_plain c
+    goes = ne get sk c 0
+    if not goes
+      end_way x ulong NONE TY_VOID
+    end
+  else
+    here = get s_n 2
+    before = save_places
+    top = get ev_n 0
+    splits = add_step OP_BRANCH c 0 0 0 0
+    put s2 splits uint new_block here
+    end_way x ulong NONE TY_VOID
+    restore_places before top
+    put sk splits uint new_block here
+  end
+  if goes
+    r = open_join
+    put ev_n 14 r
+    walk_lines add l 1 ulong get kl_end l
+    if ne get s_n 2 0
+      end_way r ulong NONE TY_VOID
+    end
+    close_join r
+    if ne get s_n 2 0
+      if ne counter ulong NONE
+        put ev_value counter uint i_add ulong get ev_value counter plain 1
+      end
+      end_rounds first head_block
+    end
+  end
+  put s_n 7 sub get s_n 7 1
+  close_join x
+  put ev_n 13 loop_end
+  put ev_n 14 round_end
+end
+
+fn walk_for l ulong to void
+  t = add ulong get kt_line l 1
+  w = ulong get kt_word t
+  type = type_of_word get kt_word add t 1
+  put ev_n 8 add t 2
+  most = read_value
+  written_out = false
+  for k ulong sub ulong get kt_line add l 1 get ev_n 8 bound 16
+    if eq get kt_word add get ev_n 8 k KW_UNROLL
+      written_out = true
+    end
+  end
+  names = get ev_n 2
+  slot = new_place
+  name_place w slot NONE
+  put ev_type slot uint type
+  put ev_value slot uint plain 0
+  if and is_plain most or written_out le ulong get sk most SHORT_LOOP
+    loop_end = get ev_n 13
+    round_end = get ev_n 14
+    x = open_join
+    for k ulong ulong get sk most bound 4294967295
+      if eq get s_n 2 0
+        break
+      end
+      put ev_n 13 x
+      r = open_join
+      put ev_n 14 r
+      put ev_value slot uint plain uint k
+      walk_lines add l 1 ulong get kl_end l
+      if ne get s_n 2 0
+        end_way r ulong NONE TY_VOID
+      end
+      close_join r
+    end
+    if ne get s_n 2 0
+      end_way x ulong NONE TY_VOID
+    end
+    close_join x
+    put ev_n 13 loop_end
+    put ev_n 14 round_end
+  else
+    walk_rounds l slot most
+  end
+  note The counter is gone after the loop.
+  for k ulong sub get ev_n 2 names bound 4294967295
+    if eq ulong get lo_slot add names k slot
+      put lo_name add names k NONE
+    end
+  end
+end
+
+fn walk_line l ulong to void
+note One line that opens no block of lines.
+  t = ulong get kt_line l
+  w = get kt_word t
+  put ev_n 8 add t 1
+  if eq w KW_PUT
+    a = array_named ulong next_word
+    index = read_value
+    v = read_value
+    write_place a index v
+    ret
+  end
+  if eq w KW_RET
+    v = ulong NONE
+    type = TY_VOID
+    if lt get ev_n 8 ulong get kt_line add l 1
+      v = read_value
+      type = get ev_n 9
+    end
+    if eq get ev_n 10 ulong NONE
+      put ev_n 11 v
+      put ev_n 12 type
+      ret
+    end
+    end_way get ev_n 10 v type
+    ret
+  end
+  if eq w KW_BREAK
+    end_way get ev_n 13 ulong NONE TY_VOID
+    ret
+  end
+  if eq w KW_CONTINUE
+    end_way get ev_n 14 ulong NONE TY_VOID
+    ret
+  end
+  if or eq w KW_LEAVE eq w KW_TRAP
+    n = add_step OP_EXIT 0 0 0 0 0
+    put s_n 2 0
+    ret
+  end
+  if eq get kt_word add t 1 KW_IS
+    put ev_n 8 add t 2
+    v = read_value
+    type = get ev_n 9
+    k = find_local ulong w
+    slot = ulong 0
+    if eq k get ev_n 2
+      slot = new_place
+      name_place ulong w slot NONE
+    else
+      slot = ulong get lo_slot k
+    end
+    put ev_value slot uint v
+    put ev_type slot uint type
+    ret
+  end
+  if eq get kn_kind ulong w NK_FN
+    v = open_call get kn_means ulong w
+    ret
+  end
+  give_up fl_what
+end
+
+fn walk_lines from ulong until ulong to void
+note The lines from one to the one before the other.
+  l = from
+  while lt l until bound 4294967295
+    if eq get s_n 2 0
+      ret
+    end
+    put kt_n 6 l
+    w = get kt_word ulong get kt_line l
+    put ev_n 8 add ulong get kt_line l 1
+    if eq w KW_IF
+      walk_if l
+      l = add ulong get kl_end l 1
+      continue
+    end
+    if eq w KW_WHILE
+      walk_rounds l ulong NONE 0
+      l = add ulong get kl_end l 1
+      continue
+    end
+    if eq w KW_FOR
+      walk_for l
+      l = add ulong get kl_end l 1
+      continue
+    end
+    walk_line l
+    l = add l 1
+  end
+end
+
+fn walk_program to void
+  start_steps
+  for k ulong 20
+    put ev_n k 0
+  end
+  see_program
+  note How many numbers wide the stack is.
+  put ev_n 21 0
+  for a ulong get kt_n 5 bound 4294967295
+    if eq get ka_place a PL_STACK
+      put ka_cell a uint get ev_n 21
+      put ev_n 21 add get ev_n 21 1
+    end
+  end
+  for k ulong get ev_n 1 bound 4294967295
+    slot = new_place
+    put ev_value slot uint cell k
+  end
+  for a ulong get kt_n 5 bound 4294967295
+    if eq get ka_place a PL_VALUES
+      for k ulong ulong get ka_count a bound 64
+        put ev_type add ulong get ka_cell a k uint type_of_word get ka_type a
+      end
+    end
+  end
+  b = new_block 0
+  v = open_call get ev_n 20
+  if ne get s_n 2 0
+    n = add_step OP_EXIT 0 0 0 0 0
+  end
+end

@@ -30,6 +30,12 @@ end
 fn sc_do i ulong to ulong
 note The movement of i, with the ones that things have without being asked.
 if ge sc_get i T_DO 0.0f64
+if and ge sc_num_of i T_DO 4 le sc_num_of i T_DO 5
+note Key lines say the whole way. They count, not forward or circle as well.
+if sc_has_keys i K_AT
+ret 0
+end
+end
 ret sc_num_of i T_DO
 end
 row = sc_num_of i T_ROW
@@ -70,7 +76,77 @@ ret false
 end
 
 note ---- Key lines become places ----
+fn sc_share_keys to bool
+note bee count=3 and then key bee: all three do it, each from its own place.
+many = get sc_at 5
+for j ulong many bound 4294967296
+i = ulong get ky mul j KY
+if or le sc_get i T_COUNT 1.0f64 ne sc_num_of i T_INDEX 1
+continue
+end
+for n ulong sub sc_num_of i T_COUNT 1 bound 4294967296
+other = add add i n 1
+if ge other sc_things
+break
+end
+if ne sc_num_of other T_LINE sc_num_of i T_LINE
+continue
+end
+k = get sc_at 5
+r = enlarge ky mul KY add k 1
+if ne r 0
+sc_no sc_num_of i T_LINE no_memory
+ret false
+end
+for m ulong KY
+put ky add mul k KY m get ky add mul j KY m
+end
+put ky mul k KY f64 other
+if and eq get ky add mul k KY K_REL 0.0f64 ne get ky add mul k KY K_AT 0.0f64
+for m ulong 2
+a = add mul k KY add K_X mul 2 m
+put ky a add get ky a sub sc_get other add T_POS mul 2 m sc_get i add T_POS mul 2 m
+end
+end
+put sc_at 5 add k 1
+end
+end
+ret true
+end
+
+fn sc_find_followers to void
+note Bees around a bear go along with the bear, and a dog behind a boy walks behind him.
+for i ulong sc_things bound 4294967296
+sc_set i T_FOLLOW 0.0f64
+end
+for i ulong sc_things bound 4294967296
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if lt t 0.0f64
+continue
+end
+pair = and eq rel REL_BESIDE and sc_is_thing i KIND_FACE sc_is_thing ulong t KIND_FACE
+if not or or pair eq rel REL_AROUND or eq rel REL_BEHIND eq rel REL_ABOVE
+continue
+end
+if not or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_HANGS
+continue
+end
+if or or sc_has_keys i K_AT ge sc_do i 4 ge sc_get i T_PARENT 0.0f64
+continue
+end
+k = ulong t
+if and sc_is_thing k KIND_AHEAD or sc_has_keys k K_AT eq sc_do k 4
+sc_set i T_FOLLOW add t 1.0f64
+end
+end
+end
+
 fn sc_resolve_keys to bool
+if not sc_share_keys
+ret false
+end
+sc_find_followers
 for j ulong get sc_at 5 bound 4294967296
 q = mul j KY
 i = ulong get ky q
@@ -82,6 +158,25 @@ end
 ret true
 end
 
+fn sc_right_side i ulong z f64 to f64
+note Who is said to be behind something, or in front of it, passes on that side, whatever the numbers of its way say.
+rel = sc_num_of i T_REL
+t = sc_get i T_TARGET
+if or lt t 0.0f64 not or eq rel REL_BEHIND eq rel REL_FRONT
+ret z
+end
+k = ulong t
+near = add sc_get k add T_POS 2 sc_get k add T_BOX 5
+far = add sc_get k add T_POS 2 sc_get k add T_BOX 2
+if and eq rel REL_BEHIND gt z sub far 0.05f64
+ret sc_get i add T_POS 2
+end
+if and eq rel REL_FRONT lt z add near 0.05f64
+ret sc_get i add T_POS 2
+end
+ret z
+end
+
 fn sc_resolve_key q ulong i ulong to void
 note K_POS holds x, y, z of the thing's own middle, then 1, then 1 when it is in the air there.
 line = ulong get ky add q K_LINE
@@ -91,6 +186,10 @@ y = 0.0f64
 air = 0.0f64
 if and eq get ky add q K_AT 0.0f64 eq get ky add q K_REL 0.0f64
 ret
+end
+if and eq get ky add q K_AT 2.0f64 eq get ky add q K_REL 0.0f64
+z = sc_right_side i z
+put ky add q add K_X 2 z
 end
 t = get ky add q K_TO
 if and ne get ky add q K_REL 0.0f64 ge t 0.0f64
@@ -125,8 +224,10 @@ z = get spot 2
 end
 else
 if eq get ky add q K_AT 3.0f64
-y = get ky add q add K_X 1
-if gt y add 0.02f64 sc_on_land i x z
+note Never inside a hill.
+hill = sc_on_land i x z
+y = fmax hill get ky add q add K_X 1
+if gt y add 0.02f64 hill
 air = 1.0f64
 end
 else
@@ -258,7 +359,15 @@ if eq how 4
 if eq k 1
 ret 0.0f64
 end
-d = mul mul 3.2f64 reach sub u 0.5f64
+far = mul 3.2f64 reach
+if and sc_is_thing i KIND_FLOAT ge sc_get i T_UPON 0.0f64
+t = sc_num_of i T_UPON
+if sc_is_thing t KIND_WATER
+note On a pond it stays on the pond.
+far = fmax 0.2f64 fmin far sub fma 0.80f64 sc_wide t 0 neg sc_wide i 0 mul 2.0f64 fabs sub sc_get i T_POS sc_get t T_POS
+end
+end
+d = mul far sub u 0.5f64
 a = fdeg2rad sc_get i T_YAW
 if eq k 0
 ret mul d fsin a
@@ -269,9 +378,13 @@ if eq how 5
 ret sc_circle i k u reach
 end
 if and eq how 6 eq k 1
-ret mul mul 0.4f64 mul reach fmin 1.0f64 sc_wide i 1 fabs fsin mul mul 2.0f64 TAU u
+ret mul mul 0.4f64 mul reach fmin 1.0f64 sc_wide i 1 fabs fsin mul mul 2.5f64 TAU u
 end
 if and eq how 7 eq k 1
+if eq sc_num_of i T_ROW ROW_TOYBALLOON
+note A toy balloon goes up at once, and only so far that it is still seen.
+ret mul mul 1.5f64 reach mul u fma 0.4f64 u 0.6f64
+end
 ret mul mul 2.6f64 reach mul u u
 end
 if and eq how 8 eq k 0
@@ -305,6 +418,24 @@ end
 fn sc_local i ulong k ulong f f64 to f64
 note The place of i along one axis at frame f, before anything carries it.
 v = sc_channel_at i add K_POS 3 add K_POS k sc_get i add T_POS k f
+if sc_flag i T_FOLLOW
+t = sub sc_num_of i T_FOLLOW 1
+if and eq sc_num_of i T_REL REL_BEHIND ne k 1
+note Behind one who walks is where that one comes from.
+x = sub sc_local t 0 120.0f64 sc_local t 0 0.0f64
+z = sub sc_local t 2 120.0f64 sc_local t 2 0.0f64
+far = fsqrt fma x x mul z z
+if gt far 0.3f64
+if eq k 2
+x = z
+end
+gap = fma 0.5f64 add fmax sc_wide i 0 sc_wide i 2 fmax sc_wide t 0 sc_wide t 2 0.2f64
+gap = mul gap sc_get i T_INDEX
+ret add fma neg div x far gap sc_local t k f sc_shift i k f
+end
+end
+v = add v sub sc_local t k f sc_get t add T_POS k
+end
 ret add v sc_shift i k f
 end
 
@@ -316,7 +447,7 @@ end
 if or sc_flag i T_TURNED sc_has_keys i K_TURNED
 ret false
 end
-ret or sc_has_keys i K_AT eq sc_do i 5
+ret or or sc_has_keys i K_AT eq sc_do i 5 sc_flag i T_FOLLOW
 end
 
 fn sc_go i ulong f f64 k ulong to f64
@@ -361,7 +492,12 @@ end
 u = sc_go i h 0
 v = sc_go i h 2
 if gt fma u u mul v v 0.00000016f64
-ret frad2deg fatan2 u v
+way = frad2deg fatan2 u v
+if sc_is_thing i KIND_FACE
+note After a moment it turns to us a little, so that the face is seen.
+ret sc_turn_part way 0.55f64 fclamp div sub g 6.0f64 14.0f64 0.0f64 1.0f64
+end
+ret way
 end
 end
 end
@@ -467,6 +603,23 @@ u = div f 120.0f64
 if eq how 1
 yaw = fma 360.0f64 u yaw
 end
+if sc_is_thing i KIND_FACE
+yaw = add yaw sc_look_turn i f yaw
+note Who waves turns to us, or else the arm is behind the body.
+sc_held i K_POSE sc_get i T_POSE f
+now = eq get held_now 0 2.0f64
+was = eq get held_now 1 2.0f64
+if or now was
+share = get held_now 2
+if not now
+share = sub 1.0f64 share
+end
+if and now was
+share = 1.0f64
+end
+yaw = sc_turn_part yaw 0.7f64 share
+end
+end
 if or eq how 3 and eq how 2 eq sc_num_of i T_ROW ROW_BOAT
 roll = fma mul 3.5f64 sc_get i T_REACH fsin fma mul 2.0f64 TAU u sc_phase i roll
 end
@@ -481,6 +634,63 @@ sc_mark i T_PLAIN and eq tilt 0.0f64 eq roll 0.0f64
 if ne sc_moves_with i NO_SLOT
 sc_ride i q
 end
+end
+
+fn sc_turn_part yaw f64 most f64 share f64 to f64
+note Turned to the viewer by a share of the way, always on the short side.
+d = sub sc_toward_viewer yaw most yaw
+while gt d 180.0f64 bound 8
+d = sub d 360.0f64
+end
+while lt d -180.0f64 bound 8
+d = add d 360.0f64
+end
+ret fma d share yaw
+end
+
+fn sc_look_turn i ulong f f64 yaw f64 to f64
+note The body helps when the eyes cannot reach: who searches turns from side to side, and who watches something that passes turns after it.
+if sc_heads i
+ret 0.0f64
+end
+given = -7.0f64
+if sc_flag i T_LOOKS
+given = sc_get i T_LOOK
+end
+sc_look_held i given f
+t = get held_now 0
+u = get held_now 2
+if eq t AROUND
+ret mul mul 26.0f64 u sc_search f
+end
+if or lt t 0.0f64 ne sc_moves_with i NO_SLOT
+ret 0.0f64
+end
+k = ulong t
+if or eq k i not sc_ever_moves k
+ret 0.0f64
+end
+x = sub sc_local k 0 f sc_local i 0 f
+z = sub sc_local k 2 f sc_local i 2 f
+if lt fma x x mul z z 0.01f64
+ret 0.0f64
+end
+d = sub frad2deg fatan2 x z yaw
+while gt d 180.0f64 bound 8
+d = sub d 360.0f64
+end
+while lt d -180.0f64 bound 8
+d = add d 360.0f64
+end
+note Up to 40 degrees the head does it alone. What passes behind the back is let go, or the body would jump round.
+u = mul u fclamp div sub 180.0f64 fabs d 40.0f64 0.0f64 1.0f64
+if gt d 40.0f64
+ret mul u fmin 75.0f64 sub d 40.0f64
+end
+if lt d -40.0f64
+ret mul u fmax -75.0f64 add d 40.0f64
+end
+ret 0.0f64
 end
 
 fn sc_ride i ulong q ulong to void
@@ -586,7 +796,7 @@ if eq how MOVE_WING
 sc_wing much sc_flying i f u
 end
 if eq how MOVE_ROLL
-put own_move 0 frad2deg div sc_get i T_DIST mul fmax 0.01f64 much sc_get i add T_SIZE 1
+put own_move 0 frad2deg div sc_get i T_DIST fmax 0.005f64 much
 end
 if eq how MOVE_SAIL
 put own_move 2 mul -3.0f64 f
@@ -610,6 +820,9 @@ put own_move 2 fma 16.0f64 fsin fma 5.0f64 u ph 6.0f64
 end
 if eq how MOVE_STEP
 put own_move 0 mul mul mul 24.0f64 much sc_get i T_WALK fsin div mul 7.0f64 sc_get i T_DIST fmax 0.2f64 sc_wide i 1
+end
+if eq how MOVE_WHIRL
+put own_move 1 mul 24.0f64 f
 end
 if eq how MOVE_PROP
 put own_move 2 mul 21.0f64 f
@@ -739,7 +952,7 @@ end
 
 note ---- Which keys a piece gets ----
 fn sc_lively_self i ulong to bool
-if ne sc_do i 0
+if or sc_flag i T_FOLLOW ne sc_do i 0
 ret true
 end
 for j ulong get sc_at 5 bound 4294967296
@@ -894,13 +1107,106 @@ end
 end
 end
 
+fn sc_travels i ulong to bool
+note Does i go along the ground from key to key, and only with at=X,Z?
+if or or not sc_is_thing i KIND_AHEAD ge sc_get i T_GROUP 0.0f64 sc_flies i
+ret false
+end
+count = ulong 0
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if ne get ky q f64 i
+continue
+end
+if or ne get ky add q K_REL 0.0f64 eq get ky add q K_AT 3.0f64
+ret false
+end
+if ne get ky add q K_AT 0.0f64
+count = add count 1
+end
+end
+ret ge count 2
+end
+
+fn sc_road_clear i ulong s f64 to bool
+note Can i follow its keys, moved by s toward the viewer, without going through something that stands still?
+for n ulong 41
+f = mul 3.0f64 f64 n
+x = sc_local i 0 f
+z = add s sc_local i 2 f
+y = sc_try_height i x z
+for j ulong sc_things bound 4294967296
+if or eq i j not sc_flag j T_PLACED
+continue
+end
+if or or ge sc_get j T_GROUP 0.0f64 sc_hangs_on j i or sc_has_keys j K_AT ne sc_do j 0
+if not sc_is_thing j KIND_LAND
+continue
+end
+end
+if sc_is_thing j KIND_LAND
+if and sc_is_thing i KIND_FLOAT not sc_is_thing j KIND_WATER
+if sc_boxes_meet i j x sub 0.02f64 sc_get i add T_BOX 1 z
+ret false
+end
+end
+continue
+end
+if not sc_boxes_meet i j x sub y sc_get i add T_BOX 1 z
+continue
+end
+put near_n 0 0
+sc_load j sc_get i T_GROUP
+if sc_blocked_from 0 i x y z
+ret false
+end
+end
+end
+ret true
+end
+
+fn sc_clear_roads to void
+note Nobody walks or drives through a house. A whole way that is not free moves toward the viewer until it is.
+for i ulong sc_things bound 4294967296
+if not sc_travels i
+continue
+end
+s = 0.0f64
+found = false
+for n ulong 44
+s = mul 0.15f64 f64 n
+if eq sc_num_of i T_REL REL_BEHIND
+s = neg s
+end
+if sc_road_clear i s
+found = true
+break
+end
+end
+if or not found eq s 0.0f64
+continue
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if and eq get ky q f64 i ne get ky add q K_AT 0.0f64
+put ky add q add K_X 2 add s get ky add q add K_X 2
+sc_resolve_key q i
+end
+end
+end
+end
+
 fn sc_move_all to bool
 note The whole movement: once to see how much room it takes, once more to write the keys.
 if not sc_resolve_keys
 ret false
 end
+sc_clear_roads
 sc_note_lively
 sc_room
+if not sc_what_counts
+ret false
+end
 if not sc_grow_for_close
 ret false
 end

@@ -1,0 +1,693 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One path of light on the chip. The surfaces, the lamps, the sky and the glass are those of the shared files. Only the order is written
+note anew, so that every kind of work stands in the program once and 32 paths do it at the same time.
+note The random points are taken in the same order as in src/path_trace.om. Whoever changes one has to change the other.
+note 1 when the path goes on, 1 when a matte or polished surface is at hand, 1 when part of the light came from behind the stage
+global cp_go uint 1
+global cp_solid uint 1
+global cp_behind uint 1
+note The chance of the last direction, and how solid the stage was.
+global cp_last f32 1
+global cp_part f32 1
+
+fn wall_in_way slot uint to bool
+note The ray meets this triangle on its way to a light. Glass lets a part through.
+  if eq get pt_glass 0 0
+    ret true
+  end
+  t = get pt_ids slot
+  if eq get pt_made add mul PM ulong get pt_owner ulong t PM_GLASS 0.0f32
+    ret true
+  end
+  through_glass t
+  ret false
+end
+
+fn way_blocked to bool
+note Follow pt_ray for the length pt_ray 7. True when something solid is in the way.
+  aim_chip
+  put pt_hit 0 get pt_ray 7
+  if eq get pt_size 0 0
+    ret false
+  end
+  code = uint 0
+  shut = false
+  while true
+    while lt code PT_LEAF
+      open_node code
+      push_far
+      code = get cn_code 0
+      if ge get cn_far 0 PT_BIG
+        code = pop_near
+      end
+    end
+    if eq code PT_NONE
+      break
+    end
+    b = xor code PT_LEAF
+    try_leaf b false
+    m = or or get cn_bit 0 get cn_bit 1 or get cn_bit 2 get cn_bit 3
+    while ne m 0
+      j = ctz m
+      m = and m sub m 1
+      if wall_in_way add mul b 4 j
+        shut = true
+        break
+      end
+    end
+    if shut
+      break
+    end
+    code = pop_near
+  end
+  ret shut
+end
+
+note The question at hand: 1 when there is a light to ask, 1 when no path can find it by itself, the chance of the choice
+global cq_asks uint 1
+global cq_alone uint 1
+global cq_chance f32 1
+
+fn ask_sun to void
+note As sun_asked in src/path_inside.om.
+  r = mul 0.011f32 fsqrt get pr_pair 0
+  turn_of get pr_pair 1
+  a = mul r get pr_turn 0
+  b = mul r get pr_turn 1
+  x = add get rm_rule 1 a
+  y = fma -0.55f32 a add get rm_rule 2 b
+  z = fma 0.55f32 b get rm_rule 3
+  l = div 1.0f32 fsqrt fma x x fma y y mul z z
+  put pt_ray 3 mul l x
+  put pt_ray 4 mul l y
+  put pt_ray 5 mul l z
+  for k ulong 3 unroll
+    put pk_rgb k get rm_rule add k 4
+  end
+  put cq_alone 0 uint 1
+  put cq_asks 0 chip_pick and gt get pt_ray 2 RM_BACK le window_chance 0.0f32 uint 0 uint 1
+end
+
+fn ask_window to void
+  x = sub fma get pr_pair 0 sub RM_WIN_RIGHT RM_WIN_LEFT RM_WIN_LEFT get pt_ray 0
+  y = sub fma get pr_pair 1 sub RM_WIN_HIGH RM_WIN_LOW RM_WIN_LOW get pt_ray 1
+  z = sub RM_BACK get pt_ray 2
+  l = div 1.0f32 fsqrt fmax 1.0e-12f32 fma x x fma y y mul z z
+  put pt_ray 3 mul l x
+  put pt_ray 4 mul l y
+  put pt_ray 5 mul l z
+  c = window_chance
+  room_sky get pt_ray 3 get pt_ray 4 get pt_ray 5
+  put cq_chance 0 c
+  put cq_asks 0 chip_pick gt c 0.0f32 uint 1 uint 0
+end
+
+fn ask_spot to void
+  p = mul 9 ulong fmin 4095.0f32 mul 4096.0f32 get pr_pair 0
+  s = 0.0f32
+  for k ulong 3 unroll
+    d = sub get rm_spot add p k get pt_ray k
+    put pt_ray add k 3 d
+    s = fma d d s
+  end
+  far = fsqrt s
+  c = 0.0f32
+  for k ulong 3 unroll
+    d = div get pt_ray add k 3 far
+    put pt_ray add k 3 d
+    c = sub c mul d get rm_spot add add p k 3
+  end
+  put pt_ray 7 mul far 0.999f32
+  flux = mul mul mul RM_FIELD_WIDE RM_FIELD_HIGH neg get rm_rule 3 mul 0.318309886f32 div c s
+  for k ulong 3 unroll
+    put pk_rgb k mul mul flux get rm_rule add k 4 get rm_spot add add p k 6
+  end
+  put cq_alone 0 uint 1
+  put cq_asks 0 chip_pick and and gt get rm_spot add p 6 0.0f32 ge s mul RM_NEAR RM_NEAR gt c 0.0f32 uint 1 uint 0
+end
+
+fn ask_lamps to void
+note As light_here in the shared file: the sky, or something that glows.
+  sky = chance_of_sky
+  which = 0.0f32
+  if lt sky 1.0f32
+    next_pair
+    which = get pr_pair 0
+  end
+  next_pair
+  if lt which sky
+    pick_sky get pr_pair 0 get pr_pair 1
+    for k ulong 3 unroll
+      put pt_ray add k 3 get pk_pick k
+      put pk_rgb k get pk_pick add k 3
+    end
+    put cq_chance 0 mul sky get pk_pick 6
+  else
+    c = pick_lamp div sub which sky fmax 1.0e-6f32 sub 1.0f32 sky get pr_pair 0 get pr_pair 1
+    put cq_chance 0 mul c sub 1.0f32 sky
+  end
+  put cq_asks 0 chip_pick gt get cq_chance 0 0.0f32 uint 1 uint 0
+end
+
+fn light_arrives_here known bool bounce ulong to void
+note light_arrives, light_through and light_alone of the shared files in one, with one place where the way is followed.
+  alone = ne get cq_alone 0 0
+  asks = get pk_asks 0
+  chance = get cq_chance 0
+  set3 PS_H get pt_ray 3 get pt_ray 4 get pt_ray 5
+  s = 0.0f32
+  through = le dot3 PS_H PS_G 0.0f32
+  if through
+    if or alone le get pc_leaf 0 0.0f32
+      ret
+    end
+    s = leaf_gives chance asks
+    step_off -1.0f32
+  else
+    to_surface PS_H PS_IN
+    weigh_surface
+    if gt get ps PS_CHANCE 0.0f32
+      s = 1.0f32
+      if alone
+        if known
+          c = mul mul 0.318309886f32 get ps add PS_IN 2 sub 1.0f32 get pf 3
+          for k ulong 3 unroll
+            put ps add PS_F k sub get ps add PS_F k mul c get pf k
+          end
+        end
+      else
+        s = div even_odds mul asks chance get ps PS_CHANCE chance
+      end
+    end
+  end
+  if le s 0.0f32
+    ret
+  end
+  if room_in_way
+    ret
+  end
+  if way_blocked
+    ret
+  end
+  if grass_in_way
+    ret
+  end
+  y = get pt_ray 4
+  if and lt y 0.0f32 and not alone not through
+    d = div add get pt_ray 1 1.0f32 neg y
+    if and gt d 0.0f32 lt d get pt_ray 7
+      s = mul s sub 1.0f32 floor_solid fma d get pt_ray 3 get pt_ray 0 fma d get pt_ray 5 get pt_ray 2
+    end
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul get pt_pass k mul get pk_rgb k get ps add PS_F k
+  end
+  add_light s bounce
+end
+
+fn ask_for_light bounce ulong guided bool to void
+note All questions of a place in one loop: in a room the sun, the window and a spot that the sun lights, then the sky or a lamp,
+note once, or three times where the light comes from small lamps.
+  lamps_seen_from chip_pick gt get pc_leaf 0 0.0f32 0.0f32 1.0f32
+  many = and and not guided lamps_count not lamps_hidden
+  last = chip_pick many uint 6 uint 4
+  q = uint 3
+  known = false
+  rough = false
+  put pk_asks 0 1.0f32
+  if ne get rm_rule 0 0.0f32
+    q = 0
+    if eq get pl_count 0 0
+      last = uint 3
+    end
+    a = sub get ps PS_P get rm_last 0
+    b = sub get ps add PS_P 1 get rm_last 1
+    c = sub get ps add PS_P 2 get rm_last 2
+    known = and ne get rm_last 3 0.0f32 ge fma a a fma b b mul c c mul RM_NEAR RM_NEAR
+    rough = and gt get pf 4 0.02f32 eq get rm_rule 9 0.0f32
+    for k ulong 3 unroll
+      put rm_last k get ps add PS_P k
+    end
+    put rm_last 3 chip_pick rough 1.0f32 0.0f32
+  end
+  a = get ps PS_T
+  b = get ps add PS_T 1
+  c = get ps add PS_T 2
+  while lt q last
+    put cq_asks 0 uint 0
+    put cq_alone 0 uint 0
+    step_off 1.0f32
+    for k ulong 3 unroll
+      put pt_pass k 1.0f32
+    end
+    put pt_ray 7 PT_BIG
+    if lt q 3
+      if or lt q 2 rough
+        next_pair
+        if eq q 0
+          ask_sun
+        end
+        if eq q 1
+          ask_window
+        end
+        if eq q 2
+          ask_spot
+        end
+      end
+    else
+      if and many eq q 3
+        put pk_asks 0 3.0f32
+        weaken 0.333333333f32
+      end
+      ask_lamps
+    end
+    if ne get cq_asks 0 0
+      light_arrives_here and known eq q 0 bounce
+    end
+    q = add q 1
+  end
+  set3 PS_T a b c
+end
+
+note What is at hand: 1 a triangle, 2 the floor, 3 a wall, 4 a blade of grass. And how bright the board under it is
+global cp_kind uint 1
+global cp_tone f32 1
+
+fn floor_skin k ulong to void
+note As the first part of skin_on_floor in src/path_skin.om. The pattern itself is put on later, together with all others.
+  s = div 1.0f32 fmax 0.1f32 f32 get nature NAT_FLOOR_SIZE
+  for j ulong 12 unroll
+    put sk_at j 0.0f32
+  end
+  x = mul s get ps PS_P
+  z = mul s get ps add PS_P 2
+  put sk_at 0 x
+  put sk_at 2 z
+  put sk_at 3 1.0f32
+  put sk_at 8 1.0f32
+  put sk_at 10 1.0f32
+  for j ulong 6 unroll
+    put sk_way j 0.0f32
+  end
+  put sk_way 0 1.0f32
+  put sk_way 5 1.0f32
+  for j ulong 3 unroll
+    put pf j f32 get sk_ink add mul 3 k j
+  end
+  room_boards
+  put pf 3 0.0f32
+  put pf 17 0.04f32
+  if eq k PATTERN_WOOD
+    j = long floor_of div z 0.30f32
+    put sk_at 0 fma 9.0f32 ground_dot j 31 x
+    put sk_at 1 mul 1.7f32 ground_dot j 32
+    put cp_tone 0 ground_tiles x z 0.30f32 2.6f32 0.34f32
+  end
+  put cp_skin 0 uint k
+  put cp_skin 1 uint 1
+end
+
+fn low_bits x long to uint
+  ret bitcast uint int x
+end
+
+fn note_way cell ulong x f32 y f32 z f32 left f32 light f32 first f32 to void
+note Learning is over when the chip begins.
+end
+
+fn look_up to bool
+note As in the shared file, for the picture only.
+  put gl_part 0 0.0f32
+  put gl_known 0 0
+  if eq get gl_state 3 0
+    ret true
+  end
+  if or or gt get pc_leaf 0 0.0f32 lt get pf 16 0.3f32 lt get pf 4 0.02f32
+    ret true
+  end
+  put pc_rule 3 1.0f32
+  c = find_cell cell_at get ps PS_P get ps add PS_P 1 get ps add PS_P 2 get ps PS_N get ps add PS_N 1 get ps add PS_N 2
+  put gl_cell 0 c
+  if eq c GL_CELLS
+    ret true
+  end
+  if gt get gl_way add mul c GL_ROW 258 0.5f32
+    put gl_part 0 0.5f32
+  end
+  ret worth_going_on get gl_way add mul GL_ROW c 1
+end
+
+fn load_floor to void
+  put cp_tone 0 1.0f32
+  if ne get pw_rule 0 0.0f32
+    for k ulong 3 unroll
+      put pf k get pw_rule add k 4
+    end
+    put cp_skin 0 uint PATTERN_WATER
+    ret
+  end
+  if ne get pc_rule 7 0.0f32
+    load_sea
+    ret
+  end
+  k = floor_kind
+  if ne k 0
+    floor_skin k
+    ret
+  end
+  if ne get own_ground 0 0
+    load_ground
+    ret
+  end
+  x = get ps PS_P
+  z = get ps add PS_P 2
+  s = div 1.0f32 fma 0.022f32 fma x x mul z z 1.0f32
+  for k ulong 3 unroll
+    put pf k mul s get pk_stage add k 6
+  end
+  put pf 3 0.0f32
+  r = get pk_stage 11
+  put pf 4 mul r r
+  put pf 5 0.0f32
+  put pf 17 0.04f32
+end
+
+fn load_surface i ulong to void
+note The first part of load_surface in the shared file. finish_surface is the rest, after the pattern.
+  p = mul i PM
+  for k ulong 7 unroll
+    put pf k get pt_made add p k
+  end
+  pdye_load get pt_met 0
+  n = get pt_made add p PM_BEND
+  n = div sub n 1.0f32 add n 1.0f32
+  put pf 17 mul n n
+  if ne get pt_made add p PM_GRAIN 0.0f32
+    brush_metal i
+  end
+  k = get pattern i
+  if ne k 0
+    if eq k PATTERN_WATER
+      if gt get ps add PS_G 1 0.9f32
+        for j ulong 3 unroll
+          put pf j mul 0.30f32 get pf j
+        end
+        put cp_skin 0 uint PATTERN_WATER
+      end
+    else
+      if sk_triangle get pt_met 0
+        put cp_skin 0 uint k
+        put cp_skin 1 uint rem sub 4 ulong get sk_cut mul i SK_ROW 3
+      end
+    end
+  end
+end
+
+fn load_wall to void
+note As in src/path_inside.om, up to the pattern.
+  what = get rm_hit 0
+  put pf 3 0.0f32
+  put pf 5 0.0f32
+  put pf 17 0.04f32
+  if ge what 7.0f32
+    wall_color 0.84f32 0.83f32 0.80f32
+    put pf 4 0.12f32
+    ret
+  end
+  if eq what 2.0f32
+    wall_color 0.86f32 0.85f32 0.82f32
+    put pf 4 1.0f32
+    ret
+  end
+  wall_color 0.80f32 0.765f32 0.69f32
+  put pf 4 0.9f32
+  side = lt what 4.5f32
+  for j ulong 3 unroll
+    put sk_at j get ps add PS_P j
+    put sk_at add j 9 get rm_hit add j 1
+  end
+  a = chip_pick side 0.0f32 1.0f32
+  b = chip_pick side 1.0f32 0.0f32
+  put sk_at 3 a
+  put sk_at 4 0.0f32
+  put sk_at 5 b
+  put sk_at 6 0.0f32
+  put sk_at 7 1.0f32
+  put sk_at 8 0.0f32
+  put sk_way 0 a
+  put sk_way 1 0.0f32
+  put sk_way 2 b
+  put sk_way 3 0.0f32
+  put sk_way 4 1.0f32
+  put sk_way 5 0.0f32
+  put cp_skin 0 uint PATTERN_PLASTER
+  put cp_skin 1 uint 1
+end
+
+fn finish_surface to void
+note The pattern or the waves of whatever is at hand, in one place for all, and what comes after it.
+  kind_of = get cp_kind 0
+  k = ulong get cp_skin 0
+  if ne k 0
+    if eq k PATTERN_WATER
+      wet_surface
+    else
+      sk_dress k ulong get cp_skin 1
+      if eq kind_of 2
+        quiet_boards
+        for j ulong 3 unroll
+          put pf j mul get cp_tone 0 get pf j
+        end
+        floor_under_grass
+      end
+      if eq kind_of 3
+        put pf 0 fma 0.5f32 get pf 0 0.386f32
+        put pf 1 fma 0.5f32 get pf 1 0.369f32
+        put pf 2 fma 0.5f32 get pf 2 0.333f32
+      end
+    end
+  end
+  if eq kind_of 1
+    if in_the_vault get pc_met 1
+      paint_vault
+    end
+    if ne get pc_rule 3 0.0f32
+      put pf 4 fmax get pf 4 0.09f32
+      put pf 6 fmax get pf 6 0.09f32
+    end
+    lift_place get pt_met 0
+  end
+end
+
+fn meet_stage bounce ulong d f32 solid f32 to void
+note The stage, or the ground of a written scene.
+  put pc_met 0 2
+  put cp_kind 0 uint 2
+  if lt solid 1.0f32
+    put cp_behind 0 uint 1
+    for k ulong 3 unroll
+      put pc_back k get ps add PS_L k
+    end
+    weaken solid
+  end
+  set3 PS_P fma d get pt_ray 3 get pt_ray 0 -1.0f32 fma d get pt_ray 5 get pt_ray 2
+  set3 PS_N 0.0f32 1.0f32 0.0f32
+  set3 PS_G 0.0f32 1.0f32 0.0f32
+  if eq bounce 0
+    put pc_guide 6 d
+  end
+  load_floor
+end
+
+fn meet_object bounce ulong guided bool to void
+note A triangle: something that glows ends the path, glass sends it on, everything else gives light back.
+  meet_triangle
+  i = get pc_met 1
+  if eq bounce 0
+    put pc_guide 6 get pt_hit 0
+  end
+  if gt get pt_made add mul i PM PM_GLOW 0.0f32
+    meet_glow i bounce get cp_last 0
+    if not guided
+      guide_light
+    end
+    put cp_go 0 uint 0
+    put cp_solid 0 uint 0
+    ret
+  end
+  if ne get pt_made add mul i PM PM_GLASS 0.0f32
+    next_pair
+    a = get pr_pair 0
+    b = get pr_pair 1
+    next_pair
+    if eq bounce 0
+      put pc_glassy 0 1
+    end
+    if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
+      frosted_guide
+    end
+    pass_glass i bounce a b get pr_pair 0
+    next_ray
+    put cp_solid 0 uint 0
+    ret
+  end
+  put cp_kind 0 uint 1
+  load_surface i
+end
+
+fn meet_other bounce ulong d f32 wall bool to void
+note A wall of the room, or a blade of grass.
+  if wall
+    put pc_met 0 3
+    put cp_kind 0 uint 3
+    for k ulong 3 unroll
+      put ps add PS_P k fma d get pt_ray add k 3 get pt_ray k
+      a = get rm_hit add k 1
+      put ps add PS_N k a
+      put ps add PS_G k a
+    end
+    load_wall
+  else
+    put pc_met 0 1
+    put cp_kind 0 uint 4
+    tell_blade
+    load_blade
+  end
+end
+
+fn forget_work to void
+note What belongs to one bounce only. Saying so here keeps it from holding registers while the ray walks through the tree.
+  for k ulong 40 unroll
+    if not or and ge k PS_T lt k add PS_T 3 and ge k PS_L lt k add PS_L 3
+      put ps k 0.0f32
+    end
+  end
+  for k ulong 24 unroll
+    put pf k 0.0f32
+  end
+  for k ulong 12 unroll
+    put sk_at k 0.0f32
+    put pg_ray k 0.0f32
+  end
+  for k ulong 9 unroll
+    put pc_corner k 0.0f32
+  end
+  for k ulong 8 unroll
+    put sk k 0.0f32
+    put pg_hit k 0.0f32
+  end
+  for k ulong 6 unroll
+    put sk_way k 0.0f32
+  end
+  for k ulong 5 unroll
+    put sk_lump k 0.0f32
+  end
+  for k ulong 4 unroll
+    put rm_hit k 0.0f32
+    put pc_met k 0
+  end
+  for k ulong 3 unroll
+    put pk_rgb k 0.0f32
+    put pc_back k 0.0f32
+  end
+  put pr_far 0 0.0f32
+  put cg_blade 0 PT_NONE
+  put cq_chance 0 0.0f32
+  put cp_tone 0 1.0f32
+  put cp_part 0 0.0f32
+end
+
+fn chip_bounce bounce ulong to void
+note One step of a path. cp_go tells whether another one follows.
+  forget_work
+  put cp_go 0 uint 1
+  put cp_solid 0 uint 1
+  put cp_behind 0 uint 0
+  put cp_skin 0 uint 0
+  put cp_kind 0 uint 0
+  put pc_leaf 0 0.0f32
+  guided = ne get pc_guide 7 0.0f32
+  met = cast_near
+  set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
+  d = floor_ahead
+  wall = false
+  if ne get rm_rule 0 0.0f32
+    if eq bounce 0
+      put rm_last 3 0.0f32
+      put cp_outside 0 chip_pick lt get pt_ray 2 RM_BACK uint 1 uint 0
+    else
+      put cp_outside 0 uint 0
+    end
+    d = room_ahead get pt_hit 0
+    put cp_outside 0 uint 0
+    wall = and gt d 0.0f32 ne get rm_hit 0 1.0f32
+  end
+  first = chip_pick gt d 0.0f32 d get pt_hit 0
+  blade = false
+  if and ne get pg_rule 0 0.0f32 not wall
+    blade = blade_first d
+    first = chip_pick blade get pg_hit 0 first
+  end
+  if eq bounce 0
+    put pm_ray 6 first
+  end
+  if or wall blade
+    if eq bounce 0
+      put pc_guide 6 first
+    end
+    meet_other bounce d wall
+  else
+    solid = 0.0f32
+    if gt d 0.0f32
+      solid = floor_solid fma d get pt_ray 3 get pt_ray 0 fma d get pt_ray 5 get pt_ray 2
+    end
+    stage = gt solid 0.0f32
+    put cp_part 0 solid
+    if or and stage lt solid 1.0f32 and not stage not met
+      leave_scene bounce get cp_last 0 sub 1.0f32 solid
+    end
+    if stage
+      meet_stage bounce d solid
+    else
+      if met
+        meet_object bounce guided
+      else
+        if not guided
+          guide_light
+        end
+        put cp_go 0 uint 0
+        put cp_solid 0 uint 0
+      end
+    end
+  end
+  if ne get cp_solid 0 0
+    finish_surface
+    next = go_on bounce guided
+    put cp_last 0 next
+    if lt next 0.0f32
+      put cp_go 0 uint 0
+    end
+    if and not guided ne get cp_behind 0 0
+      solid = get cp_part 0
+      for k ulong 3 unroll
+        put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+      end
+    end
+  end
+end
+
+fn begin_path to void
+  put pc_before 7 0.0f32
+  set3 PS_T 1.0f32 1.0f32 1.0f32
+  set3 PS_L 0.0f32 0.0f32 0.0f32
+  put pc_guide 6 0.0f32
+  put pc_rule 3 0.0f32
+  for k ulong 6 unroll
+    put pc_guide k 0.02f32
+  end
+  put pc_guide 7 0.0f32
+  put gl_goal 0 0.0f32
+  put pt_ray 7 PT_BIG
+  put cp_last 0 0.0f32
+end

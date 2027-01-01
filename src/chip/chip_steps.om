@@ -1,0 +1,819 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 2: the steps of the program between source and machine code.
+note Every step makes at most one value and is known by its number. A value never changes once it is made.
+note For each step: what it does, up to three values it uses, a plain number, the array it reads, the block it is in.
+global so uint *
+global s1 uint *
+global s2 uint *
+global s3 uint *
+global sk uint *
+global sa uint *
+global sb uint *
+note Signs of the three values, two bits each: 1 turned negative, 2 without its sign.
+global sm uint *
+note The next step with the same sum of its parts, to find work that was done before.
+global sn uint *
+global s_heads uint 65536
+note 0 steps, 1 blocks, 2 the block in work (0 for none), 3 room in the step arrays, 4 1 when work done before is used again, 5 parts of merges, 6 waiting, 7 how many loops deep
+global s_n ulong 16
+note Blocks: the block that every way here passes, how deep, first step.
+global bl_over uint *
+global bl_deep uint *
+global bl_loop uint *
+note Merges: a value for each way that leads here, and the block it comes from.
+global mg_value uint *
+global mg_block uint *
+
+const NONE uint 4294967295
+const OP_NOTHING uint 0
+const OP_BLOCK uint 1
+const OP_JUMP uint 2
+const OP_BRANCH uint 3
+const OP_MEET uint 4
+const OP_MET uint 5
+const OP_QUIT uint 6
+const OP_MERGE uint 7
+const OP_CONST uint 8
+const OP_CELL uint 9
+const OP_LANE uint 10
+const OP_GROUP uint 11
+const OP_CLOCK uint 12
+const OP_EXIT uint 13
+const OP_STORE uint 14
+const OP_LOAD_OWN uint 15
+const OP_PUSH uint 16
+const OP_POP uint 17
+const OP_ATOM uint 18
+const OP_LOAD uint 20
+const OP_FADD uint 21
+const OP_FMUL uint 22
+const OP_FMA uint 23
+const OP_FNEG uint 24
+const OP_FABS uint 25
+const OP_FMIN uint 26
+const OP_FMAX uint 27
+const OP_RCP uint 28
+const OP_ROOT uint 29
+const OP_OVERROOT uint 30
+const OP_SINE uint 31
+const OP_COSINE uint 32
+const OP_POWER uint 33
+const OP_LOG uint 34
+const OP_FLOOR uint 35
+const OP_F2U uint 36
+const OP_F2I uint 37
+const OP_U2F uint 38
+const OP_I2F uint 39
+const OP_ADD uint 40
+const OP_MUL uint 41
+const OP_MULADD uint 42
+const OP_NEG uint 43
+const OP_AND uint 44
+const OP_OR uint 45
+const OP_XOR uint 46
+const OP_SHL uint 47
+const OP_SHR uint 48
+const OP_SAR uint 49
+const OP_FLIP uint 50
+const OP_COUNT uint 51
+const OP_HIGHEST uint 52
+const OP_MULHIGH uint 53
+const OP_UMIN uint 55
+const OP_UMAX uint 56
+note Comparisons: the plain number is 1 less, 2 equal, 3 less or equal, 4 more, 5 not equal, 6 more or equal.
+const OP_FCMP uint 60
+const OP_UCMP uint 61
+const OP_ICMP uint 62
+note Truth values: the plain number is the table for three truths.
+const OP_TRUTH uint 63
+const OP_PICK uint 64
+const OP_TO_NUMBER uint 65
+const OP_TO_TRUTH uint 66
+note Made late, by chip_place.
+const OP_MOVE uint 67
+const OP_LOAD_CELL uint 68
+const OP_LOAD_MANY uint 69
+const OP_PART uint 70
+const OP_COPY uint 71
+const OP_CLOSE uint 72
+
+note What it says when something is wrong.
+text st_shift "a shift by 32 bits or more: the chip has 32"
+text st_div "the chip can only divide whole numbers by a plain number"
+text st_plain "this step on a plain number is not worked out here"
+
+fn uses_of o uint to ulong
+note How many values a step of this kind uses.
+  if lt o OP_STORE
+    if eq o OP_BRANCH
+      ret 1
+    end
+    ret 0
+  end
+  if or or eq o OP_FMA eq o OP_MULADD or eq o OP_TRUTH eq o OP_PICK
+    ret 3
+  end
+  if or or eq o OP_STORE eq o OP_PUSH or and ge o OP_FMIN le o OP_FMAX and ge o OP_FADD le o OP_FMUL
+    ret 2
+  end
+  if or or eq o OP_ADD eq o OP_MUL or and ge o OP_AND le o OP_SAR and ge o OP_MULHIGH le o OP_ICMP
+    ret 2
+  end
+  if eq o OP_CLOSE
+    ret 0
+  end
+  ret 1
+end
+
+fn is_truth o uint to bool
+note Does the step give true or false?
+  ret or and ge o OP_FCMP le o OP_TRUTH eq o OP_TO_TRUTH
+end
+
+fn has_effect o uint to bool
+note Steps that must stay even when nobody uses their value.
+  ret or or and ge o OP_BLOCK le o OP_QUIT and ge o OP_EXIT le o OP_PUSH or eq o OP_ATOM eq o OP_CLOSE
+end
+
+note ---- Making steps ----
+fn room_for_steps n ulong to void
+  if lt n get s_n 3
+    ret
+  end
+  most = add n 65536
+  grown = enlarge so most
+  need_room grown
+  grown = enlarge s1 most
+  need_room grown
+  grown = enlarge s2 most
+  need_room grown
+  grown = enlarge s3 most
+  need_room grown
+  grown = enlarge sk most
+  need_room grown
+  grown = enlarge sa most
+  need_room grown
+  grown = enlarge sb most
+  need_room grown
+  grown = enlarge sn most
+  need_room grown
+  grown = enlarge sm most
+  need_room grown
+  put s_n 3 most
+end
+
+fn add_step o uint a ulong b ulong c ulong k uint array ulong to ulong
+  n = get s_n 0
+  room_for_steps n
+  put so n o
+  put s1 n uint a
+  put s2 n uint b
+  put s3 n uint c
+  put sk n k
+  put sa n uint array
+  put sb n uint get s_n 2
+  put sn n NONE
+  put sm n 0
+  put s_n 0 add n 1
+  ret n
+end
+
+fn start_steps to void
+note Block 0 holds the plain numbers and what comes with the launch. Everything may use it.
+  for j ulong 65536
+    put s_heads j NONE
+  end
+  put s_n 0 0
+  put s_n 1 0
+  put s_n 4 1
+  put s_n 5 0
+  b = new_block 0
+end
+
+fn new_block over ulong to ulong
+  b = get s_n 1
+  grown = enlarge bl_over add b 1
+  need_room grown
+  grown = enlarge bl_deep add b 1
+  need_room grown
+  grown = enlarge bl_loop add b 1
+  need_room grown
+  put bl_loop b uint get s_n 7
+  put bl_over b uint over
+  deep = uint 0
+  if ne b 0
+    deep = add get bl_deep over 1
+  end
+  put bl_deep b deep
+  put s_n 1 add b 1
+  put s_n 2 b
+  n = add_step OP_BLOCK 0 0 0 uint b 0
+  ret b
+end
+
+fn is_over a ulong b ulong to bool
+note Does every way to block b pass block a?
+  x = b
+  deep = get bl_deep a
+  while gt get bl_deep x deep bound 4294967295
+    x = ulong get bl_over x
+  end
+  ret eq x a
+end
+
+fn mix_parts o uint a ulong b ulong c ulong k uint array ulong to ulong
+  h = add mul ulong o 2654435761 mul a 40503
+  h = xor h add mul b 1779033703 mul c 3144134277
+  h = and xor h mul add ulong k mul array 977 2146121005 1152921504606846975
+  ret and xor h xor shr h 17 shr h 33 65535
+end
+
+fn pure o uint a ulong b ulong c ulong k uint array ulong to ulong
+note A step without side effects. The same step made before, on every way here, is used again.
+  h = mix_parts o a b c k array
+  j = get s_heads h
+  while ne j NONE bound 4294967295
+    i = ulong j
+    if and and eq get so i o eq get sk i k and and eq ulong get s1 i a eq ulong get s2 i b and eq ulong get s3 i c eq ulong get sa i array
+      if is_over ulong get sb i get s_n 2
+        ret i
+      end
+    end
+    j = get sn i
+  end
+  n = add_step o a b c k array
+  put sn n get s_heads h
+  put s_heads h uint n
+  ret n
+end
+
+note ---- Plain numbers ----
+fn plain bits uint to ulong
+  here = get s_n 2
+  put s_n 2 0
+  n = pure OP_CONST 0 0 0 bits 0
+  put s_n 2 here
+  ret n
+end
+
+fn cell place ulong to ulong
+  here = get s_n 2
+  put s_n 2 0
+  n = pure OP_CELL 0 0 0 uint place 0
+  put s_n 2 here
+  ret n
+end
+
+fn plain_f x f32 to ulong
+  ret plain bitcast uint x
+end
+
+fn is_plain a ulong to bool
+  if ge a get s_n 0
+    ret false
+  end
+  ret eq get so a OP_CONST
+end
+
+fn is_bits a ulong bits uint to bool
+  ret and eq get so a OP_CONST eq get sk a bits
+end
+
+fn real_of a ulong to f32
+  ret bitcast f32 get sk a
+end
+
+fn truth_of x bool to ulong
+  if x
+    ret plain 1
+  end
+  ret plain 0
+end
+
+note ---- Numbers with a point ----
+fn f_neg a ulong to ulong
+  if is_plain a
+    ret plain xor get sk a 2147483648
+  end
+  if eq get so a OP_FNEG
+    ret ulong get s1 a
+  end
+  ret pure OP_FNEG a 0 0 0 0
+end
+
+fn f_abs a ulong to ulong
+  if is_plain a
+    ret plain and get sk a 2147483647
+  end
+  if or eq get so a OP_FNEG eq get so a OP_FABS
+    ret f_abs ulong get s1 a
+  end
+  ret pure OP_FABS a 0 0 0 0
+end
+
+fn f_add a ulong b ulong to ulong
+  if and is_plain a is_plain b
+    ret plain_f add real_of a real_of b
+  end
+  if and is_plain a eq real_of a 0.0f32
+    ret b
+  end
+  if and is_plain b eq real_of b 0.0f32
+    ret a
+  end
+  if or is_plain a and not is_plain b gt a b
+    ret pure OP_FADD b a 0 0 0
+  end
+  ret pure OP_FADD a b 0 0 0
+end
+
+fn f_mul a ulong b ulong to ulong
+  if and is_plain a is_plain b
+    ret plain_f mul real_of a real_of b
+  end
+  if or is_plain a and not is_plain b gt a b
+    ret f_mul_in_order b a
+  end
+  ret f_mul_in_order a b
+end
+
+fn f_mul_in_order a ulong b ulong to ulong
+  if is_plain b
+    x = real_of b
+    if eq x 0.0f32
+      ret plain 0
+    end
+    if eq x 1.0f32
+      ret a
+    end
+    if eq x -1.0f32
+      ret f_neg a
+    end
+  end
+  ret pure OP_FMUL a b 0 0 0
+end
+
+fn f_fma a ulong b ulong c ulong to ulong
+  if and is_plain c eq real_of c 0.0f32
+    ret f_mul a b
+  end
+  if is_plain a
+    if is_plain b
+      ret f_add c plain_f mul real_of a real_of b
+    end
+    ret f_fma b a c
+  end
+  if is_plain b
+    if eq real_of b 0.0f32
+      ret c
+    end
+    if eq real_of b 1.0f32
+      ret f_add a c
+    end
+  end
+  if and gt a b not is_plain b
+    ret pure OP_FMA b a c 0 0
+  end
+  ret pure OP_FMA a b c 0 0
+end
+
+fn f_least a ulong b ulong most bool to ulong
+  o = OP_FMIN
+  if most
+    o = OP_FMAX
+  end
+  if and is_plain a is_plain b
+    if most
+      ret plain_f fmax real_of a real_of b
+    end
+    ret plain_f fmin real_of a real_of b
+  end
+  if eq a b
+    ret a
+  end
+  if or is_plain a and not is_plain b gt a b
+    ret pure o b a 0 0 0
+  end
+  ret pure o a b 0 0 0
+end
+
+fn f_one o uint a ulong to ulong
+note Steps with one value that the chip's slow unit works out.
+  if is_plain a
+    x = real_of a
+    if eq o OP_RCP
+      ret plain_f div 1.0f32 x
+    end
+    if eq o OP_ROOT
+      ret plain_f fsqrt x
+    end
+    if eq o OP_OVERROOT
+      ret plain_f div 1.0f32 fsqrt x
+    end
+  end
+  if and eq o OP_RCP eq get so a OP_ROOT
+    ret pure OP_OVERROOT ulong get s1 a 0 0 0 0
+  end
+  if and eq o OP_FLOOR is_plain a
+    x = f32 long real_of a
+    if gt x real_of a
+      x = sub x 1.0f32
+    end
+    ret plain_f x
+  end
+  ret pure o a 0 0 0 0
+end
+
+fn f_div a ulong b ulong to ulong
+  if is_plain b
+    if is_plain a
+      ret plain_f div real_of a real_of b
+    end
+    ret f_mul a plain_f div 1.0f32 real_of b
+  end
+  ret f_mul a f_one OP_RCP b
+end
+
+fn to_whole a ulong signed bool to ulong
+  if is_plain a
+    x = real_of a
+    if signed
+      ret plain bitcast uint int x
+    end
+    if lt x 0.0f32
+      ret plain 0
+    end
+    ret plain uint x
+  end
+  if signed
+    ret pure OP_F2I a 0 0 0 0
+  end
+  ret pure OP_F2U a 0 0 0 0
+end
+
+fn to_real a ulong signed bool to ulong
+  if is_plain a
+    if signed
+      ret plain_f f32 bitcast int get sk a
+    end
+    ret plain_f f32 get sk a
+  end
+  if signed
+    ret pure OP_I2F a 0 0 0 0
+  end
+  ret pure OP_U2F a 0 0 0 0
+end
+
+note ---- Whole numbers of 32 bits ----
+fn low_bits x ulong to uint
+  ret uint and x 4294967295
+end
+
+fn i_add a ulong b ulong to ulong
+note Plain parts move outward, so that they end up in the address of a load.
+  if is_plain a
+    if is_plain b
+      ret plain low_bits add ulong get sk a ulong get sk b
+    end
+    ret i_add b a
+  end
+  if is_plain b
+    if eq get sk b 0
+      ret a
+    end
+    if and eq get so a OP_ADD is_plain ulong get s2 a
+      ret i_add ulong get s1 a plain low_bits add ulong get sk ulong get s2 a ulong get sk b
+    end
+    ret pure OP_ADD a b 0 0 0
+  end
+  if and eq get so a OP_ADD is_plain ulong get s2 a
+    ret i_add i_add ulong get s1 a b ulong get s2 a
+  end
+  if and eq get so b OP_ADD is_plain ulong get s2 b
+    ret i_add i_add a ulong get s1 b ulong get s2 b
+  end
+  if gt a b
+    ret pure OP_ADD b a 0 0 0
+  end
+  ret pure OP_ADD a b 0 0 0
+end
+
+fn i_neg a ulong to ulong
+  if is_plain a
+    ret plain low_bits sub 4294967296 ulong get sk a
+  end
+  if eq get so a OP_NEG
+    ret ulong get s1 a
+  end
+  ret pure OP_NEG a 0 0 0 0
+end
+
+fn i_mul a ulong b ulong to ulong
+  if is_plain a
+    if is_plain b
+      ret plain low_bits mul ulong get sk a ulong get sk b
+    end
+    ret i_mul b a
+  end
+  if is_plain b
+    k = get sk b
+    if eq k 0
+      ret b
+    end
+    if eq k 1
+      ret a
+    end
+    p = ulong get s1 a
+    if and or eq get so a OP_ADD eq get so a OP_MUL is_plain ulong get s2 a
+      if eq get so a OP_ADD
+        ret i_add i_mul p b i_mul ulong get s2 a b
+      end
+      ret i_mul p i_mul ulong get s2 a b
+    end
+    if and eq get so a OP_SHL is_plain ulong get s2 a
+      ret i_mul p plain low_bits mul ulong k shl ulong 1 ulong get sk ulong get s2 a
+    end
+    if eq and k sub k 1 0
+      ret pure OP_SHL a plain uint ctz ulong k 0 0 0
+    end
+    ret pure OP_MUL a b 0 0 0
+  end
+  if gt a b
+    ret pure OP_MUL b a 0 0 0
+  end
+  ret pure OP_MUL a b 0 0 0
+end
+
+fn i_shift o uint a ulong b ulong to ulong
+  if is_plain b
+    k = ulong get sk b
+    if eq k 0
+      ret a
+    end
+    if ge k 32
+      give_up st_shift
+    end
+    if eq o OP_SHL
+      ret i_mul a plain low_bits shl ulong 1 k
+    end
+    if is_plain a
+      if eq o OP_SHR
+        ret plain shr get sk a k
+      end
+      ret plain bitcast uint shr bitcast int get sk a k
+    end
+  end
+  ret pure o a b 0 0 0
+end
+
+fn i_bits o uint a ulong b ulong to ulong
+  if is_plain a
+    if is_plain b
+      x = get sk a
+      y = get sk b
+      if eq o OP_AND
+        ret plain and x y
+      end
+      if eq o OP_OR
+        ret plain or x y
+      end
+      ret plain xor x y
+    end
+    ret i_bits o b a
+  end
+  if is_plain b
+    k = get sk b
+    if and eq k 0 eq o OP_AND
+      ret b
+    end
+    if and eq k 0 ne o OP_AND
+      ret a
+    end
+    if and eq k NONE eq o OP_AND
+      ret a
+    end
+    ret pure o a b 0 0 0
+  end
+  if gt a b
+    ret pure o b a 0 0 0
+  end
+  ret pure o a b 0 0 0
+end
+
+fn i_div a ulong b ulong rest bool to ulong
+note Dividing by a plain number that is no power of two is exact while a times the number stays below 2 to the power of 32.
+  if not is_plain b
+    give_up st_div
+  end
+  k = get sk b
+  if eq k 0
+    give_up st_div
+  end
+  if is_plain a
+    if rest
+      ret plain rem get sk a k
+    end
+    ret plain div get sk a k
+  end
+  if eq and k sub k 1 0
+    if rest
+      ret i_bits OP_AND a plain sub k 1
+    end
+    ret i_shift OP_SHR a plain uint ctz ulong k
+  end
+  q = pure OP_MULHIGH a plain uint add div ulong 4294967296 ulong k 1 0 0 0
+  if rest
+    ret i_add a i_neg i_mul q b
+  end
+  ret q
+end
+
+fn i_one o uint a ulong to ulong
+  if is_plain a
+    if ne o OP_FLIP
+      give_up st_plain
+    end
+    x = uint 0
+    for j ulong 32
+      x = or x shl and shr get sk a j 1 sub 31 j
+    end
+    ret plain x
+  end
+  ret pure o a 0 0 0 0
+end
+
+note ---- Comparisons and truths ----
+fn compare_plain order uint kind ulong a ulong b ulong to bool
+  x = get sk a
+  y = get sk b
+  less = lt x y
+  same = eq x y
+  if eq kind 3
+    less = lt bitcast int x bitcast int y
+  end
+  if eq kind 1
+    less = lt real_of a real_of b
+    same = eq real_of a real_of b
+  end
+  if eq order 1
+    ret less
+  end
+  if eq order 2
+    ret same
+  end
+  if eq order 3
+    ret or less same
+  end
+  if eq order 4
+    ret not or less same
+  end
+  if eq order 5
+    ret not same
+  end
+  ret not less
+end
+
+fn turned order uint to uint
+note The same question with the two sides changed over.
+  if eq order 1
+    ret 4
+  end
+  if eq order 4
+    ret 1
+  end
+  if eq order 3
+    ret 6
+  end
+  if eq order 6
+    ret 3
+  end
+  ret order
+end
+
+fn compare order uint kind ulong a ulong b ulong to ulong
+  if and is_plain a is_plain b
+    ret truth_of compare_plain order kind a b
+  end
+  if is_plain a
+    ret compare turned order kind b a
+  end
+  o = OP_UCMP
+  if eq kind 3
+    o = OP_ICMP
+  end
+  if eq kind 1
+    o = OP_FCMP
+  end
+  if and and is_plain b eq get sk b 0 eq kind 2
+    if eq order 1
+      ret plain 0
+    end
+    if eq order 6
+      ret plain 1
+    end
+  end
+  ret pure o a b 0 order 0
+end
+
+fn opposite a ulong to ulong
+note A comparison turns into its opposite. Numbers with a point have a third answer when one is no number, so theirs stays.
+  o = get so a
+  if or eq o OP_UCMP eq o OP_ICMP
+    ret pure o ulong get s1 a ulong get s2 a 0 sub 7 get sk a 0
+  end
+  ret truth a a a 15
+end
+
+fn table_at table uint a uint b uint c uint to uint
+  ret and shr table ulong add add mul a 4 mul b 2 c 1
+end
+
+fn truth a ulong b ulong c ulong table uint to ulong
+note Any question about three truths. table holds the answer for each of the eight cases, a counting 4, b 2 and c 1.
+  t = table
+  note Fill in what is plain or the same.
+  seen = uint 0
+  for j uint 8
+    x = and shr j 2 1
+    y = and shr j 1 1
+    z = and j 1
+    if is_plain a
+      x = get sk a
+    end
+    if is_plain b
+      y = get sk b
+    end
+    if is_plain c
+      z = get sk c
+    end
+    if eq b a
+      y = x
+    end
+    if eq c a
+      z = x
+    end
+    if and eq c b ne c a
+      z = y
+    end
+    seen = or seen shl table_at t x y z ulong j
+  end
+  if eq seen 0
+    ret plain 0
+  end
+  if eq seen 255
+    ret plain 1
+  end
+  if eq seen 240
+    ret a
+  end
+  if eq seen 204
+    ret b
+  end
+  if eq seen 170
+    ret c
+  end
+  one = plain 1
+  p = a
+  q = b
+  r = c
+  if eq and seen 15 and shr seen 4 15
+    p = one
+  end
+  if eq and seen 51 and shr seen 2 51
+    q = one
+  end
+  if eq and seen 85 and shr seen 1 85
+    r = one
+  end
+  ret pure OP_TRUTH p q r seen 0
+end
+
+fn t_and a ulong b ulong to ulong
+  ret truth a b b 192
+end
+
+fn t_or a ulong b ulong to ulong
+  ret truth a b b 252
+end
+
+fn t_xor a ulong b ulong to ulong
+  ret truth a b b 60
+end
+
+fn pick c ulong a ulong b ulong truths bool to ulong
+note a when c is true, else b.
+  if eq a b
+    ret a
+  end
+  if is_plain c
+    if ne get sk c 0
+      ret a
+    end
+    ret b
+  end
+  if truths
+    ret truth c a b 202
+  end
+  ret pure OP_PICK c a b 0 0
+end

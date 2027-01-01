@@ -1,0 +1,1663 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A kind reader for what a language model writes. It understands near misses, and leaves out what only decorates.
+note The result is ordinary scene text that the strict reader takes. What was left out is told to the user.
+note A thing or a place that cannot be understood goes back to the model. Only on the last try is it left out as well.
+const MD_MOST ulong 4096
+const MD_ROOM ulong 65536
+note Each word of the text: where it begins in src_text, its letters, and its line. A word that is gone has the line NO_SLOT.
+global md_at ulong 4096
+global md_n ulong 4096
+global md_line ulong 4096
+note 0 words, 1 end of the written part of src_text, 2 lines, 3 the most that fits, 4 and 5 what a list gave, 6 lines dropped
+global md ulong 8
+note What was left out, in words
+global md_left uchar 2048
+global md_left_n ulong 1
+note The first reason, before anything was left out
+global md_told uchar 1024
+text md_settings "time|sky|ground|style|light|"
+text md_frame_key "frame"
+text md_times "dawn morning sunrise daybreak|sunset dusk evening twilight sundown|night midnight dark nighttime|day noon afternoon midday daytime daylight sunny|studio indoors inside|"
+text md_skies "clear blue sunny|stars starry night|cloudy overcast grey gray clouds|storm stormy rain rainy|pink sunset|"
+text md_grounds "grass meadow field green lawn|sand beach desert sandy|snow ice snowy|water sea ocean lake|stone concrete rock pavement tiles|wood floor wooden|earth soil dirt mud|"
+text md_lights "soft warm gentle|dusk sunset evening dim|stars night starlight moonlight dark|bright day sunny daylight|auto normal natural|"
+text md_moods "calm content neutral gentle dreamy serious normal|happy joyful smiling laughing hopeful playful friendly delighted|excited ecstatic eager|sad lonely crying disappointed upset heartbroken|surprised shocked startled|scared worried nervous terrified fearful anxious|angry grumpy mad annoyed|sleepy bored asleep drowsy|shy embarrassed|curious confused puzzled wondering|proud brave determined confident|"
+text md_poses "auto stand standing idle none look walk run listen|cheer jump dance|reach hold give offer show|sit lie sleep|open welcome|hide crouch hiding crouching duck cower peek|"
+text md_yes "yes true on 1|no false off 0|"
+text md_viewers "viewer camera us me audience front forward|up sky above|down ground floor|around search searching everywhere about|"
+text md_known "name|at|turn|tilt|roll|facing|size|count|spread|do|high|height|reach|look|on|in|under|above|beside|left|right|behind|front|around|onto|inside|below|over|near|next-to|in-front-of|left-of|right-of|"
+text k_on_word "on"
+text md_sit "sit"
+text k_in_word "in"
+
+note ---- Words ----
+fn md_byte c uchar to void
+p = get md 1
+if lt p get md 3
+put src_text p c
+put md 1 add p 1
+end
+end
+
+fn md_copy p ulong n ulong to void
+for i ulong n bound 65536
+md_byte get src_text add p i
+end
+end
+
+fn md_write s view uchar * a ulong n ulong to void
+for i ulong n bound 65536
+md_byte get s add a i
+end
+end
+
+fn md_new p ulong n ulong line ulong to void
+k = get md 0
+if ge k MD_MOST
+ret
+end
+put md_at k p
+put md_n k n
+put md_line k line
+put md 0 add k 1
+end
+
+fn md_become i ulong p ulong to void
+note Word i is now what was written since p.
+put md_at i p
+put md_n i sub get md 1 p
+end
+
+fn md_gone i ulong to void
+put md_line i NO_SLOT
+end
+
+fn md_equals i ulong to ulong
+note Letters before the = of a word, NO_SLOT when it has none.
+p = get md_at i
+for j ulong get md_n i bound 65536
+c = get src_text add p j
+if eq c 34
+ret NO_SLOT
+end
+if eq c 61
+ret j
+end
+end
+ret NO_SLOT
+end
+
+fn md_key i ulong s view uchar * to bool
+note Is this word s=...?
+n = md_equals i
+if eq n NO_SLOT
+ret false
+end
+ret src_is get md_at i n s
+end
+
+fn md_is i ulong s view uchar * to bool
+ret src_is get md_at i get md_n i s
+end
+
+fn md_value i ulong to void
+note Where the value of a word is, to 4 and its letters to 5, without quotes. A word without = is its own value.
+p = get md_at i
+n = get md_n i
+k = md_equals i
+if ne k NO_SLOT
+p = add p add k 1
+n = sub n add k 1
+end
+if ge n 2
+if and eq get src_text p 34 eq get src_text sub add p n 1 34
+p = add p 1
+n = sub n 2
+end
+end
+put md 4 p
+put md 5 n
+end
+
+fn md_next i ulong to ulong
+note The word after i on its line.
+for j ulong sub get md 0 i bound 4096
+k = add i j
+if and gt j 0 eq get md_line k get md_line i
+ret k
+end
+end
+ret NO_SLOT
+end
+
+fn md_first line ulong to ulong
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+ret i
+end
+end
+ret NO_SLOT
+end
+
+fn md_find line ulong s view uchar * to ulong
+note The word s=... on this line.
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+if md_key i s
+ret i
+end
+end
+end
+ret NO_SLOT
+end
+
+fn md_number_like p ulong n ulong to bool
+if eq n 0
+ret false
+end
+c = get src_text p
+ret or and ge c 48 le c 57 or eq c 45 or eq c 46 eq c 43
+end
+
+fn md_list list view uchar * p ulong n ulong to bool
+note Each entry of list is a word and others that mean the same. Where the first one stands goes to 4 and 5.
+head = ulong 0
+head_n = ulong 0
+begins = ulong 0
+for i ulong len list bound 4096
+c = get list i
+if and ne c 32 ne c 124
+continue
+end
+if eq head_n 0
+head_n = sub i head
+end
+if and eq sub i begins n gt n 0
+same = true
+for j ulong n bound 64
+if ne get list add begins j src_low add p j
+same = false
+break
+end
+end
+if same
+put md 4 head
+put md 5 head_n
+ret true
+end
+end
+begins = add i 1
+if eq c 124
+head = begins
+head_n = 0
+end
+end
+ret false
+end
+
+fn md_swap i ulong right view uchar * list view uchar * to void
+note When the value of i is not one of the right ones, take the one that means the same.
+md_value i
+p = get md 4
+n = get md 5
+if ne sc_pick_from right p n NO_SLOT
+ret
+end
+if not md_list list p n
+ret
+end
+a = get md 4
+m = get md 5
+w = get md 1
+k = md_equals i
+if ne k NO_SLOT
+md_copy get md_at i add k 1
+end
+md_write list a m
+md_become i w
+end
+
+fn md_swap_part i ulong right view uchar * list view uchar * every ulong to void
+note The same with the longer lists of the plain word matcher, where every so many entries mean the same.
+md_value i
+if ne sc_pick_from right get md 4 get md 5 NO_SLOT
+ret
+end
+k = sc_pick_from list get md 4 get md 5
+if eq k NO_SLOT
+ret
+end
+k = rem k every
+begins = ulong 0
+for j ulong len right bound 4096
+if ne get right j 124
+continue
+end
+if eq k 0
+w = get md 1
+q = md_equals i
+if ne q NO_SLOT
+md_copy get md_at i add q 1
+end
+md_write right begins sub j begins
+md_become i w
+ret
+end
+k = sub k 1
+begins = add j 1
+end
+end
+
+note ---- From text to words ----
+fn md_plain to bool
+for i ulong get src_n 0 bound 131072
+c = get src_text i
+if or eq c 127 and lt c 32 and ne c 9 and ne c 10 ne c 13
+ret false
+end
+end
+ret true
+end
+
+fn md_marker p ulong n ulong to bool
+note A sign that begins a line of a list: - or * or 3.
+c = get src_text p
+if eq n 1
+ret or eq c 45 eq c 42
+end
+if ne get src_text sub add p n 1 46
+ret false
+end
+for i ulong sub n 1 bound 65536
+c = get src_text add p i
+if or lt c 48 gt c 57
+ret false
+end
+end
+ret true
+end
+
+fn md_cut_line p ulong e ulong line ulong to void
+note The words of one line. A remark is kept as one word.
+quotes = ulong 0
+for i ulong sub e p bound 131072
+if eq get src_text add p i 34
+quotes = add quotes 1
+end
+end
+if eq and quotes 1 1
+for i ulong sub e p bound 131072
+if eq get src_text add p i 34
+put src_text add p i 32
+end
+end
+end
+a = p
+some = false
+while lt a e bound 131072
+if le get src_text a 32
+a = add a 1
+continue
+end
+b = a
+inside = false
+while lt b e bound 131072
+c = get src_text b
+if eq c 34
+inside = not inside
+end
+if and le c 32 not inside
+break
+end
+if and and eq c 61 not some not inside
+if ne sc_pick_from md_settings a sub b a NO_SLOT
+note time=night is time night.
+put src_text b 32
+break
+end
+end
+b = add b 1
+end
+n = sub b a
+if eq get src_text a 35
+if not some
+md_new a sub e a line
+ret
+end
+if eq n 1
+ret
+end
+end
+if and not some md_marker a n
+a = b
+continue
+end
+if and gt n 1 eq get src_text sub b 1 58
+n = sub n 1
+end
+md_new a n line
+some = true
+a = b
+end
+end
+
+fn md_cut to bool
+note Cut the text into words. False when it is not a text for this reader.
+n = get src_n 0
+if not md_plain
+ret false
+end
+r = enlarge src_text add n MD_ROOM
+if ne r 0
+ret false
+end
+put md 0 0
+put md 1 n
+put md 3 add n sub MD_ROOM 8
+p = ulong 0
+line = ulong 0
+while lt p n bound 131072
+e = p
+while lt e n bound 131072
+if eq get src_text e 10
+break
+end
+e = add e 1
+end
+md_cut_line p e line
+line = add line 1
+p = add e 1
+end
+put md 2 line
+ret lt get md 0 sub MD_MOST 64
+end
+
+note ---- Putting torn words together ----
+fn md_join i ulong j ulong between uchar to void
+w = get md 1
+md_copy get md_at i get md_n i
+if ne between 0
+md_byte between
+end
+md_copy get md_at j get md_n j
+md_become i w
+md_gone j
+end
+
+fn md_mend_spaces i ulong to void
+note at=1, 2 and size = 2 and at=(1,2)
+for again ulong 6
+j = md_next i
+if eq j NO_SLOT
+break
+end
+z = get src_text sub add get md_at i get md_n i 1
+c = get src_text get md_at j
+if or eq z 61 and eq c 61 eq md_equals i NO_SLOT
+md_join i j 0
+continue
+end
+if and eq z 44 ne md_equals i NO_SLOT
+if and md_number_like get md_at j get md_n j eq md_equals j NO_SLOT
+md_join i j 0
+continue
+end
+end
+break
+end
+n = get md_n i
+if and gt n 1 eq get src_text sub add get md_at i n 1 44
+put md_n i sub n 1
+end
+k = md_equals i
+if eq k NO_SLOT
+ret
+end
+p = add get md_at i add k 1
+n = sub get md_n i add k 1
+if lt n 3
+ret
+end
+a = get src_text p
+z = get src_text sub add p n 1
+if or and eq a 40 eq z 41 and eq a 91 eq z 93
+w = get md 1
+md_copy get md_at i add k 1
+md_copy add p 1 sub n 2
+md_become i w
+end
+end
+
+fn md_mend_colour i ulong to void
+note colour=dark green is colour=dark-green. In colour=rusty red the red counts.
+md_value i
+known = ne sc_colour get md 4 get md 5 NO_SLOT
+j = md_next i
+if eq j NO_SLOT
+ret
+end
+if ne md_equals j NO_SLOT
+ret
+end
+w = get md 1
+md_copy get md_at i get md_n i
+md_byte 45
+md_copy get md_at j get md_n j
+a = md_equals i
+p = add w add a 1
+if ne sc_colour p sub get md 1 p NO_SLOT
+md_become i w
+md_gone j
+ret
+end
+if known
+ret
+end
+if ne sc_colour get md_at j get md_n j NO_SLOT
+w = get md 1
+md_copy get md_at i add a 1
+md_copy get md_at j get md_n j
+md_become i w
+md_gone j
+end
+end
+
+note ---- One line ----
+fn md_is_setting f ulong to bool
+if eq sc_pick_from md_settings get md_at f get md_n f NO_SLOT
+ret or md_is f word_camera md_is f word_scene
+end
+if not md_is f word_light
+ret true
+end
+note light size=1 is the lamp.
+j = md_next f
+if eq j NO_SLOT
+ret false
+end
+ret eq md_equals j NO_SLOT
+end
+
+fn md_row line ulong to ulong
+note Which thing a line makes, NO_SLOT for the other lines.
+f = md_first line
+if eq f NO_SLOT
+ret NO_SLOT
+end
+if or md_is_setting f or md_is f word_key md_is f word_group
+ret NO_SLOT
+end
+ret sc_find_row get md_at f get md_n f
+end
+
+fn md_name_line p ulong n ulong but ulong to ulong
+note The line that gives this name.
+for i ulong get md 0 bound 4096
+if or eq get md_line i NO_SLOT eq get md_line i but
+continue
+end
+if md_key i k_name
+md_value i
+if src_same p n get md 4 get md 5
+ret get md_line i
+end
+end
+end
+ret NO_SLOT
+end
+
+fn md_pour line ulong to_line ulong to void
+note The words of one line, without its first, join another line.
+f = md_first line
+if ne f NO_SLOT
+md_gone f
+end
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+if md_key i k_name
+md_gone i
+else
+put md_line i to_line
+end
+end
+end
+end
+
+fn md_with key view uchar * i ulong to void
+note A bare word becomes key=word.
+w = get md 1
+md_write key 0 len key
+md_byte 61
+md_copy get md_at i get md_n i
+md_become i w
+end
+
+fn md_whole i ulong to void
+note A frame between 0 and 120 without a point, and without frame= before it.
+md_value i
+if not sc_read_number get md 4 get md 5 0
+ret
+end
+v = get sc_num 0
+u = ulong fclamp fma v 1.0f64 0.0f64 0.0f64 120.0f64
+if and eq f64 u v eq md_equals i NO_SLOT
+ret
+end
+w = get md 1
+if ge u 100
+md_byte 49
+end
+if ge u 10
+md_byte uchar add 48 rem div u 10 10
+end
+md_byte uchar add 48 rem u 10
+md_become i w
+end
+
+fn md_named_kind i ulong to void
+note front=robot name=happy means front=happy, and key robot name=happy 60 means key happy 60.
+j = md_next i
+if eq j NO_SLOT
+ret
+end
+if not md_key j k_name
+ret
+end
+md_value j
+p = get md 4
+n = get md 5
+if md_is_relation i
+if eq md_name_line p n get md_line i NO_SLOT
+ret
+end
+w = get md 1
+md_copy get md_at i md_equals i
+md_byte 61
+md_copy p n
+md_become i w
+md_gone j
+ret
+end
+put md_at i p
+put md_n i n
+md_gone j
+end
+
+fn md_member f ulong line ulong to void
+note bee count=3 and then bee 2 colour=black: that is one of the three, not one more.
+row = md_row line
+j = md_next f
+if or eq row NO_SLOT eq j NO_SLOT
+ret
+end
+if or ne md_equals j NO_SLOT not md_number_like get md_at j get md_n j
+ret
+end
+for other ulong get md 2 bound 2001
+if and ne other line eq md_row other row
+if eq md_find other k_count NO_SLOT
+continue
+end
+k = md_next j
+while ne k NO_SLOT bound 4096
+after = md_next k
+if and or md_key k k_colour or md_key k k_mood md_key k k_pose eq md_find other k_colour NO_SLOT
+put md_line k other
+end
+k = after
+end
+for m ulong get md 0 bound 4096
+if eq get md_line m line
+md_gone m
+end
+end
+ret
+end
+end
+end
+
+text md_kind_key "kind"
+text md_gold "gold"
+text md_ice "ice"
+text md_iceberg "iceberg"
+text md_floe "floe"
+text md_chest "chest"
+text md_island "island"
+
+fn md_long_names to void
+note name=happy robot becomes name=happy-robot, and so does every other place that says happy robot.
+for i ulong get md 0 bound 4096
+if or eq get md_line i NO_SLOT not md_key i k_name
+continue
+end
+for more ulong 3
+j = md_next i
+if eq j NO_SLOT
+break
+end
+p = get md_at j
+n = get md_n j
+if or ne md_equals j NO_SLOT not sc_good_name p n
+break
+end
+if or or md_is_relation j ne sc_colour p n NO_SLOT ne sc_pick_from sc_moods p n NO_SLOT
+break
+end
+md_join i j 45
+end
+end
+for i ulong get md 0 bound 4096
+if eq get md_line i NO_SLOT
+continue
+end
+for more ulong 3
+j = md_next i
+if eq j NO_SLOT
+break
+end
+if ne md_equals j NO_SLOT
+break
+end
+if eq md_equals i NO_SLOT
+put md 4 get md_at i
+put md 5 get md_n i
+else
+md_value i
+end
+w = get md 1
+md_copy get md 4 get md 5
+md_byte 45
+md_copy get md_at j get md_n j
+if ne md_name_line w sub get md 1 w NO_SLOT NO_SLOT
+md_join i j 45
+continue
+end
+break
+end
+end
+end
+
+fn md_mend_key f ulong to void
+note key NAME FRAME. The two may stand the other way round, or as name=pip frame=40.
+a = md_next f
+if eq a NO_SLOT
+ret
+end
+b = md_next a
+if ne b NO_SLOT
+if and and md_key b k_name eq md_equals a NO_SLOT not md_number_like get md_at a get md_n a
+note key robot name=happy 0: the name is enough.
+md_gone a
+a = b
+end
+end
+if and eq md_equals a NO_SLOT not md_number_like get md_at a get md_n a
+md_named_kind a
+c = md_next a
+if ne c NO_SLOT
+d = md_next c
+if and ne d NO_SLOT and eq md_equals c NO_SLOT md_number_like get md_at c get md_n c
+if and eq md_equals d NO_SLOT md_number_like get md_at d get md_n d
+note key bee 2 60: the second bee at frame 60. The first one has no number.
+w = get md 1
+md_copy get md_at a get md_n a
+if not and eq get md_n c 1 eq get src_text get md_at c 49
+md_byte 45
+md_copy get md_at c get md_n c
+end
+md_become a w
+md_gone c
+end
+end
+end
+end
+b = md_next a
+if eq b NO_SLOT
+ret
+end
+if and and md_number_like get md_at a get md_n a eq md_equals a NO_SLOT not md_number_like get md_at b get md_n b
+if or eq md_equals b NO_SLOT md_key b k_name
+p = get md_at a
+n = get md_n a
+put md_at a get md_at b
+put md_n a get md_n b
+put md_at b p
+put md_n b n
+end
+end
+if md_key a k_name
+md_value a
+put md_at a get md 4
+put md_n a get md 5
+end
+if or eq md_equals b NO_SLOT md_key b md_frame_key
+md_whole b
+end
+end
+
+fn md_is_relation i ulong to bool
+note Is the key of this word, or the whole word, a place word?
+n = md_equals i
+if eq n NO_SLOT
+n = get md_n i
+end
+put word_at 0 get md_at i
+put word_at 1 n
+ret ne sc_relation 0
+end
+
+fn md_mend_bare f ulong line ulong to bool
+note Words without = on the line of a thing. True when the line went into another one.
+j = md_next f
+number = ulong 0
+while ne j NO_SLOT bound 4096
+after = md_next j
+number = add number 1
+if ne md_equals j NO_SLOT
+j = after
+continue
+end
+p = get md_at j
+n = get md_n j
+if and md_is_relation j ne after NO_SLOT
+if eq md_equals after NO_SLOT
+note on table
+md_join j after 61
+j = md_next j
+continue
+end
+end
+if and ne sc_colour p n NO_SLOT eq md_find line k_colour NO_SLOT
+md_with k_colour j
+j = after
+continue
+end
+if ne sc_pick_from sc_moods p n NO_SLOT
+md_with k_mood j
+j = after
+continue
+end
+if ne number 1
+j = after
+continue
+end
+other = md_name_line p n line
+if ne other NO_SLOT
+note flower wilted beside=fence: more about the thing that has this name.
+md_gone j
+md_pour line other
+ret true
+end
+if and sc_good_name p n eq md_find line k_name NO_SLOT
+md_with k_name j
+end
+j = after
+end
+ret false
+end
+
+fn md_mend_unknown f ulong line ulong to void
+note The line begins with a name, or with a kind and a number such as tree2.
+p = get md_at f
+n = get md_n f
+other = md_name_line p n line
+if ne other NO_SLOT
+md_pour line other
+ret
+end
+if or or md_is f md_ice md_is f md_iceberg or md_is f md_floe md_is f md_gold
+note Ice to stand on is an island of ice, and gold lies in a chest.
+row_gold = md_is f md_gold
+if eq md_find line k_name NO_SLOT
+w = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+end
+w = get md 1
+if row_gold
+md_write md_chest 0 len md_chest
+else
+md_write md_island 0 len md_island
+end
+md_become f w
+ret
+end
+m = n
+while gt m 1 bound 256
+c = get src_text add p sub m 1
+if or and ge c 48 le c 57 or eq c 95 eq c 45
+m = sub m 1
+continue
+end
+break
+end
+if or eq m n eq sc_find_row p m NO_SLOT
+i = md_find line md_kind_key
+if eq i NO_SLOT
+i = md_find line k_name
+end
+if eq i NO_SLOT
+ret
+end
+md_value i
+if ne sc_find_row get md 4 get md 5 NO_SLOT
+note stack name=books: the name says what it is.
+if md_key i md_kind_key
+note alien kind=pip: a pip with the name alien
+md_gone i
+if and sc_good_name p n eq md_find line k_name NO_SLOT
+w = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+end
+end
+put md_at f get md 4
+put md_n f get md 5
+end
+ret
+end
+put md_n f m
+if eq md_find line k_name NO_SLOT
+w = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+end
+end
+
+fn md_mend_line line ulong to void
+f = md_first line
+if eq f NO_SLOT
+ret
+end
+if eq get src_text get md_at f 35
+ret
+end
+j = f
+while ne j NO_SLOT bound 4096
+md_mend_spaces j
+if or md_key j k_colour or md_key j k_color md_key j k_trim
+md_mend_colour j
+end
+j = md_next j
+end
+if md_is_setting f
+j = md_next f
+if eq j NO_SLOT
+ret
+end
+if md_is f word_time
+md_swap j sc_times md_times
+end
+if md_is f word_sky
+md_swap j sc_skies md_skies
+end
+if md_is f word_ground
+md_swap j sc_grounds md_grounds
+end
+if md_is f word_light
+if eq sc_colour get md_at j get md_n j NO_SLOT
+md_swap j sc_lights md_lights
+end
+end
+ret
+end
+if md_is f word_key
+md_mend_key f
+else
+if not md_is f word_group
+other = md_name_line get md_at f get md_n f line
+renamed = false
+if and ne other NO_SLOT eq md_find line k_name NO_SLOT
+its_row = md_row other
+renamed = and ne its_row NO_SLOT ne its_row sc_find_row get md_at f get md_n f
+end
+if or renamed eq sc_find_row get md_at f get md_n f NO_SLOT
+md_mend_unknown f line
+if eq md_first line NO_SLOT
+ret
+end
+end
+if ne sc_find_row get md_at f get md_n f NO_SLOT
+i = md_find line md_kind_key
+if ne i NO_SLOT
+note bear kind=polar bear: the first word said it already.
+j = md_next i
+md_gone i
+while ne j NO_SLOT bound 16
+if ne md_equals j NO_SLOT
+break
+end
+i = j
+j = md_next j
+md_gone i
+end
+end
+if md_mend_bare f line
+ret
+end
+end
+end
+end
+j = f
+while ne j NO_SLOT bound 4096
+if md_key j k_mood
+md_swap j sc_moods md_moods
+md_swap_part j sc_moods ma_moods 11
+end
+if md_key j k_pose
+md_swap j sc_poses md_poses
+end
+if md_key j k_talk
+md_swap j sc_yes md_yes
+end
+if md_key j k_look
+md_value j
+if eq sc_find_row get md 4 get md 5 NO_SLOT
+if eq md_name_line get md 4 get md 5 NO_SLOT NO_SLOT
+md_swap j sc_looks md_viewers
+end
+end
+end
+if md_key j k_do
+md_swap_part j sc_moves mw_moves 9
+end
+j = md_next j
+end
+end
+
+note ---- One thing on several lines ----
+fn md_same_key i ulong j ulong to bool
+note Do two words say the same kind of thing? All place words do.
+if and md_is_relation i md_is_relation j
+ret true
+end
+a = md_equals i
+b = md_equals j
+if or eq a NO_SLOT eq b NO_SLOT
+ret false
+end
+if and or md_key i k_colour md_key i k_color or md_key j k_colour md_key j k_color
+ret true
+end
+ret src_same get md_at i a get md_at j b
+end
+
+fn md_goes_on line ulong old ulong to bool
+note Is this line the rest of the line before it? Balloon colour=red, then balloon do=rise. Plants, stones and basic forms stay apart.
+row = md_row line
+if or eq row NO_SLOT ne row md_row old
+ret false
+end
+if or lt row 17 or eq row 51 eq row 52
+ret false
+end
+f = md_first line
+g = md_first old
+if or eq md_next f NO_SLOT eq md_next g NO_SLOT
+ret false
+end
+if or ne md_find line k_name NO_SLOT or ne md_find old k_name NO_SLOT or ne md_find line k_count NO_SLOT ne md_find old k_count NO_SLOT
+ret false
+end
+i = md_next f
+while ne i NO_SLOT bound 4096
+j = md_next g
+while ne j NO_SLOT bound 4096
+if md_same_key i j
+ret false
+end
+j = md_next j
+end
+i = md_next i
+end
+ret true
+end
+
+fn md_once line ulong to void
+note Of two place words the one with on= or in= stays, else the later one. Of other words the later one.
+f = md_first line
+if eq f NO_SLOT
+ret
+end
+i = md_next f
+while ne i NO_SLOT bound 4096
+j = md_next i
+while ne j NO_SLOT bound 4096
+if md_same_key i j
+if and md_is_relation i or md_key i k_in_word md_key i k_on_word
+md_gone j
+j = md_next i
+continue
+end
+follows = md_next i
+md_gone i
+i = follows
+j = md_next i
+continue
+end
+j = md_next j
+end
+i = md_next i
+end
+end
+
+text md_acting "do|reach|mood|pose|look|talk|"
+
+fn md_acts_only line ulong to ulong
+note A line with only do=, mood= and the like is about the one thing of its kind that is there already. The line of that thing, or NO_SLOT.
+row = md_row line
+if eq row NO_SLOT
+ret NO_SLOT
+end
+i = md_next md_first line
+if eq i NO_SLOT
+ret NO_SLOT
+end
+while ne i NO_SLOT bound 4096
+n = md_equals i
+if eq n NO_SLOT
+ret NO_SLOT
+end
+if eq sc_pick_from md_acting get md_at i n NO_SLOT
+ret NO_SLOT
+end
+i = md_next i
+end
+found = NO_SLOT
+for other ulong get md 2 bound 2001
+if or eq other line ne md_row other row
+continue
+end
+if ne found NO_SLOT
+ret NO_SLOT
+end
+found = other
+end
+if eq found NO_SLOT
+ret NO_SLOT
+end
+if gt found line
+ret NO_SLOT
+end
+ret found
+end
+
+note ---- A height that was not meant ----
+global md_high f64 4
+fn md_heights i ulong frame f64 to void
+note at=X,HEIGHT,Z: 0 the highest, 1 the last one, 2 its frame, 3 how many.
+put word_at 0 get md_at i
+md_value i
+put word_at 2 get md 4
+put word_at 3 get md 5
+n = sc_read_numbers 3
+h = 0.0f64
+if eq n 3
+h = get sc_num 1
+put md_high 3 add get md_high 3 1.0f64
+end
+put md_high 0 fmax get md_high 0 h
+if ge frame get md_high 2
+put md_high 1 h
+put md_high 2 frame
+end
+end
+
+fn md_flatten i ulong to void
+note at=1,0.5,2 becomes at=1,2.
+md_value i
+p = get md 4
+n = get md 5
+a = NO_SLOT
+b = NO_SLOT
+for j ulong n bound 64
+if eq get src_text add p j 44
+if eq a NO_SLOT
+a = j
+else
+b = j
+end
+end
+end
+if eq b NO_SLOT
+ret
+end
+w = get md 1
+md_copy get md_at i add add md_equals i 1 a
+md_copy add p b sub n b
+md_become i w
+end
+
+fn md_key_of i ulong line ulong row ulong to bool
+note Is this word the first of a key line for the thing on line?
+if not md_is i word_key
+ret false
+end
+if ne md_first get md_line i i
+ret false
+end
+j = md_next i
+if eq j NO_SLOT
+ret false
+end
+named = md_find line k_name
+if ne named NO_SLOT
+md_value named
+ret src_same get md_at j get md_n j get md 4 get md 5
+end
+ret eq sc_find_row get md_at j get md_n j row
+end
+
+fn md_on_ground line ulong to void
+note Models often write a small height for a thing that cannot fly. If it never comes down again, it stands on the ground.
+row = md_row line
+if eq row NO_SLOT
+ret
+end
+if or lt row 7 or sc_is row KIND_SKY sc_is row KIND_HANGS
+ret
+end
+f = md_first line
+i = f
+while ne i NO_SLOT bound 4096
+carried = false
+if md_is_relation i
+which = sc_relation
+carried = or eq which REL_ON or eq which REL_IN eq which REL_ABOVE
+end
+if or carried or md_key i k_high md_key i k_height
+ret
+end
+i = md_next i
+end
+put md_high 0 0.0f64
+put md_high 1 0.0f64
+put md_high 2 -1.0f64
+put md_high 3 0.0f64
+i = md_find line k_at
+if ne i NO_SLOT
+md_heights i -0.5f64
+end
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not md_key_of k line row
+continue
+end
+j = md_find get md_line k k_at
+if eq j NO_SLOT
+continue
+end
+b = md_next md_next k
+if ne b NO_SLOT
+if sc_read_number get md_at b get md_n b 0
+md_heights j get sc_num 0
+end
+end
+end
+most = 1.6f64
+if eq row 34
+most = 0.6f64
+end
+if or eq get md_high 3 0.0f64 or le get md_high 1 0.05f64 gt get md_high 0 most
+ret
+end
+i = md_find line k_at
+if ne i NO_SLOT
+md_flatten i
+end
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if md_key_of k line row
+j = md_find get md_line k k_at
+if ne j NO_SLOT
+md_flatten j
+end
+end
+end
+end
+
+note ---- A seat ----
+fn md_sits line ulong row ulong to bool
+note Does the character on this line sit at some time, without a place of its own?
+sits = false
+i = md_first line
+while ne i NO_SLOT bound 4096
+if or md_is_relation i md_key i k_at
+ret false
+end
+if md_key i k_pose
+md_value i
+sits = or sits src_is get md 4 get md 5 md_sit
+end
+i = md_next i
+end
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not md_key_of k line row
+continue
+end
+i = md_next k
+while ne i NO_SLOT bound 4096
+if or md_is_relation i md_key i k_at
+ret false
+end
+if md_key i k_pose
+md_value i
+sits = or sits src_is get md 4 get md 5 md_sit
+end
+i = md_next i
+end
+end
+ret sits
+end
+
+fn md_find_seat line ulong to void
+note Who sits, sits on the bench, the chair or the bed that is there.
+row = md_row line
+if eq row NO_SLOT
+ret
+end
+if not sc_is row KIND_FACE
+ret
+end
+if not md_sits line row
+ret
+end
+for other ulong get md 2 bound 2001
+r = md_row other
+if and and ne r 46 ne r 47 and ne r 60 and ne r ROW_SOFA ne r 94
+continue
+end
+f = md_first other
+p = get md_at f
+n = get md_n f
+named = md_find other k_name
+if ne named NO_SLOT
+md_value named
+p = get md 4
+n = get md 5
+end
+w = get md 1
+md_write k_on_word 0 2
+md_byte 61
+md_copy p n
+md_new w sub get md 1 w line
+ret
+end
+end
+
+note ---- All of it ----
+fn md_text to bool
+note The words as text again, into answer.
+n = ulong 0
+for line ulong get md 2 bound 131072
+some = false
+for i ulong get md 0 bound 4096
+if ne get md_line i line
+continue
+end
+if gt add add n get md_n i 2 len answer
+ret false
+end
+if some
+put answer n 32
+n = add n 1
+end
+for j ulong get md_n i bound 131072
+put answer add n j get src_text add get md_at i j
+end
+n = add n get md_n i
+some = true
+end
+if some
+put answer n 10
+n = add n 1
+end
+end
+put answer_n 0 n
+ret true
+end
+
+fn mend_text to bool
+note The text in src_text, tidied, goes to answer. False leaves answer alone.
+if not md_cut
+ret false
+end
+lines = get md 2
+if gt lines 2000
+ret false
+end
+md_long_names
+for line ulong lines bound 2001
+f = md_first line
+if eq f NO_SLOT
+continue
+end
+if not md_is f word_key
+md_member f line
+i = md_first line
+while ne i NO_SLOT bound 4096
+if md_is_relation i
+md_named_kind i
+end
+i = md_next i
+end
+end
+end
+for line ulong lines bound 2001
+md_mend_line line
+end
+old = NO_SLOT
+for line ulong lines bound 2001
+if eq md_first line NO_SLOT
+continue
+end
+if ne old NO_SLOT
+if md_goes_on line old
+md_pour line old
+continue
+end
+end
+old = line
+end
+for line ulong lines bound 2001
+other = md_acts_only line
+if ne other NO_SLOT
+md_pour line other
+end
+end
+for line ulong lines bound 2001
+if ne md_row line NO_SLOT
+md_once line
+md_on_ground line
+md_find_seat line
+end
+end
+sense_text
+if ge get md 1 get md 3
+ret false
+end
+ret md_text
+end
+
+note ---- Leaving out ----
+fn md_note p ulong size ulong to void
+note Remember what was left out, at most 60 letters of each. Signs that are not letters become a question mark.
+n = size
+if gt n 60
+n = 60
+end
+m = get md_left_n 0
+if gt add add m n 2 len md_left
+ret
+end
+if gt m 0
+if ne get md_left sub m 1 32
+put md_left m 44
+put md_left add m 1 32
+m = add m 2
+end
+end
+for i ulong n bound 2048
+c = get src_text add p i
+if or lt c 32 eq c 127
+c = 63
+end
+put md_left add m i c
+end
+put md_left_n 0 add m n
+end
+
+fn md_note_word p ulong n ulong q ulong m ulong to void
+note The first word of the line, and the word that goes.
+md_note p n
+if and gt get md_left_n 0 0 lt get md_left_n 0 len md_left
+put md_left get md_left_n 0 32
+put md_left_n 0 add get md_left_n 0 1
+end
+md_note q m
+end
+
+fn md_take_out p ulong e ulong to void
+note Take p to e out of the text.
+n = get src_n 0
+for i ulong sub n e bound 131072
+put src_text add p i get src_text add e i
+end
+put src_n 0 sub n sub e p
+end
+
+fn md_out_line p ulong e ulong total ulong to bool
+note Leave out a whole line, as long as most of the scene stays.
+put md 6 add get md 6 1
+if gt mul 2 get md 6 total
+ret false
+end
+md_note p sub e p
+last = e
+if lt e get src_n 0
+last = add e 1
+end
+md_take_out p last
+ret true
+end
+
+fn mend_drop last_try bool to bool
+note Leave out the word or the line that the reader refused. False when it should go back to the model instead.
+line = get sc_bad 0
+if eq line 0
+ret false
+end
+n = get src_n 0
+p = ulong 0
+total = ulong 0
+begins = NO_SLOT
+for i ulong n bound 131072
+if eq total sub line 1
+if eq begins NO_SLOT
+begins = i
+end
+end
+if eq get src_text i 10
+total = add total 1
+end
+end
+if eq begins NO_SLOT
+ret false
+end
+p = begins
+e = p
+while lt e n bound 131072
+if eq get src_text e 10
+break
+end
+e = add e 1
+end
+note Its words: the first one, the refused one, and its number on the line.
+first_n = ulong 0
+bad_a = NO_SLOT
+bad_b = ulong 0
+bad_k = ulong 0
+k = ulong 0
+a = p
+while lt a e bound 131072
+if le get src_text a 32
+a = add a 1
+continue
+end
+b = a
+inside = false
+while lt b e bound 131072
+c = get src_text b
+if eq c 34
+inside = not inside
+end
+if and le c 32 not inside
+break
+end
+b = add b 1
+end
+if eq k 0
+first_n = sub b a
+end
+hit = and ge get sc_bad 1 a lt get sc_bad 1 b
+if ne get sc_bad 2 0
+hit = md_acts a b
+end
+if and hit eq bad_a NO_SLOT
+bad_a = a
+bad_b = b
+bad_k = k
+end
+k = add k 1
+a = b
+end
+if eq bad_a NO_SLOT
+if not last_try
+ret false
+end
+ret md_out_line p e total
+end
+if eq bad_k 0
+if not last_try
+ret false
+end
+ret md_out_line p e total
+end
+keyed = src_is p first_n word_key
+if and keyed le bad_k 2
+if not last_try
+ret false
+end
+ret md_out_line p e total
+end
+setting = sc_pick_from md_settings p first_n
+if and eq setting 4 lt bad_k 2
+note light purple= and the like. light size=1 is the lamp.
+for i ulong sub bad_b bad_a bound 131072
+if eq get src_text add bad_a i 61
+setting = NO_SLOT
+end
+end
+end
+if ne setting NO_SLOT
+if eq bad_k 1
+if and lt setting 3 not last_try
+ret false
+end
+ret md_out_line p e total
+end
+else
+light_word = md_light_word bad_a bad_b
+if not or light_word or last_try or src_is p first_n word_camera ne get sc_bad 2 0
+ret false
+end
+end
+note A key line with nothing left to say goes as a whole.
+if and keyed le k 4
+md_note p sub e p
+last = e
+if lt e get src_n 0
+last = add e 1
+end
+md_take_out p last
+ret true
+end
+md_note_word p first_n bad_a sub bad_b bad_a
+md_take_out sub bad_a 1 bad_b
+ret true
+end
+
+fn md_acts a ulong b ulong to bool
+note Is the word a to b one of mood=, pose=, look= and talk=?
+for i ulong sub b a bound 131072
+if eq get src_text add a i 61
+ret or src_is a i k_mood or src_is a i k_pose or src_is a i k_look src_is a i k_talk
+end
+end
+ret false
+end
+
+fn md_light_word a ulong b ulong to bool
+note Does the word only decorate, or is it none that anybody knows?
+for i ulong sub b a bound 131072
+if eq get src_text add a i 61
+ret eq sc_pick_from md_known a i NO_SLOT
+end
+end
+ret true
+end
+
+fn use_text s view uchar * n ulong to bool
+note This text becomes the scene text.
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 131072
+put src_text i get s i
+end
+put src_n 0 n
+ret true
+end
+
+fn use_answer to bool
+if not use_text answer get answer_n 0
+ret false
+end
+if eq get src_n 0 0
+ret true
+end
+if ne get src_text sub get src_n 0 1 10
+put src_text get src_n 0 10
+put src_n 0 add get src_n 0 1
+end
+ret true
+end
+
+fn mend_and_build last_try bool to bool
+note Tidy the text in answer and build it, leaving out what only decorates. The first reason stays in told when that fails.
+z = use_answer
+put md_left_n 0 0
+put md 6 0
+if mend_text
+z = use_answer
+end
+if sc_build
+ret true
+end
+n = get sc_at 0
+if gt n len md_told
+n = len md_told
+end
+for i ulong n bound 1024
+put md_told i get told i
+end
+for again ulong 200
+if not mend_drop last_try
+break
+end
+if sc_build
+ret true
+end
+end
+put sc_at 0 n
+for i ulong n bound 1024
+put told i get md_told i
+end
+put md_left_n 0 0
+ret false
+end

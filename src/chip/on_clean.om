@@ -1,0 +1,509 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The noise filter, the halo and the curve of film on the chip. The rules are those of src/path_clean.om, number for number.
+note There every quantity has its own sheet. Here the four numbers that are always read together lie side by side.
+note A launch reads some sheets and writes others. After it the processor lets the two change places, so nothing is copied.
+note CHIP NAME tidy
+note Sums of the samples, light 0 to 2 with how unsure it is 3, surface color 0 to 2, direction 0 to 2 with the distance 3,
+note and how distance changes 0 1, how unsure brightness of the color 2 and distance 3 are.
+note CHIP HELD sh_sums sh_light sh_color sh_way sh_rest sh_halo sh_glow
+note CHIP HELD sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air sh_air_to
+note CHIP MEMORY sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air_to
+note CHIP COUNT sh_sums 0 cp_size 0
+note CHIP COUNT sh_light 4 cp_size 0
+note CHIP COUNT sh_color 4 cp_size 0
+note CHIP COUNT sh_way 4 cp_size 0
+note CHIP COUNT sh_rest 0 cp_size 0
+note CHIP COUNT sh_halo 4 cp_size 1
+note CHIP COUNT sh_glow 0 cp_size 1
+note CHIP COUNT sh_light_to 4 cp_size 0
+note CHIP COUNT sh_color_to 4 cp_size 0
+note CHIP COUNT sh_way_to 4 cp_size 0
+note CHIP COUNT sh_rest_to 4 cp_size 0
+note CHIP COUNT sh_halo_to 4 cp_size 1
+note CHIP COUNT sh_glow_to 4 cp_size 1
+note CHIP COUNT sh_out 1 cp_size 0
+note CHIP COUNT sh_air 0 cp_size 2
+note CHIP COUNT sh_air_to 4 cp_size 2
+global sh_sums f32 *
+global sh_light f32 *
+global sh_color f32 *
+global sh_way f32 *
+global sh_rest f32 *
+global sh_halo f32 *
+global sh_glow f32 *
+global sh_light_to f32 *
+global sh_color_to f32 *
+global sh_way_to f32 *
+global sh_rest_to f32 *
+global sh_halo_to f32 *
+global sh_glow_to f32 *
+global sh_out uint *
+note Light in the air 0 to 2, and how far the first surface is 3
+global sh_air f32 *
+global sh_air_to f32 *
+note 0 what this launch does, 1 the step of a round, 2 width and 3 height of the small picture, 4 1 when the second pass of the halo runs
+global sh_do ulong 8
+note 0 how bright the picture comes out, 1 the share of a round of the halo, 2 what makes a mean of the light in the air
+global sh_much f32 3
+const DO_SPREAD ulong 0
+const DO_EVEN ulong 1
+const DO_SHARE ulong 2
+const DO_TAME ulong 3
+const DO_ROUND ulong 4
+const DO_CELLS ulong 5
+const DO_GLOW ulong 6
+const DO_DEVELOP ulong 7
+const DO_AIR ulong 8
+const DO_LAY ulong 9
+note The sums while neighbors are visited.
+global cs_sum f32 8
+
+fn at_pixel x ulong y ulong to ulong
+  ret mul 4 add mul y get pq_size 0 x
+end
+
+fn write_light q ulong a f32 b f32 c f32 d f32 to void
+  put sh_light_to q a
+  put sh_light_to add q 1 b
+  put sh_light_to add q 2 c
+  put sh_light_to add q 3 d
+end
+
+fn do_spread x ulong y ulong to void
+note The sums become means.
+  q = at_pixel x y
+  p = mul div q 4 PQ_SUM
+  n = div 1.0f32 f32 get real_look 1
+  m = mul n get sh_sums add p 7
+  v = sub mul n get sh_sums add p 3 mul m m
+  put sh_light_to add q 3 mul fmax 0.0f32 v n
+  for k ulong 3 unroll
+    c = fmax 0.0001f32 mul n get sh_sums add add p k 4
+    put sh_color_to add q k c
+    put sh_light_to add q k div mul n get sh_sums add p k c
+  end
+  a = get sh_sums add p 8
+  b = get sh_sums add p 9
+  c = get sh_sums add p 10
+  l = fma a a fma b b mul c c
+  note The sky has no direction. Give it one that no stage has.
+  s = 1.0f32
+  if gt l 1.0e-12f32
+    s = div 1.0f32 fsqrt l
+  else
+    b = -1.0f32
+  end
+  put sh_way_to q mul a s
+  put sh_way_to add q 1 mul b s
+  put sh_way_to add q 2 mul c s
+  z = mul n get sh_sums add p 11
+  put sh_way_to add q 3 z
+  m = bright32 mul n get sh_sums add p 4 mul n get sh_sums add p 5 mul n get sh_sums add p 6
+  put sh_rest_to add q 2 mul n fmax 0.0f32 sub mul n get sh_sums add p 12 mul m m
+  put sh_rest_to add q 3 mul n fmax 0.0f32 sub mul n get sh_sums add p 13 mul z z
+end
+
+fn color_bright q ulong to f32
+  ret bright32 get sh_color q get sh_color add q 1 get sh_color add q 2
+end
+
+fn pixel_unsure q ulong to bool
+  a = color_bright q
+  z = get sh_way add q 3
+  b = gt get sh_rest_to add q 2 mul 0.0004f32 fma a a 0.001f32
+  ret or b gt get sh_rest_to add q 3 mul 0.0004f32 mul z z
+end
+
+fn do_even x ulong y ulong to void
+note Where the lens or a movement blurs an edge, even out color, direction and distance among neighbors that chance alone makes different.
+  q = at_pixel x y
+  for k ulong 3 unroll
+    put cs_sum k get sh_color add q k
+  end
+  for k ulong 4 unroll
+    put cs_sum add k 3 get sh_way add q k
+  end
+  if pixel_unsure q
+    a = color_bright q
+    zq = get sh_way add q 3
+    vq = get sh_rest_to add q 2
+    uq = get sh_rest_to add q 3
+    total = 1.0f32
+    step = get sh_do 1
+    far = mul 2 step
+    for j ulong 25
+      px = add x mul step rem j 5
+      py = add y mul step div j 5
+      if or or or lt px far ge px add far get pq_size 0 or lt py far ge py add far get pq_size 1 eq j 12
+        continue
+      end
+      p = at_pixel sub px far sub py far
+      d = sub a color_bright p
+      w = div mul d d mul 4.0f32 add add vq get sh_rest_to add p 2 0.000001f32
+      d = sub zq get sh_way add p 3
+      w = add w div mul d d mul 4.0f32 add add uq get sh_rest_to add p 3 0.000001f32
+      w = fmax 0.0f32 sub 1.0f32 mul w 0.5f32
+      w = mul w w
+      if gt w 0.0f32
+        total = add total w
+        for k ulong 3 unroll
+          put cs_sum k fma w get sh_color add p k get cs_sum k
+        end
+        for k ulong 4 unroll
+          put cs_sum add k 3 fma w get sh_way add p k get cs_sum add k 3
+        end
+      end
+    end
+    s = div 1.0f32 total
+    for k ulong 7 unroll
+      put cs_sum k mul s get cs_sum k
+    end
+  end
+  for k ulong 3 unroll
+    put sh_color_to add q k get cs_sum k
+  end
+  for k ulong 4 unroll
+    put sh_way_to add q k get cs_sum add k 3
+  end
+end
+
+fn do_share x ulong y ulong to void
+note A pixel on an outline takes the light of the nine around it, each counted by how much its surface gives back.
+  q = at_pixel x y
+  w = get pq_size 0
+  edge = or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1
+  if edge
+    write_light q get sh_light q get sh_light add q 1 get sh_light add q 2 get sh_light add q 3
+    ret
+  end
+  if not pixel_unsure q
+    write_light q get sh_light q get sh_light add q 1 get sh_light add q 2 get sh_light add q 3
+    ret
+  end
+  for k ulong 8 unroll
+    put cs_sum k 0.0f32
+  end
+  for j ulong 9
+    i = rem j 3
+    line = div j 3
+    p = at_pixel sub add x i 1 sub add y line 1
+    s = 0.0625f32
+    if eq i 1
+      s = mul s 2.0f32
+    end
+    if eq line 1
+      s = mul s 2.0f32
+    end
+    put cs_sum 3 fma mul s s get sh_light add p 3 get cs_sum 3
+    for k ulong 3 unroll
+      t = mul s get sh_color add p k
+      put cs_sum k fma t get sh_light add p k get cs_sum k
+      put cs_sum add k 4 add t get cs_sum add k 4
+    end
+  end
+  write_light q div get cs_sum 0 fmax 0.00001f32 get cs_sum 4 div get cs_sum 1 fmax 0.00001f32 get cs_sum 5 div get cs_sum 2 fmax 0.00001f32 get cs_sum 6 get cs_sum 3
+end
+
+fn light_bright q ulong to f32
+  ret bright32 get sh_light q get sh_light add q 1 get sh_light add q 2
+end
+
+fn do_tame x ulong y ulong to void
+note How distance changes to the right and down. And a single pixel far brighter than all its neighbors comes down to twice the brightest of them.
+  q = at_pixel x y
+  w = get pq_size 0
+  h = get pq_size 1
+  row = mul 4 w
+  z = get sh_way add q 3
+  a = 0.0f32
+  b = 0.0f32
+  if and gt x 0 lt add x 1 w
+    a = smaller32 sub get sh_way add q 7 z sub z get sh_way sub q 1
+  end
+  if and gt y 0 lt add y 1 h
+    b = smaller32 sub get sh_way add add q row 3 z sub z get sh_way sub add q 3 row
+  end
+  put sh_rest_to q a
+  put sh_rest_to add q 1 b
+  l = light_bright q
+  most = 0.0f32
+  for j ulong 9
+    i = add x rem j 3
+    line = add y div j 3
+    if or or or lt i 1 gt i w or lt line 1 gt line h eq j 4
+      continue
+    end
+    most = fmax most light_bright at_pixel sub i 1 sub line 1
+  end
+  s = 1.0f32
+  if gt l mul 2.0f32 most
+    s = div mul 2.0f32 most l
+  end
+  write_light q mul s get sh_light q mul s get sh_light add q 1 mul s get sh_light add q 2 get sh_light add q 3
+end
+
+fn doubt_at x ulong y ulong q ulong to f32
+note How much two pixels may differ and still show the same surface.
+  s = mul 0.25f32 get sh_light add q 3
+  for j ulong 9
+    i = add x rem j 3
+    line = add y div j 3
+    if or or or lt i 1 gt i get pq_size 0 or lt line 1 gt line get pq_size 1 eq j 4
+      continue
+    end
+    w = 0.0625f32
+    if eq and j 1 1
+      w = 0.125f32
+    end
+    s = fma w get sh_light add at_pixel sub i 1 sub line 1 3 s
+  end
+  ret div 1.0f32 fma 4.5f32 fsqrt fmax 0.0f32 s 0.0002f32
+end
+
+fn do_round x ulong y ulong to void
+note One round of the filter: 24 neighbors with holes between them.
+  q = at_pixel x y
+  step = get sh_do 1
+  far = mul 2 step
+  doubt = doubt_at x y q
+  l0 = get sh_light q
+  l1 = get sh_light add q 1
+  l2 = get sh_light add q 2
+  l3 = get sh_light add q 3
+  c0 = get sh_color q
+  c1 = get sh_color add q 1
+  c2 = get sh_color add q 2
+  n0 = get sh_way q
+  n1 = get sh_way add q 1
+  n2 = get sh_way add q 2
+  z = get sh_way add q 3
+  right = mul f32 step get sh_rest q
+  down = mul f32 step get sh_rest add q 1
+  over = div 1.0f32 fma z 0.012f32 0.001f32
+  put cs_sum 0 l0
+  put cs_sum 1 l1
+  put cs_sum 2 l2
+  put cs_sum 3 l3
+  put cs_sum 4 1.0f32
+  for j ulong 25
+    i = rem j 5
+    line = div j 5
+    px = add x mul step i
+    py = add y mul step line
+    if or or or lt px far ge px add far get pq_size 0 or lt py far ge py add far get pq_size 1 eq j 12
+      continue
+    end
+    p = at_pixel sub px far sub py far
+    a = fmax 0.0f32 fma n0 get sh_way p fma n1 get sh_way add p 1 mul n2 get sh_way add p 2
+    a = mul a a
+    a = mul a a
+    a = mul a a
+    a = mul a a
+    a = mul a a
+    b = fma right sub f32 i 2.0f32 fma down sub f32 line 2.0f32 z
+    b = mul over fabs sub b get sh_way add p 3
+    d = add fabs sub c0 get sh_color p add fabs sub c1 get sh_color add p 1 fabs sub c2 get sh_color add p 2
+    b = fma d 6.0f32 b
+    e0 = get sh_light p
+    e1 = get sh_light add p 1
+    e2 = get sh_light add p 2
+    b = fma doubt fabs bright32 sub l0 e0 sub l1 e1 sub l2 e2 b
+    b = fmax 0.0f32 sub 1.0f32 mul b 0.25f32
+    b = mul b b
+    b = mul b b
+    a = mul mul a b mul bell_share i bell_share line
+    put cs_sum 0 fma a e0 get cs_sum 0
+    put cs_sum 1 fma a e1 get cs_sum 1
+    put cs_sum 2 fma a e2 get cs_sum 2
+    put cs_sum 3 fma mul a a get sh_light add p 3 get cs_sum 3
+    put cs_sum 4 add a get cs_sum 4
+  end
+  s = div 1.0f32 get cs_sum 4
+  write_light q mul s get cs_sum 0 mul s get cs_sum 1 mul s get cs_sum 2 mul mul s s get cs_sum 3
+end
+
+fn do_air x ulong y ulong to void
+note As air_mean in src/path_mist.om: the mean of nine pixels, those at another distance count less.
+  q = at_pixel x y
+  w = get pq_size 0
+  h = get pq_size 1
+  step = get sh_do 1
+  n = get sh_much 2
+  d = mul n get sh_air add q 3
+  over = fma 0.10f32 d 0.05f32
+  for k ulong 4 unroll
+    put cs_sum k 0.0f32
+  end
+  for j ulong 9
+    i = add x mul step rem j 3
+    k = add y mul step div j 3
+    if or or lt i step ge sub i step w or lt k step ge sub k step h
+      continue
+    end
+    p = at_pixel sub i step sub k step
+    e = div sub mul n get sh_air add p 3 d over
+    s = div mul tent_of rem j 3 tent_of div j 3 fma e e 1.0f32
+    for m ulong 3 unroll
+      put cs_sum m fma s mul n get sh_air add p m get cs_sum m
+    end
+    put cs_sum 3 add s get cs_sum 3
+  end
+  s = div 1.0f32 get cs_sum 3
+  for k ulong 3 unroll
+    put sh_air_to add q k mul s get cs_sum k
+  end
+  put sh_air_to add q 3 d
+end
+
+fn do_lay x ulong y ulong to void
+note As lay_mist: the light in the air comes onto the clean picture, which is kept without the color of its surface.
+  q = at_pixel x y
+  n = get sh_much 2
+  for k ulong 3 unroll
+    c = fmax 0.0001f32 get sh_color add q k
+    put sh_light_to add q k add div mul n get sh_air add q k c get sh_light add q k
+  end
+  put sh_light_to add q 3 get sh_light add q 3
+end
+
+fn do_cells x ulong y ulong to void
+note The mean light of 8 by 8 pixels, above what the film can show anyway.
+  if or ge x get sh_do 2 ge y get sh_do 3
+    ret
+  end
+  n = 0.0f32
+  for k ulong 3 unroll
+    put cs_sum k 0.0f32
+  end
+  for j ulong 64
+    px = add mul x HALO_STEP and j 7
+    py = add mul y HALO_STEP shr j 3
+    if or ge px get pq_size 0 ge py get pq_size 1
+      continue
+    end
+    q = at_pixel px py
+    n = add n 1.0f32
+    for k ulong 3 unroll
+      l = mul get sh_much 0 mul get sh_light add q k get sh_color add q k
+      put cs_sum k add get cs_sum k hold32 sub l 1.0f32 0.0f32 24.0f32
+    end
+  end
+  q = mul 4 add mul y get sh_do 2 x
+  for k ulong 3 unroll
+    put sh_halo_to add q k div get cs_sum k n
+    put sh_glow_to add q k 0.0f32
+  end
+end
+
+fn do_glow x ulong y ulong to void
+note One soft pass along rows or columns. After some rounds the light is added to what the halo will be.
+  w = get sh_do 2
+  h = get sh_do 3
+  if or ge x w ge y h
+    ret
+  end
+  q = mul 4 add mul y w x
+  step = ulong 4
+  place = x
+  count = w
+  if ne get sh_do 4 0
+    step = mul 4 w
+    place = y
+    count = h
+  end
+  for k ulong 3 unroll
+    put cs_sum k 0.0f32
+  end
+  for i ulong 7
+    j = add place i
+    if or lt j 3 ge j add count 3
+      continue
+    end
+    p = sub add q mul i step mul 3 step
+    s = div f32 fmin_u add i 1 sub 7 i 16.0f32
+    for k ulong 3 unroll
+      put cs_sum k fma s get sh_halo add p k get cs_sum k
+    end
+  end
+  for k ulong 3 unroll
+    put sh_halo_to add q k get cs_sum k
+  end
+  if gt get sh_much 1 0.0f32
+    for k ulong 3 unroll
+      put sh_glow_to add q k fma get sh_much 1 get cs_sum k get sh_glow_to add q k
+    end
+  end
+end
+
+fn do_develop x ulong y ulong to void
+note The finished pixel.
+  q = at_pixel x y
+  w = get sh_do 2
+  h = get sh_do 3
+  a = fmax 0.0f32 sub mul add f32 x 0.5f32 0.125f32 0.5f32
+  b = fmax 0.0f32 sub mul add f32 y 0.5f32 0.125f32 0.5f32
+  i = ulong a
+  j = ulong b
+  a = sub a f32 i
+  b = sub b f32 j
+  right = mul 4 add mul j w fmin_u add i 1 sub w 1
+  below = mul 4 add mul w fmin_u add j 1 sub h 1 i
+  corner = mul 4 add mul w fmin_u add j 1 sub h 1 fmin_u add i 1 sub w 1
+  here = mul 4 add mul j w i
+  for k ulong 3 unroll
+    u = get sh_glow add here k
+    u = fma a sub get sh_glow add right k u u
+    v = get sh_glow add below k
+    v = fma a sub get sh_glow add corner k v v
+    put cs_sum k fma mul get sh_much 0 get sh_light add q k get sh_color add q k fma b sub v u u
+  end
+  n = mul f32 shr mix_bits add uint x mul uint y uint 40503 8 0.000000059604645f32
+  put sh_out div q 4 develop get cs_sum 0 get cs_sum 1 get cs_sum 2 n
+end
+
+fn chip_begin to void
+  x = add mul chip_block 8 and chip_lane 7
+  y = add mul chip_row 4 shr chip_lane 3
+  if or ge x get pq_size 0 ge y get pq_size 1
+    ret
+  end
+  what = get sh_do 0
+  if eq what DO_ROUND
+    do_round x y
+    ret
+  end
+  if eq what DO_SPREAD
+    do_spread x y
+    ret
+  end
+  if eq what DO_EVEN
+    do_even x y
+    ret
+  end
+  if eq what DO_SHARE
+    do_share x y
+    ret
+  end
+  if eq what DO_TAME
+    do_tame x y
+    ret
+  end
+  if eq what DO_CELLS
+    do_cells x y
+    ret
+  end
+  if eq what DO_GLOW
+    do_glow x y
+    ret
+  end
+  if eq what DO_AIR
+    do_air x y
+    ret
+  end
+  if eq what DO_LAY
+    do_lay x y
+    ret
+  end
+  do_develop x y
+end

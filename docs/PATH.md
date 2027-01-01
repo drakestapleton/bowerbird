@@ -1,6 +1,6 @@
 # The realistic look, inside
 
-`light=real` follows single paths of light backwards from the camera. This page is for whoever changes that code or moves it to the GPU. How to use it is in [FILMS.md](../FILMS.md).
+`light=real` follows single paths of light backwards from the camera. This page is for whoever changes that code. How to use it is in [FILMS.md](../FILMS.md), and how it runs on a graphics chip is in [CHIP.md](CHIP.md).
 
 ## Where things are
 
@@ -65,7 +65,7 @@ A cell also knows how much light paths find from there on. `worth_going_on` comp
 
 After the first round, learning stops when lamps and sky, asked directly, give more than six tenths of the light. Then the picture is drawn as if there were no learning.
 
-On a GPU, both tables are read only while the picture is drawn: `pl_node` and `pl_kid` for lamps, `gl_way` and `gl_mean` for learning, with `gl_name` to find a cell. Learning writes to them, so one processor does it before, and its sums must be added in the order of the paths to give the same bytes.
+On the graphics chip both are one table each, `pl_node` and `gl_way`, because the chip has room for 39 tables in all. They are read only while the picture is drawn. Learning writes, so the processor does it before, and its sums are added in the order of the paths to give the same bytes.
 
 ## The ground of a written scene
 
@@ -188,16 +188,15 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
-| `pl_tri`, `pl_turns` | glowing triangle | 1 each: which one, and the turns from the top of the lamp tree to it |
-| `pl_home` | triangle | 1: its place in `pl_tri` |
-| `pl_node`, `pl_kid` | node of the lamp tree | 6: middle, half its diagonal squared, light, half its diagonal. 1: the first of its two halves, or a place in `pl_tri` |
-| `gl_way`, `gl_mean` | learned cell | 256: running sum of the light by direction. 5: paths, light, light from lamps, mean, share of the lamps. 8192 cells |
-| `gl_name`, `gl_spot` | learned cell | 1: its name. 5: where it is, its size and the way it faces |
+| `pl_tri` | glowing triangle | 1: which one |
+| `pl_node` | node of the lamp tree | 7: middle, half its diagonal squared, light, half its diagonal, and as bits the first of its two halves or a triangle. After the nodes, for each triangle, the turns from the top to it. `pl_turns` tells where those begin |
+| `gl_way` | learned cell | 259: its name as bits, mean light from there on, share of the lamps in it, running sum of the light from 256 directions. 8192 cells |
+| `gl_sum`, `gl_mean`, `gl_spot` | learned cell | 256, 3 and 5: what came from each direction, sums of light, where the cell is. Only while learning |
 | `ps`, `pf` | path | 40 and 24: the state of the one path in work |
 
 The tree is built with 16 bins on each side by surface area, then folded so that each node has four children. When things move, every box covers the way from start to end.
 
-On a GPU, `ps`, `pf`, `pt_ray` and `pt_hit` become one entry for each path. Everything else is read only while a picture is drawn. `one_bounce` is one step of a path and keeps nothing outside those four, `pc_met`, `pc_guide` and the count of random pairs.
+On the graphics chip every ray has its own `ps`, `pf`, `pt_ray` and `pt_hit`. Everything else is read only while a picture is drawn. `one_bounce` is one step of a path and keeps nothing outside those four, `pc_met`, `pc_guide` and the count of random pairs.
 
 ## From samples to a picture
 

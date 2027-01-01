@@ -218,10 +218,13 @@ end
 fn draw_one w ulong h ulong named bool to int
 start_frame w h 1 1 0
 if ne get real_look 0 0
-if not real_picture w h
+if not real_somewhere w h
 ret 48
 end
 put render_state 3 h
+if and named ne get on_why 0 0
+say_why get on_why 0
+end
 end
 while lt get render_state 3 h bound 4096
 render_rows 48
@@ -289,6 +292,10 @@ ret bad
 end
 f = add f every
 end
+note 61 to 63 tell the program that puts the film together that the processor had to help, and why. The pictures are all there.
+if ne get on_why 0 0
+ret add 60 int get on_why 0
+end
 ret 0
 end
 
@@ -331,7 +338,22 @@ end
 ret b
 end
 
+text ask_chip "chip"
+fn asks_chip to bool
+note bowerbird-still chip: 0 when this computer can draw the realistic look on its graphics chip, 1 when not
+if or ne argcnt 2 not take_arg 1
+ret false
+end
+ret and eq get arg_len 0 len ask_chip look_begins arg_path get arg_len 0 ask_chip
+end
+
 fn main to int
+if asks_chip
+if chip_here
+ret 0
+end
+ret 1
+end
 if eq argcnt 3
 ret write_camera
 end

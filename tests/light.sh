@@ -11,7 +11,11 @@ d="$(mktemp -d "${TMPDIR:-/tmp}/bowerbird-light.XXXXXX")"
 trap 'rm -rf "$d"' EXIT INT TERM
 fail() { echo "FAIL realistic look: $1" >&2; exit 1; }
 glass="$repo/examples/Glass.omscene"
-real() { "$still" "$repo/assets" "$@"; }
+# The processor draws here. tests/chip.sh compares the graphics chip with it.
+real() {
+  case " $* " in *" light=real "*) set -- "$@" on=processor ;; esac
+  "$still" "$repo/assets" "$@"
+}
 
 # Three kinds of light: a studio with glass and lamps, the night sky, the sea at sunset.
 for name in Glass Flight Sunset; do
@@ -25,7 +29,7 @@ real "$glass" - 96 64 0 1 1 360 100 light=real samples=8 blur=0 > "$d/one.rgb"
 tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree"
 if command -v taskset >/dev/null 2>&1; then
   cpu=$(taskset -cp $$ | sed 's/.*: //; s/[,-].*//')
-  taskset -c "$cpu" "$still" "$repo/assets" "$glass" - 96 64 light=real samples=8 blur=0 | cmp -s - "$d/many.ppm" || fail "one processor and many do not agree"
+  taskset -c "$cpu" "$still" "$repo/assets" "$glass" - 96 64 light=real samples=8 blur=0 on=processor | cmp -s - "$d/many.ppm" || fail "one processor and many do not agree"
 fi
 
 # A film of 4 pictures with a moving camera and an open lens: drawn by one program, or by four in any order.
@@ -79,7 +83,7 @@ if [ -x "$scene" ]; then
   [ "$gold" -ge 2 ] || fail "there is no gold near the horizon"
   # Behind clear glass the filter must not take the few mirrored samples for edges. The wall of a small house, close, seen into a globe:
   # grain is how much each pixel of the wall differs from its two neighbors, in thousandths (34, and 69 when the filter does).
-  written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.5\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
+  written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.34\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
   real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=4 sky=8 bright=260 > "$d/globe.rgb"
   grain=$(od -An -v -tu1 -w3 "$d/globe.rgb" | awk '{ x = (NR - 1) % 192; y = int((NR - 1) / 192); v = $1 + $2 + $3; if (y >= 29 && y < 37 && x > 92 && x < 184) { e = 2 * l - v - ll; if (e < 0) e = -e; s += e; m += l } ll = l; l = v } END { printf "%d", 1000 * s / m }')
   [ "$grain" -lt 48 ] || fail "what is behind glass is full of grain: $grain"
@@ -162,6 +166,16 @@ if [ -x "$scene" ]; then
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
+
+# At night the quick look paints rings of light below a lamp. The realistic look must leave them out: the lamp lights the ground itself.
+for sky in auto stars; do
+  printf 'time night\nlight %s\nstreetlamp\nbench left=streetlamp\n' "$sky" > "$d/pool-$sky.txt"
+  "$scene" build "$d/pool-$sky.omscene" "$d/pool-$sky.txt" > /dev/null || fail "pool-$sky was not built"
+  real "$d/pool-$sky.omscene" - 160 90 > "$d/pool-$sky-quick.ppm"
+  real "$d/pool-$sky.omscene" - 160 90 light=real samples=4 > "$d/pool-$sky.ppm"
+done
+if cmp -s "$d/pool-auto-quick.ppm" "$d/pool-stars-quick.ppm"; then fail "the quick look paints no light below a lamp, so this test shows nothing"; fi
+cmp "$d/pool-auto.ppm" "$d/pool-stars.ppm" || fail "painted light lies on the ground of the realistic look"
 
 refuse() {
   code=$1; shift

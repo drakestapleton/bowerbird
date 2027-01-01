@@ -1,0 +1,1756 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Good sense for the text of a language model: a word that nobody knows is no reason to write the whole scene again, a sofa does not carry a
+note table, a ship is at sea, and of two things that wait for each other the small one goes to the large one.
+note What a place loses here is asked for again when the scene is held against the wish, see scene_check.om.
+text ms_moves "still stop stops stopped stay stand wait park parked arrive arrives|forward chase chases follow follows run walk go come slide slides move enter approach pass cross travel march flee leave escape sneak crawl ride|hop skip climb play|circle orbit surround|bob nod|sway wiggle wave|spin roll tumble|rise fly ascend soar|drift glide|"
+text ms_parts "tree branch treetop trunk|house roof rooftop chimney|boat deck|bed pillow blanket|"
+text ms_none "-|"
+text ms_party "partyballoon"
+text ms_play "0.45"
+text ms_tiny "0.25"
+text ms_forward "forward"
+text ms_road "road"
+text ms_close "close|closeup|zoom|zooms|above|camera|angle|near|view|viewed|face|macro|"
+text k_front_word "front"
+text k_behind_word "behind"
+text k_around_word "around"
+text k_glow_word "glow"
+text ms_studio "studio|"
+text ms_spins "spin|spins|spinning|turns|twirls|rotates|dance|dances|dancing|"
+text ms_roof "roof|top|tower|on|onto|rooftop|"
+text ms_spin_word "spin"
+text ms_studio_word "studio"
+fn wish_says list view uchar * to bool
+note Is one of these words in the wish?
+word = new uchar 32 0
+n = ulong 0
+for i ulong add get wish_n 0 1 bound 4097
+c = uchar 32
+if lt i get wish_n 0
+c = get wish i
+end
+if and ge c 65 le c 90
+c = add c 32
+end
+if or and ge c 97 le c 122 and ge c 48 le c 57
+if lt n 32
+put word n c
+end
+n = add n 1
+continue
+end
+if and gt n 0 le n 32
+start = ulong 0
+for j ulong len list bound 4096
+if ne get list j 124
+continue
+end
+if eq sub j start n
+same = true
+for k ulong n bound 33
+if ne get list add start k get word k
+same = false
+break
+end
+end
+if same
+ret true
+end
+end
+start = add j 1
+end
+end
+n = 0
+end
+ret false
+end
+
+fn ms_leave i ulong to void
+note A word that says nothing goes, and the user is told.
+md_note get md_at i get md_n i
+md_gone i
+end
+
+fn ms_leave_line line ulong to void
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+ms_leave i
+end
+end
+end
+
+fn ms_only i ulong right view uchar * to void
+note The value of word i has to be one of the right ones.
+md_value i
+if eq sc_pick_from right get md 4 get md 5 NO_SLOT
+ms_leave i
+end
+end
+
+fn ms_line_for p ulong n ulong to ulong
+note The line that a place word means: by its name, or the first one of its kind.
+other = md_name_line p n NO_SLOT
+if ne other NO_SLOT
+ret other
+end
+row = sc_find_row p n
+if eq row NO_SLOT
+ret NO_SLOT
+end
+for line ulong get md 2 bound 2001
+if eq md_row line row
+ret line
+end
+end
+ret NO_SLOT
+end
+
+fn ms_relation line ulong to ulong
+note The place word of a line, NO_SLOT when it has none.
+f = md_first line
+if eq f NO_SLOT
+ret NO_SLOT
+end
+i = md_next f
+while ne i NO_SLOT bound 4096
+if md_is_relation i
+if ne md_equals i NO_SLOT
+ret i
+end
+end
+i = md_next i
+end
+ret NO_SLOT
+end
+
+fn ms_setting f ulong line ulong to void
+j = md_next f
+if eq j NO_SLOT
+md_gone f
+ret
+end
+if ne md_equals j NO_SLOT
+ret
+end
+p = get md_at j
+n = get md_n j
+if md_is f word_ground
+if ne sc_pick_from sc_grounds p n NO_SLOT
+ret
+end
+row = sc_find_row p n
+if ne row NO_SLOT
+if and sc_is row KIND_LAND eq ms_line_for p n NO_SLOT
+note ground road is a road on the ground.
+md_gone f
+ret
+end
+end
+ms_leave_line line
+ret
+end
+good = true
+if md_is f word_time
+good = ne sc_pick_from sc_times p n NO_SLOT
+end
+if md_is f word_sky
+good = ne sc_pick_from sc_skies p n NO_SLOT
+end
+if md_is f word_style
+good = ne sc_pick_from sc_styles p n NO_SLOT
+end
+if and md_is f word_light eq sc_colour p n NO_SLOT
+good = ne sc_pick_from sc_lights p n NO_SLOT
+end
+if not good
+ms_leave_line line
+end
+end
+
+fn ms_words line ulong to void
+note Values that nobody knows go, one by one.
+i = md_first line
+while ne i NO_SLOT bound 4096
+after = md_next i
+if md_key i k_do
+md_swap i sc_moves ms_moves
+ms_only i sc_moves
+i = after
+continue
+end
+if md_key i k_mood
+ms_only i sc_moods
+end
+if md_key i k_pose
+ms_only i sc_poses
+end
+if md_key i k_talk
+ms_only i sc_yes
+end
+if md_key i k_made
+ms_only i sc_mades
+end
+if or md_key i k_colour or md_key i k_color md_key i k_trim
+md_value i
+if eq sc_colour get md 4 get md 5 NO_SLOT
+ms_leave i
+end
+end
+if md_key i k_look
+md_value i
+if and eq sc_pick_from sc_looks get md 4 get md 5 NO_SLOT eq ms_line_for get md 4 get md 5 NO_SLOT
+ms_leave i
+end
+end
+i = after
+end
+end
+
+fn ms_floor_only row ulong to bool
+note Things that stand on the floor of a room, never on a bed or a table.
+if or or eq row 45 eq row 46 eq row 47
+ret true
+end
+if or eq row 60 eq row 61
+ret true
+end
+ret or or eq row 93 eq row 95 or eq row 99 eq row 112
+end
+
+fn ms_soft_seat row ulong to bool
+ret and ms_floor_only row and ne row 95 and ne row 99 ne row 112
+end
+
+fn ms_place line ulong to void
+note Where a place word cannot be meant as it stands.
+i = ms_relation line
+if eq i NO_SLOT
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+other = ms_line_for p n
+if and eq other NO_SLOT not sc_is_ground p n
+md_swap i ms_none ms_parts
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ms_leave i
+ret
+end
+end
+if eq other line
+ms_leave i
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if or not or eq which REL_ON eq which REL_IN eq other NO_SLOT
+ret
+end
+row = md_row line
+target = md_row other
+if or eq row NO_SLOT eq target NO_SLOT
+ret
+end
+if and ms_floor_only row ms_soft_seat target
+md_value i
+p = get md 4
+n = get md 5
+w = get md 1
+if eq row 95
+md_write k_front_word 0 len k_front_word
+else
+md_write k_beside 0 len k_beside
+end
+md_byte 61
+md_copy p n
+md_become i w
+ret
+end
+spot_at = md_find line k_at
+if and ne spot_at NO_SLOT not sc_is target KIND_LAND
+note Numbers on top of a thing are a guess, and things find their room on it by themselves.
+md_gone spot_at
+end
+end
+
+fn ms_loop_step line ulong to ulong
+i = ms_relation line
+if eq i NO_SLOT
+ret NO_SLOT
+end
+md_value i
+ret ms_line_for get md 4 get md 5
+end
+
+fn ms_loops line ulong to void
+note Two things that wait for each other: the largest one of the ring needs no place word.
+spot_at = line
+best = line
+size = -1.0f64
+for n ulong 64
+row = md_row spot_at
+if ne row NO_SLOT
+s = fmax get thing_sizes mul 2 row get thing_sizes add mul 2 row 1
+if gt s size
+size = s
+best = spot_at
+end
+end
+spot_at = ms_loop_step spot_at
+if eq spot_at NO_SLOT
+ret
+end
+if eq spot_at line
+i = ms_relation best
+if ne i NO_SLOT
+md_gone i
+end
+ret
+end
+end
+end
+
+fn ms_wet row ulong to bool
+ret or or eq row 13 eq row 32 or eq row 22 or eq row 109 eq row 142
+end
+
+fn ms_outside row ulong to bool
+note Things that are never in a room.
+if eq row NO_SLOT
+ret false
+end
+if eq row 8
+note A christmas tree may stand in a room.
+ret false
+end
+ret or or and ge row 7 le row 16 and ge row 21 le row 33 or and ge row 105 le row 111 or eq row 116 eq row 117
+end
+
+fn ms_ground line ulong to void
+note A ground that the wish does not ask for and that does not suit the things: the program chooses a better one.
+if or eq get asked 1 0 ne and get asked 0 4 0
+ret
+end
+f = md_first line
+if eq f NO_SLOT
+ret
+end
+if not md_is f word_ground
+ret
+end
+j = md_next f
+if eq j NO_SLOT
+ret
+end
+k = sc_pick_from sc_grounds get md_at j get md_n j
+wet = false
+outside = false
+furnished = false
+lake = false
+for other ulong get md 2 bound 2001
+row = md_row other
+wet = or wet ms_wet row
+outside = or outside ms_outside row
+if ne row NO_SLOT
+furnished = or furnished or ms_floor_only row eq row 97
+end
+lake = or lake eq row 15
+end
+if or or or and eq k 4 lake and and wet not lake ne k 4 and outside eq k 6 and and furnished not outside ne k 6
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+md_gone i
+end
+end
+end
+end
+
+fn ms_balloons to void
+note Without a basket or hot air in the wish, balloons are toys on a string.
+if or eq get asked 1 0 wish_says ms_hot
+ret
+end
+for i ulong get md 0 bound 4096
+line = get md_line i
+if eq line NO_SLOT
+continue
+end
+first_word = eq md_first line i
+place = and md_is_relation i ne md_equals i NO_SLOT
+if not or or first_word md_key i k_look or place md_is md_first line word_key
+continue
+end
+if and not first_word and not place and not md_key i k_look ne md_equals i NO_SLOT
+continue
+end
+md_value i
+p = get md 4
+n = get md 5
+if ne md_name_line p n NO_SLOT NO_SLOT
+continue
+end
+if ne sc_find_row p n ROW_BALLOON
+continue
+end
+w = get md 1
+q = md_equals i
+if ne q NO_SLOT
+md_copy get md_at i add q 1
+end
+md_write ms_party 0 len ms_party
+md_become i w
+end
+end
+
+fn ms_wish_row row ulong to ulong
+note The thing of the wish that has this kind, 0 for none. Without a wish at hand it is always 0.
+if eq get asked 1 0
+ret 0
+end
+for j ulong get mt 1 bound 128
+if eq mr_at add j 1 0 row
+ret add j 1
+end
+end
+ret 0
+end
+
+fn ms_add line ulong key view uchar * value view uchar * to void
+note One more word on a line.
+w = get md 1
+md_write key 0 len key
+md_byte 61
+md_write value 0 len value
+md_new w sub get md 1 w line
+end
+
+text ms_half "0.5"
+
+fn ms_read p ulong n ulong to f64
+note A number with a point, as in at=1.5,-2
+v = 0.0f64
+unit = 0.0f64
+minus = false
+for i ulong n bound 32
+c = get src_text add p i
+if eq c 45
+minus = true
+end
+if eq c 46
+unit = 1.0f64
+end
+if and ge c 48 le c 57
+v = fma v 10.0f64 f64 sub c 48
+unit = mul unit 10.0f64
+end
+end
+if gt unit 1.0f64
+v = div v unit
+end
+if minus
+ret neg v
+end
+ret v
+end
+
+fn ms_size line ulong row ulong to void
+note Every kind has its right size. Only the wish makes something large or small. A ball to play with is not as high as a child.
+i = md_find line k_size
+if eq get asked 1 0
+ret
+end
+who = ms_wish_row row
+basic = lt row 7
+if eq who 0
+note Nobody asked for it: parts of something that is built from basic forms keep their size.
+if and ne i NO_SLOT not basic
+md_gone i
+end
+ret
+end
+said = mr_at who 5
+if and basic gt row 1
+ret
+end
+if and basic eq md_find line k_name NO_SLOT
+if ne i NO_SLOT
+md_gone i
+end
+if eq said 0
+ms_add line k_size ms_play
+end
+if eq said 2
+ms_add line k_size ms_tiny
+end
+ret
+end
+if and eq said 0 ne i NO_SLOT
+md_gone i
+end
+if and and eq said 2 ne i NO_SLOT sc_is row KIND_FACE
+md_value i
+if lt ms_read get md 4 get md 5 0.5f64
+note Tiny, but still to be seen
+md_gone i
+ms_add line k_size ms_half
+end
+end
+end
+
+fn ms_no_ways line ulong row ulong to void
+note Take the places out of its key lines.
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if ms_key_of k line row
+i = md_find get md_line k k_at
+if ne i NO_SLOT
+md_gone i
+end
+end
+end
+end
+
+fn ms_key_of k ulong line ulong row ulong to bool
+note Does word k begin a key line of this thing, or of one of several, such as bee-2?
+if md_key_of k line row
+ret true
+end
+if not md_is k word_key
+ret false
+end
+f = md_next k
+if eq f NO_SLOT
+ret false
+end
+p = get md_at f
+n = get md_n f
+for j ulong n bound 256
+if eq get src_text add p j 45
+ret eq ms_line_for p j line
+end
+end
+ret false
+end
+
+fn ms_has_ways line ulong row ulong to bool
+for k ulong get md 0 bound 4096
+if ne get md_line k NO_SLOT
+if and ms_key_of k line row ne md_find get md_line k k_at NO_SLOT
+ret true
+end
+end
+end
+ret false
+end
+
+fn ms_stands line ulong row ulong to void
+note Places on key lines that all say the same, or that take a thing away from the place that the wish gives it.
+same = true
+some = false
+first_p = ulong 0
+first_n = ulong 0
+rider = NO_SLOT
+i = ms_relation line
+if ne i NO_SLOT
+z = md_is_relation i
+which = sc_relation
+if or eq which REL_ON eq which REL_IN
+md_value i
+rider = ms_line_for get md 4 get md 5
+end
+end
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+j = md_next k
+while ne j NO_SLOT bound 4096
+after = md_next j
+if and ne rider NO_SLOT md_is_relation j
+same = false
+end
+if md_key j k_at
+md_value j
+if not some
+first_p = get md 4
+first_n = get md 5
+end
+some = true
+if not src_same get md 4 get md 5 first_p first_n
+same = false
+end
+end
+j = after
+end
+end
+if not some
+ret
+end
+who = ms_wish_row row
+bound_there = false
+if ne who 0
+its = mr_at mr_at who 7 0
+uneven = and or eq mr_at who 6 REL_ON eq mr_at who 6 REL_IN or or eq its 11 eq its 12 eq its 15
+note Up a hill or across a lake: a way in numbers would lead around the hill and out of the lake.
+bound_there = and ne mr_at who 6 0 and eq mr_at who 20 0 or uneven or eq mr_at who 4 NO_SLOT lt mr_at who 4 4
+end
+if ne rider NO_SLOT
+other = md_row rider
+if ne other NO_SLOT
+if and and sc_is other KIND_AHEAD sc_is row KIND_FACE not or same ms_has_ways rider other
+note The rider would leave the horse behind: the horse goes instead.
+ms_no_ways line row
+i = md_find rider k_do
+if eq i NO_SLOT
+ms_add rider k_do ms_forward
+end
+ret
+end
+end
+end
+if or same bound_there
+ms_no_ways line row
+if bound_there
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+j = md_next k
+while ne j NO_SLOT bound 4096
+after = md_next j
+if md_is_relation j
+md_gone j
+end
+j = after
+end
+end
+end
+end
+end
+
+fn ms_goes line ulong to bool
+row = md_row line
+if eq row NO_SLOT
+ret false
+end
+i = md_find line k_do
+if ne i NO_SLOT
+md_value i
+if src_is get md 4 get md 5 ms_forward
+ret true
+end
+end
+ret ms_has_ways line row
+end
+
+fn ms_company line ulong row ulong to void
+note Bees around a bear that walks: they go along with it by themselves, and ways of their own would take them away.
+i = ms_relation line
+if or eq i NO_SLOT not or sc_is row KIND_AHEAD sc_is row KIND_HANGS
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_AROUND eq which REL_BEHIND
+ret
+end
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ret
+end
+target = md_row other
+if eq target NO_SLOT
+ret
+end
+if or not sc_is target KIND_AHEAD not ms_goes other
+ret
+end
+ms_no_ways line row
+i = md_find line k_do
+if ne i NO_SLOT
+md_value i
+if src_is get md 4 get md 5 ms_forward
+md_gone i
+end
+end
+end
+
+fn ms_colour line ulong row ulong to void
+note An animal has its own colours. Black or grey for it is only right when the wish says so.
+i = md_find line k_colour
+if or eq i NO_SLOT not or or and ge row 7 le row 10 sc_is row KIND_FACE sc_is row KIND_HANGS
+ret
+end
+if or ck_people row eq row ROW_TOYBALLOON
+ret
+end
+who = ms_wish_row row
+if ne who 0
+if ne mr_at who 3 0
+ret
+end
+end
+md_value i
+c = sc_colour get md 4 get md 5
+if eq c NO_SLOT
+ret
+end
+least = 255.0f64
+most = 0.0f64
+for k ulong 3
+v = f64 and shr c mul 8 k 255
+least = fmin least v
+most = fmax most v
+end
+if lt sub most least 26.0f64
+md_gone i
+end
+end
+
+fn ms_way line ulong row ulong to void
+note What crosses the picture finds its own way, and what drives keeps to the road.
+if and or eq row 31 and ge row 105 le row 107 ms_has_ways line row
+note Numbers beside a road are a guess: what drives keeps to the road.
+for other ulong get md 2 bound 2001
+if and eq md_row other 16 eq md_find other k_name NO_SLOT
+ms_no_ways line row
+i = md_find line k_do
+if ne i NO_SLOT
+md_gone i
+end
+ms_add line k_do ms_forward
+break
+end
+end
+end
+i = md_find line k_do
+if eq i NO_SLOT
+ret
+end
+md_value i
+if not src_is get md 4 get md 5 ms_forward
+ret
+end
+for k ulong get md 0 bound 4096
+if ne get md_line k NO_SLOT
+if and md_key_of k line row ne md_find get md_line k k_at NO_SLOT
+ret
+end
+end
+end
+i = md_find line k_at
+if ne i NO_SLOT
+md_gone i
+end
+if or eq row 31 and ge row 105 le row 107
+if ne ms_relation line NO_SLOT
+ret
+end
+for other ulong get md 2 bound 2001
+if eq md_row other 16
+if eq md_find other k_name NO_SLOT
+ms_add line k_on_word ms_road
+end
+ret
+end
+end
+end
+end
+
+fn ms_camera to void
+note The camera finds the things by itself. It follows the text only when the wish speaks of it.
+if or eq get asked 1 0 wish_says ms_close
+ret
+end
+for line ulong get md 2 bound 2001
+f = md_first line
+if eq f NO_SLOT
+continue
+end
+if md_is f word_camera
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+md_gone i
+end
+end
+end
+end
+end
+
+fn ms_candles line ulong row ulong to void
+note A cake has its candles already.
+i = ms_relation line
+if or ne row 57 eq i NO_SLOT
+ret
+end
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ret
+end
+if eq md_row other 55
+for k ulong get md 0 bound 4096
+if eq get md_line k line
+md_gone k
+end
+end
+end
+end
+
+fn ms_drop_line line ulong to void
+for i ulong get md 0 bound 4096
+if eq get md_line i line
+md_gone i
+end
+end
+end
+
+fn ms_kind line ulong row ulong to void
+note The wish says rowing boat and the model writes boat, or it says boys and the model writes person.
+if or eq get asked 1 0 ne ms_wish_row row 0
+ret
+end
+if not or eq row 32 or eq row 42 or eq row 109 eq row ROW_BALLOON
+ret
+end
+for j ulong get mt 1 bound 128
+w = mr_at add j 1 0
+if or eq w row not ck_like w row
+continue
+end
+f = md_first line
+if eq md_find line k_name NO_SLOT
+note Other lines may speak of it by the old word.
+p = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy get md_at f get md_n f
+md_new p sub get md 1 p line
+end
+p = get md 1
+c = sc_column w TC_NAME
+for k ulong sub sc_column_end c c bound 64
+md_byte get sc_table add c k
+end
+md_become f p
+ret
+end
+end
+
+fn ms_number_out x f64 to void
+v = x
+if lt v 0.0f64
+md_byte 45
+v = neg v
+end
+n = ulong fma v 10.0f64 0.5f64
+if ge n 100
+md_byte uchar add 48 rem div n 100 10
+end
+md_byte uchar add 48 rem div n 10 10
+md_byte 46
+md_byte uchar add 48 rem n 10
+end
+
+fn ms_reach i ulong to void
+note Numbers far outside of the picture come back to its edge, or the camera would have to go so far away that nobody is seen.
+md_value i
+p = get md 4
+n = get md 5
+if not and gt n 2 md_plain_numbers p n
+ret
+end
+places_n = ulong 1
+for k ulong n bound 64
+if eq get src_text add p k 44
+places_n = add places_n 1
+end
+end
+if or lt places_n 2 gt places_n 3
+ret
+end
+w = get md 1
+md_write k_at 0 len k_at
+md_byte 61
+start = ulong 0
+nth = ulong 0
+cut_back = false
+for k ulong add n 1 bound 65
+stop = eq k n
+if not stop
+stop = eq get src_text add p k 44
+end
+if not stop
+continue
+end
+v = ms_read add p start sub k start
+low = -3.0f64
+high = 3.0f64
+if and eq nth 1 eq places_n 3
+low = 0.0f64
+high = 2.6f64
+end
+if eq add nth 1 places_n
+low = -3.6f64
+high = 2.0f64
+end
+u = fclamp v low high
+if ne u v
+cut_back = true
+end
+if ne nth 0
+md_byte 44
+end
+ms_number_out u
+start = add k 1
+nth = add nth 1
+end
+if cut_back
+md_become i w
+end
+end
+
+fn md_plain_numbers p ulong n ulong to bool
+for i ulong n bound 64
+c = get src_text add p i
+if not or and ge c 48 le c 57 or eq c 44 or eq c 45 eq c 46
+ret false
+end
+end
+ret true
+end
+
+fn ms_built row ulong to bool
+ret or and ge row 21 le row 24 or eq row 29 eq row 110
+end
+
+fn ms_line_kind line ulong to ulong
+note The kind that this line is about, also for a key line.
+row = md_row line
+if ne row NO_SLOT
+ret row
+end
+f = md_first line
+if eq f NO_SLOT
+ret NO_SLOT
+end
+if not md_is f word_key
+ret NO_SLOT
+end
+j = md_next f
+if eq j NO_SLOT
+ret NO_SLOT
+end
+other = ms_line_for get md_at j get md_n j
+if eq other NO_SLOT
+ret NO_SLOT
+end
+ret md_row other
+end
+
+fn ms_inside line ulong to void
+note Somebody in a house is not seen, and nobody lives on a roof: before the house, unless the wish says roof.
+row = ms_line_kind line
+i = ms_relation line
+if or eq row NO_SLOT eq i NO_SLOT
+ret
+end
+if not sc_is row KIND_FACE
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+other = ms_line_for p n
+if eq other NO_SLOT
+ret
+end
+if or not ms_built md_row other and ne get asked 1 0 wish_says ms_roof
+ret
+end
+if eq md_row line NO_SLOT
+md_gone i
+ret
+end
+w = get md 1
+md_write k_front_word 0 len k_front_word
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_home line ulong row ulong to void
+note A bed in a house is not seen, and on the roof it is a joke. Without a house in the wish the house goes. A house has its own door.
+spare = false
+if eq row 115
+k = ms_wish_row 115
+spare = eq k 0
+if ne k 0
+spare = ne mr_at k 9 0
+end
+end
+if spare
+for other ulong get md 2 bound 2001
+if ms_built md_row other
+ms_drop_line line
+ret
+end
+end
+end
+i = ms_relation line
+if or eq i NO_SLOT not or or ms_floor_only row eq row 95 eq row 115
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+md_value i
+other = ms_line_for get md 4 get md 5
+if eq other NO_SLOT
+ret
+end
+if not ms_built md_row other
+ret
+end
+if eq ms_wish_row md_row other 0
+ms_drop_line other
+md_gone i
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+w = get md 1
+md_write k_front_word 0 len k_front_word
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_rooted line ulong row ulong to void
+note A tree or a house with a height of its own would hang in the air.
+if not or or sc_is row KIND_ROOT sc_is row KIND_LAND or ms_floor_only row ms_built row
+ret
+end
+i = md_find line k_at
+if eq i NO_SLOT
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+first_comma = NO_SLOT
+last_comma = NO_SLOT
+commas = ulong 0
+for k ulong n bound 64
+if eq get src_text add p k 44
+if eq commas 0
+first_comma = k
+end
+last_comma = k
+commas = add commas 1
+end
+end
+if ne commas 2
+ret
+end
+w = get md 1
+md_write k_at 0 len k_at
+md_byte 61
+md_copy p first_comma
+md_copy add p last_comma sub n last_comma
+md_become i w
+end
+
+fn ms_named_once row ulong to bool
+note Does the wish speak of just one thing of this kind?
+some = ulong 0
+for k ulong get mt 1 bound 128
+if eq mr_at add k 1 0 row
+some = add some 1
+if gt mr_at add k 1 1 1
+some = 9
+end
+end
+end
+ret eq some 1
+end
+
+fn ms_key_deeds line ulong row ulong to void
+note do= belongs to the thing and not to one moment of it.
+for k ulong get md 0 bound 4096
+if eq get md_line k NO_SLOT
+continue
+end
+if not ms_key_of k line row
+continue
+end
+i = md_find get md_line k k_do
+if eq i NO_SLOT
+continue
+end
+if eq md_find line k_do NO_SLOT
+w = get md 1
+md_copy get md_at i get md_n i
+md_new w sub get md 1 w line
+end
+md_gone i
+end
+end
+
+text ms_quarter "0.25"
+text ms_zero "0"
+
+fn ms_become_row line ulong w ulong to void
+note The first word of the line becomes the name of kind w. Other lines may still speak of it by the old word.
+f = md_first line
+if eq md_find line k_name NO_SLOT
+p = get md 1
+md_write k_name 0 len k_name
+md_byte 61
+md_copy get md_at f get md_n f
+md_new p sub get md 1 p line
+end
+p = get md 1
+c = sc_column w TC_NAME
+for k ulong sub sc_column_end c c bound 64
+md_byte get sc_table add c k
+end
+md_become f p
+end
+
+fn ms_other_place line ulong i ulong key view uchar * to void
+note Another place word for word i, to the same thing.
+md_value i
+p = get md 4
+n = get md 5
+w = get md 1
+md_write key 0 len key
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_on_what line ulong row ulong to void
+note What stands on what, where models are careless.
+i = ms_relation line
+who = ms_wish_row row
+if and and eq row 7 eq who 0 ne ms_wish_row 8 0
+note A christmas tree is a fir tree.
+ms_become_row line 8
+row = 8
+end
+if ne who 0
+if and and ne mr_at who 24 0 ne md_find line k_count NO_SLOT eq md_find line k_spread NO_SLOT
+note A stack of them
+ms_add line k_spread ms_zero
+end
+end
+if and and ne who 0 eq who get mt 46 eq md_find line k_high NO_SLOT
+note A bird that walks is on the ground.
+seated = false
+if ne i NO_SLOT
+z = md_is_relation i
+seated = or or eq sc_relation REL_ON eq sc_relation REL_IN eq sc_relation REL_ABOVE
+end
+if not seated
+ms_add line k_high ms_zero
+end
+end
+if eq i NO_SLOT
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if eq which REL_ABOVE
+j = md_find line k_high
+if ne j NO_SLOT
+note Above it is a place already, and a height on top of that is too high.
+md_gone j
+end
+ret
+end
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+md_value i
+seat = ms_line_for get md 4 get md 5
+if eq seat NO_SLOT
+ret
+end
+target = md_row seat
+if eq target NO_SLOT
+ret
+end
+wished = false
+if ne who 0
+wished = or or eq mr_at who 6 REL_ON eq mr_at who 6 REL_IN ge mr_at who 20 5
+end
+if and eq row 16 or ms_built target or eq target 11 eq target 12
+note A road leads to the castle, not over it. When nobody asked for one it goes.
+if eq who 0
+ms_drop_line line
+else
+md_gone i
+end
+ret
+end
+if and and sc_is row KIND_FACE sc_is target KIND_FACE and not wished or eq row target not sc_is target KIND_FOUR
+note A small penguin follows its mother. It does not stand on her head.
+ms_other_place line i k_behind_word
+ret
+end
+if and or eq target 45 eq target 61 not wished
+if or ck_people row and sc_is row KIND_FACE and ne who 0 eq mr_at who 6 REL_AROUND
+note People at a table are around it, not on it.
+ms_other_place line i k_around_word
+ret
+end
+end
+if and eq target 30 sc_is row KIND_FACE
+note Nobody stands in a fire.
+ms_other_place line i k_beside
+ret
+end
+if and and or eq target 45 eq target 61 lt row 7 and eq md_find line k_size NO_SLOT eq md_find line k_high NO_SLOT
+note A box on a table is a small one.
+ms_add line k_size ms_quarter
+end
+end
+
+fn ms_rider line ulong row ulong to void
+note Who sits on a horse or in a car does not walk. What carries them goes.
+i = ms_relation line
+if or eq i NO_SLOT not sc_is row KIND_FACE
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+who = ms_wish_row row
+if ne who 0
+if ne mr_at who 20 0
+ret
+end
+end
+md_value i
+seat = ms_line_for get md 4 get md 5
+if eq seat NO_SLOT
+ret
+end
+target = md_row seat
+if eq target NO_SLOT
+ret
+end
+if not or sc_is target KIND_AHEAD sc_is target KIND_FLOAT
+ret
+end
+j = md_find line k_do
+moved = ne j NO_SLOT
+if moved
+if eq md_find seat k_do NO_SLOT
+w = get md 1
+md_copy get md_at j get md_n j
+md_new w sub get md 1 w seat
+end
+md_gone j
+end
+if or moved ne md_find seat k_do NO_SLOT
+ms_no_ways line row
+end
+end
+
+fn ms_few v ulong to ulong
+note One digit
+if gt v 9
+ret 9
+end
+ret v
+end
+
+fn ms_pile line ulong row ulong to void
+note A tower of blocks, block by block: one line for all of them.
+who = ms_wish_row row
+if eq who 0
+ret
+end
+if eq mr_at who 24 0
+ret
+end
+for other ulong line bound 2001
+if eq md_first other NO_SLOT
+continue
+end
+if eq md_row other row
+note The first line of them stands for all.
+ms_drop_line line
+ret
+end
+end
+for k ulong 2
+i = md_find line k_count
+if eq k 1
+i = md_find line k_spread
+end
+if ne i NO_SLOT
+md_gone i
+end
+end
+w = get md 1
+md_write k_count 0 len k_count
+md_byte 61
+md_byte uchar add 48 ms_few mr_at who 1
+md_new w sub get md 1 w line
+ms_add line k_spread ms_zero
+end
+
+fn ms_lamp line ulong row ulong to void
+note Models say light and mean the light. A table lamp that nobody asked for has no place on grass.
+if or ne row 48 ne ms_wish_row row 0
+ret
+end
+for other ulong get md 2 bound 2001
+its = md_row other
+if ne its NO_SLOT
+if and ne its 48 or ms_floor_only its or eq its 97 eq its 113
+ret
+end
+end
+end
+ms_drop_line line
+end
+
+fn ms_same_words line ulong other ulong to bool
+note Two lines that say the very same.
+i = md_first line
+j = md_first other
+while and ne i NO_SLOT ne j NO_SLOT bound 4096
+if not src_same get md_at i get md_n i get md_at j get md_n j
+ret false
+end
+i = md_next i
+j = md_next j
+end
+ret eq i j
+end
+
+fn ms_run_away row ulong line ulong to bool
+note Now and then a model writes one line over and over. Enough is as many as the wish asks for, or three.
+enough = ulong 0
+for k ulong get mt 1 bound 128
+if eq mr_at add k 1 0 row
+enough = add enough 1
+if gt mr_at add k 1 1 1
+enough = add enough sub mr_at add k 1 1 1
+end
+end
+end
+if eq enough 0
+enough = 3
+end
+same = ulong 0
+for other ulong line bound 2001
+if eq md_first other NO_SLOT
+continue
+end
+if ms_same_words line other
+same = add same 1
+end
+end
+ret ge same enough
+end
+
+fn ms_too_many row ulong line ulong to bool
+note The same thing in one colour after the other: far more of them than anybody asked for
+enough = ulong 9
+who = ms_wish_row row
+if ne who 0
+enough = add 9 mul 2 mr_at who 1
+end
+same = ulong 0
+for other ulong line bound 2001
+if and ne md_first other NO_SLOT eq md_row other row
+same = add same 1
+end
+end
+ret ge same enough
+end
+
+fn ms_twice line ulong row ulong to void
+note Models write a thing on one line and say more about it on a second line. Those are one thing.
+mine = md_find line k_name
+for other ulong line bound 2001
+if eq md_row other NO_SLOT
+continue
+end
+if ne md_row other row
+continue
+end
+its = md_find other k_name
+same_name = false
+if and ne mine NO_SLOT ne its NO_SLOT
+md_value mine
+p = get md 4
+n = get md 5
+md_value its
+same_name = src_same p n get md 4 get md 5
+end
+clash = false
+same_spot = false
+i = md_next md_first line
+while ne i NO_SLOT bound 4096
+j = md_next md_first other
+while ne j NO_SLOT bound 4096
+if and md_same_key i j not md_key i k_name
+md_value i
+p = get md 4
+n = get md 5
+md_value j
+if src_same p n get md 4 get md 5
+if md_key i k_at
+same_spot = true
+end
+else
+clash = true
+end
+end
+if and md_is_relation i md_key j k_at
+clash = true
+end
+j = md_next j
+end
+i = md_next i
+end
+if clash
+continue
+end
+if not or or same_name same_spot and and or eq mine NO_SLOT eq its NO_SLOT ms_named_once row not sc_is row KIND_ROOT
+note The same name, the very same spot, or just one of them in the wish
+continue
+end
+if and ne mine NO_SLOT eq its NO_SLOT
+continue
+end
+if same_spot
+md_gone md_find line k_at
+end
+md_pour line other
+ret
+end
+end
+
+text ms_second "the-second"
+
+fn ms_far_seat line ulong to void
+note on=stone at=1.5,0: so far from its middle nobody finds a seat. The seat counts.
+rel = ms_relation line
+i = md_find line k_at
+if or eq rel NO_SLOT eq i NO_SLOT
+ret
+end
+z = md_is_relation rel
+which = sc_relation
+if not or eq which REL_ON eq which REL_IN
+ret
+end
+lines = get md 2
+row = NO_SLOT
+md_value rel
+seat = ms_line_for get md 4 get md 5
+if ne seat NO_SLOT
+row = md_row seat
+if eq row NO_SLOT
+ret
+end
+if or sc_is row KIND_LAND lt row 7
+ret
+end
+end
+md_value i
+p = get md 4
+n = get md 5
+if ne seat NO_SLOT
+for other ulong lines bound 2001
+if or eq other seat ne md_row other row
+continue
+end
+j = md_find other k_at
+if or eq j NO_SLOT ne md_find other k_name NO_SLOT
+continue
+end
+md_value j
+if src_same p n get md 4 get md 5
+note Two stones, and this is the place of the second one.
+ms_add other k_name ms_second
+md_gone rel
+md_gone i
+ms_add line k_on_word ms_second
+ret
+end
+end
+end
+put word_at 0 get md_at i
+md_value i
+put word_at 2 get md 4
+put word_at 3 get md 5
+n = sc_read_numbers 3
+for k ulong n bound 4
+if gt fabs get sc_num k 1.0f64
+md_gone i
+ret
+end
+end
+end
+
+fn ms_same_spot line ulong to void
+note Two things with the very same numbers stand in each other. The later one finds its own place.
+i = md_find line k_at
+if or eq i NO_SLOT ne ms_relation line NO_SLOT
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+for other ulong line bound 2001
+if eq md_row other NO_SLOT
+continue
+end
+j = md_find other k_at
+if or eq j NO_SLOT ne ms_relation other NO_SLOT
+continue
+end
+md_value j
+if src_same p n get md 4 get md 5
+md_gone i
+ret
+end
+end
+end
+
+fn ms_too_large line ulong row ulong to void
+note An elephant does not stand on a flower.
+i = ms_relation line
+if eq i NO_SLOT
+ret
+end
+z = md_is_relation i
+which = sc_relation
+if or ne which REL_ON sc_is row KIND_HANGS
+ret
+end
+md_value i
+p = get md 4
+n = get md 5
+other = ms_line_for p n
+if eq other NO_SLOT
+ret
+end
+target = md_row other
+if eq target NO_SLOT
+ret
+end
+if or sc_is target KIND_LAND or lt target 7 lt row 7
+ret
+end
+if lt get thing_sizes mul 2 row mul 1.7f64 get thing_sizes mul 2 target
+ret
+end
+w = get md 1
+md_write k_beside 0 len k_beside
+md_byte 61
+md_copy p n
+md_become i w
+end
+
+fn ms_small_words line ulong to void
+note A weak glow makes a lamp darker than it is by itself, a character that spins like a top shows its back, and so on.
+row = ms_line_kind line
+i = md_find line k_glow_word
+if ne i NO_SLOT
+md_value i
+if md_plain_numbers get md 4 get md 5
+if lt ms_read get md 4 get md 5 8.0f64
+md_gone i
+end
+end
+end
+i = md_find line k_at
+if ne i NO_SLOT
+ms_reach i
+end
+if eq row NO_SLOT
+ret
+end
+i = md_find line k_do
+if and ne i NO_SLOT sc_is row KIND_FACE
+md_value i
+if and src_is get md 4 get md 5 ms_spin_word not wish_says ms_spins
+md_gone i
+end
+end
+end
+
+fn ms_studio_time line ulong to void
+note A dark empty studio is only for those who ask for it.
+f = md_first line
+if or eq get asked 1 0 eq f NO_SLOT
+ret
+end
+if not md_is f word_time
+ret
+end
+j = md_next f
+if eq j NO_SLOT
+ret
+end
+if and src_is get md_at j get md_n j ms_studio_word not wish_says ms_studio
+ms_drop_line line
+end
+end
+
+fn ms_empty_key line ulong to void
+note A key that says nothing any more
+f = md_first line
+if eq f NO_SLOT
+ret
+end
+if not md_is f word_key
+ret
+end
+n = ulong 0
+i = f
+while ne i NO_SLOT bound 4096
+n = add n 1
+i = md_next i
+end
+if le n 3
+ms_drop_line line
+end
+end
+
+fn sense_text to void
+lines = get md 2
+ms_camera
+for line ulong lines bound 2001
+f = md_first line
+if eq f NO_SLOT
+continue
+end
+if eq get src_text get md_at f 35
+continue
+end
+if md_is_setting f
+ms_setting f line
+end
+end
+ms_balloons
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_kind line row
+end
+end
+if ne get asked 1 0
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+if or ms_run_away row line ms_too_many row line
+ms_drop_line line
+else
+ms_twice line row
+end
+end
+end
+for line ulong lines bound 2001
+ms_far_seat line
+row = md_row line
+if ne row NO_SLOT
+ms_lamp line row
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_pile line row
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_key_deeds line row
+ms_on_what line row
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_rider line row
+ms_home line row
+ms_rooted line row
+ms_same_spot line
+end
+end
+end
+for line ulong lines bound 2001
+f = md_first line
+if eq f NO_SLOT
+continue
+end
+if or eq get src_text get md_at f 35 md_is_setting f
+continue
+end
+ms_words line
+if ne md_row line NO_SLOT
+ms_place line
+end
+if ne get asked 1 0
+ms_inside line
+ms_small_words line
+ms_empty_key line
+end
+end
+for line ulong lines bound 2001
+row = md_row line
+if ne row NO_SLOT
+ms_loops line
+ms_size line row
+if ne get asked 1 0
+ms_stands line row
+ms_company line row
+ms_colour line row
+end
+ms_way line row
+ms_candles line row
+if ne get asked 1 0
+ms_too_large line row
+end
+end
+ms_ground line
+ms_studio_time line
+end
+for line ulong lines bound 2001
+ms_empty_key line
+end
+end

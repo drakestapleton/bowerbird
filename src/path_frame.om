@@ -195,9 +195,7 @@ fn real_ready w ulong h ulong to bool
   if ne get pt_size 1 0
     put pc_rule 4 1.0f32
   end
-  if not reserve_picture w h real_blurs
-    ret false
-  end
+  size_picture w h
   ready_vault
   put pc_rule 5 5.5f32
   put pc_rule 6 0.142857f32
@@ -458,6 +456,15 @@ fn real_picture w ulong h ulong to bool
     ret false
   end
   learn_light w h
+  ret draw_ready
+end
+
+fn draw_ready to bool
+note The rest of real_picture, after real_ready.
+  if not reserve_picture real_blurs
+    ret false
+  end
+  h = get pq_size 1
   team = get real_look 6
   if gt team h
     team = h

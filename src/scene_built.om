@@ -945,6 +945,34 @@ mk_home -0.395f64 0.305f64 0.0f64
 mk_box 0.025f64 0.06f64 0.42f64 0.005f64
 end
 
+fn thing_round_table to void
+sc_piece w_top 0xb9793f 0.3f64 MAIN
+mk_disk 0.44f64 0.335f64 0.055f64 48
+sc_piece w_legs 0x8a5429 0.2f64 TRIM
+mk_taper 0.055f64 0.045f64 0.03f64 0.34f64 20
+mk_disk 0.21f64 0.0f64 0.04f64 32
+end
+
+fn thing_bench to void
+sc_piece w_seat 0xb9793f 0.2f64 or MAIN FLAT
+for j ulong 3
+mk_home 0.0f64 0.235f64 fma f64 j 0.115f64 -0.095f64
+mk_box 1.12f64 0.035f64 0.10f64 0.01f64
+end
+for j ulong 2
+mk_home 0.0f64 fma f64 j 0.13f64 0.36f64 fma f64 j -0.02f64 -0.175f64
+mk_box 1.12f64 0.09f64 0.032f64 0.01f64
+end
+sc_piece w_legs 0x5a5f66 0.3f64 or TRIM FLAT
+for j ulong 2
+x = fma f64 j 0.88f64 -0.44f64
+mk_block x 0.0f64 0.12f64 0.05f64 0.215f64 0.05f64
+mk_block x 0.0f64 -0.155f64 0.05f64 0.215f64 0.05f64
+mk_block x 0.18f64 0.0f64 0.05f64 0.035f64 0.30f64
+mk_block x 0.19f64 -0.205f64 0.05f64 0.36f64 0.03f64
+end
+end
+
 fn thing_chair to void
 sc_piece w_seat 0xd05a3c 0.2f64 or MAIN FLAT
 mk_home 0.0f64 0.225f64 0.01f64
@@ -1010,7 +1038,12 @@ mk_ring 0.014f64 0.32f64
 mk_ring 0.0f64 0.32f64
 mk_soft
 mk_spin 28
-sc_piece w_shade 0xffd98a 0.1f64 MAIN
+cloth_ink = ulong 0xffd98a
+if sc_is_night
+note A lamp that is lit is the brightest thing at night.
+cloth_ink = 0xfff3c4
+end
+sc_piece w_shade cloth_ink 0.1f64 MAIN
 mk_edge 0.178f64 0.275f64
 mk_edge 0.105f64 0.475f64
 mk_edge 0.098f64 0.475f64

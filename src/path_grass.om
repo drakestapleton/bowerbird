@@ -225,7 +225,8 @@ fn four_blades p ulong start f32 to bool
   h = vmul vsplat v4f32 get pg_ray 8 vload v4f32 pg_table add p 16
   note How far the tip leans: by itself, and with the wind. It stays in the cell.
   lean = vmul vsplat v4f32 get pg_rule 13 vload v4f32 pg_table add p 20
-  lean = vadd vmul vsplat v4f32 get pg_ray 6 nx vadd vmul vsplat v4f32 get pg_ray 7 nz lean
+  lean = vadd lean vmul vsplat v4f32 get pg_ray 7 nz
+  lean = vadd lean vmul vsplat v4f32 get pg_ray 6 nx
   lean = vmul c vmin vload v4f32 pg_table add p 24 vmax vload v4f32 pg_table add p 28 lean
   ox = vsub vsplat v4f32 sub get pg_ray 0 get pg_ray 10 vmul c vload v4f32 pg_table p
   oz = vsub vsplat v4f32 sub get pg_ray 2 get pg_ray 11 vmul c vload v4f32 pg_table add p 4

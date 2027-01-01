@@ -46,6 +46,8 @@ text s_project "Project:    "
 text s_side "Scene text: "
 text s_try "Tries: "
 text s_model "Written by "
+text s_left "I left out what cannot be built: "
+text s_no_face "It has no face, so its feeling cannot be shown: "
 text s_seconds "BOWERBIRD_WRITER_SECONDS="
 
 fn show_text s view uchar * to void
@@ -382,33 +384,6 @@ end
 ret true
 end
 
-fn use_text s view uchar * n ulong to bool
-note This text becomes the scene text.
-r = enlarge src_text add n 1
-if ne r 0
-ret false
-end
-for i ulong n bound 131072
-put src_text i get s i
-end
-put src_n 0 n
-ret true
-end
-
-fn use_answer to bool
-if not use_text answer get answer_n 0
-ret false
-end
-if eq get src_n 0 0
-ret true
-end
-if ne get src_text sub get src_n 0 1 10
-put src_text get src_n 0 10
-put src_n 0 add get src_n 0 1
-end
-ret true
-end
-
 fn first_question changed bool to void
 note The guide, then the wish. With a change the old scene text stands before it.
 if not measure_things
@@ -443,11 +418,19 @@ guide_text g_again
 chat_keep
 end
 
+global began ulong 1
+
 fn from_model changed bool to int
 note Up to three tries. 0 when a scene was built, 1 when no model helped, 2 when its scenes were refused.
+put began 0 ulong monons
 if not find_model
 ret 1
 end
+z = use_text wish get wish_n 0
+match_wish
+put asked 0 get mt 2
+put asked 1 sc_one_if not changed
+put short_answer 0 sc_one_if not changed
 first_question changed
 with_setting = true
 for try ulong 3
@@ -460,14 +443,93 @@ end
 if not ok
 ret 1
 end
-z = use_answer
-if sc_build
+note What cannot be read is left out, and holding the scene against the wish finds out what is missing. A changed scene is not held against anything, so there the model is asked first.
+if mend_and_build or eq try 2 not changed
 put pn 2 add try 1
+if changed
 ret 0
+end
+ret better_scene with_setting
 end
 next_question
 end
 ret 2
+end
+
+fn better_scene with_setting bool to int
+note A scene is there. Now it is held against the wish. The plain words may do better, and only when they do not either, the model is asked once more. The best one is taken.
+note What was left out of the first answer is told only when that answer is the one that is kept.
+left_n = get md_left_n 0
+put top_n 0 0
+if not fx_all
+ret 0
+end
+z = fx_offer 0.0f64
+if lt get top_worth 0 0.97f64
+note What the plain words alone would make. The matcher reads the wish, not the scene at hand.
+z = use_text wish get wish_n 0
+if match_new
+if use_text made get mt 0
+if sc_build
+if fx_all
+if fx_offer 0.05f64
+left_n = 0
+end
+end
+end
+end
+end
+end
+note Somebody waits: when the first answer took long, a second one is not worth it.
+if and lt get top_worth 0 0.97f64 lt sub ulong monons get began 0 12000000000
+if fx_top
+z = ck_all
+correct_question
+left_n = 0
+if ask_for_text with_setting
+put pn 2 add get pn 2 1
+if mend_and_build true
+if fx_all
+z = fx_offer 0.004f64
+end
+end
+end
+end
+end
+ok = fx_top
+put md_left_n 0 left_n
+if ok
+ret 0
+end
+ret 2
+end
+
+fn correct_question to void
+note Tell the model what its scene looks like and what is missing.
+put net_at 6 0
+ask_bytes chat 0 get chat_at 0
+ask_text j_reply
+put mt 0 0
+n = get src_n 0
+if gt n len made
+n = len made
+end
+for i ulong n bound 4294967296
+put made i get src_text i
+end
+guide made 0 n
+ask_text j_user
+guide_text f_seen
+describe
+guide made 0 get mt 0
+if gt get gaps_n 0 0
+guide_text f_lacks
+guide gaps 0 get gaps_n 0
+end
+guide_text f_words
+guide wish 0 get wish_n 0
+guide_text f_send
+chat_keep
 end
 
 fn say_why code int to void
@@ -518,6 +580,13 @@ complain s_match_fails
 complain_told
 ret 51
 end
+if not changed
+put asked 0 get mt 2
+put asked 1 1
+if not fx_all
+ret 51
+end
+end
 ret 0
 end
 
@@ -554,6 +623,23 @@ end
 end
 end
 ret true
+end
+
+fn no_feelings changed bool to void
+note A sad ball stays a ball. Say so, and do not leave the person to look for it.
+if changed
+ret
+end
+for k ulong get mt 1 bound 128
+i = add k 1
+if or eq mr_at i 10 0 sc_is mr_at i 0 KIND_FACE
+continue
+end
+p = sc_column mr_at i 0 TC_NAME
+r = write 1 s_no_face 0 len s_no_face
+r = write 1 sc_table p sub sc_column_end p p
+r = write 1 g_nl 0 1
+end
 end
 
 fn scene_from_words changed bool to int
@@ -631,6 +717,12 @@ tell_number get pn 2
 tell say_dot
 tell_byte 10
 r = write 1 told 0 get sc_at 0
+if gt get md_left_n 0 0
+r = write 1 s_left 0 len s_left
+r = write 1 md_left 0 get md_left_n 0
+r = write 1 g_nl 0 1
+end
+no_feelings changed
 ret save false
 end
 say_why code
@@ -639,6 +731,7 @@ code = from_words changed
 if ne code 0
 ret code
 end
+no_feelings changed
 ret save false
 end
 

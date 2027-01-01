@@ -64,6 +64,9 @@ note The higher the picture, the rounder the balls are made.
   if not real_ready 64 high
     ret false
   end
+  if not reserve_picture real_blurs
+    ret false
+  end
   note No limit on bright samples, long paths, and no stage.
   put pc_rule 0 200.0f32
   put pc_rule 1 0.0f32
@@ -1035,9 +1038,9 @@ note Fill every cell with chance numbers, as if that had been learned.
       put gl_sum add mul c GL_BINS b mul mul a a a
     end
     next_pair
-    put gl_mean mul 5 c 20.0f32
-    put gl_mean add mul 5 c 1 mul 20.0f32 get pr_pair 0
-    put gl_mean add mul 5 c 2 mul 20.0f32 mul get pr_pair 0 get pr_pair 1
+    put gl_mean mul 3 c 20.0f32
+    put gl_mean add mul 3 c 1 mul 20.0f32 get pr_pair 0
+    put gl_mean add mul 3 c 2 mul 20.0f32 mul get pr_pair 0 get pr_pair 1
   end
   settle_all
 end

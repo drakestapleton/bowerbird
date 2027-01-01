@@ -19,11 +19,28 @@ const DROP_ROOT ulong 1
 const DROP_FLOOR ulong 2
 const ROW_BALLOON ulong 35
 const ROW_BOAT ulong 32
+note One more than the place of the pose with the arms before the body
+const HOLDS ulong 5
+const ROW_KITE ulong 103
+const ROW_TOYBALLOON ulong 135
 const ROW_FENCE ulong 26
+const ROW_ROWBOAT ulong 109
+const ROW_SOFA ulong 93
+const KIND_FACE ulong 67
+const KIND_FOUR ulong 81
+note 1 more than the place of lie among the poses
+const LIES ulong 9
+const HIDES ulong 10
 text no_stand "There is no place to stand on \""
 text no_stand_end "\" there. Leave outward at=, or use smaller numbers."
 text no_loop "This thing and another one wait for each other. Give one of them a place with at=."
 text no_member "\" is outside the group. Things in a group are placed beside or on things of the same group."
+
+note From which side the camera looks, in degrees, when the text does not say
+global side_turn f64 1
+note How much smaller each thing is made so that it can be held. The count is first how many, then whether one was too large just now.
+global held_fit f64 *
+global held_n ulong 2
 
 fn sc_matrix q ulong yaw f64 tilt f64 roll f64 to void
 note Nine numbers of a turning at th q: X first, then Z, then Y.
@@ -360,7 +377,13 @@ note How deep a thing lies in the water.
 row = sc_num_of i T_ROW
 d = 0.0f64
 if eq row 32
+d = 0.105f64
+end
+if eq row 109
 d = 0.075f64
+end
+if eq row 142
+d = 0.20f64
 end
 if eq row 40
 d = 0.04f64
@@ -376,7 +399,7 @@ if and sc_is_thing i KIND_ROOT sc_is_thing t KIND_LAND
 ret DROP_ROOT
 end
 row = sc_num_of t T_ROW
-if or eq row ROW_BALLOON eq row ROW_BOAT
+if or or eq row ROW_BALLOON eq row ROW_BOAT eq row ROW_ROWBOAT
 ret DROP_FLOOR
 end
 ret DROP_TOP
@@ -622,6 +645,10 @@ put spot 7 0.9f64
 ret true
 end
 put spot 7 0.9f64
+if and lt sc_wide t 1 0.15f64 not sc_is_thing t KIND_WATER
+note A full rug: next to it on the floor, never on top of each other.
+ret false
+end
 for j ulong sc_things bound 4294967296
 if and sc_flag j T_PLACED eq sc_get j T_UPON f64 t
 sc_load j sc_get i T_GROUP
@@ -660,10 +687,36 @@ end
 
 fn sc_place_on i ulong t ulong to void
 space = sc_get i T_GROUP
+row = sc_num_of t T_ROW
+if and sc_is_thing i KIND_FACE eq row 116
+note On a swing: on its seat between the ropes, not on top of the frame.
+if and eq sc_num_of i T_POSE 0 not sc_has_keys i K_POSE
+sc_set i T_POSE 8.0f64
+end
+sc_see t space
+high = sub get near_box 4 get near_box 1
+sc_stand i mul 0.5f64 add get near_box 0 get near_box 3 fma 0.255f64 high get near_box 1 mul 0.5f64 add get near_box 2 get near_box 5
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
+if and and and sc_is_thing i KIND_FACE lt sc_get i T_DO 1.0f64 le sc_num_of i T_POSE 1 or and sc_is_thing t KIND_FOUR not sc_is_thing i KIND_FOUR or or eq row 46 eq row 60 eq row ROW_SOFA
+if not sc_has_keys i K_POSE
+note On a bench or a chair people sit.
+sc_set i T_POSE 8.0f64
+end
+end
 sc_see t space
 x = sc_seat_x t 0 space
 z = sc_seat_x t 1 space
 ok = false
+if and sc_is_thing i KIND_HANGS and sc_is_thing t KIND_ROOT lt sc_wide t 0 mul 1.2f64 sc_wide i 0
+note A butterfly or a bee sits on top of a flower. It needs no floor there.
+sc_stand i mul 0.5f64 add get near_box 0 get near_box 3 fma 0.93f64 sub get near_box 4 get near_box 1 get near_box 1 mul 0.5f64 add get near_box 2 get near_box 5
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
 if sc_flag i T_AT
 note A step from that place. Someone who gave the place in the scene instead is understood as well.
 u = sc_get i T_X
@@ -675,8 +728,21 @@ if not ok
 ok = sc_try_on i t u v false
 end
 else
-x = fma sc_turn_on i t mul 0.86f64 sub get near_box 3 get near_box 0 x
+share = 0.86f64
+if eq sc_num_of t T_ROW ROW_ROWBOAT
+note Its oars make it look wider than it is, and it is longer than wide.
+share = 0.0f64
+z = fma sc_turn_on i t 0.80f64 z
+end
+if and or eq sc_num_of t T_ROW ROW_BOAT eq sc_num_of t T_ROW ROW_SOFA sc_is_thing i KIND_FACE
+share = 0.50f64
+end
+x = fma sc_turn_on i t mul share sub get near_box 3 get near_box 0 x
 ok = sc_find_on i t x z
+if and and not ok lt sc_wide t 1 0.15f64 not sc_is_thing t KIND_WATER
+sc_place_beside i t REL_BESIDE
+ret
+end
 end
 if not ok
 sc_no_word sc_num_of i T_LINE no_stand sc_num_of t T_NAME sc_num_of t T_LETTERS no_stand_end
@@ -722,7 +788,11 @@ fn sc_side_step rel ulong n ulong k ulong to f64
 note Which way to go for try n: k 0 is along x, 1 along z, -1 to 1. Beside tries six ways.
 way = ulong 0
 if eq rel REL_BESIDE
+note First a few steps outward to the right and the left, so that nothing stands in front of the thing.
 way = rem n 6
+if lt n 8
+way = rem n 2
+end
 end
 if eq rel REL_LEFT
 way = 1
@@ -754,6 +824,24 @@ end
 ret 0.0f64
 end
 
+fn sc_peek i ulong box view f64 6 to f64
+note Somebody small behind something larger looks out at one side, else nobody would know.
+if or not or sc_is_thing i KIND_FACE sc_is_thing i KIND_AHEAD gt sc_get i T_COUNT 1.0f64
+ret 0.0f64
+end
+wide = sub get box 3 get box 0
+if or gt sc_wide i 1 mul 0.95f64 sub get box 4 get box 1 gt sc_wide i 0 mul 1.1f64 wide
+ret 0.0f64
+end
+if gt wide 1.45f64
+note Low and wide, like a fence: the head is above it, or the walk goes past its end.
+if gt sc_wide i 1 mul 0.7f64 sub get box 4 get box 1
+ret 0.0f64
+end
+end
+ret mul 0.5f64 wide
+end
+
 fn sc_place_beside i ulong t ulong rel ulong to void
 note Edge to edge with a small gap, then outward until nothing is in the way.
 sc_see t sc_get i T_GROUP
@@ -765,16 +853,35 @@ gap = mul 0.13f64 sc_get i T_SPREAD
 base = get box 1
 x = 0.0f64
 z = 0.0f64
+step_back = 0.0f64
+if and eq rel REL_BESIDE sc_is_thing i KIND_FACE
+look = sc_first_look i
+if ge look 0.0f64
+k = ulong look
+if or eq k t eq sc_get k T_TARGET f64 t
+note Who looks at what is next to it stands a little further back, so that the face is seen and not the neck.
+step_back = fma 0.35f64 sc_wide i 2 0.25f64
+end
+end
+end
 for n ulong 60
 outward = f64 n
 if eq rel REL_BESIDE
 outward = f64 div n 6
+if lt n 8
+outward = f64 div n 2
+end
 end
 x = sc_edge i view box 0 sc_side_step rel n 0 gap outward
 z = sc_edge i view box 2 sc_side_step rel n 1 gap outward
 if sc_flag i T_AT
 x = add x sc_get i T_X
 z = add z sc_get i add T_X 2
+else
+if eq rel REL_BEHIND
+x = add x sc_peek i view box
+end
+z = sub z step_back
 end
 if and gt sc_get i T_COUNT 1.0f64 or eq rel REL_FRONT eq rel REL_BEHIND
 note Several of them stand in a row along the thing.
@@ -823,10 +930,14 @@ end
 wide = mul 0.5f64 add sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
 best_x = x
 best_z = add add z mul 0.5f64 sub get near_box 5 get near_box 2 mul 0.6f64 sc_wide i 2
-for lap ulong 20
-r = mul mul 0.05f64 wide f64 lap
+for lap ulong 40
+note First only to the front, so that the trunk hides nobody.
+r = mul mul 0.05f64 wide f64 rem lap 20
 done = false
 for k ulong 12
+if and lt lap 20 gt k 4
+break
+end
 note 0, then 30 degrees left and right of the front, and so on
 a = mul 0.5235987756f64 f64 div add k 1 2
 if eq and k 1 1
@@ -846,6 +957,120 @@ break
 end
 end
 sc_same_floor i t best_x best_z
+end
+
+fn sc_eye_height t ulong to f64
+note How high the eyes of t are above its feet, 0 when it has none that move.
+for n ulong sc_num_of t T_PIECES bound 64
+p = mul PC add n sc_num_of t T_PIECE
+if eq ulong get piece add p 4 RIG_EYE
+ret sub get piece add p 2 sc_get t add T_BOX 1
+end
+end
+ret 0.0f64
+end
+
+fn sc_place_held i ulong given ulong to void
+t = given
+if and gt sc_get t T_COUNT 1.0f64 gt sc_get i T_COUNT 1.0f64
+note Two children with two balloons: one for each
+t = add t rem sub sc_num_of i T_INDEX 1 sc_num_of t T_COUNT
+end
+note In the hands: before the body and a little to the side, and it goes along with whoever holds it.
+tall = sc_wide t 1
+if or not sc_is_thing t KIND_FACE and and sc_is_thing t KIND_FOUR ge sc_get t T_UPON 0.0f64 gt fmax sc_wide i 1 sc_wide i 0 mul 0.35f64 tall
+note A cat on a chair has no hands for a ball: it lies beside the chair.
+if ge sc_get t T_UPON 0.0f64
+t = ulong sc_get t T_UPON
+end
+sc_place_beside i t REL_BESIDE
+ret
+end
+if and and ge sc_get i add T_SIZE 1 1.3f64 sc_is_thing t KIND_FACE and sc_ever_moves t not sc_is_thing i KIND_HANGS
+if and ne sc_num_of i T_ROW ROW_TOYBALLOON gt fmax sc_wide i 0 sc_wide i 1 mul 0.5f64 tall
+note Something big in the hands of one who walks: it is pushed along, before the feet.
+a = fdeg2rad sc_get t T_YAW
+reach_z = fma 0.5f64 add fmin sc_wide t 0 sc_wide t 2 fmax sc_wide i 0 sc_wide i 2 0.02f64
+if le sc_num_of t T_POSE 1
+sc_set t T_POSE 5.0f64
+end
+sc_stand i fma reach_z fsin a sc_get t T_POS add sc_get t add T_POS 1 sc_get t add T_BOX 1 fma reach_z fcos a sc_get t add T_POS 2
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
+ret
+end
+end
+most = fmax sc_wide i 0 fmax sc_wide i 2 mul 0.6f64 sc_wide i 1
+fits = mul 0.38f64 tall
+if sc_is_thing i KIND_HANGS
+fits = mul 0.52f64 tall
+end
+if sc_is_thing i KIND_HANGS
+most = mul 0.6f64 most
+end
+if or eq sc_num_of i T_ROW 104 eq sc_num_of i T_ROW ROW_TOYBALLOON
+most = mul 0.5f64 most
+end
+if gt most mul 1.02f64 fits
+note As large as the hands can hold
+if and lt i get held_n 0 eq get held_fit i 1.0f64
+put held_fit i div fits most
+put held_n 1 1
+end
+end
+if and eq sc_num_of t T_POSE 0 not sc_is_thing i KIND_HANGS
+sc_set t T_POSE f64 HOLDS
+end
+a = fdeg2rad sc_get t T_YAW
+reach_z = fma 0.5f64 fmin sc_wide t 0 sc_wide t 2 mul 0.35f64 fmin sc_wide i 0 sc_wide i 2
+side = mul 0.22f64 sc_wide t 0
+y = sub mul 0.42f64 tall mul 0.4f64 sc_wide i 1
+if or eq sc_num_of i T_ROW ROW_TOYBALLOON sc_is_thing i KIND_HANGS
+note A balloon on its string
+side = mul 0.42f64 sc_wide t 0
+y = mul 0.36f64 tall
+if eq sc_num_of i T_ROW ROW_KITE
+side = mul 0.9f64 sc_wide t 0
+y = mul 0.9f64 tall
+end
+end
+if eq sc_num_of t T_POSE 8
+note Whoever sits is lower than when standing.
+y = sub y mul 0.17f64 tall
+end
+if eq sc_num_of i T_ROW 104
+note An umbrella is over the head, its handle in the hand.
+side = mul 0.30f64 sc_wide t 0
+reach_z = mul 0.45f64 reach_z
+y = mul 0.50f64 tall
+end
+y = add fmax 0.05f64 y 0.0f64
+hangs = or or sc_is_thing i KIND_HANGS eq sc_num_of i T_ROW ROW_TOYBALLOON eq sc_num_of i T_ROW 104
+eye = sc_eye_height t
+if and and gt eye 0.0f64 not hangs gt add y sc_wide i 1 mul 0.80f64 eye
+note What is held must not stand before the face: lower, or else at the side.
+low = sub mul 0.78f64 eye sc_wide i 1
+if ge low mul 0.10f64 tall
+y = low
+else
+y = fmax 0.05f64 fmin y mul 0.2f64 tall
+side = fma 0.5f64 sc_wide t 0 mul 0.32f64 sc_wide i 0
+reach_z = mul 0.45f64 reach_z
+if eq sc_num_of t T_POSE HOLDS
+note The arm goes out to the side to hold it.
+sc_set t T_POSE 4.0f64
+end
+end
+end
+note Several things: one in each hand
+if and eq and sc_num_of i T_INDEX 1 0 eq sc_get t T_COUNT 1.0f64
+side = neg side
+end
+x = fma reach_z fsin a fma side fcos a sc_get t T_POS
+z = fma reach_z fcos a fma neg side fsin a sc_get t add T_POS 2
+sc_stand i x add fmax 0.05f64 y sc_get t add T_POS 1 z
+sc_set i T_PARENT f64 t
+sc_set i T_UPON f64 t
 end
 
 fn sc_place_above i ulong t ulong to void
@@ -876,23 +1101,116 @@ sc_stand i x y z
 sc_set i T_AIR 1.0f64
 end
 
+note How many with a face stand round the thing at hand, and which of them this one is
+global ring_n ulong 2
+
+fn sc_faces_round i ulong t ulong to ulong
+put ring_n 0 0
+put ring_n 1 0
+for j ulong sc_things bound 4294967296
+if and and eq sc_num_of j T_REL REL_AROUND eq sc_get j T_TARGET f64 t sc_is_thing j KIND_FACE
+put ring_n 0 add get ring_n 0 1
+if lt j i
+put ring_n 1 add get ring_n 1 1
+end
+end
+end
+ret get ring_n 0
+end
+
+fn sc_ring_place i ulong t ulong x f64 z f64 r0 f64 mine f64 to void
+n = f64 get ring_n 0
+r = fmax mul r0 mul sc_get i T_SPREAD sc_get i T_REACH div mul n mul 1.75f64 mine mul 1.2f64 PI
+half = fdeg2rad 98.0f64
+u = 0.5f64
+if gt n 1.0f64
+u = div f64 get ring_n 1 sub n 1.0f64
+end
+if and gt n 2.0f64 lt fabs sub u 0.5f64 0.13f64
+note Right behind the middle one would not be seen.
+u = 0.30f64
+end
+if le n 2.0f64
+half = fdeg2rad 80.0f64
+end
+a = add add PI fdeg2rad get side_turn 0 mul half sub mul 2.0f64 u 1.0f64
+for k ulong 20
+if not sc_clash i fma r fsin a x fmax get near_box 1 0.0f64 fma r fcos a z NO_SLOT
+break
+end
+r = mul r 1.08f64
+end
+sc_same_floor i t fma r fsin a x fma r fcos a z
+end
+
+fn sc_lift_beside i ulong t ulong to void
+note Bees and butterflies fly as high as the face, not along the ground.
+if not and sc_is_thing i KIND_HANGS sc_is_thing i KIND_SKY
+ret
+end
+if not or eq sc_num_of i T_REL REL_AROUND and ge sc_num_of i T_ROW 136 le sc_num_of i T_ROW 137
+ret
+end
+up = fmin 1.6f64 mul fma 0.10f64 f64 rem sc_num_of i T_INDEX 3 0.5f64 sc_wide t 1
+sc_stand i sc_get i T_POS add up add sc_get i add T_POS 1 sc_get i add T_BOX 1 sc_get i add T_POS 2
+sc_set i T_AIR 1.0f64
+end
+
 fn sc_place_around i ulong t ulong to void
 note Evenly on a ring round t.
 sc_see t sc_get i T_GROUP
 x = mul 0.5f64 add get near_box 0 get near_box 3
 z = mul 0.5f64 add get near_box 2 get near_box 5
 r = mul 0.5f64 fmax sub get near_box 3 get near_box 0 sub get near_box 5 get near_box 2
-n = sc_get i T_COUNT
+note All that stand round the same thing share the ring, on one line or on several.
+n = 0.0f64
+turn = 0.0f64
+taller = ulong 0
+tall = sc_wide i 1
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_REL REL_AROUND eq sc_get j T_TARGET f64 t
+n = add n 1.0f64
+if le j i
+turn = add turn 1.0f64
+end
+high = sc_wide j 1
+if or gt high tall and eq high tall lt j i
+taller = add taller 1
+end
+end
+end
 mine = mul 0.62f64 fmax sc_wide i 0 sc_wide i 2
 r = add r add mine 0.12f64
+faces = sc_faces_round i t
+if and and sc_is_thing i KIND_FACE le get ring_n 0 6 gt n 1.0f64
+note Those with a face stand at the sides and behind, so that nobody turns the back to the viewer.
+sc_ring_place i t x z r mine
+ret
+end
 note Room for all of them next to each other
-r = fmax r div mul n mul 1.75f64 mine TAU
+r = fmax r div mul sc_get i T_COUNT mul 1.75f64 mine TAU
 r = mul r mul sc_get i T_SPREAD sc_get i T_REACH
-a = div mul TAU sub sc_get i T_INDEX 0.5f64 n
+a = div mul TAU sub turn 0.5f64 n
 if eq n 1.0f64
 a = 0.7f64
 end
+if gt n sc_get i T_COUNT
+note The tallest stand at the back, the smallest in front, and nothing right before the middle.
+a = div mul TAU add 0.5f64 f64 div taller 2 n
+if eq and taller 1 1
+a = neg a
+end
+a = add a mul 0.5f64 TAU
+note Large and small ones side by side: go outward until there is room.
+for k ulong 20
+if not sc_clash i fma r fsin a x fmax get near_box 1 0.0f64 fma r fcos a z NO_SLOT
+break
+end
+r = mul r 1.08f64
+end
+end
 sc_same_floor i t fma r fsin a x fma r fcos a z
+sc_lift_beside i t
 end
 
 fn sc_chance i ulong salt ulong to f64
@@ -916,6 +1234,29 @@ k = sub sc_num_of i T_INDEX 1
 n = sc_get i T_COUNT
 spread = sc_get i T_SPREAD
 wide = add sc_wide i 0 0.12f64
+if sc_flag i T_ROWED
+step = add wide 0.14f64
+deep = z
+for lap ulong 12
+deep = sub z mul 0.5f64 f64 lap
+empty_row = true
+for m ulong sc_num_of i T_COUNT bound 200
+u = fma step sub f64 m mul 0.5f64 sub sc_get i T_COUNT 1.0f64 x
+for j ulong sc_things bound 4294967296
+if and and sc_flag j T_PLACED ne sc_num_of j T_LINE sc_num_of i T_LINE and eq sc_get j T_GROUP sc_get i T_GROUP not sc_is_thing j KIND_LAND
+if sc_boxes_meet i j u 0.0f64 deep
+empty_row = false
+end
+end
+end
+end
+if empty_row
+break
+end
+end
+sc_settle i fma step sub f64 k mul 0.5f64 sub sc_get i T_COUNT 1.0f64 x deep
+ret
+end
 if not or sc_wild i or sc_is_thing i KIND_AHEAD sc_is_thing i KIND_SKY
 sc_settle i fma mul wide spread sub f64 k mul 0.5f64 sub n 1.0f64 x z
 ret
@@ -984,7 +1325,7 @@ end
 y = sc_cell sc_num_of i T_ROW TC_HIGH 0
 if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD gt get sc_top 0 0.0f64
 note The sky hangs just over the things, so that the camera can stay close.
-y = fmin y fmax 1.5f64 add get sc_top 0 0.5f64
+y = fmax fmin y fmax 1.5f64 add get sc_top 0 0.5f64 mul 0.95f64 get sc_top 0
 end
 if gt sc_get i T_COUNT 1.0f64
 y = fma sc_chance i 5 0.8f64 y
@@ -1092,6 +1433,16 @@ end
 sc_settle i mul s nx mul s nz
 end
 
+fn sc_has_cast i ulong to bool
+note Is there somebody, or something that drives, next to the scenery?
+for j ulong sc_things bound 4294967296
+if and ne j i sc_is_thing j KIND_AHEAD
+ret true
+end
+end
+ret false
+end
+
 fn sc_place_free i ulong to void
 note No place was given: next to each other from the middle outward. Land goes behind, the sky has its own places.
 row = sc_num_of i T_ROW
@@ -1110,6 +1461,10 @@ end
 far = 0.0f64
 if eq row 12
 far = -3.2f64
+end
+if and or and ge row 7 le row 10 and ge row 21 le row 25 sc_has_cast i
+note Trees and houses stand behind those who play.
+far = -1.5f64
 end
 if eq row 16
 far = 1.0f64
@@ -1151,13 +1506,56 @@ end
 sc_settle i x -2.2f64
 end
 
+fn sc_island_for i ulong to ulong
+note In the sea: the island that carries what has roots, NO_SLOT for none.
+if or ne get sc_env ENV_GROUND 4 or not sc_is_thing i KIND_ROOT sc_is_thing i KIND_FLOAT
+ret NO_SLOT
+end
+for j ulong sc_things bound 4294967296
+if and and eq sc_num_of j T_ROW 13 sc_flag j T_PLACED and ne i j eq sc_get j T_GROUP sc_get i T_GROUP
+ret j
+end
+end
+ret NO_SLOT
+end
+
+fn sc_place_ashore i ulong k ulong to void
+note Around an island in the sea means round its middle, on land.
+x = sc_get k T_POS
+z = sc_get k add T_POS 2
+a = div mul TAU sub sc_get i T_INDEX 0.5f64 sc_get i T_COUNT
+sc_settle i fma mul 0.22f64 sc_wide k 0 fsin a x fma mul 0.22f64 sc_wide k 2 fcos a z
+end
+
 fn sc_place i ulong to void
 rel = sc_num_of i T_REL
 t = sc_get i T_TARGET
+if and sc_stacked i gt sc_num_of i T_INDEX 1
+sc_place_on i sc_of_stack i sub sc_num_of i T_INDEX 1
+ret
+end
+if and and ge t 0.0f64 eq rel REL_ON sc_stacked ulong fmax 0.0f64 t
+t = f64 sc_of_stack ulong t sc_num_of ulong t T_COUNT
+end
+if and ge t 0.0f64 and ge rel REL_BESIDE le rel REL_AROUND
+k = ulong t
+if and eq sc_num_of k T_ROW 13 ne sc_island_for i NO_SLOT
+if eq rel REL_AROUND
+sc_place_ashore i k
+else
+sc_place_on i k
+end
+ret
+end
+end
 if and ne rel 0 ge t 0.0f64
 k = ulong t
 if or eq rel REL_ON eq rel REL_IN
 sc_place_on i k
+ret
+end
+if eq rel REL_HELD
+sc_place_held i k
 ret
 end
 if eq rel REL_UNDER
@@ -1172,10 +1570,19 @@ if eq rel REL_AROUND
 sc_place_around i k
 ret
 end
+if and eq rel REL_BESIDE eq sc_num_of k T_ROW 16
+note Beside a road is behind it, not at its end.
+rel = REL_BEHIND
+end
 sc_place_beside i k rel
 ret
 end
 if not sc_flag i T_AT
+k = sc_island_for i
+if and ne k NO_SLOT not sc_flies i
+sc_place_on i k
+ret
+end
 sc_place_free i
 ret
 end
@@ -1183,6 +1590,10 @@ x = sc_get i T_X
 z = sc_get i add T_X 2
 if eq sc_num_of i T_AT 3
 y = sc_get i add T_X 1
+if not sc_is_thing i KIND_LAND
+note Never inside a hill.
+y = fmax y sc_on_land i x z
+end
 n = sc_get i T_COUNT
 x = fma add sc_wide i 0 0.12f64 mul sc_get i T_SPREAD sub sub sc_get i T_INDEX 1.0f64 mul 0.5f64 sub n 1.0f64 x
 sc_stand i x y z
@@ -1199,7 +1610,25 @@ sc_settle i x z
 end
 
 note ---- Order ----
+fn sc_stacked i ulong to bool
+note count=3 spread=0: one on top of the other
+ret and gt sc_get i T_COUNT 1.0f64 eq sc_get i T_SPREAD 0.0f64
+end
+
+fn sc_of_stack i ulong n ulong to ulong
+note Number n of the things on the line of i.
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_LINE sc_num_of i T_LINE eq sc_num_of j T_INDEX n
+ret j
+end
+end
+ret i
+end
+
 fn sc_ready i ulong to bool
+if and sc_stacked i gt sc_num_of i T_INDEX 1
+ret sc_flag sc_of_stack i sub sc_num_of i T_INDEX 1 T_PLACED
+end
 if eq sc_num_of i T_ROW GROUP_ROW
 for j ulong sc_things bound 4294967296
 if and eq sc_get j T_GROUP f64 i not sc_flag j T_PLACED
@@ -1212,6 +1641,11 @@ if ge t 0.0f64
 if not sc_flag ulong t T_PLACED
 ret false
 end
+if sc_stacked ulong t
+if not sc_flag sc_of_stack ulong t sc_num_of ulong t T_COUNT T_PLACED
+ret false
+end
+end
 g = sc_get ulong t T_GROUP
 if and ge g 0.0f64 ne g sc_get i T_GROUP
 if not sc_flag ulong g T_PLACED
@@ -1221,6 +1655,18 @@ end
 end
 if sc_waits_to_cross i
 ret false
+end
+if eq sc_num_of i T_REL REL_BESIDE
+note Beside is any free side, so those with a side of their own go first.
+for j ulong sc_things bound 4294967296
+if or or eq i j sc_flag j T_PLACED ne sc_get j T_TARGET t
+continue
+end
+k = sc_num_of j T_REL
+if and and ge k REL_LEFT le k REL_FRONT not sc_hangs_on j i
+ret false
+end
+end
 end
 note Hills and roads go first, for others may stand on them.
 if and sc_is_thing i KIND_LAND lt t 0.0f64
@@ -1241,7 +1687,7 @@ fn sc_facing_yaw i ulong to f64
 note Zero is toward the viewer's side, 90 to the right.
 code = sc_num_of i T_FACE
 if eq code 2
-yaw = 16.0f64
+yaw = get side_turn 0
 if ne get sc_cam 3 0.0f64
 yaw = get sc_cam 0
 end
@@ -1268,6 +1714,88 @@ end
 ret frad2deg fatan2 dx dz
 end
 
+fn sc_toward_viewer yaw f64 share f64 to f64
+note Turned a part of the way to the viewer, so that the face is seen.
+front = get side_turn 0
+if ne get sc_cam 3 0.0f64
+front = get sc_cam 0
+end
+d = sub yaw front
+while gt d 180.0f64 bound 8
+d = sub d 360.0f64
+end
+while lt d -180.0f64 bound 8
+d = add d 360.0f64
+end
+ret fma mul d sub 1.0f64 share 1.0f64 front
+end
+
+fn sc_first_look i ulong to f64
+note What a character looks at first: the number of a thing, or below 0.
+if sc_flag i T_LOOKS
+ret sc_get i T_LOOK
+end
+when = 1000.0f64
+t = -1.0f64
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if and and eq get ky q f64 i ne get ky add q K_LOOKS 0.0f64 lt get ky add q K_FRAME when
+when = get ky add q K_FRAME
+t = get ky add q K_LOOK
+end
+end
+ret t
+end
+
+fn sc_own_yaw i ulong usual f64 to f64
+note Which way a character stands when the text does not say. Who looks at something turns the body toward it, as far as the face is still seen.
+t = sc_num_of i T_TARGET
+rel = sc_num_of i T_REL
+carried = and ge sc_get i T_TARGET 0.0f64 or eq rel REL_ON eq rel REL_IN
+lies = and eq sc_num_of i T_POSE LIES not sc_is_thing i KIND_FOUR
+if carried
+row = sc_num_of t T_ROW
+if and lies eq row 47
+note The head is on the pillow.
+ret sc_get t T_YAW
+end
+if and lies eq row ROW_SOFA
+ret add 90.0f64 sc_get t T_YAW
+end
+if or or eq row 46 eq row 60 or eq row ROW_SOFA eq row 47
+note Sitting, the way the seat faces.
+yaw = sc_get t T_YAW
+if eq row 47
+yaw = add yaw 75.0f64
+end
+ret sc_toward_viewer yaw 0.2f64
+end
+end
+if lies
+ret 72.0f64
+end
+if eq sc_do i 4
+note It walks across the picture.
+ret 74.0f64
+end
+look = sc_first_look i
+if lt look 0.0f64
+ret usual
+end
+k = ulong look
+if or eq k i not sc_flag k T_HEADING
+ret usual
+end
+dx = sub sc_get k T_POS sc_get i T_POS
+dz = sub sc_get k add T_POS 2 sc_get i add T_POS 2
+if lt fma dx dx mul dz dz 0.01f64
+ret usual
+end
+yaw = sc_toward_viewer frad2deg fatan2 dx dz 0.42f64
+front = sc_toward_viewer yaw 1.0f64
+ret add front fclamp sub yaw front -66.0f64 66.0f64
+end
+
 fn sc_first_yaw i ulong to f64
 if sc_flag i T_FACE
 ret add sc_facing_yaw i sc_get i T_TURN
@@ -1286,13 +1814,34 @@ yaw = frad2deg fatan2 sub sc_get t T_POS sc_get i T_POS sub sc_get t add T_POS 2
 if eq sc_num_of i T_ROW ROW_FENCE
 yaw = add yaw 180.0f64
 end
+if sc_is_thing i KIND_FACE
+yaw = sc_toward_viewer yaw 0.35f64
+end
 ret yaw
 end
 end
 if and sc_wild i gt sc_get i T_COUNT 1.0f64
 ret mul 360.0f64 sc_chance i 1
 end
+if and sc_is_thing i KIND_AHEAD and eq sc_num_of i T_REL REL_ON ge sc_get i T_TARGET 0.0f64
+t = sc_num_of i T_TARGET
+if and eq sc_num_of t T_ROW 25 or not sc_is_thing i KIND_FACE eq sc_do i 4
+note Over a bridge
+ret add 90.0f64 sc_get t T_YAW
+end
+if and eq sc_num_of t T_ROW 16 or not sc_is_thing i KIND_FACE eq sc_do i 4
+note On a road, along the road.
+ret sc_get t T_YAW
+end
+end
 yaw = sc_cell sc_num_of i T_ROW TC_TURN 0
+if and and sc_is_thing i KIND_AHEAD lt yaw 30.0f64 and eq sc_do i 4 not sc_is_thing i KIND_FACE
+note A crab goes across the picture too.
+yaw = 74.0f64
+end
+if sc_is_thing i KIND_FACE
+ret sc_own_yaw i yaw
+end
 if and gt sc_get i T_COUNT 1.0f64 sc_is_thing i KIND_AHEAD
 yaw = fma 50.0f64 sub sc_chance i 2 0.5f64 yaw
 end

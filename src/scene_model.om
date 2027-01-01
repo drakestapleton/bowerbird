@@ -47,7 +47,11 @@ text h_line "\r\n"
 text h_size "content-length:"
 text h_chunked "transfer-encoding: chunked"
 text j_model "{\"model\":\""
-text j_settings "\",\"temperature\":0.3,\"max_tokens\":4000,\"stream\":false,"
+text j_settings "\",\"temperature\":0.3,\"stream\":false,\"max_tokens\":"
+text j_long "4000,"
+text j_short "320,"
+note 1 when a short answer is enough: a new scene is some forty lines, and a model that never stops is cut off there
+global short_answer ulong 1
 text j_no_thinking "\"chat_template_kwargs\":{\"enable_thinking\":false},"
 text j_messages "\"messages\":[{\"role\":\"system\",\"content\":\""
 text j_user "\"},{\"role\":\"user\",\"content\":\""
@@ -741,7 +745,14 @@ end
 ask_head false u_models
 ask_text h_line
 if not call way_model
+if not server_waits
 ret false
+end
+note It is there, but busy or still loading its model. That may take a while.
+start_clock
+if not call_in_turn way_model
+ret false
+end
 end
 n = get answer_n 0
 if or eq n 0 gt n len model_name
@@ -775,14 +786,18 @@ end
 put chat_at 0 n
 end
 
+fn server_waits to bool
+note Did the server say 503 or 429, which means later?
+ret and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
+end
+
 fn call_in_turn ways view uchar * to bool
 note A server that is busy with others says 503 or 429. Ask again every three seconds while there is time.
 while true bound 100000
 if call ways
 ret true
 end
-busy = and eq get net_at 13 NET_SAYS_NO or eq get net_at 10 503 eq get net_at 10 429
-if not busy
+if not server_waits
 ret false
 end
 if le time_left 3000000000
@@ -799,6 +814,11 @@ put net_at 6 0
 ask_text j_model
 ask_quoted model_name 0 get model_n 0
 ask_text j_settings
+if ne get short_answer 0 0
+ask_text j_short
+else
+ask_text j_long
+end
 if with_setting
 ask_text j_no_thinking
 end

@@ -32,6 +32,18 @@ note The round form at hand: 0 half width, 1 height of its widest place, 2 from 
 global form f64 6
 note 0 eye x, 1 eye y, 2 eye size
 global face f64 3
+note How far forward the middle of the head stands
+global face_ahead f64 1
+note Which parts take colour= and trim=: 0 hands, 1 legs, 2 shoes, 3 eyelids
+global part_flags ulong 4
+
+fn sc_colours_of hand ulong leg ulong shoe ulong lid ulong to void
+put part_flags 0 hand
+put part_flags 1 leg
+put part_flags 2 shoe
+put part_flags 3 lid
+put face_ahead 0 0.0f64
+end
 
 fn sc_form wide f64 mid f64 up f64 down f64 full f64 deep f64 to void
 put form 0 wide
@@ -60,7 +72,7 @@ end
 fn sc_face_z x f64 y f64 to f64
 note How far forward the form is at x, y.
 r = sc_form_r y
-ret mul get form 5 fsqrt fmax 0.000001f64 sub mul r r mul x x
+ret add get face_ahead 0 mul get form 5 fsqrt fmax 0.000001f64 sub mul r r mul x x
 end
 
 fn sc_form_skin segs ulong to void
@@ -103,7 +115,7 @@ mk_tri add p j add add p 40 i add add p 40 j
 end
 end
 note Its back, well inside the form
-b = mk_point 0.0f64 y0 mul 0.3f64 sc_face_z 0.0f64 y0
+b = mk_point 0.0f64 y0 fma 0.3f64 sub sc_face_z 0.0f64 y0 get face_ahead 0 get face_ahead 0
 p = add first 441
 for j ulong 40
 i = rem add j 1 40
@@ -224,16 +236,16 @@ mk_ball mul 0.10f64 r mul 0.105f64 r mul 0.05f64 r
 for k ulong 2
 if eq k 0
 if eq j 0
-sc_piece w_lid_l skin 0.12f64 MAIN
+sc_piece w_lid_l skin 0.12f64 get part_flags 3
 else
-sc_piece w_lid_r skin 0.12f64 MAIN
+sc_piece w_lid_r skin 0.12f64 get part_flags 3
 end
 mk_hinge x y z RIG_LID s
 else
 if eq j 0
-sc_piece w_low_l skin 0.12f64 MAIN
+sc_piece w_low_l skin 0.12f64 get part_flags 3
 else
-sc_piece w_low_r skin 0.12f64 MAIN
+sc_piece w_low_r skin 0.12f64 get part_flags 3
 end
 mk_hinge x y z RIG_LOW_LID s
 end
@@ -305,9 +317,9 @@ y2 = fma d span y
 mk_rod x0 y z x1 y1 add z 0.004f64 mul 1.08f64 r mul 0.92f64 r
 mk_rod x1 y1 add z 0.004f64 x2 y2 add z 0.014f64 mul 0.92f64 r mul 0.88f64 r
 if eq j 0
-sc_piece w_hand_l hand 0.12f64 TRIM
+sc_piece w_hand_l hand 0.12f64 get part_flags 0
 else
-sc_piece w_hand_r hand 0.12f64 TRIM
+sc_piece w_hand_r hand 0.12f64 get part_flags 0
 end
 mk_hinge mul s x y z RIG_ARM s
 x3 = fma c fma 1.05f64 r span x0
@@ -320,16 +332,16 @@ end
 fn sc_star_leg j ulong rgb ulong shoe ulong x f64 hip f64 r f64 to void
 s = sc_side_of j
 if eq j 0
-sc_piece w_left_leg rgb 0.12f64 MAIN
+sc_piece w_left_leg rgb 0.12f64 get part_flags 1
 else
-sc_piece w_right_leg rgb 0.12f64 MAIN
+sc_piece w_right_leg rgb 0.12f64 get part_flags 1
 end
 mk_hinge mul s x hip 0.0f64 RIG_LEG s
 mk_rod mul s x mul 1.1f64 r 0.0f64 mul s x hip 0.0f64 r mul 1.12f64 r
 if eq j 0
-sc_piece w_foot_l shoe 0.2f64 TRIM
+sc_piece w_foot_l shoe 0.2f64 get part_flags 2
 else
-sc_piece w_foot_r shoe 0.2f64 TRIM
+sc_piece w_foot_r shoe 0.2f64 get part_flags 2
 end
 mk_hinge mul s x hip 0.0f64 RIG_LEG s
 mk_home mul s x 0.0f64 mul 0.62f64 r
@@ -419,6 +431,7 @@ end
 
 fn thing_pip to void
 note A small round creature with two leaves for ears.
+sc_colours_of TRIM MAIN TRIM MAIN
 skin = ulong 0xff9a5e
 if ne get making_it 0 NO_SLOT
 skin = get making_it 0
@@ -473,6 +486,91 @@ sc_leaf_ear j 0.0f64 0.730f64 0.0f64
 sc_star_arm j 0xff9a5e 0xdd6440 0.104f64 0.282f64 0.0f64 0.165f64 0.030f64
 sc_star_leg j 0xff9a5e 0xdd6440 0.066f64 0.120f64 0.040f64
 end
+end
+
+note ---- The snowman ----
+fn sc_twig_arm j ulong to void
+note A twig with three fingers, made 80 degrees up from hanging, so that it can hang, point and wave.
+s = sc_side_of j
+if eq j 0
+sc_piece w_arm_l 0x5d3c22 0.05f64 0
+else
+sc_piece w_arm_r 0x5d3c22 0.05f64 0
+end
+x = mul s 0.140f64
+y = 0.475f64
+mk_hinge x y 0.02f64 RIG_ARM s
+c = mul s 0.9848f64
+d = -0.1736f64
+mk_rod x y 0.02f64 fma c 0.24f64 x fma d 0.24f64 y 0.035f64 0.0155f64 0.011f64
+mk_rod fma c 0.17f64 x fma d 0.17f64 y 0.03f64 fma c 0.235f64 x fma d 0.235f64 add y 0.07f64 0.035f64 0.0095f64 0.007f64
+mk_rod fma c 0.18f64 x fma d 0.18f64 y 0.03f64 fma c 0.26f64 x fma d 0.26f64 sub y 0.055f64 0.04f64 0.0095f64 0.007f64
+end
+
+fn thing_snowman to void
+note Three balls of snow. The lowest one stays where it is. Coal eyes, twigs for brows and arms: it feels, looks, points and talks.
+sc_colours_of TRIM MAIN TRIM MAIN
+skin = ulong 0xf7fafe
+if ne get making_it 0 NO_SLOT
+skin = get making_it 0
+end
+sc_piece w_base 0xf7fafe 0.15f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.15f64 0.0f64
+mk_ring 0.215f64 0.07f64
+mk_ring 0.235f64 0.165f64
+mk_ring 0.205f64 0.27f64
+mk_ring 0.145f64 0.335f64
+mk_ring 0.0f64 0.35f64
+mk_soft
+mk_spin 36
+sc_piece w_body 0xf7fafe 0.15f64 MAIN
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.435f64 0.0f64
+mk_ball 0.165f64 0.150f64 0.160f64
+sc_piece w_buttons 0x23262b 0.4f64 0
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+for j ulong 3
+mk_home 0.0f64 fma f64 j 0.062f64 0.385f64 sub 0.158f64 mul 0.006f64 f64 j
+mk_ball 0.0155f64 0.0155f64 0.012f64
+end
+sc_piece w_scarf 0xd23b32 0.08f64 TRIM
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.562f64 0.0f64
+mk_hoop 0.104f64 0.029f64
+mk_rod 0.075f64 0.555f64 0.085f64 0.105f64 0.42f64 0.150f64 0.027f64 0.030f64
+put face 0 0.056f64
+put face 1 0.712f64
+put face 2 0.033f64
+sc_piece w_head 0xf7fafe 0.15f64 MAIN
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+sc_form 0.140f64 0.672f64 0.134f64 0.130f64 0.0f64 0.97f64
+sc_form_skin 40
+sc_eye_whites 0xffffff 0.06f64
+sc_piece w_carrot 0xf0822a 0.2f64 0
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.668f64 0.125f64
+mk_lean 94.0f64 0.0f64 0.0f64
+mk_taper 0.022f64 0.0f64 0.0f64 0.105f64 12
+sc_piece w_hat 0x2c3440 0.25f64 0
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.782f64 -0.012f64
+mk_lean 0.0f64 0.0f64 -7.0f64
+mk_disk 0.145f64 0.0f64 0.022f64 28
+mk_ring 0.0f64 0.02f64
+mk_edge 0.090f64 0.02f64
+mk_ring 0.096f64 0.145f64
+mk_edge 0.093f64 0.155f64
+mk_ring 0.0f64 0.155f64
+mk_spin 28
+for j ulong 2
+sc_star_eye j 0x16181c skin
+sc_brow j 0x4a2f1c 0.757f64 0.030f64 0.0090f64
+sc_twig_arm j
+end
+sc_mouth RIG_SMILE w_smile 0x23262b 0.612f64 0.046f64 0.026f64 0.0072f64
+sc_mouth RIG_FROWN w_frown 0x23262b 0.606f64 0.040f64 -0.025f64 0.0072f64
+sc_open_mouth 0.606f64 0.032f64 0.028f64
 end
 
 note ---- The robot ----
@@ -545,6 +643,7 @@ end
 
 fn thing_robot to void
 note A friendly robot of rounded metal, with a plate for a face.
+sc_colours_of TRIM MAIN TRIM MAIN
 shell = ulong 0x8fc1cf
 if ne get making_it 0 NO_SLOT
 shell = get making_it 0

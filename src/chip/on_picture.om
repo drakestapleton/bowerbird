@@ -1,0 +1,200 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note A whole picture on the chip. Every ray of a team of 32 has one pixel and draws many of its samples: as soon as one path ends, the next begins.
+note CHIP NAME chip
+note CHIP MEMORY pq_sum cp_kept pm_sum
+note CHIP HELD pq_sum cp_kept pm_sum
+note CHIP KEEP g_env_rgb sky_own sky_dusk sky_night metal_grain pk_map pk_rows pk_cols pk_row_from pk_col_from pe_table pg_table pg_bare sk_sizes
+note CHIP COUNT pq_sum 14 cp_size 0
+note CHIP COUNT cp_kept 9 cp_size 0
+note CHIP COUNT pm_sum 4 cp_size 2
+note CHIP COUNT pt_node 24 pt_size 2
+note CHIP COUNT pt_child 4 pt_size 2
+note CHIP COUNT pt_block 36 pt_size 3
+note CHIP COUNT pt_ids 4 pt_size 3
+note The sums of the pixel in work.
+global cp_sum f32 14
+note What a pixel remembers from one launch to the next: pc_before 0 to 6, pc_looks, and pc_glassy.
+global cp_kept f32 *
+
+
+fn view_then moves bool k ulong to f32
+note Number k of the camera at the moment of the ray.
+  v = get pc_view k
+  ret chip_pick moves fma get pt_ray 6 get pc_view add k 12 v v
+end
+
+note As in src/path_trace.om, but the camera at the moment of the ray is worked out where it is needed and not kept.
+fn camera_ray x ulong y ulong wide ulong high ulong to void
+  put pc_pixel 0 x
+  put pc_pixel 1 y
+  put pc_pixel 2 wide
+  put pc_pixel 3 high
+  next_pair
+  note Each sample is spread over a little more than one pixel, more often near its middle.
+  a = tent_share get pr_pair 0
+  b = tent_share get pr_pair 1
+  u = sub mul 2.0f32 div add f32 x add 0.5f32 a f32 wide 1.0f32
+  v = sub 1.0f32 mul 2.0f32 div add f32 y add 0.5f32 b f32 high
+  u = mul u mul get pc_view 24 get pc_view 25
+  v = mul v get pc_view 24
+  lx = 0.0f32
+  ly = 0.0f32
+  moves = ne get pc_rule 4 0.0f32
+  if moves
+    next_pair
+    put pt_ray 6 get pr_pair 0
+  end
+  if gt get pc_view 26 0.0f32
+    next_pair
+    r = mul fsqrt get pr_pair 0 get pc_view 26
+    turn_of get pr_pair 1
+    lx = mul r get pr_turn 0
+    ly = mul r get pr_turn 1
+  end
+  far = get pc_view 27
+  u = sub mul u far lx
+  v = sub mul v far ly
+  l = 0.0f32
+  for k ulong 3 unroll
+    place = view_then moves k
+    ahead = view_then moves add k 3
+    right = view_then moves add k 6
+    up = view_then moves add k 9
+    d = fma ahead far fma right u mul up v
+    put pt_ray k fma right lx fma up ly place
+    put pt_ray add k 3 d
+    l = fma d d l
+  end
+  l = div 1.0f32 fsqrt l
+  for k ulong 3 unroll
+    put pt_ray add k 3 mul l get pt_ray add k 3
+  end
+end
+
+fn sum_sample to void
+note As add_sample in src/path_frame.om, but the sums stay with the ray.
+  l = bright32 get ps PS_L get ps add PS_L 1 get ps add PS_L 2
+  if not lt l 1.0e30f32
+    ret
+  end
+  for k ulong 3 unroll
+    put cp_sum k add get ps add PS_L k get cp_sum k
+    put cp_sum add k 4 add get pc_guide k get cp_sum add k 4
+    put cp_sum add k 8 add get pc_guide add k 3 get cp_sum add k 8
+  end
+  g = bright32 get pc_guide 0 get pc_guide 1 get pc_guide 2
+  l = div l g
+  put cp_sum 3 fma l l get cp_sum 3
+  put cp_sum 7 add l get cp_sum 7
+  d = get pc_guide 6
+  put cp_sum 11 add d get cp_sum 11
+  put cp_sum 12 fma g g get cp_sum 12
+  put cp_sum 13 fma d d get cp_sum 13
+end
+
+fn chip_begin to void
+  x = add mul chip_block 8 and chip_lane 7
+  y = add add mul chip_row 4 shr chip_lane 3 get cp_rows 0
+  w = get pq_size 0
+  if or ge x w ge y get cp_rows 1
+    ret
+  end
+  place = add mul y w x
+  p = mul place PQ_SUM
+  q = mul place 9
+  air = mul place PM_NUMBERS
+  misty = ne get pm_rule 0 0.0f32
+  s = get cp_rows 2
+  if eq s 0
+    for k ulong 14 unroll
+      put cp_sum k 0.0f32
+    end
+    for k ulong 7 unroll
+      put pc_before k 0.0f32
+    end
+    put pc_looks 0 FIRST_LOOKS
+    put pc_glassy 0 0
+    if misty
+      for k ulong 4 unroll
+        put pm_sum add air k 0.0f32
+      end
+    end
+  else
+    put pc_glassy 0 ulong get cp_kept add q 8
+    note The second round is only for pixels that show glass. See more_looks in src/path_frame.om.
+    if and ge s get real_look 1 eq get pc_glassy 0 0
+      ret
+    end
+    for k ulong 14 unroll
+      put cp_sum k get pq_sum add p k
+    end
+    for k ulong 7 unroll
+      put pc_before k get cp_kept add q k
+    end
+    put pc_looks 0 ulong get cp_kept add q 7
+  end
+  seed_pixel x y get real_time 0
+  put cp_last 0 0.0f32
+  put pk_asks 0 1.0f32
+  put cp_skin 0 uint 0
+  put cp_skin 1 uint 0
+  put cp_outside 0 uint 0
+  for k ulong 40 unroll
+    put ps k 0.0f32
+  end
+  for k ulong 8 unroll
+    put pt_ray k 0.0f32
+    put pc_guide k 0.0f32
+  end
+  for k ulong 7 unroll
+    put pm_ray k 0.0f32
+  end
+  for k ulong 4 unroll
+    put rm_last k 0.0f32
+  end
+  put pc_before 7 0.0f32
+  bounce = ulong 0
+  most = ulong get pc_rule 0
+  while lt s get cp_rows 3
+    if eq bounce 0
+      seed_sample s
+      camera_ray x y w get pq_size 1
+      begin_path
+      if misty
+        keep_ray
+      end
+    end
+    chip_bounce bounce
+    bounce = add bounce 1
+    if or eq get cp_go 0 0 ge bounce most
+      same_guide
+      if misty
+        mist_over air
+      end
+      sum_sample
+      s = add s 1
+      bounce = 0
+    end
+  end
+  if eq get cp_rows 3 mul GLASS_LOOKS get real_look 1
+    note The end of the second round
+    t = div 1.0f32 f32 GLASS_LOOKS
+    for k ulong 14 unroll
+      put cp_sum k mul t get cp_sum k
+    end
+    if misty
+      for k ulong 4 unroll
+        put pm_sum add air k mul t get pm_sum add air k
+      end
+    end
+  end
+  for k ulong 14 unroll
+    put pq_sum add p k get cp_sum k
+  end
+  for k ulong 7 unroll
+    put cp_kept add q k get pc_before k
+  end
+  put cp_kept add q 7 f32 get pc_looks 0
+  put cp_kept add q 8 f32 get pc_glassy 0
+end

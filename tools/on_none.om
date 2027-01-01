@@ -1,0 +1,15 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Computers whose graphics chip Bowerbird cannot use for the realistic look: the processor draws it. on_chip.om is the other form of this file.
+global on_why ulong 1
+
+fn chip_here to bool
+  ret false
+end
+
+fn real_somewhere w ulong h ulong to bool
+  if eq get look_ask 9 1
+    put on_why 0 1
+  end
+  ret real_picture w h
+end

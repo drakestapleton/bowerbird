@@ -1,0 +1,357 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note People. colour= is what they wear on top, trim= is below. Skin and hair keep their own colours.
+text w_plume "plume"
+text w_brim "brim"
+text w_backpack "pack"
+text w_fur "fur"
+text w_belt "belt"
+note 0 none, 1 short, 2 long, 3 with two buns, 4 thick and short
+const HAIR_NONE ulong 0
+const HAIR_SHORT ulong 1
+const HAIR_LONG ulong 2
+const HAIR_BUNS ulong 3
+const HAIR_THICK ulong 4
+
+fn person_head skin ulong hair ulong how ulong to void
+cast_inks skin skin hair 0xd99a78 0x3a2415 hair
+put cast_ink 0 skin
+put cast_ink 3 sc_blend_ink skin 0xc05a40
+sc_colours_of 0 TRIM 0 0
+cast_head 0.745f64 0.0f64 0.152f64 0.150f64 0.142f64 0.12f64 0.92f64
+cast_neck 0.590f64 0.0f64
+cast_skull 0
+mk_rod 0.0f64 0.555f64 0.0f64 0.0f64 0.64f64 0.0f64 0.038f64 0.036f64
+for j ulong 2
+mk_home mul sc_side_of j 0.152f64 0.738f64 -0.005f64
+mk_ball 0.020f64 0.032f64 0.026f64
+end
+cast_eyes 0.057f64 0.008f64 0.036f64 0.066f64
+cast_mouth -0.070f64 0.036f64 0.016f64 -0.032f64
+cast_face 0.06f64
+sc_piece w_cheeks sc_blend_ink skin 0xf07a6a 0.08f64 0
+cast_on_head
+cast_head_form
+for j ulong 2
+x = mul sc_side_of j 0.094f64
+mk_home x 0.700f64 sub sc_face_z x 0.700f64 0.005f64
+mk_lean 0.0f64 mul sc_side_of j 40.0f64 0.0f64
+mk_ball 0.022f64 0.015f64 0.010f64
+end
+if eq how HAIR_NONE
+ret
+end
+sc_piece w_hair hair 0.12f64 0
+cast_on_head
+mk_home 0.0f64 0.778f64 -0.030f64
+mk_ball 0.166f64 0.142f64 0.158f64
+if or eq how HAIR_SHORT eq how HAIR_THICK
+for j ulong 5
+x = mul 0.044f64 sub f64 j 2.0f64
+mk_home x sub 0.862f64 mul 3.5f64 mul x x sub 0.082f64 mul 3.0f64 mul x x
+mk_lean -38.0f64 0.0f64 -16.0f64
+mk_ball 0.034f64 0.026f64 0.044f64
+end
+end
+if eq how HAIR_THICK
+for j ulong 12
+a = mul TAU mul f64 j 0.381966f64
+u = fma 0.008f64 f64 j 0.050f64
+mk_home mul u fsin a sub 0.905f64 mul 3.0f64 mul u u fma u fcos a -0.035f64
+mk_ball 0.052f64 0.044f64 0.052f64
+end
+end
+if eq how HAIR_LONG
+mk_home 0.0f64 0.655f64 -0.085f64
+mk_ball 0.158f64 0.205f64 0.076f64
+for j ulong 2
+s = sc_side_of j
+mk_rod mul s 0.142f64 0.80f64 0.01f64 mul s 0.158f64 0.60f64 -0.01f64 0.036f64 0.028f64
+mk_rod mul s 0.020f64 0.895f64 0.05f64 mul s 0.135f64 0.80f64 0.055f64 0.030f64 0.030f64
+end
+end
+if eq how HAIR_BUNS
+for j ulong 2
+s = sc_side_of j
+mk_home mul s 0.165f64 0.835f64 -0.03f64
+mk_ball 0.064f64 0.064f64 0.064f64
+mk_rod mul s 0.020f64 0.895f64 0.05f64 mul s 0.135f64 0.80f64 0.055f64 0.030f64 0.030f64
+end
+end
+end
+
+fn sc_blend_ink a ulong b ulong to ulong
+note Two parts of a and one of b.
+v = ulong 0
+for k ulong 3
+s = mul 8 sub 2 k
+v = add mul v 256 div add mul 2 and shr a s 255 and shr b s 255 3
+end
+ret v
+end
+
+fn person_body top ulong below ulong shoe ulong hand ulong to void
+sc_colours_of 0 TRIM 0 0
+sc_piece w_shirt top 0.12f64 MAIN
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+sc_form 0.122f64 0.400f64 0.185f64 0.140f64 0.16f64 0.78f64
+sc_form_skin 36
+for j ulong 2
+sc_star_arm j top hand 0.092f64 0.525f64 0.0f64 0.205f64 0.030f64
+sc_star_leg j below shoe 0.054f64 0.300f64 0.038f64
+end
+end
+
+fn person_skirt rgb ulong wide f64 low f64 flags ulong to void
+note From the waist down. It hides the legs down to low.
+sc_piece w_skirt rgb 0.12f64 flags
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_ring 0.0f64 add low 0.02f64
+mk_edge wide low
+mk_ring mul wide 0.94f64 add low 0.02f64
+mk_ring fma 0.45f64 wide 0.072f64 flerp low 0.43f64 0.60f64
+mk_ring 0.112f64 0.43f64
+mk_ring 0.0f64 0.45f64
+put pen_mood 4 0.88f64
+mk_spin 40
+end
+
+fn person_beard rgb ulong reach_f f64 to void
+cast_head_form
+sc_piece w_beard rgb 0.06f64 0
+cast_on_head
+for j ulong 9
+x = mul 0.032f64 sub f64 j 4.0f64
+y = fma 5.0f64 mul x x 0.636f64
+mk_home x y sub sc_face_z x y 0.006f64
+mk_ball 0.034f64 0.044f64 0.030f64
+end
+mk_home 0.0f64 sub 0.625f64 mul 0.45f64 reach_f 0.095f64
+mk_ball 0.070f64 reach_f 0.044f64
+for j ulong 2
+s = sc_side_of j
+mk_home mul s 0.026f64 0.700f64 0.142f64
+mk_lean 0.0f64 0.0f64 mul s -20.0f64
+mk_ball 0.030f64 0.012f64 0.014f64
+end
+end
+
+fn person_crown to void
+sc_piece w_crown 0xf0bd3c 0.8f64 0
+cast_on_head
+mk_home 0.0f64 0.900f64 -0.020f64
+mk_hoop 0.100f64 0.015f64
+for j ulong 7
+a = mul TAU div f64 j 7.0f64
+mk_home mul 0.100f64 fsin a 0.905f64 fma 0.100f64 fcos a -0.020f64
+mk_ring 0.0f64 -0.01f64
+mk_ring 0.026f64 0.0f64
+mk_ring 0.0f64 0.085f64
+mk_spin 10
+mk_home mul 0.100f64 fsin a 0.992f64 fma 0.100f64 fcos a -0.020f64
+mk_ball 0.012f64 0.012f64 0.012f64
+end
+sc_made FINISH_METAL 0.9f64
+end
+
+fn person_brim y f64 r f64 rgb ulong to void
+sc_piece w_brim rgb 0.12f64 0
+cast_on_head
+mk_home 0.0f64 0.0f64 -0.020f64
+mk_disk r y 0.020f64 36
+end
+
+fn thing_person to void
+person_body 0x3f7fc0 0x3c4a63 0x6e3b28 0xf0bd92
+person_head 0xf0bd92 0x5a351d HAIR_SHORT
+end
+
+fn thing_woman to void
+person_body 0xc8475a 0x3c4a63 0x6e2b38 0xeab38a
+person_skirt 0xc8475a 0.165f64 0.200f64 MAIN
+person_head 0xeab38a 0x4a2a18 HAIR_LONG
+end
+
+fn thing_boy to void
+cast_scale 0.76f64
+person_body 0x4fa35a 0x3f5f9a 0xd9d3c6 0xe3a878
+person_head 0xe3a878 0x3a2416 HAIR_THICK
+end
+
+fn thing_girl to void
+cast_scale 0.76f64
+person_body 0xf2a541 0xf6efe2 0xc8475a 0xf4c7a0
+person_skirt 0xf2a541 0.175f64 0.185f64 MAIN
+person_head 0xf4c7a0 0x7a4526 HAIR_BUNS
+end
+
+fn thing_king to void
+person_body 0x9c2f3f 0x4a3a5a 0x3a2418 0xf0bd92
+person_skirt 0x9c2f3f 0.190f64 0.060f64 MAIN
+sc_piece w_fur 0xf8f4ea 0.05f64 0
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.562f64 0.0f64
+mk_hoop 0.082f64 0.034f64
+mk_home 0.0f64 0.075f64 0.0f64
+put pen 14 0.88f64
+mk_hoop 0.185f64 0.024f64
+person_head 0xf0bd92 0x8a6a4a HAIR_SHORT
+person_beard 0x8a6a4a 0.060f64
+person_crown
+end
+
+fn thing_queen to void
+person_body 0x7d4bb0 0x7d4bb0 0xc79a3a 0xf4c7a0
+person_skirt 0x7d4bb0 0.215f64 0.030f64 MAIN
+sc_piece w_belt 0xf0bd3c 0.6f64 TRIM
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.420f64 0.0f64
+put pen 14 0.82f64
+mk_hoop 0.116f64 0.013f64
+person_head 0xf4c7a0 0xc98a3a HAIR_LONG
+person_crown
+end
+
+fn thing_knight to void
+person_body 0xb4bcc6 0x8b949f 0x6b747e 0x8b949f
+sc_piece w_collar 0xb23a3a 0.12f64 TRIM
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+sc_form 0.128f64 0.400f64 0.185f64 0.140f64 0.16f64 0.80f64
+sc_patch 0.400f64 0.062f64 0.105f64 0.008f64
+person_head 0xf0bd92 0x5a351d HAIR_NONE
+sc_piece w_helmet 0xb4bcc6 0.8f64 0
+cast_on_head
+mk_home 0.0f64 0.778f64 -0.034f64
+mk_ball 0.178f64 0.152f64 0.166f64
+mk_home 0.0f64 0.660f64 -0.060f64
+mk_ball 0.166f64 0.090f64 0.120f64
+sc_made FINISH_METAL 0.75f64
+sc_piece w_plume 0xb23a3a 0.12f64 TRIM
+cast_on_head
+for j ulong 6
+t = div f64 j 5.0f64
+mk_home 0.0f64 fma t -0.10f64 1.000f64 fma t -0.170f64 -0.020f64
+mk_ball 0.030f64 0.044f64 0.044f64
+end
+end
+
+fn thing_astronaut to void
+person_body 0xf2f3f5 0xf2f3f5 0x8b949f 0xf2f3f5
+sc_piece w_buttons 0x3f7fc0 0.3f64 or TRIM FLAT
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.430f64 0.098f64
+mk_box 0.110f64 0.075f64 0.030f64 0.008f64
+sc_piece w_backpack 0xc6ccd3 0.3f64 FLAT
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.440f64 -0.135f64
+mk_box 0.200f64 0.240f64 0.090f64 0.024f64
+person_head 0xf0bd92 0x5a351d HAIR_SHORT
+sc_piece w_helmet 0xf2f3f5 0.5f64 MAIN
+cast_on_head
+mk_home 0.0f64 0.765f64 -0.046f64
+mk_ball 0.206f64 0.200f64 0.186f64
+sc_piece w_visor 0x3f7fc0 0.6f64 TRIM
+cast_on_head
+mk_home 0.0f64 0.750f64 0.050f64
+mk_lean 86.0f64 0.0f64 0.0f64
+mk_hoop 0.176f64 0.020f64
+end
+
+fn thing_pirate to void
+person_body 0xf4efe2 0x2f3b4a 0x3a2418 0xe3a878
+sc_piece w_stripes 0xb8323a 0.12f64 TRIM
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+for j ulong 4
+y = fma f64 j 0.056f64 0.330f64
+sc_form 0.1235f64 0.400f64 0.185f64 0.140f64 0.16f64 0.78f64
+r = sc_form_r y
+put pen_mood 4 0.79f64
+mk_ring mul 0.97f64 r sub y 0.013f64
+mk_ring r sub y 0.010f64
+mk_ring r add y 0.010f64
+mk_ring mul 0.97f64 r add y 0.013f64
+mk_spin 36
+end
+person_head 0xe3a878 0x2c1c14 HAIR_LONG
+person_beard 0x2c1c14 0.034f64
+sc_piece w_hat 0x23262e 0.12f64 0
+cast_on_head
+mk_home 0.0f64 0.850f64 -0.020f64
+mk_ball 0.168f64 0.120f64 0.150f64
+mk_home 0.0f64 0.0f64 0.100f64
+mk_spot -0.255f64 0.865f64
+mk_spot -0.150f64 0.850f64
+mk_spot 0.0f64 0.862f64
+mk_spot 0.150f64 0.850f64
+mk_spot 0.255f64 0.865f64
+mk_spot 0.150f64 0.960f64
+mk_spot 0.0f64 1.035f64
+mk_spot -0.150f64 0.960f64
+mk_cut 0.034f64 0.010f64
+sc_piece w_buttons 0xf4efe2 0.12f64 0
+cast_on_head
+mk_home 0.0f64 0.950f64 0.120f64
+mk_ball 0.032f64 0.030f64 0.012f64
+mk_home 0.0f64 0.918f64 0.120f64
+mk_ball 0.018f64 0.014f64 0.011f64
+for j ulong 2
+s = sc_side_of j
+mk_rod mul s -0.05f64 0.900f64 0.119f64 mul s 0.05f64 0.930f64 0.119f64 0.007f64 0.007f64
+end
+end
+
+fn thing_wizard to void
+person_body 0x5a4aa8 0x5a4aa8 0x3a2a5a 0xf0c8a4
+person_skirt 0x5a4aa8 0.180f64 0.020f64 MAIN
+person_head 0xf0c8a4 0xe9e9ee HAIR_LONG
+person_beard 0xe9e9ee 0.150f64
+sc_piece w_hat 0x5a4aa8 0.12f64 MAIN
+cast_on_head
+mk_home 0.0f64 0.0f64 -0.020f64
+mk_ring 0.0f64 0.858f64
+mk_edge 0.245f64 0.858f64
+mk_edge 0.245f64 0.874f64
+mk_ring 0.158f64 0.885f64
+mk_ring 0.105f64 1.010f64
+mk_ring 0.050f64 1.160f64
+mk_ring 0.0f64 1.270f64
+mk_spin 36
+sc_piece w_belt 0xf0c23c 0.4f64 TRIM
+cast_on_head
+mk_home 0.0f64 0.902f64 -0.020f64
+mk_hoop 0.152f64 0.014f64
+end
+
+fn thing_santa to void
+cast_scale 1.05f64
+person_body 0xc4262e 0xc4262e 0x23262b 0xf6f3ea
+person_skirt 0xc4262e 0.185f64 0.250f64 MAIN
+sc_piece w_belt 0x23262b 0.3f64 0
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.385f64 0.0f64
+put pen 14 0.86f64
+mk_hoop 0.138f64 0.018f64
+sc_piece w_fur 0xffffff 0.05f64 0
+mk_hinge 0.0f64 0.30f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.262f64 0.0f64
+put pen 14 0.88f64
+mk_hoop 0.180f64 0.026f64
+person_head 0xf0bd92 0xffffff HAIR_LONG
+person_beard 0xffffff 0.110f64
+sc_piece w_hat 0xc4262e 0.12f64 MAIN
+cast_on_head
+mk_home 0.0f64 0.862f64 -0.024f64
+mk_lean 0.0f64 0.0f64 -10.0f64
+mk_ring 0.0f64 0.0f64
+mk_ring 0.158f64 0.0f64
+mk_ring 0.130f64 0.090f64
+mk_ring 0.060f64 0.200f64
+mk_ring 0.0f64 0.260f64
+mk_spin 30
+sc_piece w_brim 0xffffff 0.05f64 0
+cast_on_head
+mk_home 0.0f64 0.868f64 -0.024f64
+mk_hoop 0.152f64 0.030f64
+mk_home 0.046f64 1.120f64 -0.024f64
+mk_ball 0.042f64 0.042f64 0.042f64
+end

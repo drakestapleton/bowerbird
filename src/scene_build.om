@@ -2,12 +2,15 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note From the read scene text to an ordinary project: objects, sky, ground, light and camera.
 text w_sky "Sky"
+note The sky of an evening when the text asks for no other one. The realistic look has a better one and hides this.
+text w_evening "Evening"
+text w_wall "Wall"
 text w_far "far"
 text w_ground "Ground"
 text w_ground_sea "Sea"
 text w_band "band "
 note Sky colours from the horizon to the top, three for each kind of sky
-text sc_sky_inks "e9f1ee a9d3ea 4f97d3|f3ead8 b9cfdf 6f9fcb|d9dfe2 b7c3cc 8b9cab|aeb6bb 7d8993 4b5763|ffd9b0 f5aeb0 8f8fc6|f9c58e d9809a 5a5596|2b3a5e 182444 0b1229|"
+text sc_sky_inks "e9f1ee a9d3ea 4f97d3|f3ead8 b9cfdf 6f9fcb|d9dfe2 b7c3cc 8b9cab|aeb6bb 7d8993 4b5763|ffd9b0 f5aeb0 8f8fc6|ffb866 ec7f74 75589c|2b3a5e 182444 0b1229|"
 note How far the ground comes toward the camera, and how wide it is there, as a part of the camera's distance
 global field_front f64 2
 note How far away the camera wants to be
@@ -39,13 +42,40 @@ end
 put making_it 3 n
 end
 
+fn sc_is_furniture row ulong to bool
+ret or or and ge row 45 le row 47 and ge row 60 le row 61 eq row ROW_SOFA
+end
+
 fn sc_make_thing i ulong to bool
 note Build the meshes of one thing at the origin. Several plants or stones each get their own size.
 put making_it 0 sc_num_of i T_COLOUR
 put making_it 1 sc_num_of i T_TRIM
+if and eq sc_num_of i T_ROW 11 eq sc_num_of i T_COLOUR NO_SLOT
+note A hill is made of the ground it rises from: snow, sand, earth, the moon.
+k = get sc_env ENV_GROUND
+if or and ge k 2 le k 3 or eq k 7 eq k 8
+put making_it 0 sc_ink sc_ground_inks mul k 7
+end
+end
 put making_it 2 i
 put making_it 4 get sc_env ENV_STYLE
+if and eq sc_num_of i T_REL REL_UNDER and not sc_flag i T_SIZED ge sc_get i T_TARGET 0.0f64
+note What goes under furniture is made to fit there.
+t = sc_num_of i T_TARGET
+if sc_is_furniture sc_num_of t T_ROW
+fits = 0.6f64
+if or eq sc_num_of t T_ROW 45 eq sc_num_of t T_ROW 61
+fits = 0.8f64
+end
+for k ulong 3
+sc_set i add T_SIZE k mul fits sc_get t add T_SIZE 1
+end
+end
+end
 grow = 1.0f64
+if and eq sc_num_of i T_REL REL_HELD lt i get held_n 0
+grow = get held_fit i
+end
 if and sc_wild i gt sc_get i T_COUNT 1.0f64
 grow = fma 0.36f64 sc_chance i 3 0.80f64
 end
@@ -94,7 +124,7 @@ fn sc_outdoors to bool
 note Is there anything here that belongs under the sky?
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
-if or eq row 56 and ge row 7 le row 44
+if or or eq row 56 eq row 60 or and ge row 7 le row 44 or eq row 94 or eq row 103 or and ge row 105 le row 111 or and ge row 116 le row 117 ge row 136
 if not or eq row 38 eq row 43
 ret true
 end
@@ -103,11 +133,44 @@ end
 ret false
 end
 
+fn sc_furnished to bool
+note Things that belong in a room, and nothing that belongs outside.
+some = false
+if eq get sc_env ENV_SKY 3
+ret false
+end
+if ne get sc_air NAT_ROOM 0.0f64
+note The room of the realistic look has its own walls, and its window needs the sky.
+ret false
+end
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if eq row 8
+note A christmas tree may stand in a room.
+continue
+end
+if or and ge row 45 le row 48 or or eq row ROW_SOFA eq row 95 or eq row 97 or eq row 99 eq row 112
+some = true
+end
+if or or and ge row 7 le row 16 and ge row 21 le row 34 or and ge row 105 le row 111 or and ge row 116 le row 117 eq row 142
+ret false
+end
+if eq row 18
+ret false
+end
+end
+ret some
+end
+
 fn sc_settle_mood to void
 note Fill in what was left open: the time of day, the kind of sky and the ground.
 given = get sc_env ENV_GIVEN
 if eq and given 1 0
-if not or ne and given 18 0 sc_outdoors
+lively = false
+for i ulong sc_things bound 4294967296
+lively = or lively and sc_is_thing i KIND_FACE not sc_furnished
+end
+if not or or lively ne and given 2 0 or sc_outdoors and ne and given 16 0 and ne get sc_env ENV_GROUND 6 ne get sc_env ENV_GROUND 9
 put sc_env ENV_TIME 4
 end
 if eq get sc_env ENV_SKY 5
@@ -127,6 +190,32 @@ end
 if and eq row 32 and ne k 4 lt sc_get i T_TARGET 0.0f64
 k = 4
 end
+end
+if eq k 1
+note Who lives in the snow, in the desert or at sea brings the ground along.
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if or eq row 44 or eq row 67 eq row 110
+k = 3
+end
+if or eq row 80 or eq row 4 eq row 111
+k = 2
+end
+if and or eq row 22 or eq row ROW_ROWBOAT eq row 142 lt sc_get i T_TARGET 0.0f64
+k = 4
+end
+end
+if eq k 4
+note But who walks or drives there needs land.
+for i ulong sc_things bound 4294967296
+if and and sc_is_thing i KIND_AHEAD lt sc_get i T_TARGET 0.0f64 not or sc_is_thing i KIND_FLOAT sc_is_thing i KIND_SKY
+k = 1
+end
+end
+end
+end
+if and or eq k 1 eq k 9 sc_furnished
+k = 6
 end
 put sc_env ENV_GROUND k
 end
@@ -211,7 +300,8 @@ b = fmax 0.0f64 div fma nx 0.78f64 fma ny 0.38f64 mul nz -0.52f64 1.01154832f64
 ret add fma ny 0.08f64 0.145f64 fma mul 0.9f64 a key_c mul mul 0.36f64 b rim_c
 end
 
-fn sc_set_scenery i ulong rgb ulong nx f64 ny f64 nz f64 dark f64 to void
+fn sc_set_scenery i ulong given ulong nx f64 ny f64 nz f64 dark f64 to void
+rgb = sc_lit given
 r = sc_light_of rgb 16 sc_gain nx ny nz 0 dark
 g = sc_light_of rgb 8 sc_gain nx ny nz 1 dark
 b = sc_light_of rgb 0 sc_gain nx ny nz 2 dark
@@ -228,9 +318,9 @@ end
 
 fn sc_sky_ink which ulong t f64 to ulong
 if lt t 0.42f64
-ret sc_blend sc_inks_at which 0 sc_inks_at which 1 div fmax 0.0f64 t 0.42f64
+ret sc_lit sc_blend sc_inks_at which 0 sc_inks_at which 1 div fmax 0.0f64 t 0.42f64
 end
-ret sc_blend sc_inks_at which 1 sc_inks_at which 2 fmin 1.0f64 div sub t 0.42f64 0.58f64
+ret sc_lit sc_blend sc_inks_at which 1 sc_inks_at which 2 fmin 1.0f64 div sub t 0.42f64 0.58f64
 end
 
 fn sc_lean_gain lean f64 c ulong to f64
@@ -285,7 +375,12 @@ sc_far_point 42.0f64 sub low 5.0f64 near_v
 mk_tri add q 2 add q 3 add q 1
 mk_tri add q 2 add q 1 q
 end
+i = NO_SLOT
+if and eq get sc_env ENV_TIME 2 eq get sc_env ENV_SKY 0
+i = sc_scenery w_evening add n 1 4
+else
 i = sc_scenery w_sky add n 1 4
+end
 if eq i NO_SLOT
 ret false
 end
@@ -361,17 +456,21 @@ end
 fn sc_field rgb ulong dark f64 to bool
 note The ground: from below the sky to just before the camera.
 mk_reset
-d = mul get camera 2 fcos fdeg2rad get camera 1
-front = mul d get field_front 0
-side = mul d get field_front 1
+a = fdeg2rad get camera 0
+d = fma get camera 2 fcos fdeg2rad get camera 1 fma get camera 4 fsin a mul get camera 5 fcos a
+note It ends below the lower edge of the picture. That depends on how high the camera is.
+high = fma get camera 2 fsin fdeg2rad get camera 1 add 1.0f64 get camera 3
+front = sub d mul high get field_front 0
+side = mul high get field_front 1
+mid = sub mul get camera 4 fcos a mul get camera 5 fsin a
 note Its far edge is part of a circle, so that the horizon stays level when the camera goes round.
 sc_far_point 0.0f64 -1.003f64 0.0f64
 for k ulong 33
-a = fdeg2rad fma f64 k 6.25f64 -100.0f64
-sc_far_point mul 16.9f64 fsin a -1.003f64 mul -16.9f64 fcos a
+q = fdeg2rad fma f64 k 6.25f64 -100.0f64
+sc_far_point mul 16.9f64 fsin q -1.003f64 mul -16.9f64 fcos q
 end
-sc_far_point side -1.003f64 front
-sc_far_point neg side -1.003f64 front
+sc_far_point add mid side -1.003f64 front
+sc_far_point sub mid side -1.003f64 front
 for k ulong 34
 mk_tri 0 add k 2 add k 1
 end
@@ -400,6 +499,7 @@ rise = mul mul t t sub 3.0f64 mul 2.0f64 t
 for k ulong 49
 u = mul 1.25f64 sub f64 k 24.0f64
 top = fma fsin mul u 0.55f64 0.45f64 fma fsin fma u 0.23f64 1.3f64 0.55f64 1.75f64
+top = mul 0.62f64 top
 sc_far_point u fma top rise -1.002f64 neg fma 4.2f64 t start
 if and gt j 0 gt k 0
 q = add mul j 49 k
@@ -414,6 +514,155 @@ ret false
 end
 sc_set_scenery i rgb 0.0f64 1.0f64 0.0f64 dark
 ret true
+end
+
+fn sc_wall night bool to bool
+note The room: a wall behind everything, with a white board along the floor.
+a = fdeg2rad get camera 0
+g = get sc_whole 0
+back = 0.6f64
+for i ulong sc_things bound 4294967296
+if eq sc_num_of i T_PIECES 0
+continue
+end
+q = add mul i TH T_REST
+for k ulong 4
+x = sc_get i add T_BOX mul 3 and k 1
+z = sc_get i add T_BOX add 2 mul 3 shr k 1
+u = mul g add x sc_get i T_POS
+v = mul g add z sc_get i add T_POS 2
+back = fmax back neg fma u fsin a mul v fcos a
+end
+end
+back = neg fma 0.35f64 g back
+rgb = ulong 0xe3cfae
+dark = 0.86f64
+if night
+rgb = 0x6f86b8
+dark = 0.62f64
+end
+if ne get light_tint 0 0
+rgb = 0xe8e4dc
+dark = 0.8f64
+end
+for n ulong 2
+mk_reset
+v = fma f64 n 0.05f64 back
+low = -1.01f64
+high = 12.0f64
+if eq n 1
+high = fma g 0.13f64 -1.0f64
+rgb = 0xf7f2e6
+end
+sc_far_point -24.0f64 low v
+sc_far_point 24.0f64 low v
+sc_far_point 24.0f64 high v
+sc_far_point -24.0f64 high v
+mk_tri 0 1 2
+mk_tri 0 2 3
+if eq n 1
+sc_far_point -24.0f64 high back
+sc_far_point 24.0f64 high back
+mk_tri 3 2 5
+mk_tri 3 5 4
+end
+i = sc_scenery w_wall n 4
+if eq i NO_SLOT
+ret false
+end
+sc_set_scenery i rgb fsin a 0.0f64 fcos a dark
+end
+ret true
+end
+
+text w_pool "light"
+const POOL_RINGS ulong 16
+
+fn sc_is_night to bool
+ret eq get sc_env ENV_TIME 3
+end
+
+fn sc_pool_ink i ulong to ulong
+note The colour of what the lamp i stands on, NO_SLOT when no light can be painted there.
+t = sc_get i T_UPON
+if lt t 0.0f64
+k = get sc_env ENV_GROUND
+if or or eq k 9 eq k 4 eq k 0
+ret NO_SLOT
+end
+rgb = get sc_env ENV_COLOUR
+if eq rgb NO_SLOT
+rgb = sc_ink sc_ground_inks mul k 7
+end
+ret rgb
+end
+row = sc_num_of ulong t T_ROW
+if or eq row 45 eq row 61
+ret 0xb98552
+end
+ret NO_SLOT
+end
+
+fn sc_pools to bool
+note In the quick look a lamp at night shows what it shines on: rings of light round its foot, brighter toward the middle.
+if or ne get sc_env ENV_TIME 3 or ne get light_tint 0 0 ne get sc_env ENV_LIGHT 0
+ret true
+end
+g = get sc_whole 0
+n = ulong 0
+for i ulong sc_things bound 4294967296
+row = sc_num_of i T_ROW
+if or not or or eq row 48 eq row 27 or eq row 30 eq row 57 ge n 3
+continue
+end
+rgb = sc_pool_ink i
+if or eq rgb NO_SLOT sc_ever_moves i
+continue
+end
+n = add n 1
+far = fma 1.1f64 sc_wide i 1 0.35f64
+q = add mul i TH T_NOW
+x = mul g get th add q 9
+z = mul g get th add q 11
+y = mul g add get th add q 10 sc_get i add T_BOX 1
+t = sc_get i T_UPON
+if ge t 0.0f64
+far = fmin far mul 0.46f64 fmin sc_wide ulong t 0 sc_wide ulong t 2
+end
+note The ground as sc_field paints it
+dark = 0.95f64
+if lt t 0.0f64
+dark = 0.80f64
+rgb = sc_blend rgb 0x35507f 0.45f64
+if eq get sc_env ENV_GROUND 3
+rgb = sc_blend rgb 0x5f86d6 0.50f64
+dark = 1.24f64
+end
+end
+for k ulong POOL_RINGS
+u = div f64 add k 1 f64 add 1 POOL_RINGS
+mk_reset
+mk_home x sub y 1.0f64 z
+mk_disk mul mul g far sub 1.0f64 mul 0.93f64 div f64 k f64 POOL_RINGS 0.0f64 add 0.0022f64 mul 0.0005f64 f64 k 48
+s = sc_scenery w_pool add 1 add k mul POOL_RINGS sub n 1 4
+if eq s NO_SLOT
+ret false
+end
+sc_set_scenery s sc_add_light rgb 0xffc878 mul 0.62f64 mul u u 0.0f64 1.0f64 0.0f64 flerp dark 1.0f64 mul u u
+end
+end
+ret true
+end
+
+fn sc_add_light a ulong b ulong t f64 to ulong
+note Light b falls on colour a as well.
+v = ulong 0
+for k ulong 3
+s = mul 8 sub 2 k
+x = fmin 255.0f64 fma f64 and shr b s 255 t f64 and shr a s 255
+v = add mul v 256 ulong add x 0.5f64
+end
+ret v
 end
 
 fn sc_mood to bool
@@ -439,7 +688,10 @@ dark = 0.62f64
 end
 if eq hour 3
 mood = 3
-dark = 0.48f64
+dark = 0.80f64
+end
+if eq hour 2
+which = 5
 end
 if and eq hour 4 gt sky 0
 which = 0
@@ -462,7 +714,7 @@ end
 if eq sky 5
 mood = 3
 which = 9
-dark = 0.48f64
+dark = 0.80f64
 end
 if ne light 0
 mood = light
@@ -470,8 +722,20 @@ if eq light 4
 mood = 0
 end
 end
+if and and ne get light_tint 0 0 eq which 9 ne mood 3
+note Coloured light needs walls and a floor that show it.
+which = 2
+dark = 0.8f64
+end
 put art_mode 0 mood
 put art_mode 2 0
+room = and eq get sc_env ENV_GROUND 6 sc_furnished
+if room
+if not sc_wall eq mood 3
+ret false
+end
+which = 9
+end
 if ne which 9
 bright = 1.0f64
 if eq hour 2
@@ -482,6 +746,9 @@ ret false
 end
 end
 k = get sc_env ENV_GROUND
+if and and ne get light_tint 0 0 eq k 9 ne mood 3
+k = 5
+end
 note The app's own night floor is a calm mirror, which makes better water than a painted ground.
 if and ne k 9 not and eq mood 3 eq k 4
 rgb = get sc_env ENV_COLOUR
@@ -496,8 +763,10 @@ note Snow keeps more of the light, and it is blue.
 rgb = sc_blend rgb 0x5f86d6 0.50f64
 dark = mul dark 1.55f64
 end
+if not room
 if not sc_night_hills rgb dark
 ret false
+end
 end
 end
 ret sc_field rgb dark
@@ -534,12 +803,15 @@ ret true
 end
 
 fn sc_aim to bool
-note Turn the camera to the subjects and step back until all of them fit.
-put camera 0 16.0f64
+note Turn the camera to the subjects and stand as near as all that has to be seen allows.
+put camera 0 get side_turn 0
 put camera 1 11.0f64
 if eq get sc_env ENV_TIME 3
-note Seen from a little higher, the dark ground mirrors less of the app's lamps.
-put camera 1 18.0f64
+put camera 1 13.0f64
+end
+if sc_on_a_hill
+note From below, so that the sky is behind who stands up there.
+put camera 1 5.0f64
 end
 if ne get sc_cam 3 0.0f64
 put camera 0 get sc_cam 0
@@ -547,40 +819,31 @@ end
 if ne get sc_cam 4 0.0f64
 put camera 1 get sc_cam 1
 end
-if gt get sc_env ENV_LOOK_N 0
-if not sc_look_at
-ret false
-end
-end
+sc_fit
 g = get sc_whole 0
-mid = new f64 3 0.0f64
-for k ulong 3
-put mid k mul g mul 0.5f64 add get sc_whole add 1 k get sc_whole add 4 k
-end
-a = fdeg2rad get camera 0
-b = fdeg2rad get camera 1
-back = 1.2f64
-v = new f64 3 0.0f64
-for j ulong 8
-for k ulong 3
-q = add 1 k
-if ne and shr j k 1 0
-q = add 4 k
-end
-put v k sub mul g get sc_whole q get mid k
-end
-u = sub mul get v 0 fcos a mul get v 2 fsin a
-w = fma get v 0 fsin a mul get v 2 fcos a
-near = fma w fcos b mul get v 1 fsin b
-up = sub mul get v 1 fcos b mul w fsin b
-back = fmax back add near fmax div fabs u 0.65f64 div fabs up 0.350f64
-end
-put camera 2 fmax 1.35f64 div back get sc_cam 2
-put aim_far 0 div back get sc_cam 2
-put camera 3 sub get mid 1 1.0f64
-put camera 4 get mid 0
-put camera 5 get mid 2
+d = div mul g get fit_to 3 get sc_cam 2
+put camera 2 fmax 1.35f64 d
+put aim_far 0 d
+put camera 3 sub mul g get fit_to 1 1.0f64
+put camera 4 mul g get fit_to 0
+put camera 5 mul g get fit_to 2
 ret true
+end
+
+fn sc_what_counts to bool
+note The corners to keep: of everything, or of the thing that camera look= names.
+only = NO_SLOT
+if gt get sc_env ENV_LOOK_N 0
+only = sc_named get sc_env ENV_LOOK get sc_env ENV_LOOK_N
+if eq only NO_SLOT
+t = sc_bind get sc_env ENV_LOOK get sc_env ENV_LOOK_N get sc_env ENV_LINE
+if or sc_refused lt t 0.0f64
+ret not sc_refused
+end
+only = ulong t
+end
+end
+ret fit_gather only
 end
 
 fn sc_grow_for_close to bool
@@ -602,25 +865,6 @@ end
 ret true
 end
 
-fn sc_look_at to bool
-note camera look=NAME: only this thing decides what is seen.
-i = sc_named get sc_env ENV_LOOK get sc_env ENV_LOOK_N
-if eq i NO_SLOT
-t = sc_bind get sc_env ENV_LOOK get sc_env ENV_LOOK_N get sc_env ENV_LINE
-if or sc_refused lt t 0.0f64
-ret sc_refused
-end
-i = ulong t
-end
-sc_all_now 0.0f64
-for k ulong 3
-put sc_whole add 1 k 1000000.0f64
-put sc_whole add 4 k -1000000.0f64
-end
-r = sc_room_one i
-ret true
-end
-
 fn sc_reach_of_all to void
 note How far the subjects go from the middle, for the plate of a print.
 r = 0.0f64
@@ -632,10 +876,39 @@ end
 
 fn sc_build to bool
 note The whole project from the text in src_text. False with a sentence in told when it cannot be done.
+put side_turn 0 16.0f64
+put held_n 0 0
+for again ulong 4
+put held_n 1 0
+side = get side_turn 0
+if not sc_build_from
+ret false
+end
+if and eq side get side_turn 0 eq get held_n 1 0
+ret true
+end
+note Another side is better, or something is too large to be held. Looks and ways depend on where the viewer is, so all is made again.
+end
+ret true
+end
+
+fn sc_build_from to bool
 if not sc_read
 ret false
 end
+if eq get held_n 0 0
+r = enlarge held_fit add 1 sc_things
+if ne r 0
+sc_no 0 no_memory
+ret false
+end
+for i ulong sc_things bound 4294967296
+put held_fit i 1.0f64
+end
+put held_n 0 sc_things
+end
 sc_settle_mood
+put light_tint 0 get sc_env ENV_TINT
 ok = sc_empty_project
 for i ulong sc_things bound 4294967296
 if eq sc_num_of i T_ROW GROUP_ROW
@@ -656,15 +929,27 @@ end
 if not sc_move_all
 ret false
 end
+if eq get side_turn 0 16.0f64
+if not sc_best_side
+sc_no 0 no_memory
+ret false
+end
+if ne get side_turn 0 16.0f64
+ret true
+end
+end
 sc_reach_of_all
-put field_front 0 0.72f64
-put field_front 1 0.40f64
+put field_front 0 1.15f64
+put field_front 1 2.20f64
 if not sc_aim
 ret false
 end
 ok = true
 if eq get sc_env ENV_STYLE 0
 ok = sc_mood
+if ok
+ok = sc_pools
+end
 else
 ok = sc_print_mood
 end

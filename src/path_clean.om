@@ -16,17 +16,20 @@ note the squares of the surface's brightness 12 and of the distance 13
 const PQ_SUM ulong 14
 global pq_sum f32 *
 
-fn reserve_picture w ulong h ulong blurred bool to bool
+fn size_picture w ulong h ulong to void
   put pq_size 0 w
   put pq_size 1 h
   put pq_size 2 add w mul 2 PQ_EDGE
   put pq_size 3 mul h get pq_size 2
+end
+
+fn reserve_picture blurred bool to bool
   sheets = PQ_SHEETS
   if blurred
     sheets = add sheets 7
   end
   a = enlarge pq mul get pq_size 3 sheets
-  b = enlarge pq_sum mul mul w h PQ_SUM
+  b = enlarge pq_sum mul mul get pq_size 0 get pq_size 1 PQ_SUM
   ret eq or a b 0
 end
 

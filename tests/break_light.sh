@@ -14,7 +14,7 @@ bad=0
 broken() {
   rm -rf "$work/copy"; mkdir "$work/copy"
   cp -R "$repo/src" "$repo/tools" "$repo/tests" "$repo/build.sh" "$work/copy/"
-  ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
+  ln -s "$repo/engine" "$work/copy/engine"; ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
   f="$work/copy/$3"
   [ "$(grep -cF -- "$4" "$f")" = 1 ] || { echo "FAIL $1: the line to break is not there once"; bad=1; return; }
   OLD="$4" NEW="$5" awk '{ i = index($0, ENVIRON["OLD"]); if (i) $0 = substr($0, 1, i - 1) ENVIRON["NEW"] substr($0, i + length(ENVIRON["OLD"])); print }' "$f" > "$f.new"
@@ -35,6 +35,7 @@ broken only-16-different-samples 41 src/path_trace.om "  u = mul u mul get pc_vi
 broken light-below-nothing 51 src/path_trace.om "leave_scene bounce last sub 1.0f32 solid" "leave_scene bounce last sub 0.0f32 solid"
 broken chance-from-the-order-of-work 1 src/path_frame.om "seed_pixel x y get real_time 0" "seed_pixel x y get pt_met 1"
 broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_ground 0 0"
+broken painted-light-stays 1 src/path_ground.om "text own_pool_name \"light\"" "text own_pool_name \"lighd\""
 broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"
 broken mirrored-samples-are-edges 1 src/path_trace.om "put pc_before 7 1.0f32" "put pc_before 7 0.0f32"
 broken evening-without-gold 1 src/path_ground.om "put far_land 2 1" "put far_land 2 0"
@@ -59,7 +60,7 @@ broken room-is-forgotten 1 src/path_room.om "  if eq nature_is NAT_ROOM 0" "  if
 broken evening-has-streaks 79 src/path_sky.om "    if ne get pk_look 0 0" "    if eq get pk_look 0 5"
 broken day-sky-has-steps 1 src/path_trace.om "  if in_the_vault i" "  if and in_the_vault i eq i 100000"
 broken glass-sparkles 1 src/path_frame.om "  if ne get pc_glassy 0 0" "  if gt get pc_glassy 0 1"
-broken lamp-share-is-wrong 82 src/path_lamps.om "      share = mul share div b both" "      share = mul share div a both"
+broken lamp-share-is-wrong 21 src/path_lamps.om "      share = mul share div b both" "      share = mul share div a both"
 broken small-lamp-is-lost 84 src/path_lamps.om "      if many_owners from to_end" "      if and many_owners from to_end eq from to_end"
 broken learned-way-is-turned 86 src/path_learn.om "add f32 and lo 15 v 0.5f32" "add f32 and lo 15 v 0.0f32"
 broken weak-paths-are-lost 87 src/path_trace.om "  weaken div 1.0f32 keep" "  weaken 1.0f32"

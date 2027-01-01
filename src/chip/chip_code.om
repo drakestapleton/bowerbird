@@ -1,0 +1,1184 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 6: the instructions of the chip (SM121), 128 bits each.
+note The first 105 bits say what to do. The rest says how long the next one has to wait and which slow results this one waits for.
+note The instruction in work: four words, then 4 the register it writes, 5 how many, 6 the truth it writes, 7 how many registers it reads, 8 to 15 which,
+note 16 how many truths it reads, 17 to 19 which, 20 1 fast, 2 slow, 3 stores, 4 turns the way, 21 1 when its place among loads and stores counts
+global en ulong 32
+note All instructions of a block, 32 numbers each, and the order they will have.
+global bk_all ulong *
+global bk_order uint *
+global bk_done uint *
+global bk_after uint *
+global bk_rank ulong *
+global bk_n ulong 4
+note The finished program.
+global cw uint *
+note 0 instructions, 1 blocks laid out, 2 joins announced at the same time
+global cw_n ulong 8
+note Where jumps and joins have to be filled in: the instruction and the block or join.
+global fx_place uint *
+global fx_target uint *
+global fx_n ulong 1
+note For blocks: where they begin, 1 when nothing but a jump is in them. For joins: where they end, their number on the chip, 1 when some way leaves them early.
+global bl_place uint *
+global bl_bare uint *
+global jn_place uint *
+global jn_level uint *
+global jn_left uint *
+note When each register and each truth is ready, and which slow results are still on their way to it or read from it.
+global rd_ready ulong 512
+global rd_write uint 512
+global rd_read uint 512
+global sb_used ulong 8
+note 0 the beat of the last instruction, 3 1 when it was a slow one, 4 the first beat of the next block
+global wt ulong 16
+global bk_gap ulong *
+text cd_later "this step cannot be written yet"
+const R_ZERO ulong 255
+const GO_FAST ulong 1
+const GO_SLOW ulong 2
+const GO_STORE ulong 3
+const GO_TURN ulong 4
+note How long a result takes. Measured on this chip: 5 between the two kinds of fast units, 13 until a truth can hold back a jump.
+const WAIT_FAST ulong 5
+const WAIT_GUARD ulong 13
+
+fn clear_en to void
+  for k ulong 32
+    put en k 0
+  end
+  put en 4 R_ZERO
+  put en 6 7
+  put en 20 GO_FAST
+end
+
+fn reads r ulong to void
+  if eq r R_ZERO
+    ret
+  end
+  n = get en 7
+  put en add 8 n r
+  put en 7 add n 1
+end
+
+fn reads_truth p ulong to void
+  if eq p 7
+    ret
+  end
+  n = get en 16
+  put en add 17 n p
+  put en 16 add n 1
+end
+
+fn put_dst r ulong to void
+  put en 0 or get en 0 shl r 16
+  put en 4 r
+  put en 5 1
+end
+
+fn put_first r ulong to void
+note The register in the first place.
+  put en 0 or get en 0 shl r 24
+  reads r
+end
+
+fn put_third r ulong to void
+  put en 2 or get en 2 r
+  reads r
+end
+
+fn put_flexible v ulong signs uint o ulong late bool to void
+note The place that also takes a plain number or a uniform register. late: it stands for the third value, not the second.
+  s = add shl and ulong signs 1 31 shl shr ulong signs 1 30
+  k = get so v
+  if and eq k OP_CONST ne get sk v 0
+    form = ulong 2048
+    if late
+      form = 1024
+    end
+    put en 0 or get en 0 or o form
+    put en 1 ulong get sk v
+    ret
+  end
+  if eq k OP_CELL
+    form = ulong 3072
+    if late
+      form = 3584
+    end
+    put en 0 or get en 0 or o form
+    put en 1 or s ulong get ur_cell ulong get sk v
+    put en 2 or get en 2 134217728
+    ret
+  end
+  r = register_of v
+  put en 0 or get en 0 or o 512
+  put en 1 or s r
+  reads r
+end
+
+fn bit_of x uint k ulong to ulong
+  ret and shr ulong x k 1
+end
+
+fn put_guard p ulong minus uint to void
+note Do this only when the truth holds.
+  put en 0 or and get en 0 4294905855 or shl p 12 shl ulong minus 15
+  reads_truth p
+  put en 22 1
+end
+
+fn truth_place v ulong to ulong
+note The truth register of a value. 7 is always true.
+  if eq get so v OP_CONST
+    ret 7
+  end
+  ret register_of v
+end
+
+fn truth_sign v ulong sign uint to uint
+note A plain false is the opposite of the place that is always true.
+  if eq get so v OP_CONST
+    ret xor sign xor 1 get sk v
+  end
+  ret sign
+end
+
+note ---- Every kind of step ----
+fn code_one o ulong hi ulong i ulong signs uint to void
+note One value in the flexible place, one result.
+  put en 0 0
+  put en 2 hi
+  put_flexible ulong get s1 i signs o false
+  put_dst register_of i
+  put en 0 or get en 0 28672
+end
+
+fn code_two o ulong hi ulong i ulong to void
+  m = get sm i
+  put en 0 28672
+  put en 2 or hi or shl bit_of m 0 8 shl bit_of m 1 9
+  put_first register_of ulong get s1 i
+  put_flexible ulong get s2 i shr m 2 o false
+end
+
+fn code_fadd i ulong to void
+note The plain number of an addition stands where the third value of others does.
+  m = get sm i
+  put en 0 28672
+  put en 2 or shl bit_of m 0 8 shl bit_of m 1 9
+  put_first register_of ulong get s1 i
+  put_flexible ulong get s2 i shr m 2 33 true
+  put_dst register_of i
+end
+
+fn code_three o ulong hi ulong i ulong to void
+note a times b plus c. One of b and c may come from elsewhere.
+  m = get sm i
+  p = and shr m 2 1
+  q = and shr m 4 1
+  b = ulong get s2 i
+  c = ulong get s3 i
+  put en 0 28672
+  put en 2 hi
+  put_first register_of ulong get s1 i
+  if or and eq get so c OP_CONST ne get sk c 0 eq get so c OP_CELL
+    put_flexible c q o true
+    if and ne q 0 eq get so c OP_CONST
+      put en 1 xor get en 1 2147483648
+    end
+    put en 2 or get en 2 shl ulong p 11
+    put_third register_of b
+  else
+    put_flexible b p o false
+    put en 2 or get en 2 shl ulong q 11
+    put_third register_of c
+  end
+  put_dst register_of i
+end
+
+fn code_compare i ulong to void
+  o = get so i
+  m = get sm i
+  order = ulong get sk i
+  hi = ulong 0
+  op = ulong 12
+  if eq o OP_FCMP
+    op = 11
+    if eq order 5
+      note Not equal is also true when one of the two is no number.
+      order = 13
+    end
+    hi = or shl bit_of m 0 8 shl bit_of m 1 9
+  end
+  if eq o OP_UCMP
+    hi = 112
+  end
+  if eq o OP_ICMP
+    hi = 624
+  end
+  p = register_of i
+  code_two op or or hi shl order 12 or 66060288 shl p 17 i
+  if ne o OP_FCMP
+    put en 2 and get en 2 18446744073709551615
+  end
+  put en 6 p
+end
+
+fn code_truth i ulong to void
+  m = get sm i
+  a = ulong get s1 i
+  b = ulong get s2 i
+  c = ulong get s3 i
+  t = ulong get sk i
+  p = register_of i
+  hi = or and t 7 shl shr t 3 8
+  hi = or hi or shl truth_place c 4 shl ulong truth_sign c and shr m 4 1 7
+  hi = or hi or shl truth_place b 13 shl ulong truth_sign b and shr m 2 1 16
+  hi = or hi or shl truth_place a 23 shl ulong truth_sign a and m 1 26
+  put en 0 30748
+  put en 2 or hi or shl p 17 7340032
+  put en 6 p
+  reads_truth truth_place a
+  reads_truth truth_place b
+  reads_truth truth_place c
+end
+
+fn code_pick c ulong sign uint a ulong b ulong i ulong to void
+note a when c holds, else b
+  put en 0 28672
+  put en 2 or shl truth_place c 23 shl ulong truth_sign c sign 26
+  put_first register_of a
+  put_flexible b 0 7 false
+  put_dst register_of i
+  reads_truth truth_place c
+end
+
+fn code_shift i ulong to void
+  o = get so i
+  b = ulong get s2 i
+  a = register_of ulong get s1 i
+  if eq o OP_SHL
+    code_two 25 1791 i
+    put_dst register_of i
+    ret
+  end
+  put en 0 4278218752
+  put en 2 71168
+  if eq o OP_SAR
+    put en 2 70656
+  end
+  put_flexible b 0 25 false
+  put_third a
+  put_dst register_of i
+end
+
+fn code_logic i ulong to void
+  o = get so i
+  table = ulong 192
+  if eq o OP_OR
+    table = 252
+  end
+  if eq o OP_XOR
+    table = 60
+  end
+  code_two 18 or 126746879 shl table 8 i
+  put_dst register_of i
+end
+
+fn code_load i ulong wide ulong base ulong table ulong away uint to void
+note wide: the kind of number in memory, 256 a byte, 1280 two bytes, 2304 four, 2816 eight, 3328 sixteen
+  put en 0 31105
+  put_first base
+  first = i
+  if eq get so i OP_LOAD_MANY
+    note The numbers belong to its parts, and the first part is the next step.
+    first = add i 1
+  end
+  put_dst register_of first
+  put en 1 or mul table 2 shl and ulong away 16777215 8
+  put en 2 or 136183808 wide
+  put en 20 GO_SLOW
+end
+
+fn width_word a ulong to ulong
+  n = size_of_type get ka_type a
+  if eq n 1
+    ret 256
+  end
+  if eq n 2
+    ret 1280
+  end
+  ret 2304
+end
+
+fn code_step i ulong to void
+note Turn one step into an instruction.
+  clear_en
+  o = get so i
+  a = ulong get sa i
+  if or eq o OP_MOVE eq o OP_COPY
+    code_one 2 3840 i 0
+    if eq o OP_COPY
+      r = register_of ulong get s3 i
+      if ne get s3 i NONE
+        put en 0 or and get en 0 4278255615 shl r 16
+        put en 4 r
+      end
+    end
+  end
+  if eq o OP_FADD
+    code_fadd i
+  end
+  if eq o OP_FMUL
+    code_two 32 4194304 i
+    put_dst register_of i
+  end
+  if eq o OP_FMA
+    code_three 35 0 i
+  end
+  if eq o OP_FMIN
+    code_two 9 58720256 i
+    put_dst register_of i
+  end
+  if eq o OP_FMAX
+    code_two 9 125829120 i
+    put_dst register_of i
+  end
+  if and ge o OP_RCP le o OP_LOG
+    f = ulong 4096
+    if eq o OP_ROOT
+      f = 8192
+    end
+    if eq o OP_OVERROOT
+      f = 5120
+    end
+    if eq o OP_SINE
+      f = 1024
+    end
+    if eq o OP_COSINE
+      f = 0
+    end
+    if eq o OP_POWER
+      f = 2048
+    end
+    if eq o OP_LOG
+      f = 3072
+    end
+    code_one 264 f i get sm i
+    put en 20 GO_SLOW
+  end
+  if eq o OP_FLOOR
+    code_one 263 2117632 i get sm i
+    put en 20 GO_SLOW
+  end
+  if eq o OP_F2U
+    code_one 261 2158592 i get sm i
+    put en 20 GO_SLOW
+  end
+  if eq o OP_F2I
+    code_one 261 2158848 i get sm i
+    put en 20 GO_SLOW
+  end
+  if eq o OP_U2F
+    code_one 69 2101248 i 0
+  end
+  if eq o OP_I2F
+    code_one 69 2102272 i 0
+  end
+  if eq o OP_FLIP
+    code_one 257 0 i 0
+    put en 20 GO_SLOW
+  end
+  if eq o OP_COUNT
+    code_one 265 0 i 0
+    put en 20 GO_SLOW
+  end
+  if eq o OP_HIGHEST
+    code_one 256 917504 i 0
+    put en 20 GO_SLOW
+  end
+  if eq o OP_ADD
+    code_two 16 134209791 i
+    put_dst register_of i
+  end
+  if eq o OP_MUL
+    code_two 36 126747391 i
+    put_dst register_of i
+  end
+  if eq o OP_MULADD
+    code_three 36 126747136 i
+  end
+  if eq o OP_MULHIGH
+    code_two 39 126746879 i
+    put_dst register_of i
+  end
+  if eq o OP_UMIN
+    code_two 72 66977792 i
+    put_dst register_of i
+  end
+  if eq o OP_UMAX
+    code_two 72 134086656 i
+    put_dst register_of i
+  end
+  if and ge o OP_AND le o OP_XOR
+    code_logic i
+  end
+  if and ge o OP_SHL le o OP_SAR
+    code_shift i
+  end
+  if and ge o OP_FCMP le o OP_ICMP
+    code_compare i
+  end
+  if eq o OP_TRUTH
+    code_truth i
+  end
+  if eq o OP_PICK
+    code_pick ulong get s1 i get sm i ulong get s2 i ulong get s3 i i
+  end
+  if eq o OP_TO_NUMBER
+    note 0 when the truth does not hold, else 1
+    code_pick ulong get s1 i 1 plain_late 0 plain_late 1 i
+  end
+  if eq o OP_TO_TRUTH
+    p = register_of i
+    put en 0 30732
+    put en 2 or 66080880 shl p 17
+    put_first register_of ulong get s1 i
+    put en 6 p
+  end
+  if eq o OP_LOAD
+    code_load i width_word a register_of ulong get s1 i ulong get tb_array a get sk i
+    put en 2 or get en 2 32768
+  end
+  if eq o OP_LOAD_MANY
+    n = ulong get s2 i
+    wide = ulong 2816
+    if eq n 4
+      wide = 3328
+    end
+    code_load i wide register_of ulong get s1 i ulong get tb_array a get sk i
+    put en 2 or get en 2 32768
+    put en 5 n
+  end
+  if eq o OP_LOAD_OWN
+    code_load i width_word a register_of ulong get s1 i ulong get tb_array a get sk i
+    put en 21 1
+  end
+  if eq o OP_STORE
+    put en 0 31110
+    put_first register_of ulong get s1 i
+    r = register_of ulong get s2 i
+    put en 1 or r shl and ulong get sk i 16777215 8
+    reads r
+    put en 2 or 135266304 mul 2 ulong get tb_array a
+    put en 2 and get en 2 4294963455
+    put en 2 or get en 2 width_word a
+    put en 20 GO_STORE
+    put en 21 1
+  end
+  if eq o OP_PUSH
+    put en 0 29576
+    put_first register_of ulong get s1 i
+    r = register_of ulong get s2 i
+    put en 1 or r shl and ulong get sk i 16777215 8
+    reads r
+    put en 2 2048
+    put en 20 GO_STORE
+    put en 21 1
+  end
+  if eq o OP_POP
+    put en 0 31108
+    put_first register_of ulong get s1 i
+    put_dst register_of i
+    put en 1 shl and ulong get sk i 16777215 8
+    put en 2 2048
+    put en 20 GO_SLOW
+    put en 21 1
+  end
+  if eq o OP_LOAD_CELL
+    want_all ulong get sk i
+    put en 0 31618
+    put_first register_of ulong get s1 i
+    put_dst register_of i
+    put en 1 shl cell_wanted ulong get sk i 6
+    put en 2 2048
+    put en 20 GO_SLOW
+  end
+  if or eq o OP_LANE eq o OP_GROUP
+    put en 0 31001
+    put_dst register_of i
+    put en 2 8448
+    if eq o OP_GROUP
+      put en 2 add 9472 mul 256 ulong get sk i
+    end
+    put en 20 GO_SLOW
+  end
+  if eq o OP_CLOCK
+    put en 0 30725
+    put_dst register_of i
+    put en 2 20480
+    put en 21 1
+  end
+  if eq o OP_ATOM
+    give_up cd_later
+  end
+end
+
+note Which plain values the finished program really fetches.
+global cl_used uint *
+
+fn cell_wanted c ulong to ulong
+  put cl_used c 1
+  ret cell_place c
+end
+
+fn want_all c ulong to void
+note A place that is only known on the chip: every number of the array that begins with cell c may be fetched.
+  for a ulong get kt_n 5 bound 4294967295
+    if eq ulong get ka_cell a c
+      for k ulong ulong get ka_count a bound 65536
+        put cl_used add c k 1
+      end
+    end
+  end
+end
+
+fn cell_place c ulong to ulong
+note Where a plain value lies in the constant bank: after the places of the tables.
+  ret add FIRST_CELL add mul 8 get od_n 6 mul 4 c
+end
+
+note ---- The order inside a block ----
+fn keep_code to void
+  n = get bk_n 0
+  grown = enlarge bk_all mul add n 1 32
+  need_room grown
+  for k ulong 32
+    put bk_all add mul n 32 k get en k
+  end
+  put bk_n 0 add n 1
+end
+
+fn at_code i ulong k ulong to ulong
+  ret get bk_all add mul i 32 k
+end
+
+fn result_time i ulong to ulong
+note How long until the result of a slow instruction is there, more or less.
+  if eq at_code i 20 GO_SLOW
+    o = and at_code i 0 4095
+    if eq o 2433
+      ret 40
+    end
+    ret 20
+  end
+  ret WAIT_FAST
+end
+
+fn gap_between a ulong b ulong to ulong
+note How many beats b has to come after a. 0 when they do not touch.
+  gap = ulong 0
+  w = at_code a 4
+  if ne w R_ZERO
+    n = at_code a 5
+    for k ulong at_code b 7 bound 8
+      r = at_code b add 8 k
+      if and ge r w lt r add w n
+        gap = result_time a
+      end
+    end
+    x = at_code b 4
+    if ne x R_ZERO
+      if and lt x add w n lt w add x at_code b 5
+        gap = max_count gap result_time a
+      end
+    end
+  end
+  p = at_code a 6
+  if ne p 7
+    for k ulong at_code b 16 bound 3
+      if eq at_code b add 17 k p
+        gap = WAIT_FAST
+        if ne at_code b 22 0
+          gap = WAIT_GUARD
+        end
+      end
+    end
+    if eq at_code b 6 p
+      gap = max_count gap WAIT_FAST
+    end
+  end
+  x = at_code b 4
+  if and ne x R_ZERO eq gap 0
+    n = at_code b 5
+    for k ulong at_code a 7 bound 8
+      r = at_code a add 8 k
+      if and ge r x lt r add x n
+        gap = 1
+      end
+    end
+  end
+  x = at_code b 6
+  if and ne x 7 eq gap 0
+    for k ulong at_code a 16 bound 3
+      if eq at_code a add 17 k x
+        gap = 1
+      end
+    end
+  end
+  if and eq gap 0 and ne at_code a 21 0 ne at_code b 21 0
+    gap = 1
+  end
+  ret gap
+end
+
+fn order_block to void
+note Take the instructions in an order that lets slow results arrive while other work goes on. The one with the longest way to the end goes first.
+  n = get bk_n 0
+  if eq n 0
+    ret
+  end
+  grown = enlarge bk_gap mul n n
+  need_room grown
+  grown = enlarge bk_rank n
+  need_room grown
+  grown = enlarge bk_done n
+  need_room grown
+  grown = enlarge bk_after n
+  need_room grown
+  grown = enlarge bk_order n
+  need_room grown
+  for i ulong n bound 65536
+    for j ulong n bound 65536
+      g = ulong 0
+      if gt j i
+        g = gap_between i j
+      end
+      put bk_gap add mul i n j g
+    end
+  end
+  i = n
+  while gt i 0 bound 65536
+    i = sub i 1
+    best = ulong 0
+    for j ulong n bound 65536
+      g = get bk_gap add mul i n j
+      if ne g 0
+        best = max_count best add g get bk_rank j
+      end
+    end
+    put bk_rank i best
+    put bk_done i 0
+    put bk_after i 0
+  end
+  note bk_after holds the first beat at which an instruction may start.
+  now = ulong 0
+  for place ulong n bound 65536
+    pick_i = ulong NONE
+    pick_t = ulong 0
+    for j ulong n bound 65536
+      if ne get bk_done j 0
+        continue
+      end
+      waits_no = true
+      t = ulong get bk_after j
+      for e ulong j bound 65536
+        if and eq get bk_done e 0 ne get bk_gap add mul e n j 0
+          waits_no = false
+          break
+        end
+      end
+      if not waits_no
+        continue
+      end
+      t = max_count t now
+      better = eq pick_i ulong NONE
+      if not better
+        better = or lt t pick_t and eq t pick_t gt get bk_rank j get bk_rank pick_i
+      end
+      if better
+        pick_i = j
+        pick_t = t
+      end
+    end
+    put bk_done pick_i 1
+    put bk_order place uint pick_i
+    for j ulong n bound 65536
+      g = get bk_gap add mul pick_i n j
+      if ne g 0
+        put bk_after j uint max_count ulong get bk_after j add pick_t g
+      end
+    end
+    now = add pick_t 1
+  end
+end
+
+note ---- Waiting ----
+fn set_wait place ulong beats ulong to void
+note The next instruction starts so many beats after this one.
+  p = add mul place 4 3
+  w = and ulong get cw p 4294951423
+  n = beats
+  if lt n 1
+    n = 1
+  end
+  w = or and w 4294959103 shl n 9
+  if lt n 4
+    w = or w 8192
+  end
+  put cw p uint w
+end
+
+fn get_last_slow to bool
+note A signal needs two beats before anyone can wait for it.
+  ret ne get wt 3 0
+end
+
+fn write_code to void
+note Write the instruction in en, with what it has to wait for.
+  mask = uint 0
+  start = max_count add get wt 0 1 get wt 4
+  for k ulong get en 7 bound 8
+    r = get en add 8 k
+    mask = or mask get rd_write r
+    start = max_count start get rd_ready r
+  end
+  for k ulong get en 16 bound 3
+    p = add 256 get en add 17 k
+    t = get rd_ready p
+    if and ne get en 22 0 ne t 0
+      t = add t sub WAIT_GUARD WAIT_FAST
+    end
+    start = max_count start t
+  end
+  if get_last_slow
+    start = max_count start add get wt 0 2
+  end
+  d = get en 4
+  if ne d R_ZERO
+    for k ulong get en 5 bound 4
+      r = add d k
+      mask = or mask or get rd_write r get rd_read r
+      if gt get rd_ready r add start WAIT_FAST
+        start = sub get rd_ready r WAIT_FAST
+      end
+    end
+  end
+  if eq get en 20 GO_TURN
+    note Before the way turns everything slow has to be there, and every fast result as well when the next block begins.
+    for r ulong 264 bound 512
+      mask = or mask or get rd_write r get rd_read r
+    end
+  end
+  if ne mask 0
+    for r ulong 264 bound 512
+      put rd_write r and get rd_write r xor mask 63
+      put rd_read r and get rd_read r xor mask 63
+    end
+    for k ulong 6
+      if ne and shr mask k 1 0
+        put sb_used k 0
+      end
+    end
+  end
+  place = get cw_n 0
+  while gt sub start get wt 0 15 bound 64
+    note More than one instruction can wait for: put an empty one in between.
+    set_wait sub place 1 15
+    put wt 0 add get wt 0 15
+    add_words 31000 0 0 1034240
+    place = get cw_n 0
+  end
+  if gt place 0
+    set_wait sub place 1 sub start get wt 0
+  end
+  put wt 0 start
+  add_words get en 0 get en 1 get en 2 or ulong shl mask 20 1034240
+  for k ulong get en 5 bound 4
+    if ne d R_ZERO
+      put rd_ready add d k add start WAIT_FAST
+    end
+  end
+  if ne get en 6 7
+    put rd_ready add 256 get en 6 add start WAIT_FAST
+  end
+  slow = get en 20
+  if or eq slow GO_SLOW eq slow GO_STORE
+    b = free_signal
+    put sb_used b add start 1
+    put sb_used 7 ulong b
+    p = add mul place 4 3
+    w = ulong get cw p
+    bit = shl uint 1 b
+    if eq slow GO_SLOW
+      w = or and w 4294852607 shl b 14
+      for k ulong get en 5 bound 4
+        put rd_write add d k or get rd_write add d k bit
+        put rd_ready add d k 0
+      end
+    else
+      w = or and w 4294049791 shl b 17
+    end
+    put cw p uint w
+    for k ulong get en 7 bound 8
+      r = get en add 8 k
+      put rd_read r or get rd_read r bit
+    end
+    put wt 3 1
+  else
+    put wt 3 0
+  end
+end
+
+fn free_signal to ulong
+note Six signals tell when slow results are there. Take a free one, or share the oldest.
+  best = ulong 0
+  for k ulong 6
+    if lt get sb_used k get sb_used best
+      best = k
+    end
+  end
+  ret best
+end
+
+fn add_words a ulong b ulong c ulong d ulong to void
+  n = get cw_n 0
+  grown = enlarge cw mul add n 1 4
+  need_room grown
+  put cw mul n 4 uint a
+  put cw add mul n 4 1 uint b
+  put cw add mul n 4 2 uint and c 4294967295
+  put cw add mul n 4 3 uint d
+  put cw_n 0 add n 1
+end
+
+fn write_block to void
+note Write out what was collected, in its best order.
+  order_block
+  for p ulong get bk_n 0 bound 65536
+    i = ulong get bk_order p
+    for k ulong 32
+      put en k at_code i k
+    end
+    write_code
+  end
+  put bk_n 0 0
+end
+
+note ---- Jumps and joins ----
+fn turn_code o ulong hi ulong to void
+  clear_en
+  put en 0 or o 28672
+  put en 2 hi
+  put en 20 GO_TURN
+end
+
+fn fix_later target uint to void
+note Remember that the instruction about to be written needs the place of a block (or of a join, with the top bit).
+  n = get fx_n 0
+  grown = enlarge fx_place add n 1
+  need_room grown
+  grown = enlarge fx_target add n 1
+  need_room grown
+  put fx_target n target
+  put fx_place n NONE
+  put fx_n 0 add n 1
+end
+
+fn fix_here to void
+note The instruction that was just written is the one.
+  put fx_place sub get fx_n 0 1 uint sub get cw_n 0 1
+end
+
+fn is_live j ulong to bool
+  ret gt add get jn_edges j get jn_loop j 1
+end
+
+fn level_of j ulong to ulong
+note How many other joins are waiting around this one. The chip has places for 16.
+  n = ulong 0
+  k = get jn_around j
+  while ne k NONE bound 256
+    if is_live ulong k
+      n = add n 1
+    end
+    k = get jn_around ulong k
+  end
+  if gt n 15
+    give_up fl_deep
+  end
+  ret n
+end
+
+fn end_of b ulong to ulong
+note Where a jump to block b ends up, when b holds nothing but another jump.
+  x = b
+  while ne get bl_bare x 0 bound 4294967295
+    i = ulong get od_step ulong get od_from x
+    x = block_of_jump i
+  end
+  ret x
+end
+
+fn find_bare to void
+  for b ulong get s_n 1 bound 4294967295
+    put bl_bare b 0
+  end
+  for q ulong get od_n 1 bound 4294967295
+    b = ulong get od_blocks q
+    from = ulong get od_from b
+    most = ulong get od_to b
+    seen = ulong 0
+    jump = ulong 0
+    for p ulong sub most from bound 4294967295
+      i = ulong get od_step add from p
+      if is_silent i
+        continue
+      end
+      seen = add seen 1
+      if eq get so i OP_JUMP
+        jump = i
+      end
+    end
+    if and eq seen 1 ne jump 0
+      if ne block_of_jump jump b
+        put od_step from uint jump
+        put bl_bare b 1
+      end
+    end
+  end
+end
+
+fn is_silent i ulong to bool
+note Steps that leave no instruction: copies into the same register, and joins that turned out not to be needed.
+  o = get so i
+  if or eq o OP_NOTHING eq o OP_PART
+    ret true
+  end
+  if eq o OP_COPY
+    x = node_of ulong get s1 i
+    if eq x ulong NONE
+      ret false
+    end
+    ret eq ulong get nd_color x ulong get nd_color node_of target_of i
+  end
+  if or eq o OP_QUIT eq o OP_MET
+    ret not is_live ulong get sk i
+  end
+  ret false
+end
+
+fn write_jump goal ulong guard ulong minus uint to void
+note Place 7 is always true. Its opposite is a jump that is never made: a loop can show late that a question has only one answer.
+  if and eq guard 7 ne minus 0
+    ret
+  end
+  turn_code 2375 58720256
+  if ne guard 7
+    put_guard guard minus
+  end
+  fix_later uint goal
+  write_code
+  fix_here
+end
+
+fn write_branch i ulong next ulong to void
+note Two ways. The one that is written next needs no jump.
+  c = ulong get s1 i
+  p = truth_place c
+  minus = truth_sign c get sm i
+  yes = end_of ulong get sk i
+  no = end_of ulong get s2 i
+  if eq yes next
+    write_jump no p xor minus 1
+    ret
+  end
+  write_jump yes p minus
+  if ne no next
+    write_jump no 7 0
+  end
+end
+
+fn join_code o ulong j ulong to void
+note Announce a join, leave one, or wait at it for the others.
+  hi = ulong 58720768
+  if ne get jn_left j 0
+    hi = 58720512
+  end
+  turn_code o hi
+  put en 0 or get en 0 shl level_of j 16
+end
+
+fn write_step i ulong next ulong to void
+  o = get so i
+  if is_silent i
+    ret
+  end
+  if or or eq o OP_BRANCH eq o OP_JUMP or eq o OP_EXIT and ge o OP_MEET le o OP_QUIT
+    write_block
+    j = ulong get sk i
+    if eq o OP_BRANCH
+      write_branch i next
+    end
+    if eq o OP_JUMP
+      goal = end_of block_of_jump i
+      if ne goal next
+        write_jump goal 7 0
+      end
+    end
+    if eq o OP_EXIT
+      turn_code 2381 58720256
+      write_code
+    end
+    if eq o OP_MEET
+      join_code 2373 j
+      put en 20 GO_FAST
+      fix_later or uint j 2147483648
+      write_code
+      fix_here
+    end
+    if eq o OP_QUIT
+      join_code 2370 j
+      put en 20 GO_FAST
+      write_code
+    end
+    if eq o OP_MET
+      join_code 2369 j
+      write_code
+      put jn_place j uint get cw_n 0
+    end
+    ret
+  end
+  code_step i
+  keep_code
+end
+
+fn close_block to void
+note The next block knows nothing of this one. So all results have to be there before it begins.
+  write_block
+  late = get wt 0
+  open_signals = uint 0
+  for r ulong 256
+    late = max_count late get rd_ready r
+    open_signals = or open_signals or get rd_write r get rd_read r
+  end
+  if ne open_signals 0
+    turn_code 2328 0
+    write_code
+    late = max_count late add get wt 0 1
+  end
+  place = get cw_n 0
+  if gt place 0
+    n = max_count 5 sub late get wt 0
+    set_wait sub place 1 n
+    put wt 4 add get wt 0 n
+  end
+  for r ulong 512
+    put rd_ready r 0
+  end
+end
+
+fn write_launch_values to void
+note Fetch the places of the tables and the plain values that every ray uses into uniform registers.
+  n = ulong 0
+  for t ulong get od_n 6 bound 256
+    add_words or 4278220716 shl mul t 2 16 shl add FIRST_CELL mul t 8 5 134220288 or 926720 shl rem n 6 14
+    n = add n 1
+  end
+  for c ulong get ev_n 1 bound 65536
+    u = get ur_cell c
+    if ne u NONE
+      add_words or 4278220716 shl ulong u 16 shl cell_wanted c 5 134219776 or 926720 shl rem n 6 14
+      n = add n 1
+    end
+  end
+  add_words 31000 0 0 67094528
+end
+
+fn write_program to void
+  blocks = get s_n 1
+  joins = get ev_n 5
+  grown = enlarge bl_place add blocks 1
+  need_room grown
+  grown = enlarge bl_bare add blocks 1
+  need_room grown
+  grown = enlarge cl_used add get ev_n 1 1
+  need_room grown
+  grown = enlarge jn_place add joins 1
+  need_room grown
+  grown = enlarge jn_left add joins 1
+  need_room grown
+  for j ulong joins bound 4294967295
+    put jn_left j 0
+  end
+  for p ulong get od_n 0 bound 4294967295
+    i = ulong get od_step p
+    if eq get so i OP_QUIT
+      put jn_left ulong get sk i 1
+    end
+  end
+  put cw_n 0 0
+  put fx_n 0 0
+  put bk_n 0 0
+  find_bare
+  write_launch_values
+  for k ulong 512
+    put rd_ready k 0
+    put rd_write k 0
+    put rd_read k 0
+  end
+  for k ulong 8
+    put sb_used k 0
+  end
+  put wt 0 0
+  put wt 3 0
+  put wt 4 0
+  n = get od_n 1
+  for q ulong n bound 4294967295
+    b = ulong get od_blocks q
+    if ne get bl_bare b 0
+      continue
+    end
+    next = ulong NONE
+    for z ulong sub n add q 1 bound 4294967295
+      x = ulong get od_blocks add add q 1 z
+      if eq get bl_bare x 0
+        next = x
+        break
+      end
+    end
+    put bl_place b uint get cw_n 0
+    from = ulong get od_from b
+    for p ulong sub ulong get od_to b from bound 4294967295
+      write_step ulong get od_step add from p next
+    end
+    close_block
+  end
+  fill_jumps
+  add_words 16546119 4294967292 58982399 1034240
+  while ne and get cw_n 0 7 0 bound 8
+    add_words 31000 0 0 1032192
+  end
+  for k ulong 16
+    add_words 31000 0 0 1032192
+  end
+end
+
+fn fill_jumps to void
+  for f ulong get fx_n 0 bound 4294967295
+    place = ulong get fx_place f
+    t = get fx_target f
+    w = mul place 4
+    if ge t 2147483648
+      goal = ulong get jn_place ulong xor t 2147483648
+      put cw add w 1 uint mul 16 sub goal add place 1
+      continue
+    end
+    goal = ulong get bl_place ulong t
+    v = and mul 4 sub add goal 1152921504606846976 add place 1 72057594037927935
+    put cw w or get cw w shl uint and v 255 16
+    put cw add w 1 uint and shl shr v 8 2 4294967295
+    put cw add w 2 or get cw add w 2 uint and shr v 38 262143
+  end
+end

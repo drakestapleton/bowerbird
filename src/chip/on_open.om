@@ -1,0 +1,36 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What the processor keeps while it works with the chip. It stands before the unit that the chip compiler writes.
+note Bytes on their way to the chip or back.
+global chip_pack uchar 65536
+const CHIP_PACK_BYTES ulong 65536
+note The constant bank: places of the tables from byte 896 on, then the plain values.
+global chip_bank uchar 32768
+note 0 0 before the first try, 1 ready, 2 this machine has no such chip or it does not answer, 3 it stopped in the middle of the work
+global chip_state ulong 1
+note 0 bytes in the room for tables, 1 how many times it was filled, 2 bytes sent, 3 launches, 4 time of the launches in nanoseconds, 5 stack places for each ray,
+note 6 which sky the chip has
+global chip_count ulong 8
+note The mappings of the two programs and of the tables
+global chip_maps long 4
+global chip_code uchar 1048576
+note For each table, 64 for each program: where it begins in the room, how many bytes it has space for.
+global chip_from ulong 128
+global chip_space ulong 128
+text chip_digits "0123456789abcdef"
+
+fn chip_take_code s view uchar * first ulong to void
+note Hexadecimal digits, the highest first in each word. The chip reads the lowest byte first.
+  for w ulong div len s 8 bound 4096
+    v = uint 0
+    for d ulong 8
+      c = uint get s add mul w 8 d
+      x = sub c 48
+      if gt c 57
+        x = sub c 87
+      end
+      v = or shl v 4 x
+    end
+    put uint chip_code mul 4 add first w v
+  end
+end

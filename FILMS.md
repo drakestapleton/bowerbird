@@ -258,7 +258,10 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
 | `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
 | `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
+| `on=processor` | Who draws it. `on=chip` is the graphics chip of a DGX Spark (NVIDIA GB10), `on=processor` is the processor. Without this word the chip draws when the computer has one. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
+
+The graphics chip is much faster, and you will not see a difference. A few pixels in a thousand are one step of 255 lighter or darker. If the chip is full, stops, or cannot take a scene, the processor finishes the film and Bowerbird tells you. The record beside the film says where it was drawn, and `check FILM.mp4 again` draws it there again. Macs and other computers always use the processor.
 
 To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Surface** menu gives the selected object wood grain, bricks, cloth and eight other surfaces. A color chosen after that stays with it. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor, lets rain fall on it, brings mist and light that is seen in the air, and builds a sunny room. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
 
@@ -286,8 +289,15 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 
 - `bowerbird things` lists everything a scene can have: the things with their sizes, the places, the movements, the times of day and the colours.
 - Places are words: `on=table`, `behind=house`, `beside=tree`, `around=campfire`. Things touch by themselves and do not overlap. `at=X,Z` gives an exact place.
+- What drives, sails or walks goes round things, not through them: its whole way moves toward the viewer until it is free. Plants and buildings in the sea stand on the island when there is one.
+- `flower count=4 spread=row` makes a row from left to right, and `partyballoon count=3 colour=red,yellow,blue` gives each one its own color.
+- `box count=3 spread=0` makes a stack of three, and what you put on it stands on the top one. `light purple` colours the light. Colours may be `dark-green` or `lightblue`.
 - `key NAME FRAME` says where a thing is, or how it feels, at that frame. The film has frames 0 to 120, which is four seconds.
-- **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- `held=NAME` puts a thing in somebody's hands, such as `balloon held=girl`. It goes along with them. `high=0` keeps a bird on the ground.
+- Animals, people, **Pip** and **robot** are characters. `mood=` changes face, arms and posture, `pose=` is a gesture, `look=` turns head and eyes to a thing, `talk=yes` moves the mouth. All of them can change during the shot.
+- `rabbit behind=log pose=hide` crouches behind the log with only the head looking out. `look=around` searches to all sides. Who looks at something that moves follows it with eyes, head and body. `robot count=2 look=robot` makes the two look at each other. Who waves turns to the viewer.
+- The snowman has a face and arms of twigs: it can be sad, happy or angry, and it can wave.
+- At night a lamp, a candle or a fire paints a pool of light on the ground in the quick looks too.
 - In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
 - `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
 - In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
@@ -313,11 +323,13 @@ bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves 
 ```
 
 - The first line makes a new scene. The second one changes a scene that was made with `build` or `scene`, and saves the result under a new name. The first scene stays as it is.
-- A language model on your own computer writes the scene text. Bowerbird checks every line of it. When a line cannot be built, the model gets the reason and tries again, up to three times.
+- A language model on your own computer writes the scene text. Bowerbird checks every line of it, builds the scene, and holds it against your words: is everyone there, in the right place, seen by the camera, and doing what you said? What is missing or wrong it puts right by itself.
+- For a new scene, lines that cannot be built are left out, and Bowerbird tells you which. When nothing can be used, the model gets the reason and tries again, up to three times. For a change it always asks again and leaves nothing out at first.
+- Small slips of the model are understood, such as `colour=dark green`. The text that is saved is the tidied one.
 - Bowerbird looks for the model at `http://127.0.0.1:18091`. For another address put it in the file `~/.config/bowerbird/writer`, on one line. Any server that speaks the OpenAI chat form over plain http works. For one command you can also set `BOWERBIRD_WRITER`.
 - Your words go to that address and nowhere else.
 - No model? Then Bowerbird places the things that it knows from your words by itself, says so, and tells you which words it did not understand. Simple sentences work best there: "a red car next to a house, a robot waves at us".
-- When the model is busy, Bowerbird waits for its turn, up to five minutes in all.
+- When the model is busy or still loading, Bowerbird waits for its turn, up to five minutes in all.
 - The result is a start, not a finished film. Open `NAME.scene.txt`, change a number or a mood, and build it again under a new name.
 - In the window, move one part of a thing and the whole thing moves with it. Undo brings the earlier scene back.
 
@@ -332,6 +344,8 @@ bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves 
 ## How long it takes
 
 Three upright shots of four seconds each, 360 pictures, took six minutes on six cores of a DGX Spark, with four samples in each pixel. `shot` uses every core it may use, up to 48. To leave some free, start it with `taskset -c 0-7 nice -n 19 bowerbird shot ...`. Joining and captions take seconds.
+
+On the graphics chip of a DGX Spark the same look is much faster. A film of the glass example with 120 pictures, 1280x720 and `samples=16`, took 21 to 25 seconds, while other programs also used the chip. Twenty busy processor cores needed 3 to 5 seconds for each picture of it. Scenes with many lamps and much glass take longer: four seconds of film at 1920x1080 with `samples=48` took twelve minutes, with other work on the same chip.
 
 ## Limits
 

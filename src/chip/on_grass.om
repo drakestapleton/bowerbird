@@ -1,0 +1,123 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Grass on the chip. The rules are those of src/path_grass.om. There four blades are met with one instruction and cells are remembered.
+note Here each ray takes one blade after the other, and works a cell out whenever it comes to it.
+note The nearest blade so far: its place in pg_table
+global cg_blade uint 1
+note Of the blade at hand: height 0, lean 1, place across 2 and its change along the ray 3
+global cg_side f32 4
+
+fn blade_side q ulong to void
+note How blade q of this cell stands to the ray.
+  c = get pg_rule 1
+  nx = get pg_table add q 8
+  nz = get pg_table add q 12
+  lean = mul get pg_rule 13 get pg_table add q 20
+  lean = fma get pg_ray 6 nx fma get pg_ray 7 nz lean
+  put cg_side 0 mul get pg_ray 8 get pg_table add q 16
+  put cg_side 1 mul c fmin get pg_table add q 24 fmax get pg_table add q 28 lean
+  ox = sub sub get pg_ray 0 get pg_ray 10 mul c get pg_table q
+  oz = sub sub get pg_ray 2 get pg_ray 11 mul c get pg_table add q 4
+  put cg_side 2 sub mul oz nx mul ox nz
+  put cg_side 3 sub mul get pg_ray 5 nx mul get pg_ray 3 nz
+end
+
+fn blade_there q ulong t f32 start f32 to void
+note Is the blade where the ray crosses its curve at distance t?
+  s = div fma t get pg_ray 4 get pg_ray 1 get cg_side 0
+  across = fma t get cg_side 3 get cg_side 2
+  w = mul mul get pg_ray 9 get pg_table add q 32 sub 1.0f32 mul s s
+  m = and and le fabs across w ge s 0.0f32 and le s 1.0f32 and gt t start lt t get pg_hit 0
+  put pg_hit 0 chip_pick m t get pg_hit 0
+  put cg_blade 0 chip_pick m uint q get cg_blade 0
+end
+
+fn try_blade q ulong start f32 to void
+  if ge get pg_table add q 40 get pg_rule 4
+    ret
+  end
+  blade_side q
+  nx = get pg_table add q 8
+  nz = get pg_table add q 12
+  c = get pg_rule 1
+  ox = sub sub get pg_ray 0 get pg_ray 10 mul c get pg_table q
+  oz = sub sub get pg_ray 2 get pg_ray 11 mul c get pg_table add q 4
+  a = fma ox nx mul oz nz
+  da = fma get pg_ray 3 nx mul get pg_ray 5 nz
+  h = get cg_side 0
+  k = div get cg_side 1 mul h h
+  y = get pg_ray 1
+  dy = get pg_ray 4
+  qa = mul k mul dy dy
+  qb = sub mul mul 2.0f32 k mul y dy da
+  qc = sub mul k mul y y a
+  d = sub mul qb qb mul 4.0f32 mul qa qc
+  if lt d 0.0f32
+    ret
+  end
+  d = fsqrt d
+  q2 = mul -0.5f32 add qb chip_pick lt qb 0.0f32 neg d d
+  blade_there q div qc q2 start
+  blade_there q div q2 qa start
+end
+
+fn cell_blades i long k long start f32 low f32 to bool
+note low is how low the ray gets in this cell.
+  if gt low fmax get pg_rule 2 0.0001f32
+    ret false
+  end
+  c = get pg_rule 1
+  if is_bare mul c add f32 i 0.5f32 mul c add f32 k 0.5f32
+    ret false
+  end
+  cell_weather i k
+  if or lt get pg_ray 8 0.002f32 gt low get pg_ray 8
+    ret false
+  end
+  h = mix_bits add mul bitcast uint int i uint 2246822519 mul bitcast uint int k uint 3266489917
+  p = mul mul and ulong mix_bits h 255 PG_ROWS PG_STEP
+  j = ulong 0
+  while lt j 12
+    try_blade add add p mul shr j 2 PG_STEP and j 3 start
+    j = add j 1
+  end
+  ret ne get cg_blade 0 PT_NONE
+end
+
+fn blade_first d f32 to bool
+  far = fmin get pt_hit 0 get pt_ray 7
+  if gt d 0.0f32
+    far = fmin far d
+  end
+  put pg_hit 0 far
+  put cg_blade 0 PT_NONE
+  ret grass_ahead 0.0f32
+end
+
+fn grass_in_way to bool
+  if eq get pg_rule 0 0.0f32
+    ret false
+  end
+  put pg_hit 0 get pt_ray 7
+  put cg_blade 0 PT_NONE
+  ret grass_ahead 0.0f32
+end
+
+fn tell_blade to void
+note The rest of pg_hit, once the nearest blade is known. pg_ray still has its cell, because the walk ends there.
+  q = ulong get cg_blade 0
+  blade_side q
+  t = get pg_hit 0
+  h = get cg_side 0
+  s = div fma t get pg_ray 4 get pg_ray 1 h
+  across = fma t get cg_side 3 get cg_side 2
+  w = mul get pg_ray 9 mul get pg_table add q 32 fmax 0.02f32 sub 1.0f32 mul s s
+  slope = div mul 2.0f32 mul get cg_side 1 s h
+  l = div 1.0f32 fsqrt fma slope slope 1.0f32
+  put pg_hit 1 mul l get pg_table add q 8
+  put pg_hit 2 neg mul l slope
+  put pg_hit 3 mul l get pg_table add q 12
+  put pg_hit 4 s
+  put pg_hit 5 div across w
+  put pg_hit 6 get pg_table add q 36
+end

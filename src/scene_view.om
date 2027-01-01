@@ -1,0 +1,626 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What the camera sees. The scene is drawn small, with numbers instead of colours, so that the program knows which things are in the
+note picture, where, how large, and what stands before them. The camera is set from this too.
+const VW ulong 128
+const VH ulong 72
+global vw_deep f64 9216
+global vw_who ulong 9216
+global vw_mark ulong 9216
+note The eye, then right, up and forward
+global vw_eye f64 12
+global vw_pts f64 *
+note For each thing and each of three frames: 0 pixels of its own, 1 pixels that are seen, 2 and 3 its middle from -1 to 1, 4 what hides most of it or -1,
+note 5 its depth. After the three: for each frame where it stands, along X and Z, and how high
+const SV ulong 28
+global seen f64 *
+
+fn seen_at i ulong f ulong k ulong to f64
+ret get seen add mul i SV add mul 6 f k
+end
+
+fn seen_spot i ulong f ulong k ulong to f64
+ret get seen add mul i SV add 18 add mul 3 f k
+end
+
+fn seen_put i ulong f ulong k ulong v f64 to void
+put seen add mul i SV add mul 6 f k v
+end
+
+fn vw_camera to void
+note From the camera of the project, in the units of the scene text.
+g = get sc_whole 0
+a = fdeg2rad get camera 0
+b = fdeg2rad get camera 1
+d = div get camera 2 g
+put vw_eye 0 fma mul d fcos b fsin a div get camera 4 g
+put vw_eye 1 fma d fsin b div add get camera 3 1.0f64 g
+put vw_eye 2 fma mul d fcos b fcos a div get camera 5 g
+x = neg mul fcos b fsin a
+y = neg fsin b
+z = sub neg mul fcos b fcos a div 0.15f64 get camera 2
+s = fsqrt fma x x fma y y mul z z
+x = div x s
+y = div y s
+z = div z s
+put vw_eye 9 x
+put vw_eye 10 y
+put vw_eye 11 z
+s = fsqrt fma x x mul z z
+put vw_eye 3 div neg z s
+put vw_eye 4 0.0f64
+put vw_eye 5 div x s
+put vw_eye 6 neg mul get vw_eye 5 y
+put vw_eye 7 sub mul get vw_eye 5 x mul get vw_eye 3 z
+put vw_eye 8 mul get vw_eye 3 y
+end
+
+fn vw_point q ulong x f64 y f64 z f64 to void
+note Pixel place and depth of a point given in the world: into vw_pts at q. 0.3939 and 0.7003 are the tangents of half the height and half the width.
+u = sub x get vw_eye 0
+v = sub y get vw_eye 1
+w = sub z get vw_eye 2
+d = fma u get vw_eye 9 fma v get vw_eye 10 mul w get vw_eye 11
+r = fma u get vw_eye 3 fma v get vw_eye 4 mul w get vw_eye 5
+t = fma u get vw_eye 6 fma v get vw_eye 7 mul w get vw_eye 8
+e = fmax d 0.02f64
+put vw_pts q mul 64.0f64 add 1.0f64 div r mul e 0.7003f64
+put vw_pts add q 1 mul 36.0f64 sub 1.0f64 div t mul e 0.3939f64
+put vw_pts add q 2 d
+end
+
+fn vw_triangle a ulong b ulong c ulong mark ulong i ulong tally bool to void
+note One triangle into the small picture. With tally it only counts who is before it.
+da = get vw_pts add a 2
+db = get vw_pts add b 2
+dc = get vw_pts add c 2
+if lt fmin da fmin db dc 0.04f64
+ret
+end
+ax = get vw_pts a
+ay = get vw_pts add a 1
+bx = get vw_pts b
+by_ = get vw_pts add b 1
+cx = get vw_pts c
+cy = get vw_pts add c 1
+x0 = fmax 0.0f64 fmin ax fmin bx cx
+x1 = fmin 127.99f64 fmax ax fmax bx cx
+y0 = fmax 0.0f64 fmin ay fmin by_ cy
+y1 = fmin 71.99f64 fmax ay fmax by_ cy
+if or gt x0 x1 gt y0 y1
+ret
+end
+area = sub mul sub bx ax sub cy ay mul sub by_ ay sub cx ax
+if lt fabs area 0.0000001f64
+ret
+end
+left = ulong x0
+top_y = ulong y0
+for m ulong sub add ulong y1 1 top_y bound 72
+y = fma 1.0f64 f64 add top_y m 0.5f64
+for n ulong sub add ulong x1 1 left bound 128
+x = fma 1.0f64 f64 add left n 0.5f64
+u = div sub mul sub bx x sub cy y mul sub by_ y sub cx x area
+v = div sub mul sub cx x sub ay y mul sub cy y sub ax x area
+w = sub 1.0f64 add u v
+if lt fmin u fmin v w -0.0001f64
+continue
+end
+p = add mul add top_y m VW add left n
+vw_pixel p fma u da fma v db mul w dc mark i tally
+end
+end
+end
+
+global vw_tally ulong *
+
+fn vw_pixel p ulong d f64 mark ulong i ulong tally bool to void
+if tally
+if ne get vw_mark p mark
+put vw_mark p mark
+j = get vw_who p
+if and ne j NO_SLOT ne j i
+put vw_tally j add get vw_tally j 1
+end
+end
+ret
+end
+if ne get vw_mark p mark
+put vw_mark p mark
+f = div mark 1000000
+q = add mul i SV mul 6 f
+put seen q add 1.0f64 get seen q
+put seen add q 2 add f64 rem p VW get seen add q 2
+put seen add q 3 add f64 div p VW get seen add q 3
+put seen add q 5 add d get seen add q 5
+end
+if lt d get vw_deep p
+put vw_deep p d
+put vw_who p i
+end
+end
+
+fn vw_draw i ulong mark ulong tally bool to void
+note All pieces of a thing where it is now. What moves inside of it, an arm or a wing, is drawn at rest.
+q = add mul i TH T_NOW
+low = 0.0f64
+if eq sc_num_of i T_POSE HIDES
+note Who crouches is lower.
+low = mul 0.12f64 sc_wide i 1
+end
+for n ulong sc_num_of i T_PIECES bound 512
+p = mul PC add n sc_num_of i T_PIECE
+if eq ulong get piece add p 4 MOVE_STEAM
+continue
+end
+slot = ulong get piece p
+r = enlarge vw_pts mul 3 add 4 get nv slot
+if ne r 0
+ret
+end
+for j ulong get nv slot bound 2147483647
+v = add get vertex_base slot mul 3 j
+x = add get local_v v get piece add p 1
+y = sub add get local_v add v 1 get piece add p 2 low
+z = add get local_v add v 2 get piece add p 3
+vw_point mul 3 j sc_through q 0 x y z sc_through q 1 x y z sc_through q 2 x y z
+end
+for j ulong get nt slot bound 2147483647
+t = add get triangle_base slot mul 3 j
+vw_triangle mul 3 ulong get local_t t mul 3 ulong get local_t add t 1 mul 3 ulong get local_t add t 2 mark i tally
+end
+end
+end
+
+fn vw_frame_of f ulong to f64
+if eq f 0
+ret 0.0f64
+end
+if eq f 1
+ret 60.0f64
+end
+ret 119.0f64
+end
+
+fn vw_clear to void
+for p ulong mul VW VH
+put vw_deep p 1000000.0f64
+put vw_who p NO_SLOT
+put vw_mark p NO_SLOT
+end
+end
+
+fn vw_see frames ulong to bool
+note Fill in seen for the first of the three frames, or for all.
+n = sc_things
+r = enlarge seen mul SV add n 1
+s = enlarge vw_tally add n 1
+if or ne r 0 ne s 0
+ret false
+end
+for k ulong mul SV n bound 4294967296
+put seen k 0.0f64
+end
+vw_camera
+for f ulong frames bound 3
+sc_all_now vw_frame_of f
+vw_clear
+for i ulong n bound 4294967296
+vw_draw i add mul f 1000000 i false
+end
+for p ulong mul VW VH
+i = get vw_who p
+if ne i NO_SLOT
+seen_put i f 1 add 1.0f64 seen_at i f 1
+end
+end
+for i ulong n bound 4294967296
+q = add mul i TH T_NOW
+put seen add mul i SV add 18 mul 3 f get th add q 9
+put seen add mul i SV add 19 mul 3 f get th add q 11
+put seen add mul i SV add 20 mul 3 f get th add q 10
+vw_sum i f
+end
+end
+ret true
+end
+
+fn vw_peek i ulong t ulong aside f64 grow f64 to f64
+note How much of i would be seen, when it stood behind t, this far to the side of its middle, and t was larger.
+sc_all_now 0.0f64
+q = add mul i TH T_NOW
+p = add mul t TH T_NOW
+deep = mul 0.5f64 sc_wide t 2
+put th add q 9 add aside sub sc_middle t 0 sub sc_middle i 0 get th add q 9
+put th add q 11 sub get th add q 11 mul deep sub grow 1.0f64
+put th add p 12 mul grow get th add p 12
+vw_clear
+vw_draw i i false
+alone = 0.0f64
+for k ulong mul VW VH
+if eq get vw_who k i
+alone = add alone 1.0f64
+end
+end
+vw_draw t t false
+rest = 0.0f64
+for k ulong mul VW VH
+if eq get vw_who k i
+rest = add rest 1.0f64
+end
+end
+if lt alone 1.0f64
+ret 1.0f64
+end
+ret div rest alone
+end
+
+fn vw_sum i ulong f ulong to void
+mine = seen_at i f 0
+seen_put i f 4 -1.0f64
+if eq mine 0.0f64
+note Nothing of it is in the picture. Its middle says on which side it is.
+vw_point 0 sc_middle i 0 sc_middle i 1 sc_middle i 2
+seen_put i f 2 sub div get vw_pts 0 64.0f64 1.0f64
+seen_put i f 3 sub 1.0f64 div get vw_pts 1 36.0f64
+seen_put i f 5 get vw_pts 2
+ret
+end
+seen_put i f 2 sub div div seen_at i f 2 mine 64.0f64 1.0f64
+seen_put i f 3 sub 1.0f64 div div seen_at i f 3 mine 36.0f64
+seen_put i f 5 div seen_at i f 5 mine
+if ge seen_at i f 1 mul 0.75f64 mine
+ret
+end
+for j ulong sc_things bound 4294967296
+put vw_tally j 0
+end
+vw_draw i add 90000000 add mul f 1000000 i true
+best = ulong 0
+for j ulong sc_things bound 4294967296
+if gt get vw_tally j best
+best = get vw_tally j
+seen_put i f 4 f64 j
+end
+end
+end
+
+fn sc_middle i ulong k ulong to f64
+note The middle of a thing where it is now.
+q = add mul i TH T_NOW
+ret fma get th add q 12 mul 0.5f64 add sc_get i add T_BOX k sc_get i add T_BOX add k 3 get th add add q 9 k
+end
+
+fn sc_backdrop i ulong to bool
+note Land and what hangs in the sky: the camera need not keep all of it in the picture.
+ret or sc_is_thing i KIND_LAND and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD
+end
+
+fn sc_clear_view i ulong f ulong to f64
+note How much of a thing is seen, from 0 to 1. A thing that is only a few pixels large counts less.
+mine = seen_at i f 0
+if lt mine 1.0f64
+ret 0.0f64
+end
+ret mul fmin 1.0f64 div mine 14.0f64 div seen_at i f 1 mine
+end
+
+note ---- Where to stand ----
+note Corners that the camera must keep: place, middle of its thing, and what sort: 1 the cast, 2 large things, 3 land
+global fit_p f64 *
+global fit_n ulong 1
+note Answer of the search: the point to look at and the distance
+global fit_to f64 4
+
+fn sc_is_woods i ulong to bool
+note Many trees behind somebody: they fill the picture to its edge, and the camera stays with the one who plays there.
+ret and and sc_wild i ge sc_get i T_COUNT 4.0f64 sc_has_cast i
+end
+
+fn sc_any_face to bool
+for i ulong sc_things bound 4294967296
+if sc_is_thing i KIND_FACE
+ret true
+end
+end
+ret false
+end
+
+fn sc_on_a_hill to bool
+note Somebody plays on top of a hill or a mountain: then it is enough to see its top.
+for i ulong sc_things bound 4294967296
+t = sc_get i T_UPON
+if and sc_is_thing i KIND_FACE ge t 0.0f64
+row = sc_num_of ulong t T_ROW
+if or eq row 11 eq row 12
+ret true
+end
+end
+end
+ret false
+end
+
+fn fit_sort i ulong to f64
+if sc_is_woods i
+ret 4.0f64
+end
+if sc_is_thing i KIND_LAND
+ret 3.0f64
+end
+if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD and not sc_is_thing i KIND_FACE sc_any_face
+note The sun that rises is not worth making everybody tiny.
+ret 2.0f64
+end
+if or sc_is_thing i KIND_FACE sc_has_keys i K_AT
+ret 1.0f64
+end
+if gt fmax sc_wide i 0 fmax sc_wide i 1 sc_wide i 2 2.5f64
+ret 2.0f64
+end
+ret 1.0f64
+end
+
+fn fit_gather only ulong to bool
+note The corners of all things over the whole film. only is NO_SLOT, or the one thing that counts.
+put fit_n 0 0
+for n ulong 13
+sc_all_now mul 9.9f64 f64 n
+for i ulong sc_things bound 4294967296
+if or eq sc_num_of i T_PIECES 0 and ne only NO_SLOT ne only i
+continue
+end
+if and gt n 0 not sc_ever_moves i
+continue
+end
+r = enlarge fit_p mul 7 add get fit_n 0 8
+if ne r 0
+ret false
+end
+sort = fit_sort i
+if ne only NO_SLOT
+sort = 1.0f64
+end
+q = add mul i TH T_NOW
+size = get th add q 12
+for j ulong 8
+b = mul 7 get fit_n 0
+for k ulong 3
+v = sc_get i add T_BOX k
+if ne and shr j k 1 0
+v = sc_get i add T_BOX add k 3
+end
+put fit_p add b k fma size v get th add add q 9 k
+put fit_p add add b 3 k sc_middle i k
+end
+put fit_p add b 6 sort
+put fit_n 0 add get fit_n 0 1
+end
+end
+end
+ret true
+end
+
+fn sc_ever_moves i ulong to bool
+j = i
+for n ulong sc_things bound 4294967296
+if or or sc_has_keys j K_AT ge sc_do j 2 sc_flag j T_FOLLOW
+ret true
+end
+j = sc_moves_with j
+if eq j NO_SLOT
+ret false
+end
+end
+ret false
+end
+
+fn fit_search share f64 most f64 to void
+note The nearest place from which every corner of the sorts up to most is in the picture. Large things are taken as share of their size.
+a = fdeg2rad get camera 0
+b = fdeg2rad get camera 1
+box = new f64 6 0.0f64
+for k ulong 3
+put box k 1000000.0f64
+put box add k 3 -1000000.0f64
+end
+some = false
+for lap ulong 9
+back = 0.4f64
+u0 = 1000.0f64
+u1 = -1000.0f64
+v0 = 1000.0f64
+v1 = -1000.0f64
+for pass ulong 2
+for j ulong get fit_n 0 bound 4294967296
+c = mul 7 j
+sort = get fit_p add c 6
+if gt sort most
+continue
+end
+some = true
+s = 1.0f64
+if eq sort 2.0f64
+s = share
+end
+if eq sort 3.0f64
+s = mul 0.55f64 share
+end
+x = flerp get fit_p add c 3 get fit_p c s
+y = flerp get fit_p add c 4 get fit_p add c 1 s
+z = flerp get fit_p add c 5 get fit_p add c 2 s
+if eq lap 0
+put box 0 fmin get box 0 x
+put box 1 fmin get box 1 y
+put box 2 fmin get box 2 z
+put box 3 fmax get box 3 x
+put box 4 fmax get box 4 y
+put box 5 fmax get box 5 z
+continue
+end
+x = sub x get fit_to 0
+y = sub y get fit_to 1
+z = sub z get fit_to 2
+u = sub mul x fcos a mul z fsin a
+w = fma x fsin a mul z fcos a
+near = fma w fcos b mul y fsin b
+v = sub mul y fcos b mul w fsin b
+if eq pass 0
+back = fmax back add near fmax div fabs u 0.62f64 div fabs v 0.335f64
+else
+e = fmax 0.05f64 sub back near
+u0 = fmin u0 div u e
+u1 = fmax u1 div u e
+v0 = fmin v0 div v e
+v1 = fmax v1 div v e
+end
+end
+end
+if not some
+ret
+end
+if eq lap 0
+for k ulong 3
+put fit_to k mul 0.5f64 add get box k get box add k 3
+end
+continue
+end
+put fit_to 3 back
+if eq lap 8
+break
+end
+u = mul mul 0.5f64 back add u0 u1
+v = mul mul 0.5f64 back add v0 v1
+put fit_to 0 add get fit_to 0 sub mul u fcos a mul mul v fsin b fsin a
+put fit_to 1 add get fit_to 1 mul v fcos b
+put fit_to 2 sub get fit_to 2 fma u fsin a mul mul v fsin b fcos a
+end
+end
+
+fn fit_has sort f64 to bool
+for j ulong get fit_n 0 bound 4294967296
+if eq get fit_p add mul 7 j 6 sort
+ret true
+end
+end
+ret false
+end
+
+fn sc_fit to void
+note The cast and its ways are always in the picture. Large things and land may reach over the edge, rather than making everybody small.
+if not fit_has 1.0f64
+fit_search 1.0f64 3.0f64
+ret
+end
+fit_search 1.0f64 1.0f64
+near = get fit_to 3
+held = new f64 4 0.0f64
+for k ulong 4
+put held k get fit_to k
+end
+share = 1.0f64
+if sc_on_a_hill
+most = mul 1.25f64 fmax near 1.8f64
+fit_search 0.5f64 3.0f64
+if gt get fit_to 3 most
+t = div most get fit_to 3
+for k ulong 3
+put fit_to k flerp get held k get fit_to k t
+end
+put fit_to 3 most
+end
+ret
+end
+for n ulong 4
+share = fma f64 n -0.18f64 1.0f64
+fit_search share 3.0f64
+if le get fit_to 3 mul 1.9f64 fmax near 1.8f64
+ret
+end
+end
+most = mul 2.3f64 fmax near 1.8f64
+if gt get fit_to 3 most
+t = div most get fit_to 3
+for k ulong 3
+put fit_to k flerp get held k get fit_to k t
+end
+put fit_to 3 most
+end
+end
+
+fn view_worth to f64
+note How good a picture is from here: things that are seen, faces that look this way. Higher is better.
+sum = 0.0f64
+for i ulong sc_things bound 4294967296
+if eq sc_num_of i T_PIECES 0
+continue
+end
+w = 1.0f64
+if sc_backdrop i
+w = 0.4f64
+end
+if sc_is_thing i KIND_FACE
+w = 2.0f64
+end
+least = 1.0f64
+total = 0.0f64
+for f ulong 3
+v = fmin 1.0f64 mul 1.7f64 sc_clear_view i f
+total = add total v
+least = fmin least v
+end
+v = fma 0.6f64 div total 3.0f64 mul 0.4f64 least
+if sc_is_thing i KIND_FACE
+q = add mul i TH T_NOW
+s = fma get th add q 2 neg get vw_eye 9 mul get th add q 8 neg get vw_eye 11
+v = add v mul 0.22f64 fmin 0.5f64 s
+end
+sum = fma w v sum
+end
+ret sum
+end
+
+fn sc_best_side to bool
+note Go round a little until the things do not hide each other. The usual side wins when it is about as good.
+if or ne get sc_cam 3 0.0f64 lt sc_things 2
+ret true
+end
+best = -1000.0f64
+kept = 16.0f64
+for n ulong 6
+note Further round, the app's lamps would lie on the ground as bright bars.
+t = 16.0f64
+if eq n 1
+t = 2.0f64
+end
+if eq n 2
+t = 30.0f64
+end
+if eq n 3
+t = -12.0f64
+end
+if eq n 4
+t = 40.0f64
+end
+if eq n 5
+t = -26.0f64
+end
+bonus = sub 0.12f64 mul 0.004f64 fabs sub t 16.0f64
+if gt n 0
+bonus = sub bonus 0.10f64
+end
+put side_turn 0 t
+if not sc_aim
+ret false
+end
+if not vw_see 3
+ret false
+end
+v = add bonus view_worth
+if gt v add best 0.001f64
+best = v
+kept = t
+end
+end
+put side_turn 0 kept
+ret true
+end

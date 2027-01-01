@@ -151,6 +151,11 @@ end
 
 fn lift_place t ulong to void
 note Large triangles under a smooth shade would shade themselves in steps. Start from the round surface that they stand for (Hanika).
+  note Seen from behind, the round surface bulges the other way.
+  way = 1.0f32
+  if ne get pc_met 2 0
+    way = -1.0f32
+  end
   x = 0.0f32
   y = 0.0f32
   z = 0.0f32
@@ -164,8 +169,8 @@ note Large triangles under a smooth shade would shade themselves in steps. Start
     dx = sub get ps PS_P get pc_corner p
     dy = sub get ps add PS_P 1 get pc_corner add p 1
     dz = sub get ps add PS_P 2 get pc_corner add p 2
-    d = fmin 0.0f32 fma dx get pt_facing q fma dy get pt_facing add q 1 mul dz get pt_facing add q 2
-    d = neg mul w d
+    d = fmin 0.0f32 mul way fma dx get pt_facing q fma dy get pt_facing add q 1 mul dz get pt_facing add q 2
+    d = neg mul way mul w d
     x = fma d get pt_facing q x
     y = fma d get pt_facing add q 1 y
     z = fma d get pt_facing add q 2 z

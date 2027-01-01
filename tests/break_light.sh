@@ -10,10 +10,10 @@ trap 'rm -rf "$work"' EXIT INT TERM
 logs="${1:-$work/logs}"
 mkdir -p "$logs"
 bad=0
-n=0
+count=0
 # broken NAME CODE FILE OLD NEW: CODE is what the test must end with
 broken() {
-  n=$((n + 1))
+  count=$((count + 1))
   rm -rf "$work/copy"; mkdir "$work/copy"
   cp -R "$repo/src" "$repo/tools" "$repo/tests" "$repo/build.sh" "$work/copy/"
   ln -s "$repo/engine" "$work/copy/engine"; ln -s "$repo/assets" "$work/copy/assets"; ln -s "$repo/examples" "$work/copy/examples"
@@ -73,4 +73,4 @@ broken real-spots-go-too 91 src/path_mend.om "const OWN_DOUBT f32 4.0" "const OW
 broken half-a-side-is-called-finished 94 src/path_round.om "  if and lt a 3 lt b 3" "  if lt a 3"
 broken side-is-called-finished-too-soon 94 src/path_round.om "    put er_done j get er_after j" "    put er_done j 7"
 broken box-of-the-last-triangle 21 src/path_tree.om "    lo = vmin lo a" "    lo = a"
-[ $bad = 0 ] && echo "PASS each of the $n broken versions was caught by its own test" || exit 1
+[ $bad = 0 ] && echo "PASS each of the $count broken versions was caught by its own test" || exit 1

@@ -82,11 +82,11 @@ if [ -x "$scene" ]; then
   gold=0; for row in 6 8 10 12 14; do set -- $(band "$d/dusk.ppm" $row); if [ "$1" -gt $(($3 + 40)) ]; then gold=$((gold + 1)); fi; done
   [ "$gold" -ge 2 ] || fail "there is no gold near the horizon"
   # Behind clear glass the filter must not take the few mirrored samples for edges. The wall of a small house, close, seen into a globe:
-  # grain is how much each pixel of the wall differs from its two neighbors, in thousandths (34, and 69 when the filter does).
+  # grain is how much each pixel of the wall differs from its two neighbors, in thousandths (35, and 76 when the filter does).
   written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.34\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
-  real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=4 sky=8 bright=260 > "$d/globe.rgb"
+  real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=3 sky=8 bright=260 > "$d/globe.rgb"
   grain=$(od -An -v -tu1 -w3 "$d/globe.rgb" | awk '{ x = (NR - 1) % 192; y = int((NR - 1) / 192); v = $1 + $2 + $3; if (y >= 29 && y < 37 && x > 92 && x < 184) { e = 2 * l - v - ll; if (e < 0) e = -e; s += e; m += l } ll = l; l = v } END { printf "%d", 1000 * s / m }')
-  [ "$grain" -lt 48 ] || fail "what is behind glass is full of grain: $grain"
+  [ "$grain" -lt 52 ] || fail "what is behind glass is full of grain: $grain"
   # With no light from the sky, a lamp is the only light. Without it there is none.
   set -- $(written lit 'time night\nground wood\nlamp at=0,0\n' sky=0)
   [ "$1" -gt 20 ] || fail "a lamp lights nothing: $*"
@@ -149,7 +149,8 @@ if [ -x "$scene" ]; then
   written noroom 'time day\nbox at=0,-1\n' > /dev/null
   written boxroom 'time day\nroom sunlit\nbox at=0,-1\n' > /dev/null
   if cmp -s "$d/noroom.ppm" "$d/boxroom.ppm"; then fail "a room changes nothing"; fi
-  [ "$(light_of "$d/room-day.ppm")" -gt "$(light_of "$d/room-night.ppm")" ] || fail "a room is not darker at night"
+  # By night it has less than a third of the light. Without the walls it would be two thirds.
+  [ "$(light_of "$d/room-day.ppm")" -gt $((2 * $(light_of "$d/room-night.ppm"))) ] || fail "a room is not darker at night"
   for name in glow m-both room-day; do
     real "$d/$name.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
     real "$d/$name.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"

@@ -4,6 +4,10 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note The realistic look against answers that can be worked out by hand. The exit code tells which check failed.
 text t_even "PASS a white object in even white light cannot be seen, worst difference in millionths: "
 text t_lamp "PASS a matte plate under a glowing ball, in millionths, measured and worked out: "
+text t_spark "PASS a spark 50 times smaller and 2500 times brighter than that ball gives the same light, in millionths, measured and worked out: "
+text t_dyed "PASS a lamp with colours at its points: as the eye sees it, as a place asks it, and on a plate, in millionths, off by, off by, measured and worked out: "
+text t_same "PASS behind clear glass every sample gives the filter the same surface, also those that turned back: worst difference in millionths, and how many turned back of 256: "
+text t_line "PASS a thin bright line in glass stays when its samples agree, and a pixel asks for its neighbors: in millionths, the line when they agree, when they do not, and how many ask: "
 text t_shade "PASS a matte plate under a dark ball in even light, in millionths, measured and worked out: "
 text t_patch "PASS a bright patch overhead lights the plate, in millionths, measured and worked out, and a ball in the way leaves: "
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
@@ -12,7 +16,7 @@ text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
 text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as when every blade is tried, blades met: "
 text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
 text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
-text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
+text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, steepest slope, and that of one ring after a second, in millionths: "
 text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
 text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
 text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
@@ -159,6 +163,31 @@ fn even_light to int
 end
 
 note A cube whose top is at -1 and a ball above it. The plate is matte: glass number 1 mirrors nothing straight on.
+note How much smaller the ball is than usual, 0 for not at all
+global plate_small f64 1
+
+note 1 when the ball is white below and black above, by the colours at its points
+global plate_dyed ulong 1
+
+fn dye_group i ulong s view uchar * to void
+note A group with this name. Each point has a half at the middle of the ball, 1 at its bottom and 0 at its top.
+  g = get group_count i
+  if eq append_group i 0
+    exit 53
+  end
+  p = mul NAME_BYTES add get group_base i g
+  for k ulong len s
+    put group_names add p k get s k
+  end
+  put group_names add p len s uchar 0
+  for j ulong get nv i bound 100000
+    y = get local_v add get vertex_base i add mul 3 j 1
+    if eq assign_member member_vertex i j g sub 0.5f64 div y 1.8f64 0
+      exit 53
+    end
+  end
+end
+
 fn plate_scene light ulong glow f32 aside f64 to bool
   reset_scene
   put kind 2 EMPTY
@@ -173,10 +202,18 @@ fn plate_scene light ulong glow f32 aside f64 to bool
   put tx 7 0.0f64
   put tx 8 1.0f64
   put tx 9 0.0f64
-  c = set_finish 1 FINISH_GLOW 1.0f64
+  if gt get plate_small 0 0.0f64
+    put tx 8 get plate_small 0
+  end
   set_surface 1 1.0f64 1.0f64 1.0f64 0.2f64
-  put finish 1 FINISH_GLOW
-  put finish_amount 1 f64 glow
+  if not set_finish 1 FINISH_GLOW f64 glow
+    ret false
+  end
+  if ne get plate_dyed 0 0
+    dye_group 1 g_red
+    dye_group 1 g_green
+    dye_group 1 g_blue
+  end
   if not start_scene light 2048
     ret false
   end
@@ -199,6 +236,20 @@ fn plate_answers to int
   line_end
   if gt fabs sub a b 0.003f64
     ret 21
+  end
+  note A spark 50 times smaller and 2500 times brighter gives the same light.
+  put plate_small 0 0.02f64
+  if not plate_scene 2 10000.0f32 0.0f64
+    ret 28
+  end
+  put plate_small 0 0.0f64
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 1
+  z = write 1 t_spark 0 len t_spark
+  show a
+  show b
+  line_end
+  if gt fabs sub a b 0.003f64
+    ret 29
   end
   if not plate_scene 1 0.000001f32 0.0f64
     ret 22
@@ -236,6 +287,75 @@ fn patch_answers to int
   line_end
   if gt a 0.00001f64
     ret 27
+  end
+  ret 0
+end
+
+fn glow_at y f64 to f64
+note What the coloured ball gives at the height y.
+  ret mul 4.0f64 sub 0.5f64 div sub y 1.0f64 1.8f64
+end
+
+fn dyed_answers to int
+note A glowing ball with colours at its points, as seen by an eye, by a question for a lamp, and by the plate below it.
+  put plate_dyed 0 1
+  if not plate_scene 2 4.0f32 0.0f64
+    ret 95
+  end
+  put plate_dyed 0 0
+  worst = 0.0f64
+  for k ulong 9
+    x = sub mul 0.2f32 f32 k 0.8f32
+    aim x -0.5f32 0.1f32 0.0f32 1.0f32 0.0f32
+    follow_path
+    y = sub 1.0f64 fsqrt sub 0.8f64 mul f64 x f64 x
+    worst = fmax worst fabs sub f64 get ps PS_L glow_at y
+  end
+  z = write 1 t_dyed 0 len t_dyed
+  show worst
+  if gt worst 0.05f64
+    ret 96
+  end
+  worst = 0.0f64
+  set3 PS_P 0.3f32 -0.9f32 0.2f32
+  set3 PS_N 0.0f32 1.0f32 0.0f32
+  lamps_seen_from 1.0f32
+  seed_pixel 1 2 3
+  for k ulong 2000
+    seed_sample k
+    next_pair
+    which = get pr_pair 0
+    next_pair
+    for j ulong 3
+      put pt_ray j get ps add PS_P j
+    end
+    c = pick_lamp which get pr_pair 0 get pr_pair 1
+    if gt c 0.0f32
+      y = fma f64 get pt_ray 4 div f64 get pt_ray 7 0.9995f64 f64 get pt_ray 1
+      worst = fmax worst fabs sub f64 get pk_rgb 0 glow_at y
+    end
+  end
+  show worst
+  if gt worst 0.05f64
+    ret 97
+  end
+  note By hand: each ring of the ball that the plate sees, as bright as it is, times the cosine.
+  b = 0.0f64
+  most = fatan2 0.45f64 fsqrt 0.7975f64
+  for k ulong 10000
+    a = mul most div add f64 k 0.5f64 10000.0f64
+    s = mul 2.0f64 fsin a
+    far = sub mul 2.0f64 fcos a fsqrt sub 0.81f64 mul s s
+    y = sub mul far fcos a 1.0f64
+    b = fma glow_at y mul fsin a fcos a b
+  end
+  b = mul b div most 10000.0f64
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 1
+  show a
+  show b
+  line_end
+  if gt fabs sub a b 0.006f64
+    ret 98
   end
   ret 0
 end
@@ -648,6 +768,14 @@ fn water_answers to int
       end
     end
   end
+  note One drop, a second after it fell: how steep is its ring still? Flatter than a third it can hardly be seen by night.
+  late = 0.0f32
+  for j ulong 62500
+    put pw_slope 0 0.0f32
+    put pw_slope 1 0.0f32
+    one_drop sub mul 0.01f32 f32 rem j 250 0.6f32 sub mul 0.01f32 f32 div j 250 0.6f32 0.0f32 0.0f32 uint 1 div 1.0f32 2.1f32 2.1f32 2.0f32
+    late = fmax late fabs get pw_slope 0
+  end
   put nature NAT_WATER 0.0f64
   put nature NAT_RAIN 0.0f64
   ready_water 0.0f32
@@ -661,7 +789,11 @@ fn water_answers to int
   show f64 edge
   show f64 jump
   show f64 steep
+  show f64 late
   line_end
+  if lt late 0.3f32
+    ret 59
+  end
   ret 0
 end
 
@@ -1182,19 +1314,19 @@ note no side may be left without its neighbor, and the tree has to find what try
   reset_scene
   alone 1 0.0f64 1.0f64
   if not start_scene 1 1400
-    ret 94
+    ret 101
   end
   n = get pt_size 0
   pixel = div mul 0.4f32 get pc_view 24 1400.0f32
   again = round_scene n pixel
   if or ne again n lt n 2000
-    ret 94
+    ret 101
   end
   for t ulong n bound 1000000
     put er_done t 0
   end
   if not sides_of n
-    ret 95
+    ret 102
   end
   for j ulong 1048576
     put side_uses j 0
@@ -1206,7 +1338,7 @@ note no side may be left without its neighbor, and the tree has to find what try
   for j ulong 1048576
     if ne and get side_uses j 1 0
       note At its poles the ball has triangles without a surface, so there a side can be used four times and more.
-      ret 95
+      ret 102
     end
   end
   met = ulong 0
@@ -1221,23 +1353,30 @@ note no side may be left without its neighbor, and the tree has to find what try
     far = tried_all n
     found = cast_near
     if ne found lt far PT_BIG
-      ret 96
+      ret 103
     end
     if found
       met = add met 1
       if gt fabs sub far get pt_hit 0 1.0e-4f32
-        ret 96
+        ret 103
       end
     end
   end
   if or lt met 100 gt met 590
-    ret 96
+    ret 103
   end
   z = write 1 t_round 0 len t_round
   show mul 0.000001f64 f64 n
   show mul 0.000001f64 f64 met
   line_end
   ret 0
+end
+
+fn sums_tell q ulong to void
+note What settle says about 32 samples of which only the sums are there.
+  s = spread_of mul 0.03125f32 get pq_sum add q 7 mul 0.03125f32 get pq_sum add q 3 32.0f32
+  put pq_sum add q 15 s
+  put pq_sum add q 14 s
 end
 
 fn corner_sums noisy bool to void
@@ -1287,6 +1426,7 @@ note small faces up: with noise it is a speck, without noise it is a real spot, 
     put pq_sum add q 11 160.0f32
     put pq_sum add q 12 15.68f32
     put pq_sum add q 13 800.0f32
+    sums_tell q
   end
 end
 
@@ -1331,6 +1471,7 @@ note From column 80 on a shadow with sharp edge leaves a tenth, and there the li
     put pq_sum add q 11 160.0f32
     put pq_sum add q 12 32.0f32
     put pq_sum add q 13 800.0f32
+    sums_tell q
   end
 end
 
@@ -1380,6 +1521,125 @@ fn cloud_answers to int
   end
   if lt edge 0.38f64
     ret 94
+  end
+  ret 0
+end
+
+fn line_sums steady bool to void
+note A lamp shows in glass as a line, one pixel wide and nine times as bright as the glass beside it. Its samples differ much, because the
+note line leaves a part of each pixel free. steady: the two parts of the samples agree all the same.
+  for p ulong 2400
+    q = mul p PQ_SUM
+    l = 0.1f32
+    wide = 0.02f32
+    if eq rem p 60 20
+      l = 0.9f32
+      wide = 1.5f32
+    end
+    for k ulong 3 unroll
+      put pq_sum add q k mul 32.0f32 l
+      put pq_sum add add q k 4 32.0f32
+      put pq_sum add add q k 8 0.0f32
+    end
+    put pq_sum add q 7 mul 32.0f32 l
+    put pq_sum add q 3 mul 32.0f32 fma l l mul wide wide
+    put pq_sum add q 10 32.0f32
+    put pq_sum add q 11 160.0f32
+    put pq_sum add q 12 32.0f32
+    put pq_sum add q 13 800.0f32
+    sums_tell q
+    if steady
+      put pq_sum add q 14 0.000001f32
+    end
+  end
+end
+
+global same_first f32 6
+fn same_answers to int
+note A glass ball over a plate, seen always along the same ray. A few samples turn back at the glass and see the sky. The filter is told
+note of the plate all the same, or it would see edges where there are none. See same_guide in src/path_trace.om.
+  if not plate_scene 1 1.0f32 0.0f64
+    ret 104
+  end
+  c = set_finish 1 FINISH_GLASS 1.0f64
+  put real_look 7 99
+  if not start_scene 1 64
+    ret 104
+  end
+  put pc_before 6 0.0f32
+  worst = 0.0f32
+  turned = ulong 0
+  known = false
+  seed_pixel 5 3 0
+  for s ulong 256
+    seed_sample s
+    aim 0.3f32 4.0f32 0.2f32 0.0f32 -1.0f32 0.0f32
+    follow_path
+    if ne get pc_before 7 0.0f32
+      turned = add turned 1
+    end
+    for k ulong 6
+      if known
+        worst = fmax worst fabs sub get pc_guide k get same_first k
+      end
+    end
+    if and not known eq get pc_before 7 0.0f32
+      known = true
+      for k ulong 6
+        put same_first k get pc_guide k
+      end
+    end
+  end
+  put real_look 7 100
+  z = write 1 t_same 0 len t_same
+  show f64 worst
+  show mul 0.000001f64 f64 turned
+  line_end
+  if or or not known lt turned 10 gt turned 200
+    ret 104
+  end
+  if gt worst 0.0001f32
+    ret 104
+  end
+  ret 0
+end
+
+fn line_answers to int
+note The bright line in glass stays, and a pixel asks for more samples when one beside it is unsure.
+  size_picture 60 40
+  if not reserve_picture false
+    ret 99
+  end
+  line_sums true
+  clean_picture 32 true false
+  a = f64 get pq add sheet_at 0 20 20
+  line_sums false
+  clean_picture 32 true false
+  b = f64 get pq add sheet_at 0 20 20
+  for p ulong 2400
+    put pq_sum add mul p PQ_SUM PQ_DOUBT 0.0f32
+    put pq_sum add mul p PQ_SUM add PQ_DOUBT 1 0.0f32
+  end
+  put pq_sum add mul 1210 PQ_SUM PQ_DOUBT 10.0f32
+  n = ulong 0
+  for p ulong 2400
+    if wants_more rem p 60 div p 60 1
+      n = add n 1
+    end
+  end
+  z = write 1 t_line 0 len t_line
+  show a
+  show b
+  show f64 n
+  line_end
+  if lt a 0.85f64
+    ret 99
+  end
+  if gt b 0.6f64
+    ret 99
+  end
+  if ne n 9
+    ret 100
   end
   ret 0
 end
@@ -1458,6 +1718,14 @@ fn main to int
   if ne r 0
     ret r
   end
+  r = same_answers
+  if ne r 0
+    ret r
+  end
+  r = line_answers
+  if ne r 0
+    ret r
+  end
   z = write 1 t_even 0 len t_even
   r = even_light
   line_end
@@ -1465,6 +1733,10 @@ fn main to int
     ret r
   end
   r = plate_answers
+  if ne r 0
+    ret r
+  end
+  r = dyed_answers
   if ne r 0
     ret r
   end

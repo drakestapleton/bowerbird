@@ -13,8 +13,11 @@ global pq f32 *
 note 0 width, 1 height, 2 width of a sheet, 3 size of a sheet
 global pq_size ulong 4
 note What the samples of a pixel add up to: light 0, its square 3, surface color 4, brightness without color 7, direction 8, distance 11,
-note the squares of the surface's brightness 12 and of the distance 13
-const PQ_SUM ulong 14
+note the squares of the surface's brightness 12 and of the distance 13. These are sums. How far off the light may be: 14 and 15, see settle.
+note And how unsure the pixel is, 16 after the rounds 0 and 2, 17 after 1 and 3: a round reads what the one before has written.
+const PQ_SUM ulong 18
+const PQ_DOUBT ulong 16
+const PQ_ADDED ulong 14
 global pq_sum f32 *
 
 fn size_picture w ulong h ulong to void
@@ -55,9 +58,7 @@ note Turn the sums of a row into the sheets.
       put pq add q mul size add k 4 c
       put pq add q mul size k div mul n get pq_sum add p k c
     end
-    m = mul n get pq_sum add p 7
-    v = sub mul n get pq_sum add p 3 mul m m
-    put pq add q mul size 3 mul fmax 0.0f32 v n
+    put pq add q mul size 3 light_unsure x y
     place_direction add p 8 add q mul size 7
     put pq add q mul size 20 faces_many mul n get pq_sum add p 8 mul n get pq_sum add p 9 mul n get pq_sum add p 10
     put pq add q mul size 10 mul n get pq_sum add p 11
@@ -66,6 +67,24 @@ note Turn the sums of a row into the sheets.
     m = get pq add q mul size 10
     put pq add q mul size 19 mul n fmax 0.0f32 sub mul n get pq_sum add p 13 mul m m
   end
+end
+
+fn light_unsure x ulong y ulong to f32
+note How far the light of a pixel may be off by chance, squared
+  w = get pq_size 0
+  s = 0.0f32
+  n = 0.0f32
+  for j ulong 9
+    i = add x rem j 3
+    line = add y div j 3
+    if or or or lt i 1 gt i w lt line 1 gt line get pq_size 1
+      continue
+    end
+    s = add s get pq_sum add 14 mul PQ_SUM add mul sub line 1 w sub i 1
+    n = add n 1.0f32
+  end
+  p = mul PQ_SUM add mul y w x
+  ret trusted get pq_sum add p 15 get pq_sum add p 14 div s n
 end
 
 fn faces_many x f32 y f32 z f32 to f32
@@ -413,39 +432,6 @@ fn even_edges to void
   end
 end
 
-note A pixel on an outline shows two surfaces, so no neighbor is like it and the rounds would leave its noise in.
-note It takes the light of the nine pixels around it, each counted by how much its surface gives back. Its own mixed color stays.
-fn share_row y ulong to void
-  size = get pq_size 3
-  w = get pq_size 0
-  for x ulong w bound 4096
-    q = add sheet_at 0 y x
-    for k ulong 4 unroll
-      put pq add q mul size add k 14 get pq add q mul size k
-    end
-    if or or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1 not is_unsure q surface_bright q
-      continue
-    end
-    for k ulong 8 unroll
-      put pq_even k 0.0f32
-    end
-    for j ulong 9
-      p = sub add add q rem j 3 mul div j 3 get pq_size 2 add 1 get pq_size 2
-      s = mul mul tent_of rem j 3 tent_of div j 3 0.0625f32
-      put pq_even 3 fma mul s s get pq add p mul size 3 get pq_even 3
-      for k ulong 3 unroll
-        t = mul s get pq add p mul size add k 4
-        put pq_even k fma t get pq add p mul size k get pq_even k
-        put pq_even add k 4 add t get pq_even add k 4
-      end
-    end
-    for k ulong 3 unroll
-      put pq add q mul size add k 14 div get pq_even k fmax 0.00001f32 get pq_even add k 4
-    end
-    put pq add q mul size 17 get pq_even 3
-  end
-end
-
 fn tent_of k ulong to f32
   if eq k 1
     ret 2.0f32
@@ -466,10 +452,6 @@ fn clean_picture samples ulong filtered bool blurred bool to void
     even_edges
   end
   for y ulong h bound 4096
-    share_row y
-  end
-  copy_back 14 0 4
-  for y ulong h bound 4096
     slopes y
     tame_row y
   end
@@ -484,7 +466,7 @@ fn clean_picture samples ulong filtered bool blurred bool to void
     end
     copy_back 14 0 4
   end
-  mend_edges samples
+  mend_edges
 end
 
 note ---- Halo ----

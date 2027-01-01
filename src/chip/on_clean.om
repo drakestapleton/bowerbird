@@ -49,7 +49,6 @@ note 0 how bright the picture comes out, 1 the share of a round of the halo, 2 w
 global sh_much f32 4
 const DO_SPREAD ulong 0
 const DO_EVEN ulong 1
-const DO_SHARE ulong 2
 const DO_TAME ulong 3
 const DO_ROUND ulong 4
 const DO_CELLS ulong 5
@@ -78,9 +77,18 @@ note The sums become means.
   q = at_pixel x y
   p = mul div q 4 PQ_SUM
   n = div 1.0f32 f32 get real_look 1
-  m = mul n get sh_sums add p 7
-  v = sub mul n get sh_sums add p 3 mul m m
-  put sh_light_to add q 3 mul fmax 0.0f32 v n
+  s = 0.0f32
+  m = 0.0f32
+  for j ulong 9
+    i = add x rem j 3
+    line = add y div j 3
+    if or or or lt i 1 gt i get pq_size 0 lt line 1 gt line get pq_size 1
+      continue
+    end
+    s = add s get sh_sums add 14 mul PQ_SUM add mul sub line 1 get pq_size 0 sub i 1
+    m = add m 1.0f32
+  end
+  put sh_light_to add q 3 trusted get sh_sums add p 15 get sh_sums add p 14 div s m
   for k ulong 3 unroll
     c = fmax 0.0001f32 mul n get sh_sums add add p k 4
     put sh_color_to add q k c
@@ -171,43 +179,6 @@ note Where the lens or a movement blurs an edge, even out color, direction and d
   for k ulong 4 unroll
     put sh_way_to add q k get cs_sum add k 3
   end
-end
-
-fn do_share x ulong y ulong to void
-note A pixel on an outline takes the light of the nine around it, each counted by how much its surface gives back.
-  q = at_pixel x y
-  w = get pq_size 0
-  edge = or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1
-  if edge
-    write_light q get sh_light q get sh_light add q 1 get sh_light add q 2 get sh_light add q 3
-    ret
-  end
-  if not pixel_unsure q
-    write_light q get sh_light q get sh_light add q 1 get sh_light add q 2 get sh_light add q 3
-    ret
-  end
-  for k ulong 8 unroll
-    put cs_sum k 0.0f32
-  end
-  for j ulong 9
-    i = rem j 3
-    line = div j 3
-    p = at_pixel sub add x i 1 sub add y line 1
-    s = 0.0625f32
-    if eq i 1
-      s = mul s 2.0f32
-    end
-    if eq line 1
-      s = mul s 2.0f32
-    end
-    put cs_sum 3 fma mul s s get sh_light add p 3 get cs_sum 3
-    for k ulong 3 unroll
-      t = mul s get sh_color add p k
-      put cs_sum k fma t get sh_light add p k get cs_sum k
-      put cs_sum add k 4 add t get cs_sum add k 4
-    end
-  end
-  write_light q div get cs_sum 0 fmax 0.00001f32 get cs_sum 4 div get cs_sum 1 fmax 0.00001f32 get cs_sum 5 div get cs_sum 2 fmax 0.00001f32 get cs_sum 6 get cs_sum 3
 end
 
 fn light_bright q ulong to f32
@@ -360,12 +331,10 @@ note As mend_row in src/path_mend.om: no pixel sticks out from those around it, 
     end
     put cs_sum k fmin get mend 1 fmax get mend 3 get sh_light here
   end
-  n = div 1.0f32 f32 get real_look 1
   s = 0.0f32
   for j ulong 9
     p = mul PQ_SUM add mul sub add y div j 3 1 get pq_size 0 sub add x rem j 3 1
-    m = mul n get sh_sums add p 7
-    s = add s mul n fmax 0.0f32 sub mul n get sh_sums add p 3 mul m m
+    s = add s get sh_sums add p 15
   end
   keep = own_part mul s 0.11111111f32 sub light_bright q bright32 get cs_sum 0 get cs_sum 1 get cs_sum 2
   for k ulong 3 unroll
@@ -535,10 +504,6 @@ fn chip_begin to void
   end
   if eq what DO_EVEN
     do_even x y
-    ret
-  end
-  if eq what DO_SHARE
-    do_share x y
     ret
   end
   if eq what DO_TAME

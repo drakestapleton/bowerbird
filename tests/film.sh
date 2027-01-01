@@ -83,9 +83,11 @@ want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 light=real samp
 want 2 "$B" shot "$here/examples/Shapes.omscene" new.mp4 128x224 samples=8
 want 0 "$B" shot "$here/examples/Glass.omscene" real.mp4 128x128 seconds=0.5 light=real samples=2 aperture=20
 [ "$(count real.mp4)" = 15 ] || fail "half a second in the realistic look is not 15 frames"
+want 0 "$B" shot "$here/examples/Glass.omscene" free.mp4 128x128 seconds=0.5 light=real samples=2 aperture=20 floor=off
+if cmp -s real.mp4 free.mp4; then fail "floor=off is not passed on to a film"; fi
 [ ! -e new.mp4 ] && [ ! -e new.mp4.record ] || fail "a refused film left a file"
 # Beside every finished film stands its record, and nothing else is left.
-for made in shot same film moved voiced placed titled real; do
+for made in shot same film moved voiced placed titled real free; do
   [ -s "$made.mp4.record" ] || fail "$made.mp4 has no record"
   rm "$made.mp4" "$made.mp4.record"
 done

@@ -208,7 +208,7 @@ note The piece at hand is of this stuff in the realistic look.
 if or eq get piece_now 0 0 ne get making_it 5 0
 ret
 end
-yes = set_finish get piece_now 1 how fmin amount 100.0f64
+yes = set_finish get piece_now 1 how fmin amount GLOW_MOST
 end
 
 fn sc_shines much f64 to void

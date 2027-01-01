@@ -43,7 +43,8 @@ text project_name "Studio.omscene"
 text check_project "/bowerbird-out/Studio.omscene"
 text opened_project "Project opened. Undo restores your previous scene."
 text saved_project "Project saved with meshes, materials, transforms, camera and keyframes."
-text bad_project "Could not open this Bowerbird project. Your current scene is unchanged."
+text bad_project "Could not open it. "
+text bad_project_end " Your scene is unchanged."
 text file_obj "Object.obj"
 text file_stl "Object.stl"
 text file_png "Render.png"
@@ -845,9 +846,21 @@ ret
 end
 n = load_project path
 ok = restore_project n
-status bad_project
 if eq ok 1
 status opened_project
+else
+if eq n 0
+why_no_file
+else
+why_not_open n
+end
+msg_start
+msg_str bad_project
+for j ulong get why_len 0
+msg_byte get why_text j
+end
+msg_str bad_project_end
+set1 get ui 4 value_sel msg_ns
 end
 put io_result 0 ulong ok
 put io_result 1 n

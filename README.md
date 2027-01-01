@@ -86,7 +86,7 @@ bowerbird captions CLIP NEW.srt
 bowerbird listen RECORDING.wav
 bowerbird say NEW.wav "English text." [VOICE]
 bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT [seconds=4] [turn=20 | camera=FILE | camera=MOVE] [zoom=100]
-bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50] [sky=100] [bright=100]
+bowerbird shot PROJECT.omscene NEW.mp4 WIDTHxHEIGHT light=real [samples=64] [aperture=0] [focus=100] [blur=50] [sky=100] [bright=100] [floor=off]
 bowerbird film NEW.mp4 WIDTHxHEIGHT|same PART [fade=0.5] PART... [sound=VOICE.wav@STARTS [volume=100] [duck]]...
 bowerbird music NEW.wav [seconds=45] [mood=warm] [tempo=BEATS] [seed=1] [beats=FILE]
 bowerbird sound NEW.wav KIND [seconds=2]

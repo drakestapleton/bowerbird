@@ -59,6 +59,7 @@ pair night "$repo/examples/Flight.omscene" 240 136 $real
 pair sea "$repo/examples/Sunset.omscene" 240 136 $real
 pair soft-focus "$repo/examples/Neon.omscene" 240 136 $real aperture=40 focus=80
 pair unfiltered "$repo/examples/Rigged.omscene" 240 136 $real filter=off
+pair no-floor "$glass" 160 96 $real floor=off
 pair odd-size "$repo/examples/Shapes.omscene" 101 67 $real sky=40 bright=150
 # Too large for one launch: several bands of rows, and more than the 32 samples of one launch.
 pair many-launches "$glass" 480 280 light=real samples=40
@@ -105,7 +106,8 @@ if [ -x "$scene" ]; then
   }
   # Grass and the sunny room. A ray that passes a blade or the edge of the sun by less than a rounding error meets it on one side and not on the
   # other, and the rest of that path is another one. About one path in a hundred does. Such pictures may differ a little more, but in no direction.
-  LIKE="400 300 60"
+  # The filter leaves thin lines alone and these dots with them, so there are four times as many samples here, and the dots get fewer.
+  LIKE="300 200 60"
   write meadow 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\nwind strong\n'
   write dry 'time sunset\nground earth\nball at=0,-2 size=0.3\ngrass dry\nlamp at=0.5,0.5\n'
   write room 'time day\nroom sunlit\nchair at=0,-1\nball at=1,0 made=glass\nbox at=-1,0 surface=cloth\n'
@@ -113,11 +115,11 @@ if [ -x "$scene" ]; then
   write dark 'time night\nroom sunlit\nchair at=0,-1\nlamp at=1,-1\n'
   write all 'time sunset\nground grass\ngrass short\nwind light\npond at=0.8,0.3 surface=water\nrain light\nmist low\nbeams soft\nbox at=-0.8,0 surface=brick\nball at=0,0.8 size=0.4 made=glass\n'
   # shellcheck disable=SC2086
-  for name in meadow dry room dusk dark all; do pair $name "$d/$name.omscene" 160 96 $real; done
+  for name in meadow dry room dusk dark all; do pair $name "$d/$name.omscene" 160 96 light=real samples=64; done
   LIKE="20 10 10"
-  draw "$d/all.omscene" 160 96 light=real samples=16 > "$d/again"
+  draw "$d/all.omscene" 160 96 light=real samples=64 > "$d/again"
   cmp -s "$d/again" "$d/all.chip" || fail "the same command gave other bytes with grass, water and mist"
-  kinds="28 kinds of pictures"
+  kinds="29 kinds of pictures"
 fi
 
 # The same command gives the same bytes, and without a word the chip is used.

@@ -720,6 +720,7 @@ note A walk has ended. What the ray met, its color and how it gives light back. 
     to_surface PS_W PS_OUT
     put ps add PS_OUT 2 fmax 0.01f32 get ps add PS_OUT 2
     ready_surface
+    mark_shiny bounce
     if not guided
       if or not like_mirror ge bounce 3
         keep_guide

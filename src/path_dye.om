@@ -40,6 +40,15 @@ fn pdye_take tc ulong to bool
   ret true
 end
 
+fn pdye_mean t ulong k ulong to f32
+note What the three corners make of red, green or blue, on average. Exactly 1 where nothing is coloured.
+  if eq get pdye_on 0 0
+    ret 1.0f32
+  end
+  p = add mul t 9 k
+  ret div add get pdye_corner p add get pdye_corner add p 3 get pdye_corner add p 6 3.0f32
+end
+
 fn pdye_room n ulong to bool
   if eq get pdye_on 0 0
     ret true

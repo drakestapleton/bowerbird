@@ -1,0 +1,66 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Which pixels need more samples? A bright lamp shows in the edge of a glass or of polished metal as a line much thinner than a pixel. Few
+note samples meet it, in the next picture others do, and that sparkles. The filter must leave such edges alone, so only more samples help. They
+note go to the pixels whose samples disagree, in rounds that double: 2, 4, 8 and 16 times the usual number.
+const MORE_ROUNDS ulong 4
+note Rounds that glass and polished metal always get
+const MORE_ALWAYS ulong 1
+const AROUND_COUNTS f32 1.5
+note How far a pixel of the finished picture, from 0 to 1, may be off before it gets another round
+const MORE_FROM f32 0.01
+note How bright the picture comes out, as real_exposure says
+global pk_shows f32 1
+
+fn doubt_about glassy ulong light f32 color f32 spread f32 to f32
+note How unsure a pixel is, squared, as a share of what it may be. 0 for a surface that is no glass and no mirror: there the filter is enough.
+note light is the pixel, color its surface color, and spread how far the light without that color may be off by chance, squared, going by how
+note much the samples differ. The eye sees an error better where it is dark.
+  if eq glassy 0
+    ret 0.0f32
+  end
+  m = mul light get pk_shows 0
+  a = add 1.0f32 m
+  a = mul mul MORE_FROM mul a a mul 2.0f32 fsqrt add div m a 0.01f32
+  c = mul color get pk_shows 0
+  ret fmax 0.000001f32 div mul mul c c spread mul a a
+end
+
+fn wants_more x ulong y ulong round ulong to bool
+note Does this pixel take part in the round? The pixels around it are asked as well: one whose few samples all missed the lamp seems sure.
+  from = add PQ_DOUBT and sub round 1 1
+  w = get pq_size 0
+  if and le round MORE_ALWAYS gt get pq_sum add from mul PQ_SUM add mul y w x 0.0f32
+    ret true
+  end
+  s = 0.0f32
+  for j ulong 9
+    i = add x rem j 3
+    line = add y div j 3
+    if and and and gt i 0 le i w gt line 0 le line get pq_size 1
+      s = add s get pq_sum add from mul PQ_SUM add mul sub line 1 w sub i 1
+    end
+  end
+  ret gt s 9.0f32
+end
+
+fn spread_of plain f32 squares f32 many f32 to f32
+note plain is the mean of the samples, squares the mean of their squares.
+  ret div fmax 0.0f32 sub squares mul plain plain many
+end
+
+fn halves_apart first f32 few f32 whole f32 all f32 color f32 to f32
+note Two parts of the samples are two pictures of the same pixel. Their difference tells how far the whole may be off, squared. At a sharp
+note edge that is far less than the spread says, because the samples are spread evenly over the pixel. first is what the first few add up to.
+  if lt few 1.0f32
+    ret 1.0e20f32
+  end
+  rest = sub all few
+  d = div sub div first few div sub whole first rest color
+  ret div mul mul d d mul few rest mul all all
+end
+
+fn trusted spread f32 here f32 around f32 to f32
+note The spread, but no more than what the two parts say at this pixel and around it. One pixel alone can agree by luck.
+  ret fmin spread fmax here mul AROUND_COUNTS around
+end

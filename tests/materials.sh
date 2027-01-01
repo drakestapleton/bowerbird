@@ -63,8 +63,8 @@ with() { sed "$1" "$six" > "$d/changed.gltf"; if cmp -s "$six" "$d/changed.gltf"
 with 's/"metallicFactor": 0.4,/"metallicFactor": 0.5,/; s/"roughnessFactor": 0.5$/"roughnessFactor": 0.42/'; trip "$d/changed.gltf" edge; has "$d/edge.glb" '"name":"Plastic","pbrMetallicRoughness":{"baseColorFactor":[0.9,0.1,0.1,1],"metallicFactor":1,"roughnessFactor":0.42},"extras":{"finish":"metal"'
 with 's/"transmissionFactor": 1$/"transmissionFactor": 0.49/'; trip "$d/changed.gltf" edge; hasnt "$d/edge.glb" '"finish":"glass"'
 with 's/"emissiveStrength": 12.5/"emissiveStrength": 0.49/'; trip "$d/changed.gltf" edge; hasnt "$d/edge.glb" '"finish":"glow"'
-with 's/"emissiveStrength": 12.5/"emissiveStrength": 1000/'; trip "$d/changed.gltf" edge; has "$d/edge.glb" '"emissiveFactor":[1,0.6,0.25],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":1e2}'
-grep -qF "stronger than 100" "$d/said" || fail "it does not say that a lamp was too strong"
+with 's/"emissiveStrength": 12.5/"emissiveStrength": 1e7/'; trip "$d/changed.gltf" edge; has "$d/edge.glb" '"emissiveFactor":[1,0.6,0.25],"extensions":{"KHR_materials_emissive_strength":{"emissiveStrength":1e6}'
+grep -qF "stronger than 1000000" "$d/said" || fail "it does not say that a lamp was too strong"
 
 # --- numbers out of range: refused by name, and no file ---
 refused=0
@@ -87,7 +87,7 @@ no 's/"attenuationDistance": 0.5/"attenuationDistance": 0/' attenuationDistance
 ours() { no "s/made by hand for this test/Bowerbird/; s/\"name\": \"Lamp\",\$/\"name\": \"Lamp\", \"extras\": {$1},/$3" "$2"; }
 ours '"finish": "wood"' finish ''
 ours '"finish": "glow", "shine": 1.5' shine ''
-ours '"finish": "glow"' emissiveStrength '; s/"emissiveStrength": 12.5/"emissiveStrength": 101/'
+ours '"finish": "glow"' emissiveStrength '; s/"emissiveStrength": 12.5/"emissiveStrength": 1000001/'
 
 # --- in the realistic look: paint keeps its colors, and the lamp is white ---
 "$still" "$repo/assets" "$d/one.omscene" - 240 100 0 1 1 360 60 light=real samples=8 > "$d/six.rgb"

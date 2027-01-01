@@ -258,12 +258,15 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
 | `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
 | `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
+| `floor=off` | Takes away the round studio floor, for a model that brings its own ground or hangs in the air. The ground and the water of a written scene and the floor of a room stay. |
 | `on=processor` | Who draws it. `on=chip` is the graphics chip of a DGX Spark (NVIDIA GB10), `on=processor` is the processor. Without this word the chip draws when the computer has one. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 
 The graphics chip is much faster, and you will not see a difference. A few pixels in a thousand are one step of 255 lighter or darker. If the chip is full, stops, or cannot take a scene, the processor finishes the film and Bowerbird tells you. The record beside the film says where it was drawn, and `check FILM.mp4 again` draws it there again. Macs and other computers always use the processor.
 
-To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Surface** menu gives the selected object wood grain, bricks, cloth and eight other surfaces. A color chosen after that stays with it. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor, lets rain fall on it, brings mist and light that is seen in the air, and builds a sunny room. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
+To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. If its points have colors of their own, it glows in those, so one flat plane can be a smooth evening sky. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Surface** menu gives the selected object wood grain, bricks, cloth and eight other surfaces. A color chosen after that stays with it. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor, lets rain fall on it, brings mist and light that is seen in the air, and builds a sunny room. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
+
+If a project does not open, Bowerbird says why: which object and which value in the file is wrong, that the file ends too early, or what kind of file it is instead.
 
 With `bowerbird-still` the same words come after the size. A sky picture lights the scene too, and its brightest part casts the shadows.
 
@@ -298,7 +301,7 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - `rabbit behind=log pose=hide` crouches behind the log with only the head looking out. `look=around` searches to all sides. Who looks at something that moves follows it with eyes, head and body. `robot count=2 look=robot` makes the two look at each other. Who waves turns to the viewer.
 - The snowman has a face and arms of twigs: it can be sad, happy or angry, and it can wave.
 - At night a lamp, a candle or a fire paints a pool of light on the ground in the quick looks too.
-- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
+- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off. `glow=12` lets a single candle light a dark room. A large number, up to 10000, suits a very small thing: `ball size=0.06 made=glow glow=3000` high above is a sun with sharp shadows.
 - `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
 - In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
 - `grass meadow`, `grass dry` or `grass short` lets real blades grow on the ground in the realistic look, and `wind light` or `wind strong` moves them. `grass meadow much=1.5` makes it higher. They give shade, and light shines through them. A road or a pond stays free. The quick looks leave the grass out.
@@ -357,6 +360,6 @@ On the graphics chip of a DGX Spark the same look is much faster. A film of the 
 - The window has the ready-made moves. Camera files are for the command line.
 - The camera does not avoid objects. Do not let it pass through one.
 - Ink, Neon and Blueprint draw their sky as a backdrop, so it stays still while the camera turns.
-- In the realistic look, glass does not throw bright curved lines of light on the table, and very fine glass keeps some sparkle unless `samples=` is high.
+- In the realistic look, glass does not throw bright curved lines of light on the table, and very fine glass keeps a little sparkle when `samples=` is low.
 - `ffmpeg` with libx264 packs the film, and with libass draws the captions.
 - Captions hear English only, and they make mistakes. Read them.

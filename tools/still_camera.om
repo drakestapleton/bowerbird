@@ -97,7 +97,6 @@ end
 end
 end
 
-text way_project "still: could not open that project.\n"
 text say_tilt " tilt="
 text say_distance " distance="
 text say_look " look="
@@ -108,7 +107,7 @@ if not take_arg 2
 ret 2
 end
 if not load_project_file
-complain way_project
+complain_why
 ret 4
 end
 take_own_camera

@@ -365,6 +365,7 @@ fn take_scene share f32 pixel f32 to bool
     ret false
   end
   put pt_glass 0 0
+  put pt_metal 0 0
   for i ulong slot_count bound 4294967295
     if ne get kind i EMPTY
       made_of i

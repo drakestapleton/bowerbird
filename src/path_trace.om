@@ -278,6 +278,23 @@ note Tint the surface that the ray has met.
   end
 end
 
+fn glow_of i ulong t ulong v f32 w f32 to void
+note The light of triangle t of object i at the place that has the part v of its second corner and w of its third. Into pk_rgb.
+  p = add mul PM i PM_GLOW
+  for k ulong 3 unroll
+    put pk_rgb k get pt_made add p k
+  end
+  if eq get pdye_on 0 0
+    ret
+  end
+  u = sub 1.0f32 add v w
+  for k ulong 3 unroll
+    q = add mul t 9 k
+    x = fma u get pdye_corner q fma v get pdye_corner add q 3 mul w get pdye_corner add q 6
+    put pk_rgb k mul x get pk_rgb k
+  end
+end
+
 fn load_surface i ulong to void
   p = mul i PM
   for k ulong 7 unroll
@@ -435,10 +452,7 @@ note The same for the lamp that was found before.
     put pt_ray add k 3 div get pt_ray add k 3 far
   end
   put pt_ray 7 mul far 0.9995f32
-  p = add mul PM ulong get pt_owner t PM_GLOW
-  for k ulong 3 unroll
-    put pk_rgb k get pt_made add p k
-  end
+  glow_of ulong get pt_owner t t b c
   ret lamp_chance s get pl_share 0
 end
 
@@ -603,10 +617,7 @@ fn leave_scene bounce ulong last f32 share f32 to void
 end
 
 fn meet_glow i ulong bounce ulong last f32 to void
-  p = add mul i PM PM_GLOW
-  for k ulong 3 unroll
-    put pk_rgb k get pt_made add p k
-  end
+  glow_of i get pt_met 0 get pt_hit 1 get pt_hit 2
   if eq last 0.0f32
     add_light 1.0f32 0
     ret
@@ -730,6 +741,13 @@ end
 note Is the surface smooth enough that the filter should look at what is seen in it?
 fn like_mirror to bool
   ret and gt get pf 3 0.5f32 lt get pf 4 0.012f32
+end
+
+fn mark_shiny bounce ulong to void
+note A lamp shows in polished metal as sharply as in glass.
+  if and eq bounce 0 like_mirror
+    put pc_glassy 0 1
+  end
 end
 
 fn next_ray to void
@@ -966,6 +984,7 @@ fn go_on bounce ulong guided bool to f32
   to_surface PS_W PS_OUT
   put ps add PS_OUT 2 fmax 0.01f32 get ps add PS_OUT 2
   ready_surface
+  mark_shiny bounce
   if not guided
     if or not like_mirror ge bounce 3
       keep_guide

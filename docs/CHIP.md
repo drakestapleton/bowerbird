@@ -42,7 +42,7 @@ The chip has 80 uniform registers. The 36 tables that are used most have two eac
 
 1. The processor gets the scene, its tree and the sky ready, as always.
 2. The tables go to the chip. For the next picture of a film the large ones are still there.
-3. Every ray of a team of 32 has one pixel. As soon as one path ends, the next sample begins. A launch covers a band of rows and at most 32 samples of each pixel, so one launch takes about a tenth of a second or less. It is never so small that part of the chip has nothing to do. What a pixel has to remember goes from one launch to the next. When the scene has glass, a second round gives three times as many samples to the pixels that show it, as on the processor.
+3. Every ray of a team of 32 has one pixel. As soon as one path ends, the next sample begins. A launch covers a band of rows and at most 32 samples of each pixel, so one launch takes about a tenth of a second or less. It is never so small that part of the chip has nothing to do. What a pixel has to remember goes from one launch to the next. When the scene has glass or metal, up to four more rounds go to the pixels that are still unsure, as on the processor.
 4. Rays that leave a loop at different times wait for each other at its end. Each ray has 16 places for its stack in the fast memory of its unit. The few that need more keep the rest in the ordinary memory.
 5. The filter, the mist, the halo and the film curve run in one go, and only the finished pixels come back.
 
@@ -79,7 +79,7 @@ The chip rounds the last digit of a division, a root or a sine in its own way. T
 
 Grass and the sunlit room differ a little more. A ray that passes the edge of a blade or of the sun's disc by less than a rounding error meets it on one side and not on the other, and the rest of that path is another one. About one path in a hundred does this on a meadow. It is chance and not a mistake: without the filter the difference got smaller with every step from 16 to 1024 samples, and the chip's pictures were neither lighter nor darker on the whole.
 
-`sh build.sh --chip` compares many kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks one thing after another, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
+`sh build.sh --chip` compares many kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms are drawn with 64 samples instead of 16 and may be 0.3 steps apart with 200 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks one thing after another, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
 
 ## When the chip cannot do it
 

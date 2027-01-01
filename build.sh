@@ -5,6 +5,7 @@
 # sh build.sh --app        run the tests and build the app: the folder build/Bowerbird on Linux, Bowerbird.app on an Apple Silicon Mac
 # sh build.sh --install    copy the programs from build/ to ~/.local/bin
 # sh build.sh --light      run only the tests of the realistic look. tests/break_light.sh shows that each of them can fail
+# sh build.sh --why        run only the tests of what is said when a project does not open. tests/break_why.sh shows that they can fail
 # sh build.sh --chip       run only the tests of the realistic look on the graphics chip. tests/break_chip.sh shows that they can fail
 # sh build.sh --materials  run only the tests of metal, glass and lamps in glTF models. tests/break_materials.sh shows that they can fail
 # sh build.sh --music    run only the tests of music, small sounds, volume= and duck. tests/break_music.sh shows that they can fail
@@ -53,7 +54,7 @@ LIB_UNITS="
 
 studio_units() {
   cat "$DIR/src/studio_scene.om" "$DIR/src/studio_example.om" "$DIR/src/studio_coast.om" \
-    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_nature.om" "$DIR/src/studio_project.om" "$DIR/src/studio_mesh.om" \
+    "$DIR/src/studio_effects.om" "$DIR/src/studio_finish.om" "$DIR/src/studio_nature.om" "$DIR/src/project_marks.om" "$DIR/src/studio_project.om" "$DIR/src/project_why.om" "$DIR/src/studio_mesh.om" \
     "$DIR/src/studio_shapes.om" "$DIR/src/studio_fabric.om" "$DIR/src/studio_groups.om" \
     "$DIR/src/studio_blend.om" "$DIR/src/studio_curves.om" "$DIR/src/studio_armature.om" \
     "$DIR/src/studio_timing.om" "$DIR/src/studio_pose_import.om" "$DIR/src/studio_hierarchy.om" \
@@ -94,6 +95,7 @@ PATH_UNITS="
   $DIR/src/path_inside.om
   $DIR/src/path_clean.om
   $DIR/src/path_mend.om
+  $DIR/src/path_more.om
   $DIR/src/path_mist.om
   $DIR/src/path_frame.om
 "
@@ -458,6 +460,13 @@ case "${1:-}" in
     build_programs "$target" "$DIR/build"
     exit 0
     ;;
+  --why)
+    mkdir -p "$OUT_DIR/programs"
+    compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
+    compile_model "$target" "$OUT_DIR/programs/bowerbird-model"
+    sh "$DIR/tests/why.sh" "$OUT_DIR/programs" "$DIR"
+    exit 0
+    ;;
   --light)
     mkdir -p "$OUT_DIR/programs"
     compile_render "$target" "$DIR/tools/still.om" "$OUT_DIR/programs/bowerbird-still" "$DIR/tools/camera_path.om" "$DIR/tools/still_camera.om"
@@ -516,6 +525,7 @@ compile_camera_test "$target" "$OUT_DIR/test_camera"
 build_programs "$target" "$OUT_DIR/programs" > "$OUT_DIR/programs.log"
 sh "$DIR/tests/commands.sh" "$OUT_DIR/programs/bowerbird"
 sh "$DIR/tests/render.sh" "$OUT_DIR/programs/bowerbird-still" "$DIR"
+sh "$DIR/tests/why.sh" "$OUT_DIR/programs" "$DIR"
 light_tests "$OUT_DIR/programs/bowerbird-still"
 sh "$DIR/tests/chip.sh" "$OUT_DIR/programs" "$DIR"
 sh "$DIR/tests/film.sh" "$OUT_DIR/programs" "$DIR"

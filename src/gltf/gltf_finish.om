@@ -161,7 +161,7 @@ k = FINISH_GLASS
 end
 if j_is w v_gfin_glow
 k = FINISH_GLOW
-gfin_check get gfin_row add b 3 0.0f64 100.0f64 k_strength
+gfin_check get gfin_row add b 3 0.0f64 GLOW_MOST k_strength
 note The colour of the object is the colour of the light. It is not added a second time.
 for j ulong 3
 put look add add mul m 32 6 j 0.0f64
@@ -233,7 +233,7 @@ fn gfin_amount m ulong k ulong to f64
 note In steps of a millionth, so that a number that was saved comes back as the same number.
 v = get gfin_row add mul m GFIN 3
 if eq k FINISH_GLOW
-ret fmin v 100.0f64
+ret fmin v GLOW_MOST
 end
 dull = GFIN_DULL_METAL
 if eq k FINISH_GLASS
@@ -247,7 +247,7 @@ fn gfin_paint c edit f64 3 m ulong p ulong to void
 note The one colour of glass or of a lamp.
 b = mul m GFIN
 if eq gfin_kind m FINISH_GLOW
-over = fmax 1.0f64 div get gfin_row add b 3 100.0f64
+over = fmax 1.0f64 div get gfin_row add b 3 GLOW_MOST
 if gt over 1.0f64
 put remarks R_GFIN_BRIGHT 1
 note A darker colour can take up some of what is too much. The hue stays.

@@ -1,0 +1,56 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Marks that read_scene leaves while it reads a project, so that project_why.om can say what was wrong.
+note 0 the object, counted from 1, or 0 outside of objects, 1 what is being read, 2 where this object begins, 3 letters in its name
+global why_mark ulong 4
+global why_name uchar 256
+
+const WHY_TOP ulong 0
+const WHY_CAMERA ulong 1
+const WHY_COUNT ulong 2
+const WHY_KIND ulong 3
+const WHY_PLACE ulong 4
+const WHY_POINTS ulong 5
+const WHY_FACES ulong 6
+const WHY_EFFECTS ulong 7
+const WHY_LOOK ulong 8
+const WHY_SHAPES ulong 9
+const WHY_WEIGHTS ulong 10
+const WHY_AXES ulong 11
+const WHY_GROUPS ulong 12
+const WHY_BONES ulong 13
+const WHY_BETWEEN ulong 14
+const WHY_FINISH ulong 15
+const WHY_PATTERN ulong 16
+const WHY_AROUND ulong 17
+const WHY_END ulong 18
+
+fn why_start to void
+  for k ulong 4
+    put why_mark k 0
+  end
+end
+
+fn why_at what ulong to void
+  put why_mark 1 what
+end
+
+fn why_part i ulong to void
+  put why_mark 0 add i 1
+  put why_mark 1 WHY_KIND
+  put why_mark 2 get project_cursor 0
+  put why_mark 3 0
+end
+
+fn why_outside what ulong to void
+  put why_mark 0 0
+  put why_mark 1 what
+end
+
+fn why_named n ulong to void
+note The name of the object at hand is known now.
+  for j ulong n bound 256
+    put why_name j get label_buf j
+  end
+  put why_mark 3 n
+end

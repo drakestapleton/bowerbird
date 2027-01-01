@@ -17,7 +17,8 @@ text w_project_name "bowerbird: name the new project with .omscene at the end.\n
 text w_glb_name "bowerbird: name the new model with .glb at the end.\n"
 text w_there "bowerbird: that file is already there, or its folder is missing. Choose a new name.\n"
 text w_missing "bowerbird: could not read that file.\n"
-text w_not_project "bowerbird: could not open that project.\n"
+text w_not_project "bowerbird: could not open that project. "
+text w_not_end "\n"
 text w_disk "bowerbird: could not write the new file. Is the disk full?\n"
 text w_kept "it has something a Bowerbird project cannot hold"
 text o_size "size="
@@ -241,6 +242,7 @@ note The project named in path_buf becomes the scene. 0 when it is not one.
 n = ulong 0
 fd = int fopen path_buf 0 size 0 0
 if lt fd 0
+why_no_file
 ret 0
 end
 while true bound 17179869184
@@ -257,10 +259,8 @@ end
 n = add n ulong r
 end
 z = fclose fd
-if eq n 0
-ret 0
-end
 if eq restore_project n 0
+why_not_open n
 ret 0
 end
 ret n
@@ -278,6 +278,8 @@ end
 n = load_project get path_size 0
 if eq n 0
 tell w_not_project
+r = write 2 why_text 0 get why_len 0
+tell w_not_end
 ret 40
 end
 if not free_name

@@ -26,6 +26,7 @@
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
 | `src/path_mend.om` | The filter's last step: dots that stick out from all pixels around them |
+| `src/path_more.om` | How sure a pixel is, and which pixels get more samples |
 | `src/path_vault.om` | Smooth colors for the painted sky of a written scene |
 | `src/path_room.om` | The sunlit room: where rays meet its walls, window and boards, and what is outside |
 | `src/path_inside.om` | Light in that room, and the places the sun lights |
@@ -39,7 +40,7 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 ## The path
 
 1. A ray starts at the camera. Its place in the pixel, its place on the lens and its moment while the shutter is open come from the random points.
-2. The tree gives the nearest triangle. The round stage, or the sea of the coast scenes, is a plane that is worked out directly.
+2. The tree gives the nearest triangle. The round stage, or the sea of the coast scenes, is a plane that is worked out directly. `floor=off` takes the stage away (`pc_rule 2`), but no ground, sea or room.
 3. At a surface, one ray goes straight to a light. A direction of the sky map is chosen by how bright it is, so the sun makes no noise. A glowing triangle is chosen by how bright and how near it is (see Lamps). When both exist, each gets half of the rays.
 4. The path then goes on in a direction that suits the surface. Light found this way and light found by step 3 share the credit by their chances (Veach's power rule), so nothing counts twice.
 5. From the third bounce on, dim paths end by chance and the others count for more. A path ends after 14 bounces at the latest.
@@ -97,7 +98,7 @@ A blade gives back 64 percent of its light at the front and lets 36 percent thro
 The surface stays flat. `water_slope` gives its slope at a place, and that turns the normal, so everything that is mirrored bends with it. The slope is a sum of formulas of place and time. No picture needs the one before.
 
 - Seven plain waves that cross. Calm, ripples and waves differ in size and steepness.
-- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
+- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. Its waves are as steep as 1.1 at first and about 0.4 after a second, so that it shows by night too. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
 - Wakes: `ready_wakes` finds the things that reach through the water, and where each was during the last 3.2 seconds, every second picture. From each of those places a ring has been running outward since. Together they make the wedge behind a boat. Parts of one boat count once.
 
 `surface=water` on an object does the same on its upper side. There the color of the object is the color of the depth.
@@ -153,9 +154,20 @@ At night the lens is opened 3.6 times.
 
 - The painted sky of a day is made of 14 strips, each with one color. `paint_vault` lets color and tilt go over from the middle of one strip to the next. A sky whose strips were moved stays as it is.
 - The evening sky is a picture with 256 steps for each color. `dusk_smooth` mixes 16 places in fine numbers, for rays that look at the sky. The light it gives is gathered as before.
-- A lamp in glass is a tiny glint that few samples meet. A pixel whose first surface is glass, in any of its samples, gets three times the samples. Then its sums are brought back to the usual number, so the filter does not notice.
+- A lamp in glass or in polished metal is a line much thinner than a pixel, and few samples meet it. Pixels that show such a surface get more samples in rounds that double, up to 16 times the usual number. See below.
 
-**On a GPU.** `pv_row` is read only. `sky_dusk` was read before already. The extra samples are a second round over the marked pixels only.
+**On a GPU.** `pv_row` is read only. `sky_dusk` was read before already. 
+## Where more samples go
+
+`src/path_more.om` decides. After each round `settle` writes down how far a pixel may be off, twice. Place 15 is what the spread of its samples says. Place 14 is what its two halves say: they are two pictures of the same pixel, so their difference is its error. At a sharp edge the second is far smaller, because the samples lie evenly over the pixel.
+
+`doubt_about` turns the spread into a share of what the eye would see, 1 percent of the way from black to white. Glass and polished metal go through one more round always. After that a pixel takes part when the nine pixels around it are unsure on average, not when it is unsure alone: a pixel whose few samples all missed the lamp seems sure, and stopping there would make glass too dark. After a round the sums are brought back to the usual number.
+
+The filter takes the smaller of the two, where the halves of the nine pixels around count as well (`trusted`). Until now it took the spread alone, took sharp glints for noise and smeared them. A step that gave every outline the mean light of nine pixels did the same and is gone. With 512 samples the filter made a bottle worse, from 1.69 to 3.49, and now it leaves it at 1.70.
+
+Measured at 480 by 270 with 32 samples, against 16384 samples: a perfume bottle from 6.07 to 3.03, and with the old way and as much time 4.84. Rain from 1.84 to 1.15, a lantern from 4.83 to 4.11. The bottle takes nearly three times the processor time, rain not quite twice, the lantern the same. On the graphics chip the glass example takes as long as before.
+
+**On a GPU.** A round is `chip_round` with `cp_rows 6` as its number. Before its samples each pixel asks `wants_more`, which reads the nine pixels at place 16 or 17 of `pq_sum`. A round writes the other of the two, and pixels that do not take part copy theirs, so the order of the pixels does not matter. `cp_kept 9` holds the light of the first half while a round goes over several launches.
 
 ## Dots that the filter left
 
@@ -217,7 +229,7 @@ On the graphics chip every ray has its own `ps`, `pf`, `pt_ray` and `pt_hit`. Ev
 
 ## From samples to a picture
 
-Each pixel keeps 14 sums: light, its square, and the color, direction and distance of the first surface that is not a mirror, seen through any mirrors and glass before it. The light is divided by the surface color. Five rounds then take the mean with neighbors 1, 2, 4, 8 and 16 pixels away. A neighbor counts less when its color, direction or distance differs, or when its light differs by more than the noise explains. One pixel alone says little about that, because a lucky sample makes it bright and it would then keep its light for itself. So before each round `doubt_row` works out the mean of nine pixels: these means may differ by 4 times the noise, the pixels themselves by 20 times. After a round neighbors share the same samples, so their mean is less sure than it seems. Where the picture was drawn with learned directions, light comes by way of walls and changes slowly, and there the noise left counts twice. That cut the noise of a sunlit room with 32 samples by a fifth. The surface color is multiplied back in, so textures and outlines stay sharp. Bright lights get a halo, and a curve like that of film brings the result to screen values.
+Each pixel keeps 14 sums and 4 notes about how sure it is: light, its square, and the color, direction and distance of the first surface that is not a mirror, seen through any mirrors and glass before it. The light is divided by the surface color. Five rounds then take the mean with neighbors 1, 2, 4, 8 and 16 pixels away. A neighbor counts less when its color, direction or distance differs, or when its light differs by more than the noise explains. One pixel alone says little about that, because a lucky sample makes it bright and it would then keep its light for itself. So before each round `doubt_row` works out the mean of nine pixels: these means may differ by 4 times the noise, the pixels themselves by 20 times. After a round neighbors share the same samples, so their mean is less sure than it seems. Where the picture was drawn with learned directions, light comes by way of walls and changes slowly, and there the noise left counts twice. That cut the noise of a sunlit room with 32 samples by a fifth. The surface color is multiplied back in, so textures and outlines stay sharp. Bright lights get a halo, and a curve like that of film brings the result to screen values.
 
 ## Exit codes and tests
 
@@ -230,6 +242,8 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | A white object in even white light cannot be seen: matte, lacquer, two metals | 1.2 percent |
 | The same for clear and for frosted glass | 0.1 percent |
 | A matte plate under a glowing ball, under a dark ball, and under a bright round patch of sky | 0.003 of the light, for the patch 0.002 |
+| A lamp with colours at its points, seen, asked, and by the light that it gives a plate | 0.05 of 4, 0.05 of 4, 0.006 |
+| A spark 50 times smaller and 2500 times brighter than that ball | 0.003 of the light |
 | The same plate with a ball in front of the patch | dark |
 | A ray through a glass slab leaves in its old direction, moved aside by Snell's law, at 0, 30 and 60 degrees | 0.0003 |
 | What glass gives back at 0, 45, 80 and 89 degrees | 0.004 |

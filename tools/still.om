@@ -16,7 +16,8 @@ global row_buf uchar 65536
 global stage uchar 7077888
 text still_usage "still ASSETS PROJECT.omscene SKY.ppm|- WIDTH HEIGHT > NEW.ppm\n"
 text still_art "still: the assets folder is missing or incomplete.\n"
-text still_project "still: could not open that project.\n"
+text still_project "bowerbird: could not open that project. "
+text still_end "\n"
 text still_sky "still: the sky must be a binary PPM from 64 to 1536 pixels on each side.\n"
 text env_file "/env_sky.ppm"
 
@@ -178,6 +179,7 @@ end
 fn load_project_file to bool
 fd = int fopen arg_path 0 get arg_len 0 0 0
 if lt fd 0
+why_no_file
 ret false
 end
 n = ulong 0
@@ -197,7 +199,17 @@ end
 n = add n ulong r
 end
 z = fclose fd
-ret ne restore_project n 0
+if ne restore_project n 0
+ret true
+end
+why_not_open n
+ret false
+end
+
+fn complain_why to void
+complain still_project
+r = write 2 why_text 0 get why_len 0
+complain still_end
 end
 
 fn size_arg idx ulong to ulong
@@ -328,6 +340,7 @@ put real_look k get look_ask k
 end
 put real_look 7 get look_ask 7
 put real_look 8 get look_ask 8
+put real_look 9 get look_ask 10
 ret first
 end
 
@@ -379,7 +392,17 @@ if not take_arg 2
 ret 2
 end
 if not load_project_file
-complain still_project
+alone = true
+if as_film
+note Several programs draw one film. The first of them speaks for all.
+team = size_arg 7
+if gt team 0
+alone = eq rem size_arg 6 team 0
+end
+end
+if alone
+complain_why
+end
 ret 4
 end
 if not take_arg 3

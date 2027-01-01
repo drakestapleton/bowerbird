@@ -1,0 +1,703 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note The chip compiler, part 1: it reads Omega source and remembers every name in it.
+note It turns functions of this program into instructions for the graphics chip (SM121), so that the processor and the chip
+note draw from one source. It runs while Bowerbird is built. docs/CHIP.md explains it.
+global kt_text uchar *
+note 0 bytes of source, 1 words, 2 lines, 3 names, 4 functions, 5 arrays, 6 the line in work, 7 the function in work
+global kt_n ulong 16
+note Every word of the source as the number of its name, and the first word of every line.
+global kt_word uint *
+global kt_line uint *
+global kt_where uint *
+note Names: where their letters are, and what they mean.
+global kn_from uint *
+global kn_size uint *
+global kn_slot uint 262144
+global kn_kind uint *
+global kn_means ulong *
+const NK_NONE uint 0
+const NK_FN uint 1
+const NK_ARRAY uint 2
+const NK_CONST uint 3
+note Functions: the line where one begins, how often it returns, 1 when its only return is its last line.
+global kf_line uint *
+global kf_rets uint *
+global kf_tidy uint *
+global kf_name uint *
+note Arrays: name, kind of number, how many (0 when it can grow), 1 written on the chip, 2 kept in memory, 3 kept in shared memory
+global ka_name uint *
+global ka_type uint *
+global ka_count uint *
+global ka_place uint *
+note The kinds of number. The chip works in 32 bits: ulong and long become 32 bits, f64 becomes f32.
+const TY_F ulong 1
+const TY_U ulong 2
+const TY_I ulong 3
+const TY_B ulong 4
+const TY_ANY ulong 5
+const TY_VOID ulong 6
+note The words of the language, in the order of KW_ below.
+text kw_list "fn end if else while for ret break continue put get = note global const text to unroll bound inline view edit void add sub mul div rem and or xor shl shr eq ne lt le gt ge neg not f32 f64 uint ulong int long uchar ushort byte short bool bitcast fsqrt fabs fmin fmax fma true false len clz ctz * trap om2 chip_lane chip_block chip_rcp chip_root chip_overroot chip_sine chip_cosine chip_log chip_power chip_down chip_least chip_most chip_flip chip_pick chip_clock chip_leave chip_add chip_warp chip_and chip_count chip_high chip_row "
+const KW_FN uint 0
+const KW_END uint 1
+const KW_IF uint 2
+const KW_ELSE uint 3
+const KW_WHILE uint 4
+const KW_FOR uint 5
+const KW_RET uint 6
+const KW_BREAK uint 7
+const KW_CONTINUE uint 8
+const KW_PUT uint 9
+const KW_GET uint 10
+const KW_IS uint 11
+const KW_NOTE uint 12
+const KW_GLOBAL uint 13
+const KW_CONST uint 14
+const KW_TEXT uint 15
+const KW_TO uint 16
+const KW_UNROLL uint 17
+const KW_BOUND uint 18
+const KW_INLINE uint 19
+const KW_VIEW uint 20
+const KW_EDIT uint 21
+const KW_VOID uint 22
+const KW_ADD uint 23
+const KW_SUB uint 24
+const KW_MUL uint 25
+const KW_DIV uint 26
+const KW_REM uint 27
+const KW_AND uint 28
+const KW_OR uint 29
+const KW_XOR uint 30
+const KW_SHL uint 31
+const KW_SHR uint 32
+const KW_EQ uint 33
+const KW_GE uint 38
+const KW_NEG uint 39
+const KW_NOT uint 40
+const KW_F32 uint 41
+const KW_F64 uint 42
+const KW_UINT uint 43
+const KW_ULONG uint 44
+const KW_INT uint 45
+const KW_LONG uint 46
+const KW_UCHAR uint 47
+const KW_USHORT uint 48
+const KW_BYTE uint 49
+const KW_SHORT uint 50
+const KW_BOOL uint 51
+const KW_BITCAST uint 52
+const KW_FSQRT uint 53
+const KW_FABS uint 54
+const KW_FMIN uint 55
+const KW_FMAX uint 56
+const KW_FMA uint 57
+const KW_TRUE uint 58
+const KW_FALSE uint 59
+const KW_LEN uint 60
+const KW_CLZ uint 61
+const KW_CTZ uint 62
+const KW_STAR uint 63
+const KW_TRAP uint 64
+const KW_OM2 uint 65
+const KW_LANE uint 66
+const KW_BLOCK uint 67
+const KW_RCP uint 68
+const KW_ROOT uint 69
+const KW_OVERROOT uint 70
+const KW_SINE uint 71
+const KW_COSINE uint 72
+const KW_LOG uint 73
+const KW_POWER uint 74
+const KW_DOWN uint 75
+const KW_LEAST uint 76
+const KW_MOST uint 77
+const KW_FLIP uint 78
+const KW_PICK uint 79
+const KW_CLOCK uint 80
+const KW_LEAVE uint 81
+const KW_ATOM uint 82
+const KW_WARP uint 83
+const KW_ANYONE uint 84
+const KW_COUNT uint 85
+const KW_HIGH uint 86
+const KW_ROW uint 87
+const KW_ALL uint 88
+
+note ---- When something is wrong ----
+global kt_digits uchar 32
+global kf_count ulong 1
+text kt_space " "
+text kt_bad "chip compiler: line "
+text kt_colon ": "
+text kt_end_line "\n"
+text kt_in " in "
+
+note What it says when something is wrong.
+text kt_memory "chip compiler: not enough memory\n"
+text kt_many "too many names"
+text kt_lost "the list of words does not fit KW_"
+text kt_wish_a "note CHIP "
+text kt_wish_bad "a CHIP line names something that is no array"
+
+fn tell_text s view uchar * to void
+  r = write 2 s 0 len s
+end
+
+fn tell_number v ulong to void
+  k = ulong 32
+  x = v
+  while true bound 21
+    k = sub k 1
+    put kt_digits k uchar add 48 rem x 10
+    x = div x 10
+    if eq x 0
+      break
+    end
+  end
+  r = write 2 kt_digits k sub 32 k
+end
+
+fn tell_name w ulong to void
+  r = write 2 kt_text ulong get kn_from w ulong get kn_size w
+end
+
+fn give_up why view uchar * to void
+note Say which line of the joined source it was, show the line, and stop.
+  tell_text kt_bad
+  l = get kt_n 6
+  if lt l get kt_n 2
+    tell_number ulong get kt_where l
+    if ne get kf_count 0 0
+      tell_text kt_in
+      tell_name ulong get kf_name get kt_n 7
+    end
+    tell_text kt_colon
+    for k ulong sub ulong get kt_line add l 1 ulong get kt_line l bound 4096
+      tell_name ulong get kt_word add ulong get kt_line l k
+      r = write 2 kt_space 0 1
+    end
+  end
+  tell_text kt_colon
+  tell_text why
+  tell_text kt_end_line
+  exit 1
+end
+
+fn need_room r long to void
+  if ne r 0
+    tell_text kt_memory
+    exit 1
+  end
+end
+
+note ---- Names ----
+fn hash_letters from ulong n ulong to ulong
+  h = ulong 5381
+  for k ulong n bound 65536
+    h = and add mul h 33 ulong get kt_text add from k 4294967295
+  end
+  ret and xor h shr h 15 262143
+end
+
+fn same_letters w ulong from ulong n ulong to bool
+  if ne ulong get kn_size w n
+    ret false
+  end
+  p = ulong get kn_from w
+  for k ulong n bound 65536
+    if ne get kt_text add p k get kt_text add from k
+      ret false
+    end
+  end
+  ret true
+end
+
+fn name_of from ulong n ulong to uint
+note The number of this name. A new name gets the next number.
+  h = hash_letters from n
+  while true bound 262144
+    s = get kn_slot h
+    if eq s uint 0
+      break
+    end
+    if same_letters ulong sub s 1 from n
+      ret sub s 1
+    end
+    h = and add h 1 262143
+  end
+  w = get kt_n 3
+  grown = enlarge kn_from add w 1
+  need_room grown
+  grown = enlarge kn_size add w 1
+  need_room grown
+  grown = enlarge kn_kind add w 1
+  need_room grown
+  grown = enlarge kn_means add w 1
+  need_room grown
+  put kn_from w uint from
+  put kn_size w uint n
+  put kn_kind w NK_NONE
+  put kn_means w 0
+  put kn_slot h uint add w 1
+  put kt_n 3 add w 1
+  if gt w 200000
+    give_up kt_many
+  end
+  ret uint w
+end
+
+note ---- Reading ----
+global kt_buffer uchar 65536
+
+fn add_text s view uchar * n ulong to void
+  from = get kt_n 0
+  grown = enlarge kt_text add from n
+  need_room grown
+  for k ulong n bound 4294967295
+    put kt_text add from k get s k
+  end
+  put kt_n 0 add from n
+end
+
+fn read_source to void
+  for k ulong 262144
+    put kn_slot k uint 0
+  end
+  add_text kw_list len kw_list
+  split_words 0 false
+  if ne get kt_n 3 ulong KW_ALL
+    give_up kt_lost
+  end
+  put kt_n 1 0
+  put kt_n 2 0
+  from = get kt_n 0
+  while true bound 4294967295
+    r = read 0 kt_buffer 0 len kt_buffer
+    if le r 0
+      break
+    end
+    n = get kt_n 0
+    grown = enlarge kt_text add n ulong r
+    need_room grown
+    for k ulong ulong r bound 65536
+      put kt_text add n k get kt_buffer k
+    end
+    put kt_n 0 add n ulong r
+  end
+  split_words from true
+end
+
+fn is_gap c uchar to bool
+  ret or or eq c 32 eq c 9 or eq c 40 eq c 41
+end
+
+fn add_word from ulong n ulong to void
+  t = get kt_n 1
+  grown = enlarge kt_word add t 1
+  need_room grown
+  put kt_word t name_of from n
+  put kt_n 1 add t 1
+end
+
+fn begin_line number ulong to void
+  l = get kt_n 2
+  grown = enlarge kt_line add l 2
+  need_room grown
+  grown = enlarge kt_where add l 2
+  need_room grown
+  put kt_line l uint get kt_n 1
+  put kt_where l uint number
+end
+
+fn split_words from ulong lines bool to void
+note Notes, empty lines and texts are left out. Every other line keeps its number.
+  p = from
+  number = ulong 1
+  most = get kt_n 0
+  while lt p most bound 4294967295
+    begin_line number
+    skip = false
+    first = true
+    while lt p most bound 4294967295
+      c = get kt_text p
+      if eq c 10
+        break
+      end
+      if is_gap c
+        p = add p 1
+        continue
+      end
+      q = p
+      while lt q most bound 4294967295
+        d = get kt_text q
+        if or is_gap d eq d 10
+          break
+        end
+        q = add q 1
+      end
+      if not skip
+        add_word p sub q p
+        if and lines first
+          w = get kt_word sub get kt_n 1 1
+          if or eq w KW_NOTE eq w KW_TEXT
+            skip = true
+            put kt_n 1 sub get kt_n 1 1
+            keep_wish p
+          end
+        end
+        first = false
+      end
+      p = q
+    end
+    if lines
+      if gt get kt_n 1 ulong get kt_line get kt_n 2
+        put kt_n 2 add get kt_n 2 1
+      end
+    end
+    p = add p 1
+    number = add number 1
+  end
+  begin_line number
+end
+
+note A line "note CHIP MEMORY names" keeps those arrays in memory because the chip writes them, "note CHIP STACK names" in shared memory.
+note "note CHIP COUNT array times size place" says that only times get size place numbers of an array that can grow are in use.
+global kt_wish ulong 256
+global kt_wishes ulong 1
+fn keep_wish p ulong to void
+  if gt add p 11 get kt_n 0
+    ret
+  end
+  for k ulong len kt_wish_a
+    if ne get kt_text add p k get kt_wish_a k
+      ret
+    end
+  end
+  n = get kt_wishes 0
+  put kt_wish n add p len kt_wish_a
+  put kt_wishes 0 add n 1
+end
+
+note ---- What the names mean ----
+fn type_of_word w uint to ulong
+  if or eq w KW_F32 eq w KW_F64
+    ret TY_F
+  end
+  if or or eq w KW_UINT eq w KW_ULONG or eq w KW_UCHAR eq w KW_USHORT
+    ret TY_U
+  end
+  if or or eq w KW_INT eq w KW_LONG or eq w KW_BYTE eq w KW_SHORT
+    ret TY_I
+  end
+  if eq w KW_BOOL
+    ret TY_B
+  end
+  ret 0
+end
+
+note The number that a word stands for: its kind goes into kv_kind, the 32 bits are the answer.
+global kv_kind ulong 1
+fn read_number w ulong to uint
+  p = ulong get kn_from w
+  most = add p ulong get kn_size w
+  minus = eq get kt_text p 45
+  if minus
+    p = add p 1
+  end
+  whole = 0.0f64
+  v = ulong 0
+  places = long 0
+  dot = false
+  put kv_kind 0 TY_ANY
+  while lt p most bound 64
+    c = get kt_text p
+    if eq c 46
+      dot = true
+    else
+      if or lt c 48 gt c 57
+        break
+      end
+      whole = add mul whole 10.0f64 f64 sub c 48
+      v = add mul v 10 ulong sub c 48
+      if dot
+        places = sub places 1
+      end
+    end
+    p = add p 1
+  end
+  if and lt p most eq get kt_text min_place p most 101
+    places = add places read_power add p 1 most
+    dot = true
+  end
+  if and not dot lt p most
+    note A suffix without a dot, as in 3f32.
+    dot = eq get kt_text p 102
+  end
+  if not dot
+    if minus
+      v = sub ulong 0 v
+    end
+    ret uint and v 4294967295
+  end
+  put kv_kind 0 TY_F
+  whole = scaled whole places
+  if minus
+    whole = neg whole
+  end
+  ret bitcast uint f32 whole
+end
+
+fn min_place p ulong most ulong to ulong
+  if lt p most
+    ret p
+  end
+  ret sub most 1
+end
+
+fn read_power from ulong most ulong to long
+  p = from
+  minus = eq get kt_text p 45
+  if minus
+    p = add p 1
+  end
+  v = long 0
+  while lt p most bound 8
+    c = get kt_text p
+    if or lt c 48 gt c 57
+      break
+    end
+    v = add mul v 10 long sub c 48
+    p = add p 1
+  end
+  if minus
+    ret neg v
+  end
+  ret v
+end
+
+fn scaled whole f64 places long to f64
+  x = whole
+  n = places
+  while lt n 0 bound 400
+    if le n -22
+      x = div x 1.0e22f64
+      n = add n 22
+    else
+      x = div x 10.0f64
+      n = add n 1
+    end
+  end
+  while gt n 0 bound 400
+    x = mul x 10.0f64
+    n = sub n 1
+  end
+  ret x
+end
+
+fn learn_names to void
+note Go through all lines once. The first function of a name counts, so that the chip's own version can stand before the shared one.
+  inside = false
+  for l ulong get kt_n 2 bound 4294967295
+    t = ulong get kt_line l
+    w = get kt_word t
+    put kt_n 6 l
+    if eq w KW_FN
+      learn_function l
+      continue
+    end
+    if eq w KW_GLOBAL
+      learn_array t
+    end
+    if eq w KW_CONST
+      learn_const t
+    end
+  end
+  for j ulong get kt_wishes 0 bound 256
+    follow_wish get kt_wish j
+  end
+end
+
+fn learn_const t ulong to void
+  w = ulong get kt_word add t 1
+  if ne get kn_kind w NK_NONE
+    ret
+  end
+  kind = type_of_word get kt_word add t 2
+  bits = read_number ulong get kt_word add t 3
+  if and eq kind TY_F eq get kv_kind 0 TY_ANY
+    bits = bitcast uint f32 bits
+  end
+  put kn_kind w NK_CONST
+  put kn_means w or ulong bits shl kind 32
+end
+
+fn learn_array t ulong to void
+  w = ulong get kt_word add t 1
+  if ne get kn_kind w NK_NONE
+    ret
+  end
+  a = get kt_n 5
+  grown = enlarge ka_name add a 1
+  need_room grown
+  grown = enlarge ka_type add a 1
+  need_room grown
+  grown = enlarge ka_count add a 1
+  need_room grown
+  grown = enlarge ka_place add a 1
+  need_room grown
+  put ka_name a uint w
+  put ka_type a get kt_word add t 2
+  n = get kt_word add t 3
+  put ka_count a uint 0
+  if ne n KW_STAR
+    if eq get kn_kind ulong n NK_CONST
+      put ka_count a uint and get kn_means ulong n 4294967295
+    else
+      put ka_count a read_number ulong n
+    end
+  end
+  put ka_place a uint 0
+  put kn_kind w NK_ARRAY
+  put kn_means w a
+  put kt_n 5 add a 1
+end
+
+fn learn_function l ulong to void
+  t = ulong get kt_line l
+  w = ulong get kt_word add t 1
+  if ne get kn_kind w NK_NONE
+    ret
+  end
+  f = get kf_count 0
+  grown = enlarge kf_line add f 1
+  need_room grown
+  grown = enlarge kf_rets add f 1
+  need_room grown
+  grown = enlarge kf_tidy add f 1
+  need_room grown
+  grown = enlarge kf_name add f 1
+  need_room grown
+  put kf_name f uint w
+  put kf_line f uint l
+  put kn_kind w NK_FN
+  put kn_means w f
+  put kf_count 0 add f 1
+  rets = uint 0
+  tidy = uint 0
+  depth = ulong 1
+  for k ulong sub get kt_n 2 add l 1 bound 4294967295
+    s = get kt_word ulong get kt_line add add l 1 k
+    if eq s KW_RET
+      rets = add rets 1
+      tidy = uint 0
+      if and eq depth 1 eq get kt_word ulong get kt_line add add l 2 k KW_END
+        tidy = 1
+      end
+    end
+    if or eq s KW_IF or eq s KW_WHILE eq s KW_FOR
+      depth = add depth 1
+    end
+    if eq s KW_END
+      depth = sub depth 1
+      if eq depth 0
+        break
+      end
+    end
+  end
+  put kf_rets f rets
+  put kf_tidy f 0
+  if and eq rets 1 eq tidy 1
+    put kf_tidy f 1
+  end
+end
+
+note How much of an array is in use: the words behind COUNT, 4 for each, and for an array the one that speaks of it.
+note "note CHIP HELD arrays" says that those stay on the chip: the processor neither sends nor owns their numbers.
+note "note CHIP KEEP arrays" says that those rarely change. The unit then tells which they are, so that they need not go over for every picture.
+note "note CHIP NAME word" gives the word that the names in the finished unit begin with, so that a program can hold several.
+global ka_held uint *
+global kt_prefix ulong 2
+global kt_use uint 256
+global kt_uses ulong 1
+global ka_use uint *
+
+fn follow_count from ulong to void
+  n = get kt_uses 0
+  p = from
+  for k ulong 5
+    while eq get kt_text p 32 bound 4096
+      p = add p 1
+    end
+    q = p
+    while not or eq get kt_text q 32 eq get kt_text q 10 bound 4096
+      q = add q 1
+    end
+    if eq q p
+      give_up kt_wish_bad
+    end
+    if gt k 0
+      put kt_use sub add mul n 4 k 1 name_of p sub q p
+    end
+    p = q
+  end
+  put kt_uses 0 add n 1
+end
+
+fn follow_wish from ulong to void
+  if eq get kt_text from 67
+    follow_count from
+    ret
+  end
+  if eq get kt_text from 78
+    p = add from 5
+    q = p
+    while not or eq get kt_text q 32 eq get kt_text q 10 bound 64
+      q = add q 1
+    end
+    put kt_prefix 0 p
+    put kt_prefix 1 sub q p
+    ret
+  end
+  p = from
+  place = uint 2
+  if eq get kt_text p 83
+    place = 3
+  end
+  kept = eq get kt_text p 75
+  if or kept eq get kt_text p 72
+    place = 0
+    grown = enlarge ka_held add get kt_n 5 1
+    need_room grown
+  end
+  first = true
+  while true bound 4096
+    while eq get kt_text p 32 bound 4096
+      p = add p 1
+    end
+    if eq get kt_text p 10
+      break
+    end
+    q = p
+    while not or eq get kt_text q 32 eq get kt_text q 10 bound 4096
+      q = add q 1
+    end
+    if not first
+      w = ulong name_of p sub q p
+      if ne get kn_kind w NK_ARRAY
+        give_up kt_wish_bad
+      end
+      if eq place 0
+        put ka_held get kn_means w uint 1
+        if kept
+          put ka_held get kn_means w uint 2
+        end
+      else
+        put ka_place get kn_means w place
+      end
+    end
+    first = false
+    p = q
+  end
+end

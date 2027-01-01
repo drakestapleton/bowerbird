@@ -424,6 +424,38 @@ note Where the film's own name begins in destp.
   ret b
 end
 
+text r_drawn "drawn on the "
+text r_by_chip "graphics chip"
+text r_by_processor "processor"
+text r_by_both "graphics chip and the processor"
+
+fn rec_place to void
+note Where the realistic look was drawn. The word on= makes the film again in the same place.
+  if eq get drawn_on 0 0
+    ret
+  end
+  if ne get drawn_on 1 0
+    rec_text r_word
+    if eq get drawn_on 0 1
+      rec_text l_chip
+    else
+      rec_text l_processor
+    end
+    rec_line
+  end
+  rec_text r_drawn
+  if eq get drawn_on 0 1
+    if eq get drawn_on 2 0
+      rec_text r_by_chip
+    else
+      rec_text r_by_both
+    end
+  else
+    rec_text r_by_processor
+  end
+  rec_line
+end
+
 fn write_record programs ulong to void
 note What the record says about the film comes from the finished file: its pictures, its size and its bytes.
   put rec_n 0 0
@@ -432,6 +464,9 @@ note What the record says about the film comes from the finished file: its pictu
   rec_line
   for k ulong sub ulong argcnt 1 bound 192
     rec_word add k 1
+  end
+  if eq programs 1
+    rec_place
   end
   if not hash_file destp get cnt 5
     put path_ok 0 0

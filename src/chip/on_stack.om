@@ -1,0 +1,41 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note How many places the stack of a ray can need in the tree as it is now. Worked out from the tree, so nothing is left to luck.
+global sd_need uint *
+
+fn stack_need to ulong
+note A node keeps all children but one for later. Children stand behind their parent, so one pass from the front is enough. 0 without memory.
+  n = get pt_size 2
+  r = enlarge sd_need add n 1
+  if ne r 0
+    ret 0
+  end
+  for i ulong n bound 4294967295
+    put sd_need i 0
+  end
+  most = ulong 0
+  for i ulong n bound 4294967295
+    kept = ulong 0
+    for j ulong 4
+      if ne get pt_child add mul i 4 j PT_NONE
+        kept = add kept 1
+      end
+    end
+    if gt kept 0
+      kept = sub kept 1
+    end
+    have = add ulong get sd_need i kept
+    most = fmax_count most have
+    for j ulong 4
+      c = get pt_child add mul i 4 j
+      if lt c PT_LEAF
+        if or le ulong c i ge ulong c n
+          ret 0
+        end
+        put sd_need ulong c uint fmax_count ulong get sd_need ulong c have
+      end
+    end
+  end
+  note Three places more, because all children are written before it is clear which are needed.
+  ret add most 3
+end

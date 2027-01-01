@@ -32,7 +32,8 @@ with() {
   tries=0
   while :; do
     port=$((port + 1)); tries=$((tries + 1))
-    : > ../asked; "$fake" "$port" < ../replies > ../asked & server=$!
+    : > ../asked  # Otherwise READY from the server before can still stand there on a busy computer.
+    "$fake" "$port" < ../replies > ../asked & server=$!
     for wait in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
       grep -aq '^READY' ../asked && break
       kill -0 "$server" 2>/dev/null || break

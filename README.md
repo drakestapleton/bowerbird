@@ -110,7 +110,7 @@ It never writes over a file. The same words, size and seed give the same picture
 
 ![Chess pieces of glass and brass around a glowing pawn, and a table with a candle, fruit and wine at dusk](docs/light.jpg)
 
-Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. It takes much longer than the quick look. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
+Add `light=real` to `bowerbird shot` and the same project is drawn with real light: soft shadows, color that passes from one thing to the next, glass that bends what is behind it, polished metal and lamps. It takes much longer than the quick look. On a DGX Spark the graphics chip draws it. [FILMS.md](FILMS.md#the-realistic-look) has the words that go with it.
 
 ## Try the 3D editor
 

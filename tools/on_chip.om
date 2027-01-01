@@ -1,0 +1,70 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Where the realistic look is drawn: on the graphics chip of an NVIDIA GB10 when there is one, or on the processor.
+note It never changes from one to the other without saying so. on_none.om stands in for this file on computers without that chip.
+note Why the processor had to draw although the chip was wanted: 0 it did not have to, 1 no chip, 2 the scene is too much for it, 3 it is full or stopped
+global on_why ulong 1
+text on_door "/dev/nvidiactl"
+
+fn chip_here to bool
+note Is there such a chip, and does it answer?
+  fd = fopen on_door 0 len on_door 524290 0
+  if lt fd 0
+    ret false
+  end
+  z = fclose int fd
+  ret chip_open
+end
+
+fn why_not to ulong
+  if eq get chip_state 0 2
+    note It did not open. Minus 19 means another kind of chip.
+    if or eq get nverr 0 -19 not chip_door_open
+      ret 1
+    end
+    ret 3
+  end
+  if eq get chip_state 0 3
+    ret 3
+  end
+  if eq get chip_state 0 0
+    ret 2
+  end
+  if ne get nverr 0 0
+    ret 3
+  end
+  ret 2
+end
+
+fn chip_door_open to bool
+  fd = fopen on_door 0 len on_door 524290 0
+  if lt fd 0
+    ret false
+  end
+  z = fclose int fd
+  ret true
+end
+
+fn real_somewhere w ulong h ulong to bool
+note One picture of the realistic look. look_ask 9 says where: 0 the chip when there is one, 1 the chip, 2 the processor.
+  if not real_ready w h
+    ret false
+  end
+  if ne get look_ask 9 2
+    if lt get chip_state 0 2
+      ok = chip_samples
+      if ok
+        ok = chip_tidy eq get real_look 5 0 real_blurs real_exposure
+      end
+      if ok
+        ret true
+      end
+    end
+    end_turn
+    why = why_not
+    if not and eq why 1 eq get look_ask 9 0
+      put on_why 0 why
+    end
+  end
+  ret draw_ready
+end

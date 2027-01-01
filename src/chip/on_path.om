@@ -1,0 +1,223 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note One path of light on the chip. The surfaces, the lamps, the sky and the glass are those of the shared files. Only the order is written
+note anew, so that every kind of work stands in the program once and 32 paths do it at the same time.
+note The random points are taken in the same order as in src/path_trace.om. Whoever changes one has to change the other.
+note 1 when the path goes on, 1 when a matte or polished surface is at hand, 1 when part of the light came from behind the stage
+global cp_go uint 1
+global cp_solid uint 1
+global cp_behind uint 1
+note The chance of the last direction, and how solid the stage was.
+global cp_last f32 1
+global cp_part f32 1
+
+fn wall_in_way slot uint to bool
+note The ray meets this triangle on its way to a light. Glass lets a part through.
+  if eq get pt_glass 0 0
+    ret true
+  end
+  t = get pt_ids slot
+  if eq get pt_made add mul PM ulong get pt_owner ulong t PM_GLASS 0.0f32
+    ret true
+  end
+  through_glass t
+  ret false
+end
+
+fn way_blocked to bool
+note Follow pt_ray for the length pt_ray 7. True when something solid is in the way.
+  aim_chip
+  put pt_hit 0 get pt_ray 7
+  if eq get pt_size 0 0
+    ret false
+  end
+  code = uint 0
+  shut = false
+  while true
+    while lt code PT_LEAF
+      open_node code
+      push_far
+      code = get cn_code 0
+      if ge get cn_far 0 PT_BIG
+        code = pop_near
+      end
+    end
+    if eq code PT_NONE
+      break
+    end
+    b = xor code PT_LEAF
+    try_leaf b false
+    m = or or get cn_bit 0 get cn_bit 1 or get cn_bit 2 get cn_bit 3
+    while ne m 0
+      j = ctz m
+      m = and m sub m 1
+      if wall_in_way add mul b 4 j
+        shut = true
+        break
+      end
+    end
+    if shut
+      break
+    end
+    code = pop_near
+  end
+  ret shut
+end
+
+fn light_here bounce ulong to void
+note As in the shared file, but with one place where the way is followed.
+  sky = chance_of_sky
+  which = 0.0f32
+  if lt sky 1.0f32
+    next_pair
+    which = get pr_pair 0
+  end
+  next_pair
+  step_off 1.0f32
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+  end
+  chance = 0.0f32
+  if lt which sky
+    pick_sky get pr_pair 0 get pr_pair 1
+    for k ulong 3 unroll
+      put pt_ray add k 3 get pk_pick k
+      put pk_rgb k get pk_pick add k 3
+    end
+    put pt_ray 7 PT_BIG
+    chance = mul sky get pk_pick 6
+  else
+    chance = pick_lamp div sub which sky fmax 1.0e-6f32 sub 1.0f32 sky get pr_pair 0 get pr_pair 1
+    chance = mul chance sub 1.0f32 sky
+  end
+  if le chance 0.0f32
+    ret
+  end
+  light_arrives chance bounce
+end
+
+fn ask_for_light bounce ulong guided bool to void
+note Once, or four times where the light comes from small lamps.
+  many = and not guided lamps_count
+  times = chip_pick many uint 4 uint 1
+  a = get ps PS_T
+  b = get ps add PS_T 1
+  c = get ps add PS_T 2
+  put pk_asks 0 chip_pick many 4.0f32 1.0f32
+  weaken chip_pick many 0.25f32 1.0f32
+  while gt times 0
+    times = sub times 1
+    light_here bounce
+  end
+  set3 PS_T a b c
+end
+
+fn meet_stage bounce ulong d f32 solid f32 to void
+note The stage, or the ground of a written scene.
+  put pc_met 0 2
+  if lt solid 1.0f32
+    put cp_behind 0 uint 1
+    for k ulong 3 unroll
+      put pc_back k get ps add PS_L k
+    end
+    weaken solid
+  end
+  set3 PS_P fma d get pt_ray 3 get pt_ray 0 -1.0f32 fma d get pt_ray 5 get pt_ray 2
+  set3 PS_N 0.0f32 1.0f32 0.0f32
+  set3 PS_G 0.0f32 1.0f32 0.0f32
+  if eq bounce 0
+    put pc_guide 6 d
+  end
+  load_floor
+end
+
+fn meet_object bounce ulong guided bool to void
+note A triangle: something that glows ends the path, glass sends it on, everything else gives light back.
+  meet_triangle
+  i = get pc_met 1
+  if eq bounce 0
+    put pc_guide 6 get pt_hit 0
+  end
+  if gt get pt_made add mul i PM PM_GLOW 0.0f32
+    meet_glow i bounce get cp_last 0
+    if not guided
+      guide_light
+    end
+    put cp_go 0 uint 0
+    put cp_solid 0 uint 0
+    ret
+  end
+  if ne get pt_made add mul i PM PM_GLASS 0.0f32
+    next_pair
+    a = get pr_pair 0
+    b = get pr_pair 1
+    next_pair
+    if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
+      frosted_guide
+    end
+    pass_glass i bounce a b get pr_pair 0
+    next_ray
+    put cp_solid 0 uint 0
+    ret
+  end
+  load_surface i
+  lift_place get pt_met 0
+end
+
+fn chip_bounce bounce ulong to void
+note One step of a path. cp_go tells whether another one follows.
+  put cp_go 0 uint 1
+  put cp_solid 0 uint 1
+  put cp_behind 0 uint 0
+  guided = ne get pc_guide 7 0.0f32
+  met = cast_near
+  set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
+  d = floor_ahead
+  solid = 0.0f32
+  if gt d 0.0f32
+    solid = floor_solid fma d get pt_ray 3 get pt_ray 0 fma d get pt_ray 5 get pt_ray 2
+  end
+  stage = gt solid 0.0f32
+  if or and stage lt solid 1.0f32 and not stage not met
+    leave_scene bounce get cp_last 0 sub 1.0f32 solid
+  end
+  if stage
+    meet_stage bounce d solid
+  else
+    if met
+      meet_object bounce guided
+    else
+      if not guided
+        guide_light
+      end
+      put cp_go 0 uint 0
+      put cp_solid 0 uint 0
+    end
+  end
+  if ne get cp_solid 0 0
+    next = go_on bounce guided
+    put cp_last 0 next
+    if lt next 0.0f32
+      put cp_go 0 uint 0
+    end
+    if and not guided ne get cp_behind 0 0
+      for k ulong 3 unroll
+        put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+      end
+    end
+  end
+end
+
+fn begin_path to void
+  put pc_before 7 0.0f32
+  set3 PS_T 1.0f32 1.0f32 1.0f32
+  set3 PS_L 0.0f32 0.0f32 0.0f32
+  put pc_guide 6 0.0f32
+  put pc_rule 3 0.0f32
+  for k ulong 6 unroll
+    put pc_guide k 0.02f32
+  end
+  put pc_guide 7 0.0f32
+  put pt_ray 7 PT_BIG
+  put cp_last 0 0.0f32
+end

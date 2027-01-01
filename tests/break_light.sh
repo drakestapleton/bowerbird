@@ -27,6 +27,8 @@ broken() {
 }
 broken metal-loses-light 14 src/path_surface.om "put pf 10 lost" "put pf 10 0.0f32"
 broken lamp-too-strong 21 src/path_trace.om "  ret div mul mul 2.0f32 share s" "  ret div mul mul 1.8f32 share s"
+broken floor-stays 1 src/path_frame.om "    put pc_rule 2 1.0f32" "    put pc_rule 2 0.0f32"
+broken floor-takes-the-ground-too 1 src/path_frame.om "ne get real_look 9 0 eq get pc_rule 5 5.5f32" "ne get real_look 9 0 true"
 broken glow-has-one-colour 96 src/path_trace.om "    put pk_rgb k mul x get pk_rgb k" "    put pk_rgb k get pk_rgb k"
 broken asked-lamps-have-one-colour 97 src/path_trace.om "  glow_of ulong get pt_owner t t b c" "  glow_of ulong get pt_owner t t c b"
 broken sparks-are-dimmed 28 src/studio_finish.om "const GLOW_MOST f64 1000000.0" "const GLOW_MOST f64 100.0"

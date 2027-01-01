@@ -39,7 +39,7 @@ The editor's own renderer is not touched. Only `bowerbird-still` contains these 
 ## The path
 
 1. A ray starts at the camera. Its place in the pixel, its place on the lens and its moment while the shutter is open come from the random points.
-2. The tree gives the nearest triangle. The round stage, or the sea of the coast scenes, is a plane that is worked out directly.
+2. The tree gives the nearest triangle. The round stage, or the sea of the coast scenes, is a plane that is worked out directly. `floor=off` takes the stage away (`pc_rule 2`), but no ground, sea or room.
 3. At a surface, one ray goes straight to a light. A direction of the sky map is chosen by how bright it is, so the sun makes no noise. A glowing triangle is chosen by how bright and how near it is (see Lamps). When both exist, each gets half of the rays.
 4. The path then goes on in a direction that suits the surface. Light found this way and light found by step 3 share the credit by their chances (Veach's power rule), so nothing counts twice.
 5. From the third bounce on, dim paths end by chance and the others count for more. A path ends after 14 bounces at the latest.

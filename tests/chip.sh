@@ -59,6 +59,7 @@ pair night "$repo/examples/Flight.omscene" 240 136 $real
 pair sea "$repo/examples/Sunset.omscene" 240 136 $real
 pair soft-focus "$repo/examples/Neon.omscene" 240 136 $real aperture=40 focus=80
 pair unfiltered "$repo/examples/Rigged.omscene" 240 136 $real filter=off
+pair no-floor "$glass" 160 96 $real floor=off
 pair odd-size "$repo/examples/Shapes.omscene" 101 67 $real sky=40 bright=150
 # Too large for one launch: several bands of rows, and more than the 32 samples of one launch.
 pair many-launches "$glass" 480 280 light=real samples=40

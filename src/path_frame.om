@@ -25,6 +25,7 @@ fn plain_look to void
   put real_look 6 1
   put real_look 7 100
   put real_look 8 100
+  put real_look 9 0
   put real_has_later 0 0
   put real_time 0 0
 end
@@ -223,6 +224,11 @@ fn real_ready w ulong h ulong to bool
   if ne get rm_rule 0 0.0f32
     put pc_rule 5 60.0f32
     light_spots
+  end
+  note Ground, sea and rooms are wider than the stage and stay.
+  put pc_rule 2 0.0f32
+  if and ne get real_look 9 0 eq get pc_rule 5 5.5f32
+    put pc_rule 2 1.0f32
   end
   put pc_rule 0 14.0f32
   put pc_rule 1 6.0f32

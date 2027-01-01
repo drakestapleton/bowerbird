@@ -25,7 +25,7 @@ text mac_ffmpeg "/opt/homebrew/bin/ffmpeg"
 text e_mp4 "bowerbird: name the new film with .mp4 at the end.\n"
 text e_wide "bowerbird: a film is 128 to 1920 pixels on each side, even numbers, and not more than 1920x1080 in all.\n"
 text e_scene "bowerbird: could not draw that project. The assets folder must be next to the programs folder.\n"
-text e_look "bowerbird: samples=, aperture=, focus=, blur=, sky=, bright=, on= and filter=off go with light=real.\n"
+text e_look "bowerbird: samples=, aperture=, focus=, blur=, sky=, bright=, on=, floor=off and filter=off go with light=real.\n"
 text e_no_scene "bowerbird: could not draw that project, so no film was made.\n"
 text e_dark "bowerbird: could not draw the realistic look. There was not enough memory for it.\n"
 text e_ffmpeg "bowerbird: ffmpeg is missing, or it could not make the film.\n"
@@ -395,6 +395,9 @@ fn pass_look to void
   end
   if ne get look_ask 8 100
     arg_word l_bright get look_ask 8
+  end
+  if ne get look_ask 10 0
+    arg l_floor
   end
   if eq get look_ask 9 1
     arg l_chip

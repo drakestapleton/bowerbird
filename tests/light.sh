@@ -57,6 +57,13 @@ for word in sky=40 bright=150; do
 done
 real "$glass" - 96 64 light=real samples=8 sky=100 bright=100 | cmp -s - "$d/base.ppm" || fail "sky=100 bright=100 is not the usual light"
 
+# Without the round stage the bright floor in front is gone.
+# lower FILE: how bright the lower quarter of the picture is on average
+lower() { tail -c 4608 "$1" | od -An -v -tu1 -w3 | awk '{ n += $1 + $2 + $3 } END { printf "%d", n / NR }'; }
+real "$glass" - 96 64 light=real samples=8 floor=off > "$d/free.ppm"
+with=$(lower "$d/base.ppm"); without=$(lower "$d/free.ppm")
+[ "$without" -lt $((with - 60)) ] || fail "floor=off leaves the floor: $with with it, $without without"
+
 # Written scenes. colours FILE: the mean red, green and blue of the lower quarter of a 96 by 64 picture.
 colours() { tail -c 4608 "$1" | od -An -v -tu1 -w3 | awk '{ r += $1; g += $2; b += $3 } END { printf "%d %d %d\n", r / NR, g / NR, b / NR }'; }
 scene="$(dirname "$still")/bowerbird-scene"
@@ -70,6 +77,7 @@ if [ -x "$scene" ]; then
   # The walls of a house have flat sides, as the rocks of the coast do. They do not bring the sea with them.
   set -- $(written meadow 'time day\nground grass\nhouse at=0,-1\n')
   [ "$2" -gt "$1" ] && [ "$2" -gt "$3" ] || fail "grass by day is not green: $*"
+  real "$d/meadow.omscene" - 96 64 light=real samples=16 floor=off | cmp -s - "$d/meadow.ppm" || fail "floor=off changes the ground of a written scene"
   set -- $(written boards 'time night\nground wood\nhouse at=0,-1\n' bright=400)
   [ "$1" -gt $(($3 + 10)) ] || fail "wood at night is not brown: $*"
   set -- $(written sea 'time day\nground water\nhouse at=0,-1\n')
@@ -196,6 +204,7 @@ refuse 2 light=real filter=on
 refuse 2 light=real sky=401
 refuse 2 light=real sky=
 refuse 2 light=real bright=9
+refuse 2 light=real floor=on
 refuse 2 sky=50
 refuse 2 light=real 96
 refuse 2 samples=8
@@ -207,4 +216,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, a smooth sky, steady glass, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, a smooth sky, steady glass, no stage where none is wanted, 17 refusals"

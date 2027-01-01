@@ -258,6 +258,7 @@ bowerbird shot examples/Glass.omscene glass.mp4 1280x720 seconds=4 turn=20 light
 | `blur=50` | How much moving things and a moving camera smear, in hundredths of the time of one picture. 0 is none. |
 | `sky=100` | How strong the light from the sky and the far lamps is, in hundredths, 0 to 400. At 0 only the things that glow give light. |
 | `bright=100` | How bright the finished picture is, in hundredths, 10 to 1000. |
+| `floor=off` | Takes away the round studio floor, for a model that brings its own ground or hangs in the air. The ground and the water of a written scene and the floor of a room stay. |
 | `on=processor` | Who draws it. `on=chip` is the graphics chip of a DGX Spark (NVIDIA GB10), `on=processor` is the processor. Without this word the chip draws when the computer has one. |
 | `filter=off` | Leaves the noise in. Only useful to see how much there is. |
 

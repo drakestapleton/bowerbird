@@ -4,8 +4,9 @@ note Light from all around, for the realistic look: the sky picture and soft lam
 note Every cell of the map covers the same part of the sphere: columns are the angle round, rows are equal steps of height.
 note What was asked for: 0 1 for the realistic look, 1 samples for each pixel, 2 the opening of the lens, 3 where it is sharp,
 note 4 how long the shutter stays open, 5 1 to leave the noise in, 6 how many programs share one picture,
-note 7 how strong the sky and the far lamps are and 8 how bright the picture comes out, both in hundredths.
-global real_look ulong 9
+note 7 how strong the sky and the far lamps are and 8 how bright the picture comes out, both in hundredths,
+note 9 1 when the round stage goes away.
+global real_look ulong 10
 note 1 for a written scene at night: its lamps have to be brighter than the moon.
 global night_scene ulong 1
 note 0 1 when there is a room, 1 to 3 the way to the sun, 4 to 6 its light, 7 how bright the sky is, 8 1 in the evening, 2 at night, 9 1 when no spots may be asked (for tests),

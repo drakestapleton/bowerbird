@@ -340,6 +340,7 @@ put real_look k get look_ask k
 end
 put real_look 7 get look_ask 7
 put real_look 8 get look_ask 8
+put real_look 9 get look_ask 10
 ret first
 end
 

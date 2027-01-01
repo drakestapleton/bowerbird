@@ -1,6 +1,6 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note The words that ask for the realistic look: light=real samples=64 aperture=0 focus=100 blur=50 sky=100 bright=100 on=chip. bowerbird and bowerbird-still both read them here.
+note The words that ask for the realistic look: light=real samples=64 aperture=0 focus=100 blur=50 sky=100 bright=100 floor=off on=chip. bowerbird and bowerbird-still both read them here.
 text l_light "light="
 text l_real "light=real"
 text l_quick "light=quick"
@@ -11,6 +11,7 @@ text l_blur "blur="
 text l_sky "sky="
 text l_bright "bright="
 text l_raw "filter=off"
+text l_floor "floor=off"
 text l_on "on="
 text l_chip "on=chip"
 text l_processor "on=processor"
@@ -19,8 +20,8 @@ text on_large "Bowerbird: this scene is more than the graphics chip can take, so
 text on_lost "Bowerbird: the graphics chip was full or did not answer, so the processor finished the work.\n"
 note 0 1 for the realistic look, 1 samples, 2 aperture, 3 focus, 4 blur, 5 1 when the noise stays in, 6 1 when any of these was asked for,
 note 7 how strong the sky is, 8 how bright the picture comes out,
-note 9 where it is drawn: 0 nothing was said, 1 on the chip, 2 on the processor
-global look_ask ulong 10
+note 9 where it is drawn: 0 nothing was said, 1 on the chip, 2 on the processor, 10 1 when the studio floor goes away
+global look_ask ulong 11
 
 fn look_defaults to void
   put look_ask 0 0
@@ -33,6 +34,7 @@ fn look_defaults to void
   put look_ask 7 100
   put look_ask 8 100
   put look_ask 9 0
+  put look_ask 10 0
 end
 
 note Why the processor draws, in plain words: 1 no chip, 2 the scene, 3 the chip
@@ -124,6 +126,9 @@ fn look_word a view uchar * n ulong to ulong
       ret look_value 9 2 2 2
     end
     ret 2
+  end
+  if and look_begins a n l_floor eq n len l_floor
+    ret look_value 10 1 1 1
   end
   if and look_begins a n l_raw eq n len l_raw
     ret look_value 5 1 1 1

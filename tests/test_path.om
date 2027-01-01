@@ -1095,7 +1095,7 @@ fn learn_answers to int
   show worst
   line_end
   put gl_state 3 0
-  if gt worst 0.02f64
+  if gt worst 0.005f64
     ret 87
   end
   ret inside_answers

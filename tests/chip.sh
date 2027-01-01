@@ -113,7 +113,7 @@ if [ -x "$scene" ]; then
   LIKE="20 10 10"
   draw "$d/all.omscene" 160 96 light=real samples=16 > "$d/again"
   cmp -s "$d/again" "$d/all.chip" || fail "the same command gave other bytes with grass, water and mist"
-  kinds="25 kinds of pictures"
+  kinds="26 kinds of pictures"
 fi
 
 # The same command gives the same bytes, and without a word the chip is used.

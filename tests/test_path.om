@@ -15,7 +15,7 @@ text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
 text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as when every blade is tried, blades met: "
 text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
 text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
-text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
+text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, steepest slope, and that of one ring after a second, in millionths: "
 text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
 text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
 text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
@@ -766,6 +766,14 @@ fn water_answers to int
       end
     end
   end
+  note One drop, a second after it fell: how steep is its ring still? Flatter than a third it can hardly be seen by night.
+  late = 0.0f32
+  for j ulong 62500
+    put pw_slope 0 0.0f32
+    put pw_slope 1 0.0f32
+    one_drop sub mul 0.01f32 f32 rem j 250 0.6f32 sub mul 0.01f32 f32 div j 250 0.6f32 0.0f32 0.0f32 uint 1 div 1.0f32 2.1f32 2.1f32 2.0f32
+    late = fmax late fabs get pw_slope 0
+  end
   put nature NAT_WATER 0.0f64
   put nature NAT_RAIN 0.0f64
   ready_water 0.0f32
@@ -779,7 +787,11 @@ fn water_answers to int
   show f64 edge
   show f64 jump
   show f64 steep
+  show f64 late
   line_end
+  if lt late 0.3f32
+    ret 59
+  end
   ret 0
 end
 

@@ -119,8 +119,8 @@ fn one_drop x f32 z f32 i f32 k f32 seed uint turns f32 life f32 much f32 to voi
   r = mul 0.46f32 age
   note It grows out of the drop in a tenth of a second, and fades long before it ends.
   left = sub 1.0f32 div age life
-  s = mul mul 0.62f32 left fmin 1.0f32 mul 10.0f32 age
-  s = div s fma 1.6f32 r 1.0f32
+  s = mul mul 1.1f32 left fmin 1.0f32 mul 10.0f32 age
+  s = div s fma 0.9f32 r 1.0f32
   ring_slope sub x mul PW_CELL add i u sub z mul PW_CELL add k v r s fma 0.022f32 age 0.042f32
 end
 

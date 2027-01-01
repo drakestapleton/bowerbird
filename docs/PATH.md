@@ -96,7 +96,7 @@ A blade gives back 64 percent of its light at the front and lets 36 percent thro
 The surface stays flat. `water_slope` gives its slope at a place, and that turns the normal, so everything that is mirrored bends with it. The slope is a sum of formulas of place and time. No picture needs the one before.
 
 - Seven plain waves that cross. Calm, ripples and waves differ in size and steepness.
-- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
+- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. Its waves are as steep as 1.1 at first and about 0.4 after a second, so that it shows by night too. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
 - Wakes: `ready_wakes` finds the things that reach through the water, and where each was during the last 3.2 seconds, every second picture. From each of those places a ring has been running outward since. Together they make the wedge behind a boat. Parts of one boat count once.
 
 `surface=water` on an object does the same on its upper side. There the color of the object is the color of the depth.

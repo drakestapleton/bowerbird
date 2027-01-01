@@ -39,6 +39,13 @@ global gp_node uint *
 global gp_size uint *
 const FIRST_CELL ulong 896
 const MOST_UNIFORM ulong 78
+note The chip has 80 uniform registers, 0 to 79. A register after them stops the whole program, so not more than 40 tables can have a pair.
+note The tables that are used most get one. Each of the others is reached from the first table: how far away it is, is a plain value of the launch.
+const NEAR_TABLES ulong 36
+global tb_near ulong 1
+note The plain value for a table without a pair, or NONE. And how much each table is used
+global tb_far uint *
+global tb_uses ulong *
 const MOST_REGISTERS ulong 252
 text pl_full "the chip has too few registers for this program"
 text pl_truths "the chip has too few places for truths in this program"
@@ -69,6 +76,37 @@ fn count_cell i ulong weight ulong to void
   end
 end
 
+fn rank_tables arrays ulong to void
+note Number the tables again, the most used first. Those after the first NEAR_TABLES get a plain value of the launch.
+  for a ulong arrays bound 4294967295
+    put tb_array a NONE
+  end
+  put tb_near 0 NEAR_TABLES
+  for t ulong get od_n 6 bound 65536
+    best = ulong 0
+    which = ulong 0
+    for a ulong arrays bound 4294967295
+      if and eq get tb_array a NONE gt get tb_uses a best
+        best = get tb_uses a
+        which = a
+      end
+    end
+    put tb_array which uint t
+    if lt t NEAR_TABLES
+      continue
+    end
+    c = get ev_n 1
+    put ev_n 1 add c 1
+    grown = enlarge ur_cell add c 2
+    need_room grown
+    grown = enlarge ur_uses add c 2
+    need_room grown
+    put ur_cell c NONE
+    put ur_uses c best
+    put tb_far which uint c
+  end
+end
+
 fn place_uniform to void
 note Tables get a pair of uniform registers each. The plain values that are used most get what is left.
   cells = get ev_n 1
@@ -83,8 +121,14 @@ note Tables get a pair of uniform registers each. The plain values that are used
     put ur_cell c NONE
     put ur_uses c 0
   end
+  grown = enlarge tb_far add arrays 1
+  need_room grown
+  grown = enlarge tb_uses add arrays 1
+  need_room grown
   for a ulong arrays bound 4294967295
     put tb_array a NONE
+    put tb_far a NONE
+    put tb_uses a 0
   end
   tables = ulong 0
   for i ulong get s_n 0 bound 4294967295
@@ -112,10 +156,16 @@ note Tables get a pair of uniform registers each. The plain values that are used
         put tb_array a uint tables
         tables = add tables 1
       end
+      put tb_uses a add get tb_uses a weight
     end
   end
   put od_n 6 tables
-  r = mul tables 2
+  put tb_near 0 tables
+  if gt tables NEAR_TABLES
+    rank_tables arrays
+  end
+  cells = get ev_n 1
+  r = mul get tb_near 0 2
   while lt r MOST_UNIFORM bound 128
     best = ulong 0
     which = ulong 0
@@ -439,6 +489,8 @@ fn settle_truth i ulong to void
 end
 
 note ---- Loads side by side ----
+note The merges that even_by is looking through: how many, then which
+global ev_by ulong 20
 fn even_by v ulong to ulong
 note The number divides every value this step can have (a power of two, at most 64).
   o = get so v
@@ -457,8 +509,28 @@ note The number divides every value this step can have (a power of two, at most 
   if eq o OP_MUL
     ret min_count 64 mul even_by ulong get s1 v even_by ulong get s2 v
   end
-  if eq o OP_ADD
+  if or eq o OP_ADD or eq o OP_XOR eq o OP_OR
     ret min_count even_by ulong get s1 v even_by ulong get s2 v
+  end
+  if eq o OP_MERGE
+    note A value that goes round in a loop meets itself. Then the other ways into the loop decide.
+    for j ulong get ev_by 0 bound 64
+      if eq get ev_by add j 1 v
+        ret 64
+      end
+    end
+    n = get ev_by 0
+    if ge n 16
+      ret 1
+    end
+    put ev_by 0 add n 1
+    put ev_by add n 1 v
+    least = ulong 64
+    for w ulong ulong get s1 v bound 4294967295
+      least = min_count least even_by ulong get mg_value add ulong get s2 v w
+    end
+    put ev_by 0 n
+    ret least
   end
   if eq o OP_PICK
     ret min_count even_by ulong get s2 v even_by ulong get s3 v
@@ -474,6 +546,17 @@ fn min_count a ulong b ulong to ulong
     ret a
   end
   ret b
+end
+
+fn from_first a ulong b ulong to ulong
+note Register b holds a place in array a. For a table without uniform registers the way from the first table comes on top.
+  c = get tb_far a
+  if eq c NONE
+    ret b
+  end
+  v = cell ulong c
+  grow_names
+  ret make OP_ADD b need_any v 0 0 0
 end
 
 fn settle_load i ulong to void
@@ -513,6 +596,7 @@ note Numbers that lie next to each other come with one instruction, two or four 
       n = 2
     end
   end
+  b = from_first a b
   if eq n 1
     put s1 i uint b
     add_order i
@@ -568,7 +652,7 @@ fn find_cross n ulong to void
         end
       end
     end
-    if or eq o OP_BRANCH eq o OP_PICK
+    if or eq o OP_BRANCH or eq o OP_PICK eq o OP_VOTE
       mark_cross ulong get s1 i here
     end
     if eq o OP_TRUTH
@@ -670,12 +754,20 @@ fn settle_step i ulong to void
   end
   if or or eq o OP_STORE eq o OP_PUSH eq o OP_ATOM
     v = need_register ulong get s1 i
-    set_step i v need_register ulong get s2 i 0 0
+    w = need_register ulong get s2 i
+    if ne o OP_PUSH
+      v = from_first ulong get sa i v
+    end
+    set_step i v w 0 0
   end
   if or or eq o OP_LOAD_OWN eq o OP_POP eq o OP_LOAD_CELL
-    put s1 i uint need_register ulong get s1 i
+    v = need_register ulong get s1 i
+    if eq o OP_LOAD_OWN
+      v = from_first ulong get sa i v
+    end
+    put s1 i uint v
   end
-  if eq o OP_BRANCH
+  if or eq o OP_BRANCH eq o OP_VOTE
     v = need_truth ulong get s1 i
     put sm i get ns_bits 0
     put s1 i uint v

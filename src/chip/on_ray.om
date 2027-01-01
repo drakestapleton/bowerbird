@@ -6,15 +6,37 @@ note CHIP STACK cs_code cs_far
 global cs_code uint *
 global cs_far f32 *
 global cs_top uint 1
+note Most rays need few places. The first CS_FAST are in the fast memory next to the cores, the others in cw_kept, where every ray has cp_size 5 numbers.
+note So many teams of rays fit side by side, however deep the tree is. Each place has one number for each of the 32 rays of a team, side by side, so that
+note one line of the memory serves the whole team.
+global cw_kept f32 *
+note Where the numbers of this ray begin
+global cw_park uint 1
 note The four children at hand, nearest first: distance and what they are.
 global cn_far f32 4
 global cn_code uint 4
 global cn_bit uint 4
+note The numbers of a node or of a leaf block, as they come from the memory
+global cn_box f32 36
 note One over the direction, and which side of a box the ray meets first.
 global cn_over f32 3
 global cn_side uint 3
 note The place in the leaf blocks of the triangle that was met.
 global cn_slot uint 1
+
+note The walk of a ray. 0 while it looks for the nearest triangle, 1 while it asks whether the way to a light is free, 2 the same for a place in the air
+global cw_kind uint 1
+note Where the walk goes on: a node, a leaf block, or PT_NONE when it is over. And 1 when something solid was in the way
+global cw_code uint 1
+global cw_shut uint 1
+note What a ray does next. Its jobs are in on_path.om.
+global cw_job uint 1
+const JOB_NONE uint 0
+const JOB_WALK uint 1
+const JOB_MEET uint 2
+const JOB_ASK uint 3
+const JOB_GO uint 4
+const JOB_NEW uint 5
 
 fn aim_chip to void
   for k ulong 3 unroll
@@ -23,7 +45,19 @@ fn aim_chip to void
     put cn_over k chip_rcp d
     put cn_side k chip_pick lt d 0.0f32 uint 4 uint 0
   end
+end
+
+fn start_walk kind uint to void
+note pt_ray is ready. The way through the tree begins at its root.
+  put cw_kind 0 kind
+  put cw_shut 0 uint 0
+  put cw_code 0 chip_pick eq get pt_size 0 0 PT_NONE uint 0
   put cs_top 0 uint 0
+  put pt_hit 0 get pt_ray 7
+  put pt_hit 1 0.0f32
+  put pt_hit 2 0.0f32
+  put cn_slot 0 PT_NONE
+  put cw_job 0 JOB_WALK
 end
 
 fn order_two a ulong b ulong to void
@@ -41,20 +75,29 @@ end
 
 fn open_node code uint to void
 note The children that the ray enters, nearest first. A child it misses gets the distance PT_BIG.
+  note Everything is fetched first and worked out afterwards, so that the ray waits for the memory once and not for each number.
   o = mul code 24
   most = get pt_hit 0
+  for k ulong 3 unroll
+    p = add add o get cn_side k mul k 8
+    q = add add o xor uint 4 get cn_side k mul k 8
+    for j ulong 4 unroll
+      put cn_box add mul k 8 j get pt_node add p j
+      put cn_box add add mul k 8 4 j get pt_node add q j
+    end
+  end
+  for j ulong 4 unroll
+    put cn_code j get pt_child add mul code 4 j
+  end
   for j ulong 4 unroll
     lo = 0.0f32
     hi = PT_BIG
     for k ulong 3 unroll
-      p = add add o get cn_side k add mul k 8 j
-      lo = fmax lo mul sub get pt_node p get pt_ray k get cn_over k
-      p = add add o xor uint 4 get cn_side k add mul k 8 j
-      hi = fmin hi mul sub get pt_node p get pt_ray k get cn_over k
+      lo = fmax lo mul sub get cn_box add mul k 8 j get pt_ray k get cn_over k
+      hi = fmin hi mul sub get cn_box add add mul k 8 4 j get pt_ray k get cn_over k
     end
     in = le lo fmin mul hi 1.000001f32 most
     put cn_far j chip_pick in lo PT_BIG
-    put cn_code j get pt_child add mul code 4 j
   end
   order_two 0 1
   order_two 2 3
@@ -63,9 +106,39 @@ note The children that the ray enters, nearest first. A child it misses gets the
   order_two 1 2
 end
 
+fn deep_place s uint to uint
+note Two numbers for place s of this ray. Those of a team stand side by side.
+  ret add get cw_park 0 mul 32 add PARK_PLACES mul 2 sub s CS_FAST
+end
+
+fn push_deep to void
+note As push_far, when one of the rays needs more than the fast places.
+  s = get cs_top 0
+  for j ulong 3 unroll
+    c = get cn_code sub 3 j
+    f = get cn_far sub 3 j
+    if lt f PT_BIG
+      if lt s CS_FAST
+        put cs_code s c
+        put cs_far s f
+      else
+        p = deep_place s
+        put cw_kept p bitcast f32 c
+        put cw_kept add p 32 f
+      end
+      s = add s 1
+    end
+  end
+  put cs_top 0 s
+end
+
 fn push_far to void
 note Keep the farther children for later. A missed one is written too, but the next one takes its place.
   s = get cs_top 0
+  if ne chip_votes gt s sub CS_FAST 3 0
+    push_deep
+    ret
+  end
   for j ulong 3 unroll
     put cs_code s get cn_code sub 3 j
     put cs_far s get cn_far sub 3 j
@@ -77,42 +150,55 @@ end
 fn pop_near to uint
 note Back to the last child that still begins before what was met.
   while gt get cs_top 0 0
-    put cs_top 0 sub get cs_top 0 1
-    if lt get cs_far get cs_top 0 get pt_hit 0
-      ret get cs_code get cs_top 0
+    s = sub get cs_top 0 1
+    put cs_top 0 s
+    if lt s CS_FAST
+      if lt get cs_far s get pt_hit 0
+        ret get cs_code s
+      end
+    else
+      p = deep_place s
+      if lt get cw_kept add p 32 get pt_hit 0
+        ret bitcast uint get cw_kept p
+      end
     end
   end
   ret PT_NONE
 end
 
-fn leaf_number b uint k ulong to f32
-note One of the 36 numbers of a leaf block, at the moment of the ray.
-  v = get pt_block add mul b 36 k
-  if ne get pt_size 1 0
-    v = fma get pt_ray 6 get pt_shift add mul b 36 k v
+fn fetch_leaf b uint to void
+note The 36 numbers of a leaf block, at the moment of the ray.
+  o = mul b 36
+  for k ulong 36 unroll
+    put cn_box k get pt_block add o k
   end
-  ret v
+  if ne get pt_size 1 0
+    for k ulong 36 unroll
+      put cn_box k fma get pt_ray 6 get pt_shift add o k get cn_box k
+    end
+  end
 end
 
 fn try_leaf b uint near bool to void
-note Four triangles, one after the other. With near the nearest is kept, otherwise each one that is met leaves a bit in cn_bit.
+note Four triangles, one after the other. With near the nearest is kept. Each one that is met leaves a bit in cn_bit.
+  fetch_leaf b
   dx = get pt_ray 3
   dy = get pt_ray 4
   dz = get pt_ray 5
   for j ulong 4 unroll
-    ax = leaf_number b add j 24
-    ay = leaf_number b add j 28
-    az = leaf_number b add j 32
+    ax = get cn_box add j 24
+    ay = get cn_box add j 28
+    az = get cn_box add j 32
     px = sub mul dy az mul dz ay
     py = sub mul dz ax mul dx az
     pz = sub mul dx ay mul dy ax
-    ex = leaf_number b add j 12
-    ey = leaf_number b add j 16
-    ez = leaf_number b add j 20
+    ex = get cn_box add j 12
+    ey = get cn_box add j 16
+    ez = get cn_box add j 20
     inv = chip_rcp add mul ex px add mul ey py mul ez pz
-    x = sub get pt_ray 0 leaf_number b add j 0
-    y = sub get pt_ray 1 leaf_number b add j 4
-    z = sub get pt_ray 2 leaf_number b add j 8
+    x = sub get pt_ray 0 get cn_box add j 0
+    y = sub get pt_ray 1 get cn_box add j 4
+    z = sub get pt_ray 2 get cn_box add j 8
     u = mul inv add mul x px add mul y py mul z pz
     px = sub mul y ez mul z ey
     py = sub mul z ex mul x ez
@@ -120,44 +206,91 @@ note Four triangles, one after the other. With near the nearest is kept, otherwi
     v = mul inv add add mul dx px mul dy py mul dz pz
     t = mul inv add add mul ax px mul ay py mul az pz
     met = and and ge u -0.000001f32 ge v -0.000001f32 and le add u v 1.000001f32 and gt t 0.0f32 lt t get pt_hit 0
-    if near
-      put pt_hit 0 chip_pick met t get pt_hit 0
-      put pt_hit 1 chip_pick met u get pt_hit 1
-      put pt_hit 2 chip_pick met v get pt_hit 2
-      put cn_slot 0 chip_pick met add mul b 4 uint j get cn_slot 0
-    else
-      put cn_bit j chip_pick met shl uint 1 j uint 0
-    end
+    keep = and met near
+    put pt_hit 0 chip_pick keep t get pt_hit 0
+    put pt_hit 1 chip_pick keep u get pt_hit 1
+    put pt_hit 2 chip_pick keep v get pt_hit 2
+    put cn_slot 0 chip_pick keep add mul b 4 uint j get cn_slot 0
+    put cn_bit j chip_pick met shl uint 1 j uint 0
   end
 end
 
-fn cast_near to bool
-  aim_chip
-  put pt_hit 0 get pt_ray 7
-  put pt_hit 1 0.0f32
-  put pt_hit 2 0.0f32
-  put pt_met 0 ulong PT_NONE
-  put cn_slot 0 PT_NONE
-  if eq get pt_size 0 0
-    ret false
+fn wall_in_way slot uint to bool
+note The ray meets this triangle on its way to a light. Glass lets a part through.
+  if eq get pt_glass 0 0
+    ret true
   end
-  code = uint 0
-  while true
-    while lt code PT_LEAF
+  t = get pt_ids slot
+  if eq get pt_made add mul PM ulong get pt_owner ulong t PM_GLASS 0.0f32
+    ret true
+  end
+  through_glass t
+  ret false
+end
+
+note How many rays of a team should still walk, or else the walk stops and the others get on with their work. In 32nds of those that began it.
+const WALK_ON uint 20
+const WALK_BOXES uint 16
+const WALK_MOST uint 100000
+
+fn walk_on to void
+note A piece of the walk for all rays of the team that walk. It ends for all of them when too few are left, and goes on another time.
+  aim_chip
+  code = get cw_code 0
+  near = eq get cw_kind 0 0
+  shut = false
+  least = shr mul chip_votes true WALK_ON 5
+  steps = uint 0
+  while and lt code PT_NONE lt steps WALK_MOST
+    few = shr mul chip_votes true WALK_BOXES 5
+    while and lt code PT_LEAF lt steps WALK_MOST
+      steps = add steps 1
       open_node code
       push_far
       code = get cn_code 0
       if ge get cn_far 0 PT_BIG
         code = pop_near
       end
+      if lt chip_votes true few
+        break
+      end
     end
-    if eq code PT_NONE
+    if and ge code PT_LEAF lt code PT_NONE
+      b = xor code PT_LEAF
+      try_leaf b near
+      if not near
+        m = or or get cn_bit 0 get cn_bit 1 or get cn_bit 2 get cn_bit 3
+        while ne m 0
+          j = ctz m
+          m = and m sub m 1
+          if wall_in_way add mul b 4 j
+            shut = true
+            break
+          end
+        end
+      end
+      if shut
+        code = PT_NONE
+      else
+        code = pop_near
+      end
+    end
+    steps = add steps 1
+    if lt chip_votes true least
       break
     end
-    try_leaf xor code PT_LEAF true
-    code = pop_near
   end
+  put cw_code 0 code
+  if eq code PT_NONE
+    put cw_shut 0 chip_pick shut uint 1 uint 0
+    put cw_job 0 chip_pick near JOB_MEET chip_pick eq get cw_kind 0 1 JOB_ASK JOB_NEW
+  end
+end
+
+fn nearest_met to bool
+note After a walk for the nearest triangle: which one it was.
   if eq get cn_slot 0 PT_NONE
+    put pt_met 0 ulong PT_NONE
     ret false
   end
   put pt_met 0 ulong get pt_ids get cn_slot 0

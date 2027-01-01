@@ -76,6 +76,8 @@ text om_space " "
 text om_fn_end "end%"
 text om_bank "fn @_fill_cells to void%"
 text om_put "put uint chip_bank "
+text om_way " uint sub get chip_from "
+text om_way_end " get chip_from 0%"
 text om_uint " uint and ulong "
 text om_mask " 4294967295%"
 text om_real " bitcast uint f32 "
@@ -177,6 +179,21 @@ note The instructions as hexadecimal digits, 32 instructions in a text.
   say om_fn_end
 end
 
+fn say_ways to void
+note How far the tables without uniform registers are from the first one.
+  for a ulong get kt_n 5 bound 4294967295
+    c = get tb_far a
+    if eq c NONE
+      continue
+    end
+    say om_put
+    say_number cell_place ulong c
+    say om_way
+    say_number ulong get tb_array a
+    say om_way_end
+  end
+end
+
 fn say_cells to void
 note Plain values of the processor go into the constant bank. That includes the first values of arrays that the chip changes for itself.
   say om_bank
@@ -207,6 +224,7 @@ note Plain values of the processor go into the constant bank. That includes the 
       end
     end
   end
+  say_ways
   say om_fn_end
 end
 

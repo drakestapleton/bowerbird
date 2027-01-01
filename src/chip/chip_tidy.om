@@ -193,7 +193,7 @@ fn write_again to void
       end
     end
     v = ulong 0
-    if or has_effect o or eq o OP_MERGE or eq o OP_LOAD_OWN or eq o OP_POP eq o OP_CLOCK
+    if or has_effect o or eq o OP_MERGE or eq o OP_LOAD_OWN or eq o OP_POP or eq o OP_CLOCK eq o OP_VOTE
       v = add_step o a b c get old_k i ulong get old_a i
     else
       v = make_again o a b c get old_k i ulong get old_a i

@@ -38,7 +38,7 @@ const TY_B ulong 4
 const TY_ANY ulong 5
 const TY_VOID ulong 6
 note The words of the language, in the order of KW_ below.
-text kw_list "fn end if else while for ret break continue put get = note global const text to unroll bound inline view edit void add sub mul div rem and or xor shl shr eq ne lt le gt ge neg not f32 f64 uint ulong int long uchar ushort byte short bool bitcast fsqrt fabs fmin fmax fma true false len clz ctz * trap om2 chip_lane chip_block chip_rcp chip_root chip_overroot chip_sine chip_cosine chip_log chip_power chip_down chip_least chip_most chip_flip chip_pick chip_clock chip_leave chip_add chip_warp chip_and chip_count chip_high chip_row "
+text kw_list "fn end if else while for ret break continue put get = note global const text to unroll bound inline view edit void add sub mul div rem and or xor shl shr eq ne lt le gt ge neg not f32 f64 uint ulong int long uchar ushort byte short bool bitcast fsqrt fabs fmin fmax fma true false len clz ctz * trap om2 chip_lane chip_block chip_rcp chip_root chip_overroot chip_sine chip_cosine chip_log chip_power chip_down chip_least chip_most chip_flip chip_pick chip_clock chip_leave chip_add chip_warp chip_and chip_count chip_high chip_row chip_votes "
 const KW_FN uint 0
 const KW_END uint 1
 const KW_IF uint 2
@@ -123,7 +123,8 @@ const KW_ANYONE uint 84
 const KW_COUNT uint 85
 const KW_HIGH uint 86
 const KW_ROW uint 87
-const KW_ALL uint 88
+const KW_VOTES uint 88
+const KW_ALL uint 89
 
 note ---- When something is wrong ----
 global kt_digits uchar 32

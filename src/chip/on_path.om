@@ -11,59 +11,6 @@ note The chance of the last direction, and how solid the stage was.
 global cp_last f32 1
 global cp_part f32 1
 
-fn wall_in_way slot uint to bool
-note The ray meets this triangle on its way to a light. Glass lets a part through.
-  if eq get pt_glass 0 0
-    ret true
-  end
-  t = get pt_ids slot
-  if eq get pt_made add mul PM ulong get pt_owner ulong t PM_GLASS 0.0f32
-    ret true
-  end
-  through_glass t
-  ret false
-end
-
-fn way_blocked to bool
-note Follow pt_ray for the length pt_ray 7. True when something solid is in the way.
-  aim_chip
-  put pt_hit 0 get pt_ray 7
-  if eq get pt_size 0 0
-    ret false
-  end
-  code = uint 0
-  shut = false
-  while true
-    while lt code PT_LEAF
-      open_node code
-      push_far
-      code = get cn_code 0
-      if ge get cn_far 0 PT_BIG
-        code = pop_near
-      end
-    end
-    if eq code PT_NONE
-      break
-    end
-    b = xor code PT_LEAF
-    try_leaf b false
-    m = or or get cn_bit 0 get cn_bit 1 or get cn_bit 2 get cn_bit 3
-    while ne m 0
-      j = ctz m
-      m = and m sub m 1
-      if wall_in_way add mul b 4 j
-        shut = true
-        break
-      end
-    end
-    if shut
-      break
-    end
-    code = pop_near
-  end
-  ret shut
-end
-
 note The question at hand: 1 when there is a light to ask, 1 when no path can find it by itself, the chance of the choice
 global cq_asks uint 1
 global cq_alone uint 1
@@ -150,8 +97,9 @@ note As light_here in the shared file: the sky, or something that glows.
   put cq_asks 0 chip_pick gt get cq_chance 0 0.0f32 uint 1 uint 0
 end
 
-fn light_arrives_here known bool bounce ulong to void
-note light_arrives, light_through and light_alone of the shared files in one, with one place where the way is followed.
+fn light_arrives_here known bool bounce ulong to f32
+note light_arrives, light_through and light_alone of the shared files in one, up to the walk along the way to the light.
+note Gives the share of the light that counts, 0 when there is none to ask for. The color waits in pk_rgb.
   alone = ne get cq_alone 0 0
   asks = get pk_asks 0
   chance = get cq_chance 0
@@ -160,7 +108,7 @@ note light_arrives, light_through and light_alone of the shared files in one, wi
   through = le dot3 PS_H PS_G 0.0f32
   if through
     if or alone le get pc_leaf 0 0.0f32
-      ret
+      ret 0.0f32
     end
     s = leaf_gives chance asks
     step_off -1.0f32
@@ -182,16 +130,10 @@ note light_arrives, light_through and light_alone of the shared files in one, wi
     end
   end
   if le s 0.0f32
-    ret
+    ret 0.0f32
   end
   if room_in_way
-    ret
-  end
-  if way_blocked
-    ret
-  end
-  if grass_in_way
-    ret
+    ret 0.0f32
   end
   y = get pt_ray 4
   if and lt y 0.0f32 and not alone not through
@@ -201,15 +143,69 @@ note light_arrives, light_through and light_alone of the shared files in one, wi
     end
   end
   for k ulong 3 unroll
-    put pk_rgb k mul get pt_pass k mul get pk_rgb k get ps add PS_F k
+    put pk_rgb k mul get pk_rgb k get ps add PS_F k
   end
-  add_light s bounce
+  ret s
 end
 
-fn ask_for_light bounce ulong guided bool to void
-note All questions of a place in one loop: in a room the sun, the window and a spot that the sun lights, then the sky or a lamp,
+note How many surfaces this path has met before, and 1 when its guide for the filter is already known
+global cw_bounce uint 1
+global cw_guided uint 1
+
+fn end_bounce to void
+note The next ray of the path, or the end of it.
+  put cw_bounce 0 add get cw_bounce 0 1
+  if or eq get cp_go 0 0 ge get cw_bounce 0 ulong get pc_rule 0
+    put cw_job 0 JOB_NEW
+  else
+    start_walk uint 0
+  end
+end
+
+note The questions of a place. 0 the one at hand, 1 the one after the last, 2 1 when its answer is on the way, 3 1 when four lamps are asked
+global cq_now uint 4
+note 1 when the place before already saw the sun from here, 1 when it will be seen from here
+global cq_known uint 1
+global cq_rough uint 1
+note The share of the light that is on its way, and what the path carried before the questions
+global cq_share f32 1
+global cq_carry f32 3
+
+fn air_gives p ulong t f32 chance f32 to void
+note As in src/path_mist.om, up to the walk to the light. air_has is the rest.
+  if le chance 0.0f32
+    ret
+  end
+  thick = get pm_rule 3
+  thick = fma 1.2f32 low_mist get pt_ray 0 get pt_ray 1 get pt_ray 2 fma 0.5f32 far_mist get pt_ray 1 thick
+  if le thick 0.0001f32
+    ret
+  end
+  c = fma get pt_ray 3 get pm_ray 3 fma get pt_ray 4 get pm_ray 4 mul get pt_ray 5 get pm_ray 5
+  if room_in_way
+    ret
+  end
+  q = sub 1.1225f32 mul 0.7f32 c
+  s = div 0.0698303f32 mul q fsqrt q
+  put cq_share 0 div mul mul s thick clears far_depth t chance
+  put cq_now 2 uint 2
+  start_walk uint 2
+end
+
+fn air_has p ulong to void
+  if or ne get cw_shut 0 0 grass_in_way
+    ret
+  end
+  s = get cq_share 0
+  for k ulong 3 unroll
+    put pm_sum add p k add fmin 6.0f32 mul mul s get pt_pass k get pk_rgb k get pm_sum add p k
+  end
+end
+
+fn start_asking to void
+note All questions of a place one after the other: in a room the sun, the window and a spot that the sun lights, then the sky or a lamp,
 note once, or four times where the light comes from small lamps.
-  many = and not guided lamps_count
+  many = and eq get cw_guided 0 0 lamps_count
   last = chip_pick many uint 7 uint 4
   q = uint 3
   known = false
@@ -230,10 +226,39 @@ note once, or four times where the light comes from small lamps.
     end
     put rm_last 3 chip_pick rough 1.0f32 0.0f32
   end
-  a = get ps PS_T
-  b = get ps add PS_T 1
-  c = get ps add PS_T 2
-  while lt q last
+  for k ulong 3 unroll
+    put cq_carry k get ps add PS_T k
+  end
+  put cq_now 0 q
+  put cq_now 1 last
+  put cq_now 2 uint 0
+  put cq_now 3 chip_pick many uint 1 uint 0
+  put cq_known 0 chip_pick known uint 1 uint 0
+  put cq_rough 0 chip_pick rough uint 1 uint 0
+  put cw_job 0 JOB_ASK
+end
+
+fn ask_on to void
+note The answer to the last question, if one is on its way, and then the next question.
+  take_surface
+  take_asks
+  q = get cq_now 0
+  bounce = get cw_bounce 0
+  if ne get cq_now 2 0
+    put cq_now 2 uint 0
+    if eq get cw_shut 0 0
+      if not grass_in_way
+        for k ulong 3 unroll
+          put pk_rgb k mul get pt_pass k get pk_rgb k
+        end
+        add_light get cq_share 0 ulong bounce
+      end
+    end
+    q = add q 1
+  end
+  many = ne get cq_now 3 0
+  rough = ne get cq_rough 0 0
+  if lt q get cq_now 1
     put cq_asks 0 uint 0
     put cq_alone 0 uint 0
     step_off 1.0f32
@@ -261,12 +286,32 @@ note once, or four times where the light comes from small lamps.
       end
       ask_lamps
     end
+    s = 0.0f32
     if ne get cq_asks 0 0
-      light_arrives_here and known eq q 0 bounce
+      s = light_arrives_here and ne get cq_known 0 0 eq q 0 ulong bounce
     end
-    q = add q 1
+    put cq_now 0 q
+    if gt s 0.0f32
+      put cq_share 0 s
+      put cq_now 2 uint 1
+      start_walk uint 1
+    else
+      put cq_now 0 add q 1
+    end
+  else
+    for k ulong 3 unroll
+      put ps add PS_T k get cq_carry k
+    end
+    put cw_job 0 JOB_GO
   end
-  set3 PS_T a b c
+  put cq_known 0 uint 0
+  put cq_rough 0 uint 0
+  put cq_now 1 uint 0
+  put cq_now 3 uint 0
+  for k ulong 3 unroll
+    put cq_carry k 0.0f32
+  end
+  forget_work
 end
 
 note What is at hand: 1 a triangle, 2 the floor, 3 a wall, 4 a blade of grass. And how bright the board under it is
@@ -557,7 +602,6 @@ note What belongs to one bounce only. Saying so here keeps it from holding regis
     put pc_met k 0
   end
   for k ulong 3 unroll
-    put pk_rgb k 0.0f32
     put pc_back k 0.0f32
   end
   put pr_far 0 0.0f32
@@ -565,11 +609,16 @@ note What belongs to one bounce only. Saying so here keeps it from holding regis
   put cq_chance 0 0.0f32
   put cp_tone 0 1.0f32
   put cp_part 0 0.0f32
+  put pc_leaf 0 0.0f32
 end
 
-fn chip_bounce bounce ulong to void
-note One step of a path. cp_go tells whether another one follows.
+fn meet_now to void
+note A walk has ended. What the ray met, its color and how it gives light back. Then come the questions about light.
   forget_work
+  if ne get rm_rule 0 0.0f32
+    take_room
+  end
+  bounce = ulong get cw_bounce 0
   put cp_go 0 uint 1
   put cp_solid 0 uint 1
   put cp_behind 0 uint 0
@@ -577,7 +626,8 @@ note One step of a path. cp_go tells whether another one follows.
   put cp_kind 0 uint 0
   put pc_leaf 0 0.0f32
   guided = ne get pc_guide 7 0.0f32
-  met = cast_near
+  put cw_guided 0 chip_pick guided uint 1 uint 0
+  met = nearest_met
   set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
   d = floor_ahead
   wall = false
@@ -632,18 +682,108 @@ note One step of a path. cp_go tells whether another one follows.
   end
   if ne get cp_solid 0 0
     finish_surface
-    next = go_on bounce guided
-    put cp_last 0 next
-    if lt next 0.0f32
-      put cp_go 0 uint 0
-    end
-    if and not guided ne get cp_behind 0 0
-      solid = get cp_part 0
-      for k ulong 3 unroll
-        put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+    along_surface
+    to_surface PS_W PS_OUT
+    put ps add PS_OUT 2 fmax 0.01f32 get ps add PS_OUT 2
+    ready_surface
+    if not guided
+      if or not like_mirror ge bounce 3
+        keep_guide
+        put pc_guide 7 1.0f32
       end
     end
+    start_asking
+  else
+    end_bounce
   end
+  if and ne get pm_rule 0 0.0f32 eq bounce 0
+    park add PARK_AIR 6 get pm_ray 6
+  end
+  put pm_ray 6 0.0f32
+  if ne get rm_rule 0 0.0f32
+    park_room
+  end
+  park_rest
+  park_surface
+  forget_work
+end
+
+fn way_on bounce ulong guided bool to f32
+note The rest of go_on of src/path_trace.om, after the questions. Gives the chance of the next direction, or -1 at the end of the path.
+  if gt get pc_leaf 0 0.0f32
+    next_pair
+    if lt get pr_pair 0 get pc_leaf 0
+      next_pair
+      chance = leaf_through get pr_pair 0 get pr_pair 1
+      next_pair
+      if and ge bounce 1 not leaf_goes_on get pr_pair 0
+        ret -1.0f32
+      end
+      put pc_rule 3 1.0f32
+      step_off -1.0f32
+      next_ray
+      ret chance
+    end
+  end
+  next_pair
+  which = get pr_pair 0
+  luck = get pr_pair 1
+  next_pair
+  if not pick_way which get pr_pair 0 get pr_pair 1
+    ret -1.0f32
+  end
+  s = div 1.0f32 get ps PS_CHANCE
+  set3 PS_T mul mul s get ps PS_F get ps PS_T mul mul s get ps add PS_F 1 get ps add PS_T 1 mul mul s get ps add PS_F 2 get ps add PS_T 2
+  if ge bounce 2
+    note Paths that carry little light end early. The rest carry more, so that nothing is lost on the whole.
+    keep = fmin 0.96f32 fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
+    if ge luck keep
+      ret -1.0f32
+    end
+    s = div 1.0f32 keep
+    set3 PS_T mul s get ps PS_T mul s get ps add PS_T 1 mul s get ps add PS_T 2
+  end
+  if and gt get pc_leaf 0 0.0f32 eq bounce 1
+    if not leaf_goes_on luck
+      ret -1.0f32
+    end
+  end
+  chance = get ps PS_CHANCE
+  if lt chance 12.0f32
+    put pc_rule 3 1.0f32
+  end
+  from_surface PS_IN PS_IN
+  if and ne get pc_rule 7 0.0f32 eq get pc_met 0 2
+    note A wave that would send light into the water sends it on over the water.
+    put ps add PS_IN 1 fmax 0.0001f32 fabs get ps add PS_IN 1
+  end
+  if le dot3 PS_IN PS_G 0.0f32
+    ret -1.0f32
+  end
+  step_off 1.0f32
+  next_ray
+  ret chance
+end
+
+fn go_now to void
+  take_surface
+  take_rest
+  bounce = ulong get cw_bounce 0
+  guided = ne get cw_guided 0 0
+  next = way_on bounce guided
+  put cp_last 0 next
+  if lt next 0.0f32
+    put cp_go 0 uint 0
+  end
+  if and not guided ne get cp_behind 0 0
+    solid = get cp_part 0
+    for k ulong 3 unroll
+      put pc_guide k hold32 fma solid get pc_guide k get pc_back k 0.02f32 4.0f32
+    end
+  end
+  end_bounce
+  put cp_behind 0 uint 0
+  forget_work
 end
 
 fn begin_path to void

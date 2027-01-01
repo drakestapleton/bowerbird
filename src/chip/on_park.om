@@ -1,0 +1,156 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note What a ray knows of its surface and its pixel waits in the memory while the ray walks through the tree. So a team of rays needs
+note fewer registers, more teams stand in a unit of the chip at the same time, and while one waits for the memory another one works.
+note Each place has one number for each of the 32 rays of a team, side by side, so that one line of the memory serves the whole team.
+note The places: the surface 0, its color 18, what is behind a stage that one sees through 40, the questions about light 43, the guide of the
+note sample before 49, the sums of the pixel 56, the last
+note place in a room 70, the ray through the air 74. The last two are used only where there is a room, or light in the air.
+const PARK_SURFACE uint 0
+const PARK_COLOR uint 18
+const PARK_BACK uint 40
+const PARK_ASKS uint 43
+const PARK_BEFORE uint 49
+const PARK_SUMS uint 56
+const PARK_ROOM uint 70
+const PARK_AIR uint 74
+
+fn park k uint v f32 to void
+  put cw_kept add get cw_park 0 mul 32 k v
+end
+
+fn parked k uint to f32
+  ret get cw_kept add get cw_park 0 mul 32 k
+end
+
+fn park_surface to void
+note Directions, place and color of the surface, as the questions and the next direction need them.
+  for k ulong 9 unroll
+    park add PARK_SURFACE uint k get ps add PS_N k
+    park add PARK_SURFACE add 9 uint k get ps add PS_X k
+  end
+  for k ulong 17 unroll
+    park add PARK_COLOR uint k get pf k
+  end
+  for k ulong 3 unroll
+    park add PARK_COLOR add 17 uint k get pf add k 18
+  end
+  park add PARK_COLOR 20 get pc_leaf 0
+  park add PARK_COLOR 21 f32 get pc_met 0
+  forget_surface
+end
+
+fn take_surface to void
+  for k ulong 9 unroll
+    put ps add PS_N k parked add PARK_SURFACE uint k
+    put ps add PS_X k parked add PARK_SURFACE add 9 uint k
+  end
+  for k ulong 17 unroll
+    put pf k parked add PARK_COLOR uint k
+  end
+  for k ulong 3 unroll
+    put pf add k 18 parked add PARK_COLOR add 17 uint k
+  end
+  put pc_leaf 0 parked add PARK_COLOR 20
+  put pc_met 0 ulong parked add PARK_COLOR 21
+end
+
+fn forget_surface to void
+  for k ulong 34 unroll
+    put ps add k 6 0.0f32
+  end
+  for k ulong 24 unroll
+    put pf k 0.0f32
+  end
+  put pc_leaf 0 0.0f32
+  for k ulong 4 unroll
+    put pc_met k 0
+  end
+end
+
+fn park_rest to void
+note After a surface: the light behind a stage that one sees through, and how the questions begin.
+  for k ulong 3 unroll
+    park add PARK_BACK uint k get pc_back k
+    put pc_back k 0.0f32
+  end
+  park add PARK_ASKS 3 f32 get cp_behind 0
+  park add PARK_ASKS 4 get cp_part 0
+  put cp_behind 0 uint 0
+  put cp_part 0 0.0f32
+  park add PARK_ASKS 5 f32 or get cq_known 0 or shl get cq_rough 0 1 or shl get cq_now 3 2 shl get cq_now 1 3
+  put cq_known 0 uint 0
+  put cq_rough 0 uint 0
+  put cq_now 1 uint 0
+  put cq_now 3 uint 0
+  for k ulong 3 unroll
+    park add PARK_ASKS uint k get cq_carry k
+    put cq_carry k 0.0f32
+  end
+end
+
+fn take_asks to void
+  b = uint parked add PARK_ASKS 5
+  put cq_known 0 and b 1
+  put cq_rough 0 and shr b 1 1
+  put cq_now 3 and shr b 2 1
+  put cq_now 1 shr b 3
+  for k ulong 3 unroll
+    put cq_carry k parked add PARK_ASKS uint k
+  end
+end
+
+fn take_rest to void
+  for k ulong 3 unroll
+    put pc_back k parked add PARK_BACK uint k
+  end
+  put cp_behind 0 uint parked add PARK_ASKS 3
+  put cp_part 0 parked add PARK_ASKS 4
+end
+
+fn park_pixel to void
+note The sums of the pixel, and the guide of the sample before.
+  for k ulong 7 unroll
+    park add PARK_BEFORE uint k get pc_before k
+    put pc_before k 0.0f32
+  end
+  for k ulong 14 unroll
+    park add PARK_SUMS uint k get cp_sum k
+    put cp_sum k 0.0f32
+  end
+end
+
+fn take_pixel to void
+  for k ulong 7 unroll
+    put pc_before k parked add PARK_BEFORE uint k
+  end
+  for k ulong 14 unroll
+    put cp_sum k parked add PARK_SUMS uint k
+  end
+end
+
+fn park_room to void
+  for k ulong 4 unroll
+    park add PARK_ROOM uint k get rm_last k
+    put rm_last k 0.0f32
+  end
+end
+
+fn take_room to void
+  for k ulong 4 unroll
+    put rm_last k parked add PARK_ROOM uint k
+  end
+end
+
+fn park_air to void
+  for k ulong 7 unroll
+    park add PARK_AIR uint k get pm_ray k
+    put pm_ray k 0.0f32
+  end
+end
+
+fn take_air to void
+  for k ulong 7 unroll
+    put pm_ray k parked add PARK_AIR uint k
+  end
+end

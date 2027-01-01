@@ -3,7 +3,12 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note What both chip programs and the processor know of a picture in work. The arrays marked HELD exist on the chip only.
 note 0 the first row of this launch, 1 the row after its last, 2 the first sample of each pixel, 3 the sample after its last
 global cp_rows ulong 4
-note 0 pixels, 1 cells of the small picture for the halo, 2 pixels with light in the air: as many as 0 when there is mist, otherwise 1
-global cp_size ulong 3
+note 0 pixels, 1 cells of the small picture for the halo, 2 pixels with light in the air: as many as 0 when there is mist, otherwise 1, 3 teams of rays in one launch,
+note 5 numbers that each ray keeps in the memory, 4 those of all teams together and one more line of 32
+global cp_size ulong 6
+note How many children for later each ray can keep in the fast memory. See on_ray.om.
+const CS_FAST uint 16
+note How many other numbers a ray keeps in the memory while it walks. See on_park.om.
+const PARK_PLACES uint 81
 note For each surface pattern how much its soft lumps are stretched along three directions, five lumps, and in the last place how many it has
 global sk_sizes f32 176

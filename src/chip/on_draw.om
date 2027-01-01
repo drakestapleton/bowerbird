@@ -7,13 +7,16 @@ const CHIP_SHORT ulong 50000000
 note The most samples of a pixel in one launch
 const CHIP_SAMPLES ulong 32
 note Nanoseconds for one row of the last launch
-global chip_pace ulong 1
+global chip_pace ulong 2
 
 note The programs that share a film take turns: while one uses the chip, the others get their next scene ready. When several use it at once,
 note the chip loses more time in going from one to the other than they gain. Whoever locks the door to the chip has the turn, and when that program ends, so does its turn.
 note All films on this computer wait at the same door, also those of another copy of Bowerbird. Other programs know nothing of it and are not held up.
 text turn_file "/dev/nvidiactl"
 global turn_door int 1
+note When this turn began. A long picture lets others go first between two launches, or they would wait for minutes.
+global turn_since long 1
+const TURN_LONG long 2000000000
 fn take_turn to void
   if eq get turn_door 0 0
     put turn_door 0 int fopen turn_file 0 len turn_file 524288 0
@@ -21,12 +24,23 @@ fn take_turn to void
   if gt get turn_door 0 0
     r = flock get turn_door 0 2
   end
+  put turn_since 0 monons
 end
 
 fn end_turn to void
   if gt get turn_door 0 0
     r = flock get turn_door 0 8
   end
+end
+
+fn share_turn to void
+  if lt sub monons get turn_since 0 TURN_LONG
+    ret
+  end
+  end_turn
+  note A moment for the next one to take it
+  r = sleepns 1000000
+  take_turn
 end
 
 fn least_count a ulong b ulong to ulong
@@ -89,13 +103,18 @@ note How the patterns of src/path_skin.om stretch their soft lumps.
   lump_size PATTERN_SNOW 2 88.0f32 88.0f32 88.0f32
 end
 
+fn short_place to ulong
+note Here the chip writes a number other than 0 when a team of rays had to stop before its work was done. Then the picture is not taken.
+  ret add get chip_from CHIP_AT_cw_kept mul 128 sub get cp_size 4 1
+end
+
 fn chip_samples to bool
 note Fill pq_sum on the chip. real_ready has to come first.
   need = stack_need
-  if or eq need 0 gt need 128
+  if eq need 0
     ret false
   end
-  put chip_count 5 mul 2 need
+  put chip_count 5 mul 2 ulong CS_FAST
   if not chip_open
     ret false
   end
@@ -107,9 +126,22 @@ note Fill pq_sum on the chip. real_ready has to come first.
   if ne get pm_rule 0 0.0f32
     put cp_size 2 mul w h
   end
+  note A launch is never taller than it has to be to fill the chip some times over. That bounds the memory in which rays keep what they know.
+  wide = div add w 7 8
+  put chip_pace 1 least_count h mul 4 div add 6144 sub wide 1 wide
+  put cp_size 3 mul wide div add get chip_pace 1 3 4
+  put cp_size 5 ulong PARK_PLACES
+  if gt need ulong CS_FAST
+    put cp_size 5 add ulong PARK_PLACES mul 2 sub need ulong CS_FAST
+  end
+  put cp_size 4 add 1 mul get cp_size 3 get cp_size 5
   ready_lumps
   if not chip_send_all add 1 get pk_ready 0
     ret false
+  end
+  put uint chip_pack 0 0
+  if ne mapwrite get chip_maps 2 short_place chip_pack 0 4 4
+    ret chip_lost
   end
   take_turn
   note A launch has to fill the chip: 48 units with 11 teams each, and four times as many teams so that few units wait at the end.
@@ -141,12 +173,13 @@ note Samples from to all of every pixel, in launches that take about as long as 
       if ne get chip_pace 0 0
         rows = fmax_count rows and div CHIP_SHORT get chip_pace 0 4092
       end
-      rows = least_count rows sub h y
+      rows = least_count least_count rows get chip_pace 1 sub h y
       start = get chip_count 4
       if not chip_rows y rows
         ret false
       end
       put chip_pace 0 add 1 div sub get chip_count 4 start rows
+      share_turn
       y = add y rows
     end
     done = add done some
@@ -256,6 +289,10 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
     ret false
   end
   end_turn
+  r = mapread get chip_maps 2 short_place chip_pack 0 4
+  if or ne r 4 ne get uint chip_pack 0 0
+    ret chip_lost
+  end
   ret take_picture
 end
 

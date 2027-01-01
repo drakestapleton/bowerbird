@@ -428,7 +428,15 @@ note Go on after the join. When no way leads here, nothing follows.
   if eq ways 1
     over = ulong get ed_block ulong get jn_first j
   end
-  b = new_block over
+  last = sub get s_n 0 1
+  b = over
+  if and not waits and and eq get so last OP_JUMP eq get s1 last 1 and eq ulong get sk last j eq ulong get sb last over
+    note The only way here was the line before. So this is still the same block, and its loads and steps can be put side by side.
+    put so last OP_NOTHING
+    put s_n 2 over
+  else
+    b = new_block over
+  end
   put jn_block j uint b
   top = ulong get jn_top j
   for k ulong get ev_n 0 bound 4294967295
@@ -852,6 +860,10 @@ note A value that begins with a word of the language.
   if eq w KW_CTZ
     a = read_value
     ret give i_add plain 31 i_neg pure OP_HIGHEST i_one OP_FLIP a 0 0 0 0 TY_U
+  end
+  if eq w KW_VOTES
+    c = read_truth
+    ret give i_one OP_COUNT add_step OP_VOTE c 0 0 0 0 TY_U
   end
   if eq w KW_ROW
     ret give pure OP_GROUP 0 0 0 1 0 TY_U

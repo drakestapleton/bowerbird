@@ -45,6 +45,8 @@ const OP_LOAD_OWN uint 15
 const OP_PUSH uint 16
 const OP_POP uint 17
 const OP_ATOM uint 18
+note One bit for each of the 32 rays that are here now and for which the truth holds
+const OP_VOTE uint 19
 const OP_LOAD uint 20
 const OP_FADD uint 21
 const OP_FMUL uint 22

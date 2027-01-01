@@ -2,12 +2,13 @@ note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note A whole picture on the chip. Every ray of a team of 32 has one pixel and draws many of its samples: as soon as one path ends, the next begins.
 note CHIP NAME chip
-note CHIP MEMORY pq_sum cp_kept pm_sum
-note CHIP HELD pq_sum cp_kept pm_sum
+note CHIP MEMORY pq_sum cp_kept pm_sum cw_kept
+note CHIP HELD pq_sum cp_kept pm_sum cw_kept
 note CHIP KEEP g_env_rgb sky_own sky_dusk sky_night metal_grain pk_map pk_rows pk_cols pk_row_from pk_col_from pe_table pg_table pg_bare sk_sizes
 note CHIP COUNT pq_sum 14 cp_size 0
 note CHIP COUNT cp_kept 9 cp_size 0
 note CHIP COUNT pm_sum 4 cp_size 2
+note CHIP COUNT cw_kept 32 cp_size 4
 note CHIP COUNT pt_node 24 pt_size 2
 note CHIP COUNT pt_child 4 pt_size 2
 note CHIP COUNT pt_block 36 pt_size 3
@@ -93,18 +94,50 @@ note As add_sample in src/path_frame.om, but the sums stay with the ray.
   put cp_sum 13 fma d d get cp_sum 13
 end
 
+fn end_sample air ulong misty bool to void
+note A path has ended. With light in the air one more question is asked first, and its answer comes another time.
+  take_pixel
+  if eq get cq_now 2 2
+    air_has air
+    put cq_now 2 uint 0
+  else
+    same_guide
+    if misty
+      take_air
+      mist_over air
+      for k ulong 7 unroll
+        put pm_ray k 0.0f32
+      end
+    end
+  end
+  if eq get cw_job 0 JOB_NEW
+    sum_sample
+  end
+  park_pixel
+  forget_work
+end
+
+note How much each kind of work weighs when the team chooses what to do next. Short work goes first, because it brings new rays to walk.
+const TUNE_WALK uint 4
+const TUNE_MEET uint 4
+const TUNE_ASK uint 5
+const TUNE_GO uint 5
+note Far more than a launch of 32 samples can need. It only keeps a mistake from running for ever.
+const ROUNDS_MOST uint 100000
+
 fn chip_begin to void
   x = add mul chip_block 8 and chip_lane 7
   y = add add mul chip_row 4 shr chip_lane 3 get cp_rows 0
-  w = get pq_size 0
-  if or ge x w ge y get cp_rows 1
+  wide = get pq_size 0
+  if or ge x wide ge y get cp_rows 1
     ret
   end
-  place = add mul y w x
+  place = add mul y wide x
   p = mul place PQ_SUM
   q = mul place 9
   air = mul place PM_NUMBERS
   misty = ne get pm_rule 0 0.0f32
+  put cw_park 0 add mul mul add mul chip_row div add wide 7 8 chip_block uint get cp_size 5 32 chip_lane
   s = get cp_rows 2
   if eq s 0
     for k ulong 14 unroll
@@ -154,29 +187,106 @@ fn chip_begin to void
     put rm_last k 0.0f32
   end
   put pc_before 7 0.0f32
-  bounce = ulong 0
-  most = ulong get pc_rule 0
-  while lt s get cp_rows 3
-    if eq bounce 0
-      seed_sample s
-      camera_ray x y w get pq_size 1
-      begin_path
-      if misty
-        keep_ray
+  put cw_bounce 0 uint 0
+  put cw_guided 0 uint 0
+  put cw_kind 0 uint 0
+  put cw_shut 0 uint 0
+  put cw_code 0 PT_NONE
+  put cs_top 0 uint 0
+  for k ulong 3 unroll
+    put pt_hit k 0.0f32
+    put cq_carry k 0.0f32
+    put pk_rgb k 0.0f32
+    put pt_pass k 0.0f32
+  end
+  put cn_slot 0 PT_NONE
+  for k ulong 4 unroll
+    put cq_now k uint 0
+  end
+  put cq_known 0 uint 0
+  put cq_rough 0 uint 0
+  put cq_share 0 0.0f32
+  put cp_go 0 uint 0
+  put cp_behind 0 uint 0
+  put cp_part 0 0.0f32
+  put pc_leaf 0 0.0f32
+  forget_work
+  put pk_asks 0 1.0f32
+  for k ulong 4 unroll
+    put pc_pixel k 0
+  end
+  park_pixel
+  started = false
+  put cw_job 0 JOB_NEW
+  rounds = uint 0
+  while lt rounds ROUNDS_MOST
+    rounds = add rounds 1
+    note Every ray of the team says what it has to do next. The work that most of them wait for is done, the others wait.
+    job = get cw_job 0
+    walks = chip_votes eq job JOB_WALK
+    meets = chip_votes eq job JOB_MEET
+    asks = chip_votes eq job JOB_ASK
+    goes = chip_votes ge job JOB_GO
+    if eq add add walks meets add asks goes 0
+      break
+    end
+    w = mul walks TUNE_WALK
+    m = mul meets TUNE_MEET
+    a = mul asks TUNE_ASK
+    g = mul goes TUNE_GO
+    best = chip_most chip_most w m chip_most a g
+    turn = chip_pick eq best w JOB_WALK chip_pick eq best a JOB_ASK chip_pick eq best g JOB_GO JOB_MEET
+    mine = eq turn chip_pick eq job JOB_NEW JOB_GO job
+    if and mine eq job JOB_WALK
+      walk_on
+    end
+    if and mine eq job JOB_ASK
+      ask_on
+    end
+    if and mine eq job JOB_MEET
+      put pc_pixel 0 x
+      put pc_pixel 1 y
+      put pc_pixel 2 wide
+      put pc_pixel 3 get pq_size 1
+      meet_now
+      for k ulong 4 unroll
+        put pc_pixel k 0
       end
     end
-    chip_bounce bounce
-    bounce = add bounce 1
-    if or eq get cp_go 0 0 ge bounce most
-      same_guide
-      if misty
-        mist_over air
+    if and mine eq job JOB_GO
+      go_now
+    end
+    ends = and eq turn JOB_GO eq get cw_job 0 JOB_NEW
+    if and ends started
+      end_sample air misty
+      if eq get cw_job 0 JOB_NEW
+        s = add s 1
       end
-      sum_sample
-      s = add s 1
-      bounce = 0
+    end
+    if and ends eq get cw_job 0 JOB_NEW
+      started = true
+      if lt s get cp_rows 3
+        seed_sample s
+        camera_ray x y wide get pq_size 1
+        begin_path
+        if misty
+          keep_ray
+          park_air
+        end
+        for k ulong 4 unroll
+          put pc_pixel k 0
+        end
+        put cw_bounce 0 uint 0
+        start_walk uint 0
+      else
+        put cw_job 0 JOB_NONE
+      end
     end
   end
+  if ge rounds ROUNDS_MOST
+    put cw_kept mul 32 sub uint get cp_size 4 1 1.0f32
+  end
+  take_pixel
   if eq get cp_rows 3 mul GLASS_LOOKS get real_look 1
     note The end of the second round
     t = div 1.0f32 f32 GLASS_LOOKS

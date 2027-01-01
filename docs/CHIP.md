@@ -10,7 +10,8 @@ There is no CUDA, Vulkan or other outside program in it. `src/chip` holds a smal
 | --- | --- |
 | `src/chip/chip_words.om` to `chip_main.om` | The compiler: words, steps, flow, tidying, registers, instructions, and the finished unit |
 | `src/chip/on_ray.om` | The way through the triangle tree, for 32 rays side by side |
-| `src/chip/on_path.om` | One bounce of a path, with every kind of work in one place |
+| `src/chip/on_path.om` | The jobs of a ray: meet a surface, ask for light, go on. Every kind of work stands in one place |
+| `src/chip/on_park.om` | What a ray puts aside while it walks through the tree |
 | `src/chip/on_grass.om`, `on_skin.om`, `on_places.om` | Grass, surface patterns, and water, rooms and the evening sky |
 | `src/chip/on_picture.om` | First program: the samples of all pixels |
 | `src/chip/on_clean.om` | Second program: noise filter, halo, film curve |
@@ -35,17 +36,27 @@ It knows the part of Omega that these files use. All calls are written out in pl
 | `note CHIP STACK arrays` | They lie in the fast memory of a unit, one for each ray |
 | `note CHIP COUNT array 24 size 2` | Only 24 times `get size 2` numbers of it are in use |
 
+The chip has 80 uniform registers. The 36 tables that are used most have two each. Any others are reached from the first table, which costs one addition. All tables together have to stay below 4 GB.
+
 ## How a picture is drawn
 
 1. The processor gets the scene, its tree and the sky ready, as always.
 2. The tables go to the chip. For the next picture of a film the large ones are still there.
 3. Every ray of a team of 32 has one pixel. As soon as one path ends, the next sample begins. A launch covers a band of rows and at most 32 samples of each pixel, so one launch takes about a tenth of a second or less. It is never so small that part of the chip has nothing to do. What a pixel has to remember goes from one launch to the next. When the scene has glass, a second round gives three times as many samples to the pixels that show it, as on the processor.
-4. Rays that leave a loop at different times wait for each other at its end. The stacks of the rays take 32, 64 or 100 KB in each unit, as much as the tree needs.
+4. Rays that leave a loop at different times wait for each other at its end. Each ray has 16 places for its stack in the fast memory of its unit. The few that need more keep the rest in the ordinary memory.
 5. The filter, the mist, the halo and the film curve run in one go, and only the finished pixels come back.
 
-Programs that share a film take turns on the chip. While one draws, the others get their next scene ready. The turn is a lock on the chip's device file, so films from two copies of Bowerbird wait for each other too, and a turn ends when its program ends.
+Programs that share a film take turns on the chip. While one draws, the others get their next scene ready. The turn is a lock on the chip's device file, so films from two copies of Bowerbird wait for each other too, and a turn ends when its program ends. A picture that takes longer than two seconds lets the others go first between two launches.
 
 Some lists are still made by the processor before the chip starts: the tree, the table of grass blades, the rings that a wake leaves, and the sunlit places of a room. All light and all surfaces are worked out on the chip.
+
+## Jobs
+
+Each ray of a team has one job at a time: walk through the tree, meet what was found, ask for light, go on, or begin a new sample. In every round the team counts the jobs and does the one that most of its rays wait for. The walk stops when too few rays still walk, and goes on later. The random numbers of a ray do not depend on this order, so neither does the picture.
+
+While a ray walks, its surface and the sums of its pixel wait in the ordinary memory. So a team needs at most 168 registers, and twelve teams fit in one unit. With 169 it would be eight. The build says how many registers a program takes (`CHIP_REGISTERS`, three less than what the chip counts).
+
+A team stops after 100000 rounds, far more than any picture needs. Then the picture is not taken, and the processor draws it. So a mistake can not keep the chip busy for ever.
 
 ## Many kinds of work in one team
 
@@ -56,6 +67,8 @@ The 32 rays of a team run one program together. Rays at different places of it w
 - Patterns, water and the limits of a surface share the same last step.
 - Grass takes one blade after the other. The processor takes four at once and remembers cells, but the blades are the same.
 
+The numbers of a node or of four triangles are fetched together and only then worked with. So a ray waits for the memory once and not for each number.
+
 `forget_work` in `on_path.om` clears what belongs to one bounce. Without it these numbers would hold registers while the ray walks through the tree.
 
 ## Same picture, not same bytes
@@ -64,10 +77,10 @@ The chip rounds the last digit of a division, a root or a sine in its own way. T
 
 Grass and the sunlit room differ a little more. A ray that passes the edge of a blade or of the sun's disc by less than a rounding error meets it on one side and not on the other, and the rest of that path is another one. About one path in a hundred does this on a meadow. It is chance and not a mistake: without the filter the difference got smaller with every step from 16 to 1024 samples, and the chip's pictures were neither lighter nor darker on the whole.
 
-`sh build.sh --chip` compares 25 kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks 13 things, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, and gives it a tree that is too deep.
+`sh build.sh --chip` compares 25 kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks 16 things, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
 
 ## When the chip cannot do it
 
-The processor draws the picture from the beginning, with the bytes of `on=processor`, and one sentence says why. That happens when the chip is full or does not answer within ten seconds, when a ray would need more than 128 places on its stack, or when the tables need more than 5 GB.
+The processor draws the picture from the beginning, with the bytes of `on=processor`, and one sentence says why. That happens when the chip is full or does not answer within ten seconds, when there is not enough memory to look at the tree, or when the tables need more than 4 GB.
 
 `bowerbird-still chip` ends with 0 when this computer has such a chip and with 1 when not. In its film form `bowerbird-still` ends with 61, 62 or 63 when all pictures are there but the processor had to help: no chip, too large a scene, or a chip that was full or stopped. `bowerbird shot` turns that into the sentence.

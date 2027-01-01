@@ -77,7 +77,7 @@ note Give every table its place. A little more than now needed, so that the next
       total = add total size
     end
   end
-  if gt total 5368709120
+  if gt total 4294967295
     ret false
   end
   if ne get chip_count 0 0

@@ -286,6 +286,19 @@ fn code_logic i ulong to void
   put_dst register_of i
 end
 
+text cd_pairs "the chip has no uniform registers left for this table"
+fn pair_of a ulong to ulong
+note The uniform registers that hold where a table begins. A table without its own counts from the first one.
+  if ne get tb_far a NONE
+    ret 0
+  end
+  t = ulong get tb_array a
+  if ge t 40
+    give_up cd_pairs
+  end
+  ret t
+end
+
 fn code_load i ulong wide ulong base ulong table ulong away uint to void
 note wide: the kind of number in memory, 256 a byte, 1280 two bytes, 2304 four, 2816 eight, 3328 sixteen
   put en 0 31105
@@ -448,7 +461,7 @@ note Turn one step into an instruction.
     put en 6 p
   end
   if eq o OP_LOAD
-    code_load i width_word a register_of ulong get s1 i ulong get tb_array a get sk i
+    code_load i width_word a register_of ulong get s1 i pair_of a get sk i
     put en 2 or get en 2 32768
   end
   if eq o OP_LOAD_MANY
@@ -457,12 +470,12 @@ note Turn one step into an instruction.
     if eq n 4
       wide = 3328
     end
-    code_load i wide register_of ulong get s1 i ulong get tb_array a get sk i
+    code_load i wide register_of ulong get s1 i pair_of a get sk i
     put en 2 or get en 2 32768
     put en 5 n
   end
   if eq o OP_LOAD_OWN
-    code_load i width_word a register_of ulong get s1 i ulong get tb_array a get sk i
+    code_load i width_word a register_of ulong get s1 i pair_of a get sk i
     put en 21 1
   end
   if eq o OP_STORE
@@ -471,7 +484,7 @@ note Turn one step into an instruction.
     r = register_of ulong get s2 i
     put en 1 or r shl and ulong get sk i 16777215 8
     reads r
-    put en 2 or 135266304 mul 2 ulong get tb_array a
+    put en 2 or 135266304 mul 2 pair_of a
     put en 2 and get en 2 4294963455
     put en 2 or get en 2 width_word a
     put en 20 GO_STORE
@@ -519,6 +532,17 @@ note Turn one step into an instruction.
     put_dst register_of i
     put en 2 20480
     put en 21 1
+  end
+  if eq o OP_VOTE
+    note VOTE.ANY. Its first result, whether the truth holds for any of them, is not used.
+    c = ulong get s1 i
+    put en 0 30726
+    put_dst register_of i
+    put en 2 or 917760 or shl truth_place c 23 shl ulong truth_sign c get sm i 26
+    reads_truth truth_place c
+    note The truth is read as early as that of a jump.
+    put en 21 1
+    put en 22 1
   end
   if eq o OP_ATOM
     give_up cd_later
@@ -1078,7 +1102,7 @@ end
 fn write_launch_values to void
 note Fetch the places of the tables and the plain values that every ray uses into uniform registers.
   n = ulong 0
-  for t ulong get od_n 6 bound 256
+  for t ulong get tb_near 0 bound 40
     add_words or 4278220716 shl mul t 2 16 shl add FIRST_CELL mul t 8 5 134220288 or 926720 shl rem n 6 14
     n = add n 1
   end

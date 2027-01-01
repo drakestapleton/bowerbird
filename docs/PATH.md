@@ -137,13 +137,15 @@ A path alone finds the sun in a room only by luck. So each place asks three ques
 2. What does the sky send through one place in the window? This shares the credit with the path's own way.
 3. What comes back from one of the 4096 places the sun lights? `light_spots` works them out before the picture, by sending the sun at the window's frame (after Keller). They are the same in every helper program.
 
-A place nearer than 0.8 to a spot would get too much from it, so there the path itself brings the light. `room_asked` keeps the last place that asked. If that was far enough away, the sunlight here is counted already and only the shine of the surface is added.
+For the third question `pick_spot` weighs 8 of the places, spread evenly over the window, by how much light each would send if nothing were in the way. It asks one of them, the better ones more often, and divides by that chance (Talbot and others). So the mean stays and few questions go to places behind a corner.
+
+A place nearer than 0.3 to a spot would get too much from it, so there the path itself brings the light. `room_asked` keeps the last place that asked. If that was far enough away, the sunlight here is counted already and only the shine of the surface is added.
 
 What comes back from glass and mirrors, and light that glass bends onto the floor, is not in the spots.
 
 At night the lens is opened 3.6 times.
 
-**On a GPU.** `rm_rule`, `rm_box` and `rm_spot` are read only once `light_spots` has run. It can stay on the processor: it follows 4096 rays. `rm_hit` and `rm_last` belong to one path. `room_ahead` has no table to walk through and no loop longer than ten.
+**On a GPU.** `pick_spot` is the same text on both sides; `rm_try` belongs to one path. `rm_rule`, `rm_box` and `rm_spot` are read only once `light_spots` has run. It can stay on the processor: it follows 4096 rays. `rm_hit` and `rm_last` belong to one path. `room_ahead` has no table to walk through and no loop longer than ten.
 
 ## Smooth skies and steady glass
 
@@ -163,7 +165,7 @@ After the rounds `mend_edges` goes over the picture once. For each color, no pix
 
 Measured at 480 by 270 with 32 samples, against 16384 samples: dots per 10000 pixels in a dim room from 65 to 24, in grass at night from 16 to 10. The error of the whole picture went from 7.09 to 6.92 in the room and from 4.64 to 4.99 in the grass, which is a little softer now.
 
-**On a GPU.** `do_mend` in `src/chip/on_clean.om` runs as one launch after the last round. It reads `sh_light` and the sums of the samples, and writes `sh_light_to`. What `faces_many` says lies beside the surface color, in `sh_color`.
+**On a GPU.** `do_nine` in `src/chip/on_clean.om` runs as one launch before each round. It writes places 2 and 3 of `sh_rest`, which nothing else needs by then. `do_mend` in `src/chip/on_clean.om` runs as one launch after the last round. It reads `sh_light` and the sums of the samples, and writes `sh_light_to`. What `faces_many` says lies beside the surface color, in `sh_color`.
 
 ## Random numbers
 
@@ -194,7 +196,7 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pm_rule`, `pm_ray` | picture, path | 8 and 7: how thick each mist is; the ray from the camera and where it ended |
 | `rm_rule`, `rm_box` | picture | 12 and 60: sun and sky outside, the ten boxes of frame and skirting |
 | `rm_spot` | picture | 36864: 4096 places the sun lights, each place 3, direction 3, color 3 |
-| `rm_hit`, `rm_last` | path | 4 and 4: which wall was met; the last place that asked a spot |
+| `rm_hit`, `rm_last`, `rm_try` | path | 4, 4 and 4: which wall was met; the last place that asked a spot; the way to a spot and its square |
 | `pv_row`, `pv_strips` | picture | 128 and 2: height and color of each strip of the painted sky |
 | `pc_glassy` | pixel | 1 when it shows glass |
 | `pm_sum` | pixel | 4: light in the air, distance. Only when there is mist |
@@ -213,7 +215,7 @@ On the graphics chip every ray has its own `ps`, `pf`, `pt_ray` and `pt_hit`. Ev
 
 ## From samples to a picture
 
-Each pixel keeps 14 sums: light, its square, and the color, direction and distance of the first surface that is not a mirror, seen through any mirrors and glass before it. The light is divided by the surface color. Five rounds then take the mean with neighbors 1, 2, 4, 8 and 16 pixels away. A neighbor counts less when its color, direction or distance differs, or when its light differs by more than the noise explains. The surface color is multiplied back in, so textures and outlines stay sharp. Bright lights get a halo, and a curve like that of film brings the result to screen values.
+Each pixel keeps 14 sums: light, its square, and the color, direction and distance of the first surface that is not a mirror, seen through any mirrors and glass before it. The light is divided by the surface color. Five rounds then take the mean with neighbors 1, 2, 4, 8 and 16 pixels away. A neighbor counts less when its color, direction or distance differs, or when its light differs by more than the noise explains. One pixel alone says little about that, because a lucky sample makes it bright and it would then keep its light for itself. So before each round `doubt_row` works out the mean of nine pixels: these means may differ by 4 times the noise, the pixels themselves by 20 times. After a round neighbors share the same samples, so their mean is less sure than it seems. Where the picture was drawn with learned directions, light comes by way of walls and changes slowly, and there the noise left counts twice. That cut the noise of a sunlit room with 32 samples by a fifth. The surface color is multiplied back in, so textures and outlines stay sharp. Bright lights get a halo, and a curve like that of film brings the result to screen values.
 
 ## Exit codes and tests
 

@@ -244,39 +244,81 @@ fn window_asked bounce ulong to void
   light_arrives chance bounce
 end
 
-fn spot_asked bounce ulong to void
-  next_pair
-  fresh_ray
-  p = mul 9 ulong fmin 4095.0f32 mul 4096.0f32 get pr_pair 0
-  if le get rm_spot add p 6 0.0f32
-    ret
-  end
+note How many places are weighed before one is asked
+const RM_TRIES ulong 8
+global rm_try f32 4
+
+fn spot_worth p ulong to f32
+note How much light place p of rm_spot would send to pt_ray if nothing is in the way, by brightness. The place itself goes into rm_try 0 to 2
+note as a way, its square into 3. Too near counts as nothing: there the path itself brings the light.
   s = 0.0f32
+  a = 0.0f32
+  c = 0.0f32
   for k ulong 3 unroll
     d = sub get rm_spot add p k get pt_ray k
-    put pt_ray add k 3 d
+    put rm_try k d
     s = fma d d s
+    a = fma d get ps add PS_N k a
+    c = sub c mul d get rm_spot add add p k 3
   end
-  if lt s mul RM_NEAR RM_NEAR
-    ret
+  put rm_try 3 s
+  if or or lt s mul RM_NEAR RM_NEAR le c 0.0f32 le a 0.0f32
+    ret 0.0f32
   end
+  ret div mul mul a c bright32 get rm_spot add p 6 get rm_spot add p 7 get rm_spot add p 8 mul s s
+end
+
+fn pick_spot to uint
+note Weigh some places, spread evenly over the window, and take one of them, the better ones more often (Talbot and others).
+note Uses one random pair. The way goes into pt_ray, the light into pk_rgb. 0 when none of them sends light here.
+  first = mul 512.0f32 get pr_pair 0
+  luck = get pr_pair 1
+  total = 0.0f32
+  took = ulong 0
+  worth = 0.0f32
+  for j ulong RM_TRIES
+    p = mul 9 and add ulong first mul j 512 4095
+    a = spot_worth p
+    if gt a 0.0f32
+      total = add total a
+      q = div a total
+      if lt luck q
+        luck = div luck q
+        took = p
+        worth = a
+      else
+        luck = div sub luck q fmax 1.0e-9f32 sub 1.0f32 q
+      end
+    end
+  end
+  if le worth 0.0f32
+    ret uint 0
+  end
+  a = spot_worth took
+  s = get rm_try 3
   far = fsqrt s
   c = 0.0f32
   for k ulong 3 unroll
-    d = div get pt_ray add k 3 far
+    d = div get rm_try k far
     put pt_ray add k 3 d
-    c = sub c mul d get rm_spot add add p k 3
-  end
-  if le c 0.0f32
-    ret
+    c = sub c mul d get rm_spot add add took k 3
   end
   put pt_ray 7 mul far 0.999f32
   note All light of the sun in the window, spread by the spot into every direction
   flux = mul mul mul RM_FIELD_WIDE RM_FIELD_HIGH neg get rm_rule 3 mul 0.318309886f32 div c s
+  flux = mul flux div total mul f32 RM_TRIES worth
   for k ulong 3 unroll
-    put pk_rgb k mul mul flux get rm_rule add k 4 get rm_spot add add p k 6
+    put pk_rgb k mul mul flux get rm_rule add k 4 get rm_spot add add took k 6
   end
-  light_alone false bounce
+  ret uint 1
+end
+
+fn spot_asked bounce ulong to void
+  next_pair
+  fresh_ray
+  if ne pick_spot 0
+    light_alone false bounce
+  end
 end
 
 fn room_asked bounce ulong to void

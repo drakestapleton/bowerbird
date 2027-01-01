@@ -28,7 +28,7 @@ global rm_spot f32 36864
 note For the path in work: the last place that asked such a spot 0 to 2, 3 1 when there is one
 global rm_last f32 4
 note A spot nearer than this is left to the path itself, as its light grows without end when one comes close.
-const RM_NEAR f32 0.8
+const RM_NEAR f32 0.3
 
 fn rm_make_box j ulong x f32 xx f32 y f32 yy f32 z f32 zz f32 to void
   p = mul 6 j

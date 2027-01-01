@@ -179,6 +179,7 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
   put sh_do 3 div add get pq_size 1 7 8
   put sh_much 0 exposure
   put sh_much 1 0.0f32
+  put sh_much 3 noise_left
   put chip_from add 64 TIDY_AT_sh_sums get chip_from CHIP_AT_pq_sum
   put chip_from add 64 TIDY_AT_sh_rest get chip_from add 64 TIDY_AT_sh_rest_to
   put chip_from add 64 TIDY_AT_sh_glow get chip_from add 64 TIDY_AT_sh_glow_to
@@ -192,7 +193,7 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
     end
   end
   if filtered
-    n = add n 8
+    n = add n 13
     if blurred
       n = add n 3
     end
@@ -215,6 +216,7 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
     ok = and ok tidy_step DO_TAME 0 false
     swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     for round ulong 5
+      ok = and ok tidy_step DO_NINE 0 false
       ok = and ok tidy_step DO_ROUND shl ulong 1 round false
       swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     end

@@ -145,8 +145,10 @@ if [ -x "$scene" ]; then
   [ "$(light_of "$d/glow.ppm")" -gt "$(light_of "$d/dim.ppm")" ] || fail "a lamp has no glow in the air"
   # A room lets the sun in through its window, closes the view, and the time of day changes it.
   for t in day sunset night; do written "room-$t" "time $t\nroom sunlit\nchair at=0,-1\n" > /dev/null; done
-  written noroom 'time day\nchair at=0,-1\n' > /dev/null
-  if cmp -s "$d/noroom.ppm" "$d/room-day.ppm"; then fail "a room changes nothing"; fi
+  # A box, because furniture gets a painted wall of its own when no room is asked for.
+  written noroom 'time day\nbox at=0,-1\n' > /dev/null
+  written boxroom 'time day\nroom sunlit\nbox at=0,-1\n' > /dev/null
+  if cmp -s "$d/noroom.ppm" "$d/boxroom.ppm"; then fail "a room changes nothing"; fi
   [ "$(light_of "$d/room-day.ppm")" -gt "$(light_of "$d/room-night.ppm")" ] || fail "a room is not darker at night"
   for name in glow m-both room-day; do
     real "$d/$name.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"

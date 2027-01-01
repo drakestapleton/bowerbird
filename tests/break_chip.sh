@@ -10,6 +10,8 @@ trap 'rm -rf "$work"' EXIT INT TERM
 logs="${1:-$work/logs}"
 mkdir -p "$logs"
 bad=0
+n=0
+m=0
 # change FILE OLD NEW: in a new copy
 change() {
   rm -rf "$work/copy"; mkdir "$work/copy"
@@ -22,6 +24,7 @@ change() {
 }
 # broken NAME WORDS FILE OLD NEW: the test has to stop with these words
 broken() {
+  n=$((n + 1))
   change "$3" "$4" "$5" || return 0
   got=0; TMPDIR="$work" sh "$work/copy/build.sh" --chip > "$logs/$1.log" 2>&1 || got=$?
   echo "exit $got" >> "$logs/$1.log"
@@ -29,6 +32,7 @@ broken() {
 }
 # stops NAME WORDS FILE OLD NEW: the picture has to be the processor's, with these words
 stops() {
+  m=$((m + 1))
   change "$3" "$4" "$5" || return 0
   TMPDIR="$work" sh "$work/copy/build.sh" --engine > "$logs/$1.log" 2>&1 || { echo "FAIL $1: not built"; bad=1; return 0; }
   s="$work/copy/build/bowerbird-still"; g="$repo/examples/Glass.omscene"
@@ -62,4 +66,4 @@ stops too-many-numbers "more than the graphics chip can take" src/chip/on_draw.o
 stops work-cut-short "full or did not answer" src/chip/on_picture.om "const ROUNDS_MOST uint 100000" "const ROUNDS_MOST uint 30"
 stops chip-is-full "full or did not answer" src/chip/on_launch.om "  m = nvalloc total true" "  put nverr 0 -12
   m = long 0"
-[ $bad = 0 ] && echo "PASS 20 broken versions were caught, and 4 times the processor finished the picture" || exit 1
+[ $bad = 0 ] && echo "PASS $n broken versions were caught, and $m times the processor finished the picture" || exit 1

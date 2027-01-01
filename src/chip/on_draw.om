@@ -225,7 +225,7 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
     end
   end
   if filtered
-    n = add n 7
+    n = add n 8
     if blurred
       n = add n 3
     end
@@ -251,6 +251,8 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
       ok = and ok tidy_step DO_ROUND shl ulong 1 round false
       swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     end
+    ok = and ok tidy_step DO_MEND 0 false
+    swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
   end
   if misty
     put sh_much 2 div 1.0f32 f32 get real_look 1

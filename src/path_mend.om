@@ -1,0 +1,88 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Dots that the rounds of the filter leave behind: a pixel that no neighbor is like keeps its noise. Several make a dotted line, and single
+note ones are specks in the grass. All of them stick out from the pixels around.
+note So at the end no pixel may be brighter than the second brightest of its eight neighbors, or darker than the second darkest, for each
+note color. A thin line passes, because it goes on in two of them. What sticks out further than noise can explain is real and stays (Stein).
+global mend f32 8
+note One over the number of samples
+global mend_part f32 1
+note A difference stays in part when its square is more than this many times what chance explains.
+const OWN_DOUBT f32 4.0
+
+fn mend_edges samples ulong to void
+  put mend_part 0 div 1.0f32 f32 samples
+  for y ulong get pq_size 1 bound 4096
+    mend_row y
+  end
+  copy_back 14 0 3
+end
+
+fn mend_row y ulong to void
+note Into the sheets 14 to 16. The pixels along the sides of the picture stay.
+  size = get pq_size 3
+  w = get pq_size 0
+  for x ulong w bound 4096
+    q = add sheet_at 0 y x
+    if or or eq x 0 eq y 0 or eq add x 1 w eq add y 1 get pq_size 1
+      for k ulong 3 unroll
+        put pq add q mul size add k 14 get pq add q mul size k
+      end
+      continue
+    end
+    for k ulong 3 unroll
+      put mend add k 4 held_back add q mul size k
+    end
+    keep = own_part noise_at x y sub light_at q bright32 get mend 4 get mend 5 get mend 6
+    for k ulong 3 unroll
+      a = get mend add k 4
+      put pq add q mul size add k 14 fma keep sub get pq add q mul size k a a
+    end
+  end
+end
+
+fn held_back here ulong to f32
+note One color of a pixel, between the second darkest and the second brightest of its neighbors. mend 0 is the brightest, 1 the second,
+note 2 the darkest, 3 the second.
+  put mend 0 0.0f32
+  put mend 1 0.0f32
+  put mend 2 1.0e20f32
+  put mend 3 1.0e20f32
+  for j ulong 9
+    if ne j 4
+      see_neighbor get pq sub add add here rem j 3 mul div j 3 get pq_size 2 add 1 get pq_size 2
+    end
+  end
+  ret fmin get mend 1 fmax get mend 3 get pq here
+end
+
+fn see_neighbor a f32 to void
+  b = fmin a get mend 0
+  put mend 0 fmax a get mend 0
+  put mend 1 fmax b get mend 1
+  b = fmax a get mend 2
+  put mend 2 fmin a get mend 2
+  put mend 3 fmin b get mend 3
+end
+
+fn noise_at x ulong y ulong to f32
+note How far the light of this pixel may be off by chance, squared. Few samples often miss the rare bright light and then seem sure of too
+note little. So the pixels around have a say in it.
+  n = get mend_part 0
+  w = get pq_size 0
+  s = 0.0f32
+  for j ulong 9
+    s = add s noise_of mul add mul sub add y div j 3 1 w sub add x rem j 3 1 PQ_SUM n
+  end
+  ret mul s 0.11111111f32
+end
+
+fn noise_of p ulong n f32 to f32
+  m = mul n get pq_sum add p 7
+  ret mul n fmax 0.0f32 sub mul n get pq_sum add p 3 mul m m
+end
+
+fn own_part unsure f32 d f32 to f32
+note How much of a difference d is real, when chance alone makes differences with this mean square.
+  ret fmax 0.0f32 sub 1.0f32 div mul OWN_DOUBT unsure fmax 1.0e-12f32 mul d d
+end

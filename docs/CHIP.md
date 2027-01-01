@@ -77,7 +77,7 @@ The chip rounds the last digit of a division, a root or a sine in its own way. T
 
 Grass and the sunlit room differ a little more. A ray that passes the edge of a blade or of the sun's disc by less than a rounding error meets it on one side and not on the other, and the rest of that path is another one. About one path in a hundred does this on a meadow. It is chance and not a mistake: without the filter the difference got smaller with every step from 16 to 1024 samples, and the chip's pictures were neither lighter nor darker on the whole.
 
-`sh build.sh --chip` compares 25 kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks 20 things, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
+`sh build.sh --chip` compares 25 kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks one thing after another, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
 
 ## When the chip cannot do it
 

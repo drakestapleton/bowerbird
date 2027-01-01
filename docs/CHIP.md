@@ -46,7 +46,9 @@ The chip has 80 uniform registers. The 36 tables that are used most have two eac
 4. Rays that leave a loop at different times wait for each other at its end. Each ray has 16 places for its stack in the fast memory of its unit. The few that need more keep the rest in the ordinary memory.
 5. The filter, the mist, the halo and the film curve run in one go, and only the finished pixels come back.
 
-Programs that share a film take turns on the chip. While one draws, the others get their next scene ready. The turn is a lock on the chip's device file, so films from two copies of Bowerbird wait for each other too, and a turn ends when its program ends. A picture that takes longer than two seconds lets the others go first between two launches.
+Programs that share a film take turns on the chip. While one draws, the others get their next scene ready. The turn is a lock on the chip's device file, so films from two copies of Bowerbird wait for each other too, and a turn ends when its program ends. A picture that takes longer than two seconds lets the others go first between two launches. Copies from before the end of December 2026 locked another file. Do not let one of them make a film beside a newer copy: they do not wait for each other, and both get many times slower.
+
+When another program uses the chip, every launch waits for it, however short the launch is. So few long launches are better than many short ones. The time for a row is taken from the best launch of the picture, because the others also hold the time of the other program.
 
 Some lists are still made by the processor before the chip starts: the tree, the tree of the lamps, what was learned about the light of a dim room, the table of grass blades, the rings that a wake leaves, and the sunlit places of a room. All light and all surfaces are worked out on the chip.
 
@@ -77,7 +79,7 @@ The chip rounds the last digit of a division, a root or a sine in its own way. T
 
 Grass and the sunlit room differ a little more. A ray that passes the edge of a blade or of the sun's disc by less than a rounding error meets it on one side and not on the other, and the rest of that path is another one. About one path in a hundred does this on a meadow. It is chance and not a mistake: without the filter the difference got smaller with every step from 16 to 1024 samples, and the chip's pictures were neither lighter nor darker on the whole.
 
-`sh build.sh --chip` compares 25 kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks one thing after another, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
+`sh build.sh --chip` compares many kinds of pictures. Most may be 0.02 steps apart on average, with at most 10 of 10000 pixels off by more than 3 steps. Grass and rooms may be 0.4 steps apart with 300 such pixels, but at most 0.06 steps lighter or darker on the whole. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks one thing after another, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, cuts its work short, and refuses a scene.
 
 ## When the chip cannot do it
 

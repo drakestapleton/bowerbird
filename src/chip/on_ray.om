@@ -229,7 +229,7 @@ note The ray meets this triangle on its way to a light. Glass lets a part throug
 end
 
 note How many rays of a team should still walk, or else the walk stops and the others get on with their work. In 32nds of those that began it.
-const WALK_ON uint 20
+const WALK_ON uint 12
 const WALK_BOXES uint 16
 const WALK_MOST uint 100000
 

@@ -134,7 +134,8 @@ note Fill pq_sum on the chip. real_ready has to come first.
   put cp_size 3 mul wide div add get chip_pace 1 3 4
   put cp_size 5 ulong PARK_PLACES
   if gt need ulong CS_FAST
-    put cp_size 5 add ulong PARK_PLACES mul 2 sub need ulong CS_FAST
+    note In steps of 16, so that the next picture of a film does not need a little more and has to ask for all its memory again.
+    put cp_size 5 add ulong PARK_PLACES mul 32 div add sub need ulong CS_FAST 15 16
   end
   put cp_size 4 add 1 mul get cp_size 3 get cp_size 5
   ready_lumps

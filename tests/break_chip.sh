@@ -64,6 +64,23 @@ broken jump-made-anyway "beams is not the picture" src/chip/chip_code.om "  if a
 stops chip-stops-in-the-middle "full or did not answer" src/chip/on_launch.om "  if not gbbsubmit 10000000000" "  if or gt get chip_count 3 2 not gbbsubmit 10000000000"
 stops too-many-numbers "more than the graphics chip can take" src/chip/on_draw.om "  if eq need 0" "  if gt need 0"
 stops work-cut-short "full or did not answer" src/chip/on_picture.om "const ROUNDS_MOST uint 100000" "const ROUNDS_MOST uint 30"
+stops chip-stays-crowded "full or did not answer" src/chip/on_launch.om "    if open_once" "    fine = open_once
+    put nverr 0 CHIP_CROWDED
+    if false"
+# lasts NAME FILE OLD NEW: trouble that passes. The picture has to come from the chip, the same one, with no words.
+lasts() {
+  change "$2" "$3" "$4" || return 0
+  TMPDIR="$work" sh "$work/copy/build.sh" --engine > "$logs/$1.log" 2>&1 || { echo "FAIL $1: not built"; bad=1; return 0; }
+  g="$repo/examples/Glass.omscene"; got=0
+  "$work/copy/build/bowerbird-still" "$repo/assets" "$g" - 240 136 light=real samples=8 > "$work/again" 2> "$work/said" || got=$?
+  if [ "$got" = 0 ] && [ ! -s "$work/said" ] && [ "$(wc -c < "$work/again")" = "$(wc -c < "$work/cpu")" ] && ! cmp -s "$work/cpu" "$work/again"; then echo "went on after $1"; else echo "FAIL $1: exit $got, $(cat "$work/said")"; bad=1; fi
+}
+lasts chip-is-crowded-for-a-moment src/chip/on_launch.om "    if open_once" "    fine = open_once
+    if lt try 2
+      put nverr 0 CHIP_CROWDED
+      fine = false
+    end
+    if fine"
 stops chip-is-full "full or did not answer" src/chip/on_launch.om "  m = nvalloc total true" "  put nverr 0 -12
   m = long 0"
 [ $bad = 0 ] && echo "PASS $n broken versions were caught, and $m times the processor finished the picture" || exit 1

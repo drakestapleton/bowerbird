@@ -85,4 +85,6 @@ Grass and the sunlit room differ a little more. A ray that passes the edge of a 
 
 The processor draws the picture from the beginning, with the bytes of `on=processor`, and one sentence says why. That happens when the chip is full or does not answer within ten seconds, when there is not enough memory to look at the tree, or when the tables need more than 4 GB.
 
+On a crowded computer the driver sometimes has no memory for a new program for a moment (its error 81). Nothing was drawn yet, so Bowerbird gives everything back and asks again, five times in about four seconds. Only then does the processor take over. After a launch has begun, nothing is tried again.
+
 `bowerbird-still chip` ends with 0 when this computer has such a chip and with 1 when not. In its film form `bowerbird-still` ends with 61, 62 or 63 when all pictures are there but the processor had to help: no chip, too large a scene, or a chip that was full or stopped. `bowerbird shot` turns that into the sentence.

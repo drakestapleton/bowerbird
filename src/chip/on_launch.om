@@ -3,12 +3,15 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note Bringing arrays and instructions to the chip, starting it and waiting for it. It uses the driver files in engine/support/gpu/nvidia/native.
 note Everything here answers false when something is wrong. Then the picture is drawn by the processor.
 
-fn chip_open to bool
-note Reserve the chip once for this program.
-  if ne get chip_state 0 0
-    ret eq get chip_state 0 1
+fn chip_close to void
+note The driver files keep the place of their packets, so that is forgotten as well.
+  if ne get nvstate 0 0
+    fine = nvstop
   end
-  put chip_state 0 2
+  put gbpkt 0 0
+end
+
+fn open_once to bool
   if not gbopen 1
     ret false
   end
@@ -38,8 +41,34 @@ note Reserve the chip once for this program.
   end
   put gbmem 1 m
   put chip_count 0 0
-  put chip_state 0 1
   ret true
+end
+
+note The driver's number for: no memory. On a crowded computer it says so for a moment, and a little later the same wish is granted.
+const CHIP_CROWDED long 81
+fn chip_open to bool
+note Reserve the chip once for this program. Nothing was drawn yet, so after a refusal all can be given back and asked for again.
+  if ne get chip_state 0 0
+    ret eq get chip_state 0 1
+  end
+  put chip_state 0 2
+  pause = long 250000000
+  for try ulong 5
+    if open_once
+      put chip_state 0 1
+      ret true
+    end
+    if or or ne get nverr 0 CHIP_CROWDED ne get nvfault 0 0 eq try 4
+      break
+    end
+    chip_close
+    if or ne get nvstate 0 0 ne get nvfault 0 0
+      break
+    end
+    r = sleepns pause
+    pause = mul pause 2
+  end
+  ret false
 end
 
 fn chip_lost to bool
@@ -222,8 +251,3 @@ note Start what was added and wait until all of it is done.
   ret true
 end
 
-fn chip_close to void
-  if ne get nvstate 0 0
-    fine = nvstop
-  end
-end

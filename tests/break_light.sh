@@ -40,7 +40,7 @@ broken glass-gives-back-too-much 34 src/path_surface.om "  ret mul 0.5f32 fma a 
 broken only-16-different-samples 41 src/path_trace.om "  u = mul u mul get pc_view 24 get pc_view 25" "  put pr_state 1 and get pr_state 1 uint 4026531840
   u = mul u mul get pc_view 24 get pc_view 25"
 broken light-below-nothing 51 src/path_trace.om "leave_scene bounce last sub 1.0f32 solid" "leave_scene bounce last sub 0.0f32 solid"
-broken chance-from-the-order-of-work 1 src/path_frame.om "seed_pixel x y get real_time 0" "seed_pixel x y get pt_met 1"
+broken chance-from-the-order-of-work 1 src/path_math.om "mix_bits add uint picture uint 2654435769" "mix_bits add uint picture get pr_state 0"
 broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_ground 0 0"
 broken painted-light-stays 1 src/path_ground.om "text own_pool_name \"light\"" "text own_pool_name \"lighd\""
 broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"

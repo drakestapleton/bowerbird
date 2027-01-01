@@ -89,8 +89,8 @@ if [ -x "$scene" ]; then
   [ "$3" -gt "$2" ] || fail "the evening sky is not violet high up: $*"
   gold=0; for row in 6 8 10 12 14; do set -- $(band "$d/dusk.ppm" $row); if [ "$1" -gt $(($3 + 40)) ]; then gold=$((gold + 1)); fi; done
   [ "$gold" -ge 2 ] || fail "there is no gold near the horizon"
-  # Behind clear glass the filter must not take the few mirrored samples for edges. The wall of a small house, close, seen into a globe:
-  # grain is how much each pixel of the wall differs from its two neighbors, in thousandths (35, and 76 when the filter does).
+  # What is behind glass is smooth. The wall of a small house, close, seen into a globe:
+  # grain is how much each pixel of the wall differs from its two neighbors, in thousandths (16, and 150 when unsure pixels get no more samples).
   written globe 'time night\nground wood\nglobe\nhouse at=0.32,0.59,-0.15 size=0.34\nlamp at=0.08,0.58,0.42 size=0.4 glow=3\n' > /dev/null
   real "$d/globe.omscene" - 192 128 0 1000 121 360 100 "0 turn=-12 tilt=6 distance=0.95 look=0,-0.3,0.3 lens=40" light=real samples=3 sky=8 bright=260 > "$d/globe.rgb"
   grain=$(od -An -v -tu1 -w3 "$d/globe.rgb" | awk '{ x = (NR - 1) % 192; y = int((NR - 1) / 192); v = $1 + $2 + $3; if (y >= 29 && y < 37 && x > 92 && x < 184) { e = 2 * l - v - ll; if (e < 0) e = -e; s += e; m += l } ll = l; l = v } END { printf "%d", 1000 * s / m }')
@@ -172,6 +172,13 @@ if [ -x "$scene" ]; then
   head -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.a"
   tail -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.b"
   paste "$d/still.a" "$d/still.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { exit !(NR == 6144 && n < 215) }' || fail "glass sparkles"
+  # Behind clear glass the filter must not take the few mirrored samples for edges, or it leaves the noise in: 30 pixels jump, and 73 when it does.
+  written clear-box 'time studio\nbox at=0,0 size=1.6 made=glass\n' > /dev/null
+  real "$d/clear-box.omscene" - 96 64 0 1 2 360 100 light=real samples=16 blur=0 sky=50 > "$d/box.rgb"
+  head -c 18432 "$d/box.rgb" | od -An -v -tu1 -w3 > "$d/box.a"
+  tail -c 18432 "$d/box.rgb" | od -An -v -tu1 -w3 > "$d/box.b"
+  jumps=$(paste "$d/box.a" "$d/box.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { print n + 0 }')
+  [ "$jumps" -lt 50 ] || fail "clear glass is full of noise: $jumps pixels jump"
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi

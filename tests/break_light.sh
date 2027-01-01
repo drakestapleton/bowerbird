@@ -40,7 +40,7 @@ broken glass-gives-back-too-much 34 src/path_surface.om "  ret mul 0.5f32 fma a 
 broken only-16-different-samples 41 src/path_trace.om "  u = mul u mul get pc_view 24 get pc_view 25" "  put pr_state 1 and get pr_state 1 uint 4026531840
   u = mul u mul get pc_view 24 get pc_view 25"
 broken light-below-nothing 51 src/path_trace.om "leave_scene bounce last sub 1.0f32 solid" "leave_scene bounce last sub 0.0f32 solid"
-broken chance-from-the-order-of-work 1 src/path_frame.om "seed_pixel x y get real_time 0" "seed_pixel x y get pt_met 1"
+broken chance-from-the-order-of-work 1 src/path_math.om "mix_bits add uint picture uint 2654435769" "mix_bits add uint picture get pr_state 0"
 broken own-ground-forgotten 1 src/path_ground.om "put own_ground 0 1" "put own_ground 0 0"
 broken painted-light-stays 1 src/path_ground.om "text own_pool_name \"light\"" "text own_pool_name \"lighd\""
 broken lamps-give-nothing 1 src/scene_things.om "sc_made FINISH_GLOW mul times much" "sc_made FINISH_NONE 0.0f64"
@@ -79,6 +79,6 @@ broken learned-way-is-turned 86 src/path_learn.om "add f32 and lo 15 v 0.5f32" "
 broken weak-paths-are-lost 87 src/path_trace.om "  weaken div 1.0f32 keep" "  weaken 1.0f32"
 broken thin-shapes-are-black 89 src/path_trace.om "    way = -1.0f32" "    way = 1.0f32"
 broken dots-stay-in-the-corner 90 src/path_clean.om "  ret div 1.0f32 fmin 1.0f32 l" "  ret 1.0f32"
-broken specks-stay 92 src/path_clean.om "  mend_edges samples" "  mend_row 0"
+broken specks-stay 92 src/path_clean.om "  mend_edges" "  mend_row 0"
 broken real-spots-go-too 91 src/path_mend.om "const OWN_DOUBT f32 4.0" "const OWN_DOUBT f32 4000.0"
 [ $bad = 0 ] && echo "PASS each of the $count broken versions was caught by its own test" || exit 1

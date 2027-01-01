@@ -46,7 +46,7 @@ broken nine-pixels-not-compared "is not the picture" src/chip/on_clean.om "  put
 broken halo-forgotten "is not the picture" src/chip/on_draw.om "      put sh_much 1 0.05f32" "      put sh_much 1 0.0f32"
 broken things-stand-still "moving is not the picture" src/chip/on_ray.om "  if ne get pt_size 1 0" "  if ne get pt_size 1 get pt_size 1"
 broken chance-from-the-launch "many-launches is not the picture" src/chip/on_picture.om "  seed_pixel x y get real_time 0" "  seed_pixel x add y get cp_rows 0 get real_time 0"
-broken earlier-light-lost "is not the picture" src/chip/on_picture.om "      put cp_sum k get pq_sum add p k" "      put cp_sum k 0.0f32"
+broken earlier-light-lost "is not the picture" src/chip/on_picture.om "      put cp_sum k mul t get pq_sum add p k" "      put cp_sum k 0.0f32"
 broken glass-looks-once "glass is not the picture" src/chip/on_draw.om "    for k ulong MORE_ROUNDS" "    for k ulong 1"
 broken asks-the-wrong-round "glass is not the picture" src/chip/on_draw.om "      put cp_rows 6 add k 1" "      put cp_rows 6 add k 2"
 broken pattern-lumps-in-another-shape "is not the picture" src/chip/on_draw.om "  put sk_sizes add p 2 z" "  put sk_sizes add p 2 x"

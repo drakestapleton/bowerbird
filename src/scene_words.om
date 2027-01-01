@@ -109,6 +109,10 @@ const T_MADE ulong 115
 const T_GLOW ulong 116
 note 1 more than the thing that i goes along with, without standing on it
 const T_FOLLOW ulong 117
+note Several colours: where they stand and how many letters they are
+const T_COLOURS ulong 118
+const T_COLOURS_N ulong 119
+const T_ROWED ulong 120
 const REL_ON ulong 1
 const REL_UNDER ulong 2
 const REL_ABOVE ulong 3
@@ -224,6 +228,7 @@ text k_glow "glow"
 text span_glow "a glow goes from 0 to 10, 1 is usual"
 text no_light "This thing gives no light. Write made=glow to make it a lamp, or leave glow= out."
 text k_spread "spread"
+text k_row "row"
 text k_do "do"
 text k_high "high"
 text k_reach "reach"
@@ -773,7 +778,7 @@ end
 fn sc_need_colour to ulong
 c = NO_SLOT
 if ne get word_at 4 0
-c = sc_colour get word_at 2 get word_at 3
+c = sc_colour get word_at 2 sc_to_comma get word_at 2 get word_at 3
 end
 if eq c NO_SLOT
 if ne get word_at 4 0
@@ -783,6 +788,46 @@ sc_no_key no_colour
 end
 end
 ret c
+end
+
+fn src_is_word p ulong n ulong s view uchar * to bool
+if ne n len s
+ret false
+end
+for i ulong n bound 64
+if ne src_low add p i get s i
+ret false
+end
+end
+ret true
+end
+
+fn sc_to_comma p ulong n ulong to ulong
+for i ulong n bound 65536
+if eq get src_text add p i 44
+ret i
+end
+end
+ret n
+end
+
+fn sc_list_colour p ulong n ulong k ulong to ulong
+note Colour k of a list with commas. After the last one the first comes again.
+count = ulong 1
+for i ulong n bound 65536
+if eq get src_text add p i 44
+count = add count 1
+end
+end
+want = rem k count
+start = p
+left = n
+for i ulong want bound 1024
+m = add 1 sc_to_comma start left
+start = add start m
+left = sub left m
+end
+ret sc_colour start sc_to_comma start left
 end
 
 fn sc_good_name p ulong n ulong to bool
@@ -1050,6 +1095,18 @@ fn sc_take_look i ulong to bool
 note Colour, count and movement words.
 if or word_is k_colour word_is k_color
 sc_set i T_COLOUR f64 sc_need_colour
+n = get word_at 3
+if gt n sc_to_comma get word_at 2 n
+note colour=red,yellow,blue count=3: one after the other
+for k ulong n bound 1024
+if eq sc_list_colour get word_at 2 n k NO_SLOT
+sc_no_word get sc_at 1 say_quote get word_at 2 n no_colour
+ret true
+end
+end
+sc_set i T_COLOURS f64 get word_at 2
+sc_set i T_COLOURS_N f64 n
+end
 ret true
 end
 if word_is k_trim
@@ -1085,6 +1142,11 @@ if ne f64 ulong v v
 sc_no_word get sc_at 1 say_quote get word_at 2 get word_at 3 no_range
 end
 end
+ret true
+end
+if and word_is k_spread src_is_word get word_at 2 get word_at 3 k_row
+note One beside the other, even for flowers
+sc_set i T_ROWED 1.0f64
 ret true
 end
 if word_is k_spread
@@ -1137,6 +1199,9 @@ for f ulong TH
 sc_set j f sc_get i f
 end
 sc_set j T_INDEX f64 add k 2
+if gt sc_num_of i T_COLOURS_N 0
+sc_set j T_COLOUR f64 sc_list_colour sc_num_of i T_COLOURS sc_num_of i T_COLOURS_N add k 1
+end
 end
 end
 

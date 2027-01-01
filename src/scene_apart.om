@@ -1,0 +1,268 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Does one thing stand inside another one? The real shapes are held against each other, not only the boxes round them.
+note A corner of one is inside the other when that one has a side before it, behind it, above, below, left and right of it.
+note The corners of all things at the frame at hand, where those of each thing begin, and the box round each
+global ap_v f64 *
+global ap_from ulong *
+global ap_box f64 *
+global ap_used ulong 1
+note The worst pair that was found: 0 the one that has to move, 1 the other, 2 the frame (0, 1 or 2), 3 how many pairs there are
+global ap_found ulong 4
+const AP_SAMPLES ulong 70
+
+fn ap_load f ulong to bool
+note The boxes of all things at one of the three frames that are looked at. Their corners are only fetched when two come close.
+n = sc_things
+r = enlarge ap_from add 2 mul 2 n
+s = enlarge ap_box mul 6 add n 1
+if or ne r 0 ne s 0
+ret false
+end
+sc_all_now vw_frame_of f
+put ap_used 0 0
+for i ulong n bound 4294967296
+put ap_from mul 2 i NO_SLOT
+ap_empty_box i
+q = add mul i TH T_NOW
+for m ulong 8
+x = sc_get i add T_BOX mul 3 and m 1
+y = sc_get i add T_BOX add 1 mul 3 and shr m 1 1
+z = sc_get i add T_BOX add 2 mul 3 shr m 2
+for k ulong 3
+c = sc_through q k x y z
+put ap_box add mul 6 i k fmin c get ap_box add mul 6 i k
+put ap_box add mul 6 i add k 3 fmax c get ap_box add mul 6 i add k 3
+end
+end
+end
+ret true
+end
+
+fn ap_empty_box i ulong to void
+for k ulong 3
+put ap_box add mul 6 i k 1000000.0f64
+put ap_box add mul 6 i add k 3 -1000000.0f64
+end
+end
+
+fn ap_fetch i ulong to bool
+note The corners of thing i, and the box that they really fill
+if ne get ap_from mul 2 i NO_SLOT
+ret true
+end
+have = get ap_used 0
+put ap_from mul 2 i have
+ap_empty_box i
+q = add mul i TH T_NOW
+for m ulong sc_num_of i T_PIECES bound 512
+p = mul PC add m sc_num_of i T_PIECE
+slot = ulong get piece p
+if eq ulong get piece add p 4 MOVE_STEAM
+continue
+end
+r = enlarge ap_v mul 3 add have add 1 get nv slot
+if ne r 0
+ret false
+end
+for j ulong get nv slot bound 2147483647
+v = add get vertex_base slot mul 3 j
+x = add get local_v v get piece add p 1
+y = add get local_v add v 1 get piece add p 2
+z = add get local_v add v 2 get piece add p 3
+for k ulong 3
+c = sc_through q k x y z
+put ap_v add mul 3 have k c
+put ap_box add mul 6 i k fmin c get ap_box add mul 6 i k
+put ap_box add mul 6 i add k 3 fmax c get ap_box add mul 6 i add k 3
+end
+have = add have 1
+end
+end
+put ap_from add 1 mul 2 i have
+put ap_used 0 have
+ret true
+end
+
+fn ap_near i ulong j ulong to bool
+for k ulong 3
+a = fmax get ap_box add mul 6 i k get ap_box add mul 6 j k
+b = fmin get ap_box add mul 6 i add k 3 get ap_box add mul 6 j add k 3
+if lt sub b a 0.03f64
+ret false
+end
+end
+ret true
+end
+
+fn ap_inside x f64 y f64 z f64 j ulong to bool
+note Is the point inside thing j? One bit for each of the six ways that meets a side of it.
+p3 = new f64 3 0.0f64
+put p3 0 x
+put p3 1 y
+put p3 2 z
+met = ulong 0
+base = get ap_from mul 2 j
+for m ulong sc_num_of j T_PIECES bound 512
+p = mul PC add m sc_num_of j T_PIECE
+slot = ulong get piece p
+if eq ulong get piece add p 4 MOVE_STEAM
+continue
+end
+for t ulong get nt slot bound 2147483647
+tri = add get triangle_base slot mul 3 t
+a = mul 3 add base ulong get local_t tri
+b = mul 3 add base ulong get local_t add tri 1
+c = mul 3 add base ulong get local_t add tri 2
+for k ulong 3
+u = rem add k 1 3
+v = rem add k 2 3
+pu = get p3 u
+pv = get p3 v
+au = sub get ap_v add a u pu
+av = sub get ap_v add a v pv
+bu = sub get ap_v add b u pu
+bv = sub get ap_v add b v pv
+cu = sub get ap_v add c u pu
+cv = sub get ap_v add c v pv
+w0 = sub mul bu cv mul bv cu
+w1 = sub mul cu av mul cv au
+w2 = sub mul au bv mul av bu
+if not or and and ge w0 0.0f64 ge w1 0.0f64 ge w2 0.0f64 and and le w0 0.0f64 le w1 0.0f64 le w2 0.0f64
+continue
+end
+s = add w0 add w1 w2
+if lt fabs s 0.000000000001f64
+continue
+end
+h = mul w0 get ap_v add a k
+h = fma w1 get ap_v add b k h
+h = fma w2 get ap_v add c k h
+h = div h s
+if gt h get p3 k
+met = or met shl ulong 1 k
+else
+met = or met shl ulong 1 add k 3
+end
+end
+end
+if eq met 63
+ret true
+end
+base = add base get nv slot
+end
+ret eq met 63
+end
+
+fn ap_share i ulong j ulong to f64
+note The part of thing i that is inside thing j, from some of its corners.
+first_one = get ap_from mul 2 i
+n = sub get ap_from add 1 mul 2 i first_one
+if eq n 0
+ret 0.0f64
+end
+step = add 1 div n AP_SAMPLES
+inside = 0.0f64
+total = 0.0f64
+for m ulong div add n sub step 1 step bound 100000
+v = mul 3 add first_one mul m step
+total = add total 1.0f64
+x = get ap_v v
+y = get ap_v add v 1
+z = get ap_v add v 2
+off = false
+for k ulong 3
+c = get ap_v add v k
+if or lt c get ap_box add mul 6 j k gt c get ap_box add mul 6 j add k 3
+off = true
+end
+end
+if off
+continue
+end
+if ap_inside x y z j
+inside = add inside 1.0f64
+end
+end
+ret div inside total
+end
+
+fn ap_together i ulong j ulong to bool
+note Two that may touch: who sits, lies or stands on the other, has it in the hands or is part of the land, and trees among trees.
+for side ulong 2
+a = i
+b = j
+if eq side 1
+a = j
+b = i
+end
+if or or eq sc_get a T_PARENT f64 b eq sc_get a T_UPON f64 b and eq sc_get a T_TARGET f64 b or or eq sc_num_of a T_REL REL_ON eq sc_num_of a T_REL REL_IN eq sc_num_of a T_REL REL_HELD
+ret true
+end
+if or or sc_is_thing a KIND_LAND sc_is_thing a KIND_WATER eq sc_num_of a T_ROW GROUP_ROW
+ret true
+end
+if and sc_is_thing a KIND_SKY not sc_is_thing a KIND_AHEAD
+ret true
+end
+for m ulong get sc_at 5 bound 4294967296
+q = mul m KY
+if and and eq get ky q f64 a ne get ky add q K_REL 0.0f64 eq get ky add q K_TO f64 b
+note A key line puts it there.
+ret true
+end
+end
+end
+if or and sc_is_thing i KIND_ROOT sc_is_thing j KIND_ROOT eq sc_num_of i T_LINE sc_num_of j T_LINE
+ret true
+end
+ret ne sc_get i T_GROUP sc_get j T_GROUP
+end
+
+
+fn ap_find to bool
+note Look for things inside of each other at the start, in the middle and at the end.
+put ap_found 3 0
+for f ulong 3
+if not ap_load f
+ret false
+end
+for j ulong sc_things bound 4294967296
+for i ulong j bound 4294967296
+if or ap_together i j not ap_near i j
+continue
+end
+if gt f 0
+if not or sc_ever_moves i sc_ever_moves j
+continue
+end
+end
+if not and ap_fetch i ap_fetch j
+ret false
+end
+if not ap_near i j
+continue
+end
+share = fmax ap_share i j ap_share j i
+if lt share 0.05f64
+continue
+end
+if eq get ap_found 3 0
+note The later one moves, unless the earlier one has its place from it.
+mover = j
+if or eq sc_get i T_TARGET f64 j and ne sc_get j T_TARGET f64 i and gt f 0 and sc_ever_moves i not sc_ever_moves j
+mover = i
+end
+if ge sc_get mover T_PARENT 0.0f64
+mover = sub add i j mover
+end
+put ap_found 0 mover
+put ap_found 1 sub add i j mover
+put ap_found 2 f
+end
+put ap_found 3 add get ap_found 3 1
+end
+end
+end
+ret true
+end

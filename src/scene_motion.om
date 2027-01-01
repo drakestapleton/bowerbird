@@ -378,9 +378,13 @@ if eq how 5
 ret sc_circle i k u reach
 end
 if and eq how 6 eq k 1
-ret mul mul 0.4f64 mul reach fmin 1.0f64 sc_wide i 1 fabs fsin mul mul 2.0f64 TAU u
+ret mul mul 0.4f64 mul reach fmin 1.0f64 sc_wide i 1 fabs fsin mul mul 2.5f64 TAU u
 end
 if and eq how 7 eq k 1
+if eq sc_num_of i T_ROW ROW_TOYBALLOON
+note A toy balloon goes up at once, and only so far that it is still seen.
+ret mul mul 1.5f64 reach mul u fma 0.4f64 u 0.6f64
+end
 ret mul mul 2.6f64 reach mul u u
 end
 if and eq how 8 eq k 0
@@ -488,7 +492,12 @@ end
 u = sc_go i h 0
 v = sc_go i h 2
 if gt fma u u mul v v 0.00000016f64
-ret frad2deg fatan2 u v
+way = frad2deg fatan2 u v
+if sc_is_thing i KIND_FACE
+note After a moment it turns to us a little, so that the face is seen.
+ret sc_turn_part way 0.55f64 fclamp div sub g 6.0f64 14.0f64 0.0f64 1.0f64
+end
+ret way
 end
 end
 end
@@ -594,6 +603,23 @@ u = div f 120.0f64
 if eq how 1
 yaw = fma 360.0f64 u yaw
 end
+if sc_is_thing i KIND_FACE
+yaw = add yaw sc_look_turn i f yaw
+note Who waves turns to us, or else the arm is behind the body.
+sc_held i K_POSE sc_get i T_POSE f
+now = eq get held_now 0 2.0f64
+was = eq get held_now 1 2.0f64
+if or now was
+share = get held_now 2
+if not now
+share = sub 1.0f64 share
+end
+if and now was
+share = 1.0f64
+end
+yaw = sc_turn_part yaw 0.7f64 share
+end
+end
 if or eq how 3 and eq how 2 eq sc_num_of i T_ROW ROW_BOAT
 roll = fma mul 3.5f64 sc_get i T_REACH fsin fma mul 2.0f64 TAU u sc_phase i roll
 end
@@ -608,6 +634,63 @@ sc_mark i T_PLAIN and eq tilt 0.0f64 eq roll 0.0f64
 if ne sc_moves_with i NO_SLOT
 sc_ride i q
 end
+end
+
+fn sc_turn_part yaw f64 most f64 share f64 to f64
+note Turned to the viewer by a share of the way, always on the short side.
+d = sub sc_toward_viewer yaw most yaw
+while gt d 180.0f64 bound 8
+d = sub d 360.0f64
+end
+while lt d -180.0f64 bound 8
+d = add d 360.0f64
+end
+ret fma d share yaw
+end
+
+fn sc_look_turn i ulong f f64 yaw f64 to f64
+note The body helps when the eyes cannot reach: who searches turns from side to side, and who watches something that passes turns after it.
+if sc_heads i
+ret 0.0f64
+end
+given = -7.0f64
+if sc_flag i T_LOOKS
+given = sc_get i T_LOOK
+end
+sc_look_held i given f
+t = get held_now 0
+u = get held_now 2
+if eq t AROUND
+ret mul mul 26.0f64 u sc_search f
+end
+if or lt t 0.0f64 ne sc_moves_with i NO_SLOT
+ret 0.0f64
+end
+k = ulong t
+if or eq k i not sc_ever_moves k
+ret 0.0f64
+end
+x = sub sc_local k 0 f sc_local i 0 f
+z = sub sc_local k 2 f sc_local i 2 f
+if lt fma x x mul z z 0.01f64
+ret 0.0f64
+end
+d = sub frad2deg fatan2 x z yaw
+while gt d 180.0f64 bound 8
+d = sub d 360.0f64
+end
+while lt d -180.0f64 bound 8
+d = add d 360.0f64
+end
+note Up to 40 degrees the head does it alone. What passes behind the back is let go, or the body would jump round.
+u = mul u fclamp div sub 180.0f64 fabs d 40.0f64 0.0f64 1.0f64
+if gt d 40.0f64
+ret mul u fmin 75.0f64 sub d 40.0f64
+end
+if lt d -40.0f64
+ret mul u fmax -75.0f64 add d 40.0f64
+end
+ret 0.0f64
 end
 
 fn sc_ride i ulong q ulong to void

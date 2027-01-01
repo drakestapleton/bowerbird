@@ -4,6 +4,8 @@ note The last step: what the wish names and the scene lacks is written into the 
 note when the scene can still be built and more of the wish is in it than before.
 global best_worth f64 1
 global fx_tries ulong 1
+note When the finish began: after twelve seconds it is enough as well
+global fx_began ulong 1
 note Where a line of src_text begins and ends
 global fx_line ulong 2
 note The best scene text of all tries, and what it was worth
@@ -29,7 +31,7 @@ text f_look_at " look="
 text f_front " front="
 text f_yes_talk " talk=yes"
 text f_first " 0 at="
-text f_last " 100 at="
+text f_last " 70 at="
 text f_seen "This is what the camera sees now, from left to right:\n"
 text f_lacks "\nHeld against the user's words, this is missing or wrong:\n"
 text f_words "\nThe user's words again: "
@@ -230,7 +232,7 @@ end
 fn fx_judge to bool
 note Keep the change when it helps, else take it back. After many tries it is enough.
 put fx_tries 0 add get fx_tries 0 1
-if gt get fx_tries 0 30
+if or gt get fx_tries 0 60 gt sub ulong monons get fx_began 0 12000000000
 z = fx_back
 ret false
 end
@@ -288,6 +290,11 @@ put mt 0 0
 note_all l_time
 note_entry sc_times want
 fx_new_line
+z = fx_judge
+end
+if ck_star_sky want
+fx_setting word_sky
+fx_setting word_light
 z = fx_judge
 end
 want = ck_wish_ground
@@ -509,6 +516,12 @@ if eq j NO_SLOT
 ret
 end
 if sc_is mr_at i 0 KIND_FACE
+fx_each i false
+fx_each i true
+if ck_mood_leak i j
+fx_cut sc_num_of j T_LINE k_mood
+z = fx_judge
+end
 for n ulong 2
 second = fx_line_of i n
 mood = mr_at i add 10 mul 4 n
@@ -533,6 +546,16 @@ end
 end
 end
 look = mr_at i 12
+if and eq look LOOK_AROUND not ck_looks i LOOK_AROUND
+line = sc_num_of j T_LINE
+fx_cut line k_look
+fx_quiet j K_LOOKS k_look 0.0f64
+put mt 0 0
+note_all l_look
+note_all l_around
+fx_write line
+z = fx_judge
+end
 if and eq look LOOK_UP not ck_looks i LOOK_UP
 line = sc_num_of j T_LINE
 fx_cut line k_look
@@ -547,7 +570,7 @@ note_all l_up
 fx_write line
 z = fx_judge
 end
-if and gt look 1 ne look LOOK_UP
+if and gt look 1 lt look LOOK_UP
 t = ck_first sub look 2
 if and ne t NO_SLOT not ck_looks i sub look 2
 line = sc_num_of j T_LINE
@@ -570,16 +593,424 @@ end
 end
 rgb = ck_wish_colour i
 if ne rgb NO_SLOT
-if not ck_near_colour rgb sc_num_of j T_COLOUR
+if not ck_all_colours i
 line = sc_num_of j T_LINE
 fx_cut line k_colour
 fx_cut line k_color
 put mt 0 0
 note_all l_colour
+if gt sc_get j T_COUNT 1.0f64
+note_colours i
+else
 note_text wish mr_at i 2 mr_at i 3
+end
 fx_write line
 z = fx_judge
+if and and not ck_all_colours i gt mr_at i MR_COLOURS 0 eq sc_get fx_line_of i 0 T_COUNT 1.0f64
+note Each on its own line: each gets its own colour.
+for k ulong ck_need i bound 64
+m = fx_line_of i k
+if eq m NO_SLOT
+break
 end
+fx_cut sc_num_of m T_LINE k_colour
+fx_cut sc_num_of m T_LINE k_color
+c = rem k add 1 mr_at i MR_COLOURS
+cell = ulong 2
+if gt c 0
+cell = add MR_COLOURS sub mul 2 c 1
+end
+put mt 0 0
+note_all l_colour
+note_text wish mr_at i cell mr_at i add cell 1
+fx_write sc_num_of m T_LINE
+end
+z = fx_judge
+end
+end
+end
+end
+
+fn fx_each i ulong posed bool to void
+note What is said of several is written on the line of each: their mood, or what they do.
+base = T_MOOD
+mine = ulong 10
+cell = K_MOOD
+if posed
+base = T_POSE
+mine = 11
+cell = K_POSE
+end
+value = mr_at i mine
+if or or eq value 0 not ck_all_of i mine ck_each_word i 0 base cell value
+ret
+end
+if and posed eq value 1
+ret
+end
+for k ulong 8
+m = fx_line_of i k
+if eq m NO_SLOT
+break
+end
+if ck_has_word m base cell value
+continue
+end
+line = sc_num_of m T_LINE
+if posed
+fx_quiet m cell k_pose 0.0f64
+fx_cut line k_pose
+put mt 0 0
+note_all l_pose
+note_entry sc_poses sub value 1
+else
+fx_quiet m cell k_mood 0.0f64
+fx_cut line k_mood
+put mt 0 0
+note_all l_mood
+note_entry sc_moods sub value 1
+end
+fx_write line
+end
+z = fx_judge
+end
+
+fn fx_size line ulong x f64 to void
+fx_cut line k_size
+put mt 0 0
+note_all l_size_is
+note_tenths x
+fx_write line
+end
+
+fn fx_big i ulong to void
+note What is big in the wish is larger than who stands beside it.
+j = fx_line_of i 0
+if or or eq j NO_SLOT ne mr_at i 5 1 ck_big i j
+ret
+end
+high = fmax sc_wide j 1 mul 0.5f64 sc_wide j 0
+if lt high 0.01f64
+ret
+end
+fx_size sc_num_of j T_LINE fmax 0.1f64 fmin 14.0f64 div mul mul 1.35f64 ck_tallest i sc_get j add T_SIZE 1 high
+z = fx_judge
+end
+
+fn fx_hide i ulong to void
+note Who hides: a little to one side or the other, and what it hides behind a little larger, until most of it is hidden and the head looks out.
+j = fx_line_of i 0
+if or or eq j NO_SLOT eq and mr_at i MR_DEED 1 0 ne mr_at i 6 REL_BEHIND
+ret
+end
+if not sc_is mr_at i 0 KIND_FACE
+ret
+end
+t = ck_first mr_at i 7
+if or eq t NO_SLOT ck_hides j
+ret
+end
+fx_stay j
+fx_quiet j K_POSE k_pose 0.0f64
+fx_cut sc_num_of j T_LINE k_pose
+fx_no_place sc_num_of j T_LINE
+put mt 0 0
+note_all l_pose
+note_entry sc_poses 9
+note_all l_behind
+fx_name t
+fx_write sc_num_of j T_LINE
+note This much is kept. The places are tried on it in the small picture, without building the scene again each time.
+ok = fx_keep_text
+j = fx_line_of i 0
+t = ck_first mr_at i 7
+if or eq j NO_SLOT eq t NO_SLOT
+ok = fx_back
+ret
+end
+its_size = sc_get t add T_SIZE 1
+wide = sc_wide t 0
+mine = sc_wide j 0
+best_step = 0.0f64
+best_grow = 1.0f64
+best_far = 99.0f64
+for n ulong 66
+grow = fma 0.3f64 f64 div n 11 1.0f64
+if and ne mr_at mr_at i 7 5 0 gt n 10
+break
+end
+k = rem n 11
+step = mul div f64 div add k 1 2 5.0f64 mul 0.5f64 fma grow wide mine
+if eq and k 1 0
+step = neg step
+end
+v = vw_peek j t step grow
+far = fma 0.10f64 sub grow 1.0f64 fabs sub v 0.36f64
+if lt far best_far
+best_far = far
+best_step = step
+best_grow = grow
+end
+end
+if fx_hide_at i best_step best_grow its_size
+if gt ck_worth get best_worth 0
+ok = fx_keep
+ret
+end
+end
+ok = fx_back
+end
+
+fn fx_keep_text to bool
+note Keep the text as it is now when it can be built, without asking whether it is better.
+if sc_build
+if ck_all
+worth = get best_worth 0
+if fx_keep
+if gt worth get best_worth 0
+ret false
+end
+ret true
+end
+end
+end
+ret fx_back
+end
+
+fn fx_hide_at i ulong aside f64 more f64 usual f64 to bool
+note The kept text with this step to the side and this size
+if not fx_text_back
+ret false
+end
+j = fx_line_of i 0
+t = ck_first mr_at i 7
+if or eq j NO_SLOT eq t NO_SLOT
+ret false
+end
+line = sc_num_of j T_LINE
+other = sc_num_of t T_LINE
+fx_no_place line
+put mt 0 0
+note_all l_behind
+fx_name t
+note_all l_at
+fx_number_at aside
+note_all mw_comma
+fx_number_at 0.0f64
+fx_write line
+if gt more 1.01f64
+fx_size other mul usual more
+end
+if not sc_build
+ret false
+end
+ret ck_all
+end
+
+fn fx_text_back to bool
+n = get kept_n 0
+r = enlarge src_text add n 1
+if ne r 0
+ret false
+end
+for i ulong n bound 4294967296
+put src_text i get kept_text i
+end
+put src_n 0 n
+ret true
+end
+
+fn fx_shift i ulong dx f64 dz f64 to void
+note Move thing i: its place, and the places of its key lines.
+moved = false
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if and and eq get ky q f64 i ne get ky add q K_AT 0.0f64 eq get ky add q K_REL 0.0f64
+line = ulong fabs get ky add q K_LINE
+fx_cut line k_at
+put mt 0 0
+note_all l_at
+fx_number_at add dx get ky add q K_X
+note_all mw_comma
+if eq get ky add q K_AT 3.0f64
+fx_number_at get ky add q add K_X 1
+note_all mw_comma
+end
+fx_number_at add dz get ky add q add K_X 2
+fx_write line
+moved = true
+end
+end
+if moved
+ret
+end
+line = sc_num_of i T_LINE
+fx_cut line k_at
+put mt 0 0
+note_all l_at
+x = dx
+z = dz
+rel = sc_num_of i T_REL
+if or eq rel 0 ne sc_get i T_AT 0.0f64
+if eq rel 0
+x = add x sc_get i T_POS
+z = add z sc_get i add T_POS 2
+else
+x = add x sc_get i T_X
+z = add z sc_get i add T_X 2
+end
+end
+fx_number_at x
+note_all mw_comma
+if eq sc_get i T_AT 3.0f64
+fx_number_at sc_get i add T_X 1
+note_all mw_comma
+end
+fx_number_at z
+fx_write line
+end
+
+fn fx_apart to void
+note What stands inside of something else moves out of it, the later one of the two, to the side that is nearest.
+d = new f64 4 0.0f64
+used = new ulong 4 0
+for lap ulong 4
+if not ap_find
+ret
+end
+if eq get ap_found 3 0
+ret
+end
+i = get ap_found 0
+j = get ap_found 1
+if not ap_load get ap_found 2
+ret
+end
+if not and ap_fetch i ap_fetch j
+ret
+end
+a = mul 6 i
+b = mul 6 j
+gap = 0.11f64
+for k ulong 4
+put used k 0
+end
+put d 0 add gap sub get ap_box add b 3 get ap_box a
+put d 1 sub sub get ap_box b get ap_box add a 3 gap
+put d 2 add gap sub get ap_box add b 5 get ap_box add a 2
+put d 3 sub sub get ap_box add b 2 get ap_box add a 5 gap
+if eq sc_num_of i T_REL REL_FRONT
+put used 3 1
+end
+if eq sc_num_of i T_REL REL_BEHIND
+put used 2 1
+end
+better = false
+for n ulong 4
+pick = ulong 9
+for k ulong 4
+if eq get used k 0
+if eq pick 9
+pick = k
+else
+if lt fabs get d k fabs get d pick
+pick = k
+end
+end
+end
+end
+if eq pick 9
+break
+end
+put used pick 1
+if lt pick 2
+fx_shift i get d pick 0.0f64
+else
+fx_shift i 0.0f64 get d pick
+end
+if fx_judge
+better = true
+break
+end
+end
+if not better
+ret
+end
+end
+end
+
+fn fx_extras to void
+note What nobody asked for goes.
+for lap ulong 12
+found = NO_SLOT
+for j ulong sc_things bound 4294967296
+if and eq found NO_SLOT ck_extra j
+found = j
+end
+end
+if eq found NO_SLOT
+ret
+end
+note All of this kind that nobody asked for, or else the next one takes its place
+row = sc_num_of found T_ROW
+for j ulong sc_things bound 4294967296
+if and eq sc_num_of j T_ROW row and eq get ck_of j 0 ne row GROUP_ROW
+fx_drop_all j
+end
+end
+if not fx_judge
+ret
+end
+end
+end
+
+fn fx_drop_all j ulong to void
+note The line of thing j goes, with its key lines. Who had a place at it finds another one.
+line = sc_num_of j T_LINE
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if eq get ky q f64 j
+fx_wipe ulong fabs get ky add q K_LINE
+end
+end
+for m ulong sc_things bound 4294967296
+if and eq sc_get m T_TARGET f64 j ne m j
+fx_no_place sc_num_of m T_LINE
+end
+if and sc_flag m T_LOOKS eq sc_get m T_LOOK f64 j
+fx_cut sc_num_of m T_LINE k_look
+end
+end
+fx_wipe line
+end
+
+fn fx_main to void
+note The one that the story is about must be large enough to be seen well. When it is not, it is made larger.
+i = ulong 0
+for n ulong get mt 1 bound 128
+if and eq i 0 and ck_wished add n 1 sc_is mr_at add n 1 0 KIND_FACE
+i = add n 1
+end
+end
+if eq i 0
+ret
+end
+j = fx_line_of i 0
+if or eq j NO_SLOT eq mr_at i 5 2
+ret
+end
+high = ck_high j
+if or ge high 0.13f64 le high 0.0f64
+ret
+end
+fx_size sc_num_of j T_LINE mul sc_get j add T_SIZE 1 fmin 1.6f64 div 0.17f64 high
+z = fx_judge
+end
+
+fn fx_wipe line ulong to void
+note An empty line in its place, so that the numbers of the others stay.
+if fx_find_line line
+md_take_out get fx_line 0 get fx_line 1
 end
 end
 
@@ -695,15 +1126,62 @@ fx_go j t which
 end
 end
 end
+if and ne mr_at i MR_FROM 0 eq which 0
+fx_across i
+end
 how = mr_at i 4
 if and ne how NO_SLOT ne how 0
 if not ck_moves i how
-if eq how 5
+for k ulong 8
+m = fx_line_of i k
+if eq m NO_SLOT
+break
+end
+if ck_moves_one m how
+continue
+end
+if or eq how 5 eq how 7
+fx_stay m
+end
+fx_cut sc_num_of m T_LINE k_do
+put mt 0 0
+note_all l_do
+note_entry sc_moves how
+fx_write sc_num_of m T_LINE
+end
+z = fx_judge
+end
+end
+end
+
+fn fx_across i ulong to void
+note It comes from one side of the picture and goes to the other side, or to its place when it does not go by.
+j = fx_line_of i 0
+way_x = sub seen_at j 2 2 seen_at j 0 2
+from_left = eq mr_at i MR_FROM 1
+if and gt fabs way_x 0.15f64 eq from_left gt way_x 0.0f64
+ret
+end
+side = 2.4f64
+if from_left
+side = -2.4f64
+end
+y = 0.0f64
+if sc_flag j T_AIR
+y = add sc_get j add T_POS 1 sc_get j add T_BOX 1
+end
+z = sc_get j add T_POS 2
+line = sc_num_of j T_LINE
 fx_stay j
+fx_no_place line
+fx_cut line k_do
+fx_key j f_frame_a side y z
+if ne and mr_at i MR_DEED 8 0
+fx_key j f_frame_last neg side y z
+else
+fx_key j f_frame_b 0.0f64 y z
 end
-fx_say line k_do l_do sc_moves how
-end
-end
+z2 = fx_judge
 end
 
 fn fx_over j ulong t ulong to void
@@ -752,6 +1230,12 @@ side = 1.0f64
 end
 if le sub sc_get j T_POS sc_get t T_POS -0.3f64
 side = -1.0f64
+end
+if eq mr_at get ck_of j MR_FROM 1
+side = -1.0f64
+end
+if eq mr_at get ck_of j MR_FROM 2
+side = 1.0f64
 end
 near = fma 0.5f64 add sc_wide j 0 sc_wide t 0 0.15f64
 far = add near 1.8f64
@@ -977,6 +1461,45 @@ source = ck_first mr_at get ck_of j 23
 if eq source NO_SLOT
 ret
 end
+if and and not ck_top source not ck_top t lt ck_way source t 0 fma 0.5f64 add sc_wide source 0 sc_wide t 0 add 0.9f64 sc_wide j 0
+note The two are so near to each other that nobody would see the way.
+side = 1.0f64
+if lt sc_get t T_POS sc_get source T_POS
+side = -1.0f64
+end
+half = mul side fma 0.25f64 add sc_wide source 0 sc_wide t 0 mul 0.5f64 add 1.0f64 sc_wide j 0
+for n ulong 2
+it = source
+if eq n 1
+it = t
+half = neg half
+end
+if or sc_has_keys it K_AT ge sc_get it T_PARENT 0.0f64
+continue
+end
+fx_no_place sc_num_of it T_LINE
+put mt 0 0
+note_all l_at
+fx_number_at neg half
+note_all f_digit_comma
+fx_number_at sc_get it add T_POS 2
+fx_write sc_num_of it T_LINE
+end
+if sc_build
+if not ck_all
+ret
+end
+else
+ok = fx_back
+end
+j = fx_line_of get ck_of j 0
+t = ck_first mr_at get ck_of j 21
+source = ck_first mr_at get ck_of j 23
+if or eq t NO_SLOT eq source NO_SLOT
+ok = fx_back
+ret
+end
+end
 line = sc_num_of j T_LINE
 fx_stay j
 fx_no_place line
@@ -1056,7 +1579,12 @@ ret
 end
 j = fx_line_of i 0
 end
-if or not sc_is_thing t KIND_FACE sc_backdrop t
+own_place = false
+if ne get ck_of t 0
+note The wish says itself that it is in front.
+own_place = or eq mr_at get ck_of t 6 REL_FRONT eq mr_at get ck_of t 6 REL_ON
+end
+if and not own_place or not sc_is_thing t KIND_FACE sc_backdrop t
 line = sc_num_of t T_LINE
 put mt 0 0
 note_all l_behind
@@ -1083,6 +1611,7 @@ end
 fn fx_all to bool
 note Make the scene in src_text, which is built, as good as the program can. False only when nothing can be built any more.
 put fx_tries 0 0
+put fx_began 0 ulong monons
 if not ck_all
 ret false
 end
@@ -1098,6 +1627,7 @@ if ck_wished add n 1
 fx_absent add n 1
 end
 end
+fx_extras
 for round ulong 2
 if ge get best_worth 0 0.999f64
 break
@@ -1109,10 +1639,16 @@ continue
 end
 fx_number i
 fx_acts i
+fx_big i
 fx_where i
 fx_ways i
+fx_hide i
+if eq and mr_at i MR_DEED 1 0
 fx_uncover i
 end
+end
+fx_apart
+fx_main
 end
 ret true
 end
@@ -1145,10 +1681,19 @@ r = enlarge src_text add n 1
 if ne r 0
 ret false
 end
+note Without the empty lines that are left where something was taken out
+have = ulong 0
+last = ulong 10
 for i ulong n bound 4294967296
-put src_text i get top_text i
+c = get top_text i
+if and eq c 10 eq last 10
+continue
 end
-put src_n 0 n
+put src_text have c
+have = add have 1
+last = ulong c
+end
+put src_n 0 have
 if not sc_build
 ret false
 end

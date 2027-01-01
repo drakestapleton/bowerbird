@@ -488,6 +488,91 @@ sc_star_leg j 0xff9a5e 0xdd6440 0.066f64 0.120f64 0.040f64
 end
 end
 
+note ---- The snowman ----
+fn sc_twig_arm j ulong to void
+note A twig with three fingers, made 80 degrees up from hanging, so that it can hang, point and wave.
+s = sc_side_of j
+if eq j 0
+sc_piece w_arm_l 0x5d3c22 0.05f64 0
+else
+sc_piece w_arm_r 0x5d3c22 0.05f64 0
+end
+x = mul s 0.140f64
+y = 0.475f64
+mk_hinge x y 0.02f64 RIG_ARM s
+c = mul s 0.9848f64
+d = -0.1736f64
+mk_rod x y 0.02f64 fma c 0.24f64 x fma d 0.24f64 y 0.035f64 0.0155f64 0.011f64
+mk_rod fma c 0.17f64 x fma d 0.17f64 y 0.03f64 fma c 0.235f64 x fma d 0.235f64 add y 0.07f64 0.035f64 0.0095f64 0.007f64
+mk_rod fma c 0.18f64 x fma d 0.18f64 y 0.03f64 fma c 0.26f64 x fma d 0.26f64 sub y 0.055f64 0.04f64 0.0095f64 0.007f64
+end
+
+fn thing_snowman to void
+note Three balls of snow. The lowest one stays where it is. Coal eyes, twigs for brows and arms: it feels, looks, points and talks.
+sc_colours_of TRIM MAIN TRIM MAIN
+skin = ulong 0xf7fafe
+if ne get making_it 0 NO_SLOT
+skin = get making_it 0
+end
+sc_piece w_base 0xf7fafe 0.15f64 MAIN
+mk_ring 0.0f64 0.0f64
+mk_edge 0.15f64 0.0f64
+mk_ring 0.215f64 0.07f64
+mk_ring 0.235f64 0.165f64
+mk_ring 0.205f64 0.27f64
+mk_ring 0.145f64 0.335f64
+mk_ring 0.0f64 0.35f64
+mk_soft
+mk_spin 36
+sc_piece w_body 0xf7fafe 0.15f64 MAIN
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.435f64 0.0f64
+mk_ball 0.165f64 0.150f64 0.160f64
+sc_piece w_buttons 0x23262b 0.4f64 0
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+for j ulong 3
+mk_home 0.0f64 fma f64 j 0.062f64 0.385f64 sub 0.158f64 mul 0.006f64 f64 j
+mk_ball 0.0155f64 0.0155f64 0.012f64
+end
+sc_piece w_scarf 0xd23b32 0.08f64 TRIM
+mk_hinge 0.0f64 0.330f64 0.0f64 RIG_BODY 1.0f64
+mk_home 0.0f64 0.562f64 0.0f64
+mk_hoop 0.104f64 0.029f64
+mk_rod 0.075f64 0.555f64 0.085f64 0.105f64 0.42f64 0.150f64 0.027f64 0.030f64
+put face 0 0.056f64
+put face 1 0.712f64
+put face 2 0.033f64
+sc_piece w_head 0xf7fafe 0.15f64 MAIN
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+sc_form 0.140f64 0.672f64 0.134f64 0.130f64 0.0f64 0.97f64
+sc_form_skin 40
+sc_eye_whites 0xffffff 0.06f64
+sc_piece w_carrot 0xf0822a 0.2f64 0
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.668f64 0.125f64
+mk_lean 94.0f64 0.0f64 0.0f64
+mk_taper 0.022f64 0.0f64 0.0f64 0.105f64 12
+sc_piece w_hat 0x2c3440 0.25f64 0
+mk_hinge 0.0f64 0.565f64 0.0f64 RIG_HEAD 1.0f64
+mk_home 0.0f64 0.782f64 -0.012f64
+mk_lean 0.0f64 0.0f64 -7.0f64
+mk_disk 0.145f64 0.0f64 0.022f64 28
+mk_ring 0.0f64 0.02f64
+mk_edge 0.090f64 0.02f64
+mk_ring 0.096f64 0.145f64
+mk_edge 0.093f64 0.155f64
+mk_ring 0.0f64 0.155f64
+mk_spin 28
+for j ulong 2
+sc_star_eye j 0x16181c skin
+sc_brow j 0x4a2f1c 0.757f64 0.030f64 0.0090f64
+sc_twig_arm j
+end
+sc_mouth RIG_SMILE w_smile 0x23262b 0.612f64 0.046f64 0.026f64 0.0072f64
+sc_mouth RIG_FROWN w_frown 0x23262b 0.606f64 0.040f64 -0.025f64 0.0072f64
+sc_open_mouth 0.606f64 0.032f64 0.028f64
+end
+
 note ---- The robot ----
 fn sc_robot_eye j ulong shell ulong to void
 note A round lamp in a dark rim. It turns, and two shutters close over it.

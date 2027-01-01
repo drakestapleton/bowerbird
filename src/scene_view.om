@@ -143,6 +143,11 @@ end
 fn vw_draw i ulong mark ulong tally bool to void
 note All pieces of a thing where it is now. What moves inside of it, an arm or a wing, is drawn at rest.
 q = add mul i TH T_NOW
+low = 0.0f64
+if eq sc_num_of i T_POSE HIDES
+note Who crouches is lower.
+low = mul 0.12f64 sc_wide i 1
+end
 for n ulong sc_num_of i T_PIECES bound 512
 p = mul PC add n sc_num_of i T_PIECE
 if eq ulong get piece add p 4 MOVE_STEAM
@@ -156,7 +161,7 @@ end
 for j ulong get nv slot bound 2147483647
 v = add get vertex_base slot mul 3 j
 x = add get local_v v get piece add p 1
-y = add get local_v add v 1 get piece add p 2
+y = sub add get local_v add v 1 get piece add p 2 low
 z = add get local_v add v 2 get piece add p 3
 vw_point mul 3 j sc_through q 0 x y z sc_through q 1 x y z sc_through q 2 x y z
 end
@@ -218,6 +223,36 @@ vw_sum i f
 end
 end
 ret true
+end
+
+fn vw_peek i ulong t ulong aside f64 grow f64 to f64
+note How much of i would be seen, when it stood behind t, this far to the side of its middle, and t was larger.
+sc_all_now 0.0f64
+q = add mul i TH T_NOW
+p = add mul t TH T_NOW
+deep = mul 0.5f64 sc_wide t 2
+put th add q 9 add aside sub sc_middle t 0 sub sc_middle i 0 get th add q 9
+put th add q 11 sub get th add q 11 mul deep sub grow 1.0f64
+put th add p 12 mul grow get th add p 12
+vw_clear
+vw_draw i i false
+alone = 0.0f64
+for k ulong mul VW VH
+if eq get vw_who k i
+alone = add alone 1.0f64
+end
+end
+vw_draw t t false
+rest = 0.0f64
+for k ulong mul VW VH
+if eq get vw_who k i
+rest = add rest 1.0f64
+end
+end
+if lt alone 1.0f64
+ret 1.0f64
+end
+ret div rest alone
 end
 
 fn vw_sum i ulong f ulong to void
@@ -282,12 +317,39 @@ note Many trees behind somebody: they fill the picture to its edge, and the came
 ret and and sc_wild i ge sc_get i T_COUNT 4.0f64 sc_has_cast i
 end
 
+fn sc_any_face to bool
+for i ulong sc_things bound 4294967296
+if sc_is_thing i KIND_FACE
+ret true
+end
+end
+ret false
+end
+
+fn sc_on_a_hill to bool
+note Somebody plays on top of a hill or a mountain: then it is enough to see its top.
+for i ulong sc_things bound 4294967296
+t = sc_get i T_UPON
+if and sc_is_thing i KIND_FACE ge t 0.0f64
+row = sc_num_of ulong t T_ROW
+if or eq row 11 eq row 12
+ret true
+end
+end
+end
+ret false
+end
+
 fn fit_sort i ulong to f64
 if sc_is_woods i
 ret 4.0f64
 end
 if sc_is_thing i KIND_LAND
 ret 3.0f64
+end
+if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD and not sc_is_thing i KIND_FACE sc_any_face
+note The sun that rises is not worth making everybody tiny.
+ret 2.0f64
 end
 if or sc_is_thing i KIND_FACE sc_has_keys i K_AT
 ret 1.0f64
@@ -456,6 +518,18 @@ for k ulong 4
 put held k get fit_to k
 end
 share = 1.0f64
+if sc_on_a_hill
+most = mul 1.25f64 fmax near 1.8f64
+fit_search 0.5f64 3.0f64
+if gt get fit_to 3 most
+t = div most get fit_to 3
+for k ulong 3
+put fit_to k flerp get held k get fit_to k t
+end
+put fit_to 3 most
+end
+ret
+end
 for n ulong 4
 share = fma f64 n -0.18f64 1.0f64
 fit_search share 3.0f64

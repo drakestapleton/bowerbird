@@ -225,20 +225,20 @@ fn four_blades p ulong start f32 to bool
   h = vmul vsplat v4f32 get pg_ray 8 vload v4f32 pg_table add p 16
   note How far the tip leans: by itself, and with the wind. It stays in the cell.
   lean = vmul vsplat v4f32 get pg_rule 13 vload v4f32 pg_table add p 20
-  lean = vfma vsplat v4f32 get pg_ray 6 nx vfma vsplat v4f32 get pg_ray 7 nz lean
+  lean = vadd vmul vsplat v4f32 get pg_ray 6 nx vadd vmul vsplat v4f32 get pg_ray 7 nz lean
   lean = vmul c vmin vload v4f32 pg_table add p 24 vmax vload v4f32 pg_table add p 28 lean
   ox = vsub vsplat v4f32 sub get pg_ray 0 get pg_ray 10 vmul c vload v4f32 pg_table p
   oz = vsub vsplat v4f32 sub get pg_ray 2 get pg_ray 11 vmul c vload v4f32 pg_table add p 4
   dx = vsplat v4f32 get pg_ray 3
   dz = vsplat v4f32 get pg_ray 5
-  a = vfma ox nx vmul oz nz
+  a = vadd vmul ox nx vmul oz nz
   b = vsub vmul oz nx vmul ox nz
   vstore pg_work 0 b
   vstore pg_work 4 vsub vmul dz nx vmul dx nz
   vstore pg_work 8 h
   vstore pg_work 12 lean
   vstore pg_work 20 a
-  vstore pg_work 24 vfma dx nx vmul dz nz
+  vstore pg_work 24 vadd vmul dx nx vmul dz nz
   vstore pg_work 28 vdiv lean vmul h h
   ret meet_blades p start
 end
@@ -269,9 +269,9 @@ end
 
 fn blade_at p ulong start f32 to bool
   t = vload v4f32 pg_work 16
-  y = vfma t vsplat v4f32 get pg_ray 4 vsplat v4f32 get pg_ray 1
+  y = vadd vmul t vsplat v4f32 get pg_ray 4 vsplat v4f32 get pg_ray 1
   s = vdiv y vload v4f32 pg_work 8
-  across = vfma t vload v4f32 pg_work 4 vload v4f32 pg_work 0
+  across = vadd vmul t vload v4f32 pg_work 4 vload v4f32 pg_work 0
   one = vsplat v4f32 1.0f32
   note Wide at the root, sharp at the tip.
   w = vmul vsplat v4f32 get pg_ray 9 vload v4f32 pg_table add p 32

@@ -21,6 +21,7 @@ text t_clean "PASS no sample is negative or no number: "
 text t_lamps "PASS every lamp is picked as often as it is said to be, a small near one before a big far one, its share and its part of all light, in millionths: "
 text t_learn "PASS learned directions come as often as they are said to, and even light stays even with any learning, in millionths, off by: "
 text t_inside "PASS a hollow ball with a lamp in it is as bright from within as worked out, in millionths, measured and worked out: "
+text t_round "PASS a round ball has no gap and nothing left to split, and the tree finds what trying every triangle finds, triangles and rays that met it: "
 global shown uchar 64
 
 fn show v f64 to void
@@ -1131,6 +1132,112 @@ note The walls are seen from behind, with the smooth shade of a ball. The flat s
   ret 0
 end
 
+fn tried_all n ulong to f32
+note How far away is the nearest triangle on the ray, when every one is tried? PT_BIG when there is none.
+  best = PT_BIG
+  for t ulong n bound 1000000
+    p = mul t 9
+    ax = get pt_corner p
+    ay = get pt_corner add p 1
+    az = get pt_corner add p 2
+    bx = sub get pt_corner add p 3 ax
+    by = sub get pt_corner add p 4 ay
+    bz = sub get pt_corner add p 5 az
+    cx = sub get pt_corner add p 6 ax
+    cy = sub get pt_corner add p 7 ay
+    cz = sub get pt_corner add p 8 az
+    dx = get pt_ray 3
+    dy = get pt_ray 4
+    dz = get pt_ray 5
+    hx = sub mul dy cz mul dz cy
+    hy = sub mul dz cx mul dx cz
+    hz = sub mul dx cy mul dy cx
+    d = add add mul bx hx mul by hy mul bz hz
+    if lt fabs d 1.0e-12f32
+      continue
+    end
+    d = div 1.0f32 d
+    sx = sub get pt_ray 0 ax
+    sy = sub get pt_ray 1 ay
+    sz = sub get pt_ray 2 az
+    u = mul d add add mul sx hx mul sy hy mul sz hz
+    qx = sub mul sy bz mul sz by
+    qy = sub mul sz bx mul sx bz
+    qz = sub mul sx by mul sy bx
+    v = mul d add add mul dx qx mul dy qy mul dz qz
+    far = mul d add add mul cx qx mul cy qy mul cz qz
+    if and and ge u 0.0f32 ge v 0.0f32 and le add u v 1.0f32 gt far 0.0f32
+      best = fmin best far
+    end
+  end
+  ret best
+end
+
+global side_uses ulong 1048576
+fn round_answers to int
+note A ball is split until it looks round. What was called finished on the way must still be finished when everything is looked at again,
+note no side may be left without its neighbor, and the tree has to find what trying every triangle finds.
+  reset_scene
+  alone 1 0.0f64 1.0f64
+  if not start_scene 1 1400
+    ret 91
+  end
+  n = get pt_size 0
+  pixel = div mul 0.4f32 get pc_view 24 1400.0f32
+  again = round_scene n pixel
+  if or ne again n lt n 2000
+    ret 91
+  end
+  for t ulong n bound 1000000
+    put er_done t 0
+  end
+  if not sides_of n
+    ret 92
+  end
+  for j ulong 1048576
+    put side_uses j 0
+  end
+  for j ulong mul n 3 bound 1000000
+    h = ulong get er_at j
+    put side_uses h add get side_uses h 1
+  end
+  for j ulong 1048576
+    if ne and get side_uses j 1 0
+      note At its poles the ball has triangles without a surface, so there a side can be used four times and more.
+      ret 92
+    end
+  end
+  met = ulong 0
+  seed_pixel 11 7 0
+  for k ulong 600
+    seed_sample k
+    next_pair
+    x = sub get pr_pair 0 0.5f32
+    y = sub get pr_pair 1 0.5f32
+    next_pair
+    aim x y 3.0f32 sub mul 0.6f32 get pr_pair 0 0.3f32 sub mul 0.6f32 get pr_pair 1 0.3f32 -1.0f32
+    far = tried_all n
+    found = cast_near
+    if ne found lt far PT_BIG
+      ret 93
+    end
+    if found
+      met = add met 1
+      if gt fabs sub far get pt_hit 0 1.0e-4f32
+        ret 93
+      end
+    end
+  end
+  if or lt met 100 gt met 590
+    ret 93
+  end
+  z = write 1 t_round 0 len t_round
+  show mul 0.000001f64 f64 n
+  show mul 0.000001f64 f64 met
+  line_end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -1176,6 +1283,10 @@ fn main to int
     ret r
   end
   r = glass_answers
+  if ne r 0
+    ret r
+  end
+  r = round_answers
   if ne r 0
     ret r
   end

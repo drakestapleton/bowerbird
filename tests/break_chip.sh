@@ -52,7 +52,7 @@ broken blades-missing "meadow is not the picture" src/chip/on_grass.om "  while 
 broken room-boards-missing "room is not the picture" src/chip/on_places.om "  last = chip_pick low uint RM_BOXES uint RM_WINDOW_BOXES" "  last = uint RM_WINDOW_BOXES"
 broken surface-kept-in-the-wrong-place "is not the picture" src/chip/on_park.om "    put ps add PS_N k parked add PARK_SURFACE uint k" "    put ps add PS_N k parked add PARK_SURFACE add 9 uint k"
 broken answer-about-light-lost "is not the picture" src/chip/on_path.om "        add_light get cq_share 0 ulong bounce" "        add_light mul 0.9f32 get cq_share 0 ulong bounce"
-broken deep-children-forgotten "thick is not the picture" src/chip/on_ray.om "        put cw_kept add p 32 f" "        put cw_kept add p 32 PT_BIG"
+broken deep-children-forgotten "heap is not the picture" src/chip/on_ray.om "        put cw_kept add p 32 f" "        put cw_kept add p 32 PT_BIG"
 broken seen-through-glass-lost-in-the-air "haze is not the picture" src/chip/on_picture.om "    hold_guide" "    take_guide"
 broken lamp-forgets-who-asked "is not the picture" src/chip/on_park.om "    put pl_from k parked add PARK_FROM uint k" "    put pl_from k parked PARK_FROM"
 broken room-forgets-what-it-learned "is not the picture" src/chip/on_park.om "    b = uint parked PARK_LEARNED" "    b = uint 0"

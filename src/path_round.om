@@ -15,6 +15,12 @@ global er_count ulong 1
 note The corners 0 to 2 and the middles 3 to 5 of the triangle at hand: place, movement, facing.
 global er_six f32 54
 global er_step f32 3
+note For each side of a triangle: its entry, so that it is looked for once.
+global er_at uint *
+note For each triangle, which of its sides are finished (bits 0 to 2), now and in the next round. A side that does not bend enough to be seen
+note is the same side in the next round and would get the same answer. A triangle with three such sides stays as it is.
+global er_done uchar *
+global er_after uchar *
 
 fn corner_key p ulong to ulong
   a = uint 7
@@ -26,9 +32,10 @@ fn corner_key p ulong to ulong
   ret or shl ulong a 32 ulong b
 end
 
-fn side_key t ulong s ulong to ulong
-  a = corner_key add mul t 9 mul s 3
-  b = corner_key add mul t 9 mul rem add s 1 3 3
+global er_names ulong 3
+fn side_key s ulong to ulong
+  a = get er_names s
+  b = get er_names rem add s 1 3
   k = add mul add a b ulong 11400714819323198485 xor a b
   if eq k 0
     ret 1
@@ -66,8 +73,9 @@ end
 
 fn note_side t ulong s ulong to void
   side_step t s
-  k = side_key t s
+  k = side_key s
   h = side_slot k
+  put er_at add mul t 3 s uint h
   p = mul h 3
   if eq get er_key h 0
     put er_key h k
@@ -94,13 +102,20 @@ fn note_side t ulong s ulong to void
 end
 
 fn sides_of n ulong to bool
+  open_sides = ulong 0
+  for t ulong n bound 2147483647
+    if ne get er_done t 7
+      open_sides = add open_sides 3
+    end
+  end
   size = ulong 64
-  while lt size mul n 6 bound 40
+  while lt size mul open_sides 2 bound 40
     size = mul size 2
   end
   a = enlarge er_key size
   b = enlarge er_out mul size 3
-  if ne or a b 0
+  c = enlarge er_at mul n 3
+  if ne or or a b c 0
     ret false
   end
   put er_size 0 size
@@ -108,8 +123,17 @@ fn sides_of n ulong to bool
     put er_key j 0
   end
   for t ulong n bound 2147483647
-    for s ulong 3
-      note_side t s
+    done = ulong get er_done t
+    if eq done 7
+      continue
+    end
+    for k ulong 3 unroll
+      put er_names k corner_key add mul t 9 mul k 3
+    end
+    for s ulong 3 unroll
+      if eq and shr done s 1 0
+        note_side t s
+      end
     end
   end
   ret true
@@ -117,7 +141,10 @@ end
 
 note Does the side s bend enough to be seen? If so its middle goes into er_six.
 fn bent_side t ulong s ulong pixel f32 to bool
-  h = mul side_slot side_key t s 3
+  if ne and shr ulong get er_done t s 1 0
+    ret false
+  end
+  h = mul ulong get er_at add mul t 3 s 3
   far = 0.0f32
   bend = 0.0f32
   for k ulong 3 unroll
@@ -153,6 +180,18 @@ fn give_triangle owner uint a ulong b ulong c ulong to void
   pdye_give n a b c
   sk_give n a b c
   put er_owner n owner
+  note A side between two old corners did not bend.
+  done = ulong 0
+  if and lt a 3 lt b 3
+    done = 1
+  end
+  if and lt b 3 lt c 3
+    done = add done 2
+  end
+  if and lt c 3 lt a 3
+    done = add done 4
+  end
+  put er_after n uchar done
   for j ulong 3 unroll
     from = a
     if eq j 1
@@ -170,7 +209,36 @@ fn give_triangle owner uint a ulong b ulong c ulong to void
   end
 end
 
+fn keep_triangle t ulong to void
+note Nothing bends here any more.
+  n = get er_count 0
+  put er_count 0 add n 1
+  put er_owner n get pt_owner t
+  put er_after n 7
+  p = mul n 9
+  q = mul t 9
+  for k ulong 9 unroll
+    put er_corner add p k get pt_corner add q k
+    put er_move add p k get pt_move add q k
+    put er_facing add p k get pt_facing add q k
+  end
+  if ne get pdye_on 0 0
+    for k ulong 9 unroll
+      put pdye_next add p k get pdye_corner add q k
+    end
+  end
+  if ne get sk_on 0 0
+    for k ulong 9 unroll
+      put sk_next add p k get sk_corner add q k
+    end
+  end
+end
+
 fn split_triangle t ulong pixel f32 to void
+  if eq get er_done t 7
+    keep_triangle t
+    ret
+  end
   for c ulong 3 unroll
     for k ulong 3 unroll
       p = add mul t 9 add mul c 3 k
@@ -226,7 +294,8 @@ fn round_room n ulong to bool
   b = enlarge er_move mul n 36
   c = enlarge er_facing mul n 36
   d = enlarge er_owner mul n 4
-  ret and eq or or a b or c d 0 and pdye_room n sk_room n
+  e = enlarge er_after mul n 4
+  ret and eq or or a b or or c d e 0 and pdye_room n sk_room n
 end
 
 fn take_back n ulong to bool
@@ -234,7 +303,8 @@ fn take_back n ulong to bool
   b = enlarge pt_move mul n 9
   c = enlarge pt_facing mul n 9
   d = enlarge pt_owner n
-  if ne or or a b or c d 0
+  e = enlarge er_done n
+  if ne or or a b or or c d e 0
     ret false
   end
   for j ulong mul n 9 bound 19327352832
@@ -244,6 +314,7 @@ fn take_back n ulong to bool
   end
   for j ulong n bound 2147483647
     put pt_owner j get er_owner j
+    put er_done j get er_after j
   end
   if not pdye_back n
     ret false
@@ -254,6 +325,13 @@ end
 note Give back how many triangles there are now, 0 when memory ran out. pixel is the size of a pixel at distance 1.
 fn round_scene n ulong pixel f32 to ulong
   now = n
+  z = enlarge er_done n
+  if ne z 0
+    ret 0
+  end
+  for t ulong n bound 2147483647
+    put er_done t 0
+  end
   for round ulong 5
     if or not round_room now not sides_of now
       ret 0

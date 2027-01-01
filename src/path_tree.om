@@ -19,6 +19,7 @@ const PT_NONE uint 4294967295
 const PT_LEAF uint 2147483648
 const PT_BIG f32 1.0e30
 note ---- Building ----
+note Eight numbers for each triangle: its least x y z and its most, each with one place left over, so that one load brings three.
 global pt_box f32 *
 global pt_order uint *
 note The tree of two before it is folded: a box, then the left child or the first triangle, and how many triangles, 0 for a node.
@@ -26,15 +27,17 @@ global pt_two f32 *
 global pt_twin uint *
 note 16 bins on each of three sides: 6 numbers of a box and a count.
 const PT_BINS ulong 16
-global pt_bin f32 288
+global pt_bin f32 384
 global pt_bin_n ulong 48
-global pt_side f32 96
+global pt_side f32 48
+global pt_lane uint 4
+global pt_wide_box f32 8
 global pt_span f32 16
 global pt_todo ulong 1024
 global pt_split ulong 4
 
 fn tree_room n ulong to bool
-  a = enlarge pt_box mul n 6
+  a = enlarge pt_box mul n 8
   b = enlarge pt_order n
   c = enlarge pt_two mul n 12
   d = enlarge pt_twin mul n 4
@@ -56,11 +59,11 @@ fn triangle_boxes n ulong to void
   moving = ne get pt_size 1 0
   for i ulong n bound 2147483647
     p = mul i 9
-    q = mul i 6
-    for k ulong 3
+    q = mul i 8
+    for k ulong 3 unroll
       lo = PT_BIG
       hi = neg PT_BIG
-      for c ulong 3
+      for c ulong 3 unroll
         place = add p add mul c 3 k
         v = get pt_corner place
         lo = fmin lo v
@@ -72,8 +75,10 @@ fn triangle_boxes n ulong to void
         end
       end
       put pt_box add q k lo
-      put pt_box add add q k 3 hi
+      put pt_box add add q k 4 hi
     end
+    put pt_box add q 3 0.0f32
+    put pt_box add q 7 0.0f32
     put pt_order i uint i
   end
 end
@@ -88,48 +93,47 @@ end
 note The box of a stretch of triangles goes into the node, the box of their middles into pt_span 0 to 5.
 fn fit_two node ulong first ulong count ulong to void
   o = mul node 6
-  for k ulong 3
-    lo = PT_BIG
-    hi = neg PT_BIG
-    low = PT_BIG
-    high = neg PT_BIG
-    for j ulong count bound 2147483647
-      q = add mul 6 ulong get pt_order add first j k
-      a = get pt_box q
-      b = get pt_box add q 3
-      lo = fmin lo a
-      hi = fmax hi b
-      low = fmin low add a b
-      high = fmax high add a b
-    end
-    put pt_two add o k lo
-    put pt_two add add o k 3 hi
-    put pt_span k low
-    put pt_span add k 3 high
+  lo = vsplat v4f32 PT_BIG
+  hi = vsplat v4f32 neg PT_BIG
+  low = lo
+  high = hi
+  for j ulong count bound 2147483647
+    q = mul 8 ulong get pt_order add first j
+    a = vload v4f32 pt_box q
+    b = vload v4f32 pt_box add q 4
+    lo = vmin lo a
+    hi = vmax hi b
+    low = vmin low vadd a b
+    high = vmax high vadd a b
+  end
+  vstore pt_wide_box 0 lo
+  vstore pt_wide_box 4 hi
+  for k ulong 3 unroll
+    put pt_two add o k get pt_wide_box k
+    put pt_two add add o k 3 get pt_wide_box add k 4
+  end
+  vstore pt_wide_box 0 low
+  vstore pt_wide_box 4 high
+  for k ulong 3 unroll
+    put pt_span k get pt_wide_box k
+    put pt_span add k 3 get pt_wide_box add k 4
   end
 end
 
 fn bin_of q ulong k ulong to ulong
-  v = add get pt_box add q k get pt_box add add q k 3
+  v = add get pt_box add q k get pt_box add add q k 4
   ret ulong fmin 15.0f32 fmax 0.0f32 mul sub v get pt_span k get pt_span add k 6
 end
 
-fn grow_bin b ulong q ulong to void
-  for k ulong 3
-    put pt_bin add b k fmin get pt_bin add b k get pt_box add q k
-    put pt_bin add add b k 3 fmax get pt_bin add add b k 3 get pt_box add add q k 3
-  end
-end
-
 fn empty_bins to void
+  lo = vsplat v4f32 PT_BIG
+  hi = vsplat v4f32 neg PT_BIG
   for j ulong 48
     put pt_bin_n j 0
-    for k ulong 3
-      put pt_bin add mul j 6 k PT_BIG
-      put pt_bin add add mul j 6 k 3 neg PT_BIG
-    end
+    vstore pt_bin mul j 8 lo
+    vstore pt_bin add mul j 8 4 hi
   end
-  for k ulong 3
+  for k ulong 3 unroll
     width = sub get pt_span add k 3 get pt_span k
     scale = 0.0f32
     if gt width 0.0f32
@@ -139,28 +143,35 @@ fn empty_bins to void
   end
 end
 
-fn sweep_box b ulong first bool to f32
-note Grow the box in pt_span 9 to 14 by bin b and give half its surface.
-  for k ulong 3
-    if first
-      put pt_span add k 9 PT_BIG
-      put pt_span add k 12 neg PT_BIG
-    end
-    put pt_span add k 9 fmin get pt_span add k 9 get pt_bin add b k
-    put pt_span add k 12 fmax get pt_span add k 12 get pt_bin add add b k 3
-  end
-  ret half_area sub get pt_span 12 get pt_span 9 sub get pt_span 13 get pt_span 10 sub get pt_span 14 get pt_span 11
+fn box_half to f32
+note Half the surface of the box in pt_wide_box
+  ret half_area sub get pt_wide_box 4 get pt_wide_box 0 sub get pt_wide_box 5 get pt_wide_box 1 sub get pt_wide_box 6 get pt_wide_box 2
 end
 
 note Choose the side and the bin with the least expected work. False when all the middles are in one place.
 fn best_split first ulong count ulong to bool
   empty_bins
+  for k ulong 3 unroll
+    put pt_wide_box k get pt_span k
+    put pt_wide_box add k 4 get pt_span add k 6
+  end
+  put pt_wide_box 3 0.0f32
+  put pt_wide_box 7 0.0f32
+  low = vload v4f32 pt_wide_box 0
+  scale = vload v4f32 pt_wide_box 4
+  last = vsplat v4f32 15.0f32
+  none = vsplat v4f32 0.0f32
   for j ulong count bound 2147483647
-    q = mul 6 ulong get pt_order add first j
-    for k ulong 3
-      b = add mul k PT_BINS bin_of q k
+    q = mul 8 ulong get pt_order add first j
+    lo = vload v4f32 pt_box q
+    hi = vload v4f32 pt_box add q 4
+    vstore pt_lane 0 vcvt v4u32 vmin last vmax none vmul vsub vadd lo hi low scale
+    for k ulong 3 unroll
+      b = add mul k PT_BINS ulong get pt_lane k
       put pt_bin_n b add get pt_bin_n b 1
-      grow_bin mul b 6 q
+      b = mul b 8
+      vstore pt_bin b vmin vload v4f32 pt_bin b lo
+      vstore pt_bin add b 4 vmax vload v4f32 pt_bin add b 4 hi
     end
   end
   best = PT_BIG
@@ -170,17 +181,41 @@ fn best_split first ulong count ulong to bool
     end
     base = mul k PT_BINS
     n = ulong 0
+    lo = vsplat v4f32 PT_BIG
+    hi = vsplat v4f32 neg PT_BIG
+    cost = 0.0f32
     for j ulong 15
-      n = add n get pt_bin_n add base j
-      put pt_side add base j mul f32 n sweep_box mul add base j 6 eq j 0
+      note A bin with nothing in it changes nothing.
+      here = get pt_bin_n add base j
+      if ne here 0
+        n = add n here
+        b = mul add base j 8
+        lo = vmin lo vload v4f32 pt_bin b
+        hi = vmax hi vload v4f32 pt_bin add b 4
+        vstore pt_wide_box 0 lo
+        vstore pt_wide_box 4 hi
+        cost = mul f32 n box_half
+      end
+      put pt_side add base j cost
     end
     n = 0
+    lo = vsplat v4f32 PT_BIG
+    hi = vsplat v4f32 neg PT_BIG
     for step ulong 15
       j = sub 15 step
-      n = add n get pt_bin_n add base j
-      cost = mul f32 n sweep_box mul add base j 6 eq step 0
-      cost = add cost get pt_side add base sub j 1
-      if and lt cost best and gt n 0 lt n count
+      here = get pt_bin_n add base j
+      if eq here 0
+        note The cut before this bin is the cut after it, which was looked at before.
+        continue
+      end
+      n = add n here
+      b = mul add base j 8
+      lo = vmin lo vload v4f32 pt_bin b
+      hi = vmax hi vload v4f32 pt_bin add b 4
+      vstore pt_wide_box 0 lo
+      vstore pt_wide_box 4 hi
+      cost = add mul f32 n box_half get pt_side add base sub j 1
+      if and lt cost best lt n count
         best = cost
         put pt_split 0 k
         put pt_split 1 sub j 1
@@ -197,7 +232,7 @@ fn divide_order first ulong count ulong to ulong
   j = add first count
   while lt i j bound 2147483647
     t = get pt_order i
-    if le bin_of mul 6 ulong t k cut
+    if le bin_of mul 8 ulong t k cut
       i = add i 1
     else
       j = sub j 1

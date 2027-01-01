@@ -90,17 +90,17 @@ if [ -x "$scene" ]; then
   write snow 'time sunset\nground earth surface=snow\nball at=0,0 size=0.5 surface=brick\nball at=1,0 size=0.5 surface=wood\n'
   write mist 'time day\nground grass\nhouse at=0,-1\ntree at=1.5,-2\nmist both\n'
   write beams 'time night\nground earth\nlamp at=0,0\nlamp at=-1,-1\ntree at=1,0\nbeams strong\nmist low\n'
-  # Glass with light in the air, a street with many lamps, and glass in every tree, where a ray has to remember more than 16 places.
+  # Glass with light in the air, a street with many lamps, and 24 trees in one place, where a ray has to remember more than 16 places.
   write haze 'time sunset\nground stone\nbox at=-0.8,0 surface=brick\nball at=0,0.8 size=0.4 made=glass\nmist low\n'
   { printf 'time night\nground stone\nhouse at=0,-3\nball at=0.4,1 made=metal\n'; for x in -3 -2 -1 0 1 2 3; do for z in -2 0 1.5; do echo "lamp at=$x,$z"; done; done; } > "$d/street.txt"
-  { printf 'time day\nground stone\n'; for x in -3 -2 -1 0 1 2 3; do for z in -3 -2 -1 0 1; do echo "tree at=$x,$z size=1.5"; echo "ball at=$x,$z size=0.9 made=glass"; done; done; } > "$d/thick.txt"
-  for name in street thick; do "$scene" build "$d/$name.omscene" "$d/$name.txt" > /dev/null || fail "$name was not built"; done
+  { printf 'time day\nground stone\n'; for k in $(seq 1 24); do echo "tree at=0.0$((k % 5)),0.0$((k % 7)) size=1.$((k % 9))"; done; } > "$d/heap.txt"
+  for name in street heap; do "$scene" build "$d/$name.omscene" "$d/$name.txt" > /dev/null || fail "$name was not built"; done
   # shellcheck disable=SC2086
   {
     LIKE="60 20 20"
     pair rain "$d/rain.omscene" 160 96 $real
     LIKE="20 10 10"
-    for name in pond skins snow mist beams haze street thick; do pair $name "$d/$name.omscene" 160 96 $real; done
+    for name in pond skins snow mist beams haze street heap; do pair $name "$d/$name.omscene" 160 96 $real; done
     pair wake "$d/wake.omscene" 160 96 60 1000 61 380 100 $real
   }
   # Grass and the sunny room. A ray that passes a blade or the edge of the sun by less than a rounding error meets it on one side and not on the

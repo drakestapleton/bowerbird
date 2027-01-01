@@ -194,7 +194,7 @@ chip_unit() {
     chmod +x "$OUT_DIR/chip_compiler"
     world="$DIR/src/bli_math_base.om $DIR/src/bli_render.om $DIR/src/bli_studio_render.om"
     # shellcheck disable=SC2086
-    cat "$c/on_math.om" "$c/on_ray.om" "$c/on_path.om" "$c/on_picture.om" "$c/on_sheets.om" $world "$DIR/src/studio_scene.om" "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" $PATH_UNITS > "$OUT_DIR/chip_paths.txt"
+    cat "$c/on_math.om" "$c/on_ray.om" "$c/on_grass.om" "$c/on_skin.om" "$c/on_places.om" "$c/on_path.om" "$c/on_picture.om" "$c/on_sheets.om" $world "$DIR/src/studio_scene.om" "$DIR/src/studio_nature.om" "$DIR/src/studio_sky.om" "$DIR/src/studio_art.om" $PATH_UNITS > "$OUT_DIR/chip_paths.txt"
     # shellcheck disable=SC2086
     cat "$c/on_math.om" "$c/on_sheets.om" "$c/on_clean.om" $world $PATH_UNITS > "$OUT_DIR/chip_tidy.txt"
     "$OUT_DIR/chip_compiler" < "$OUT_DIR/chip_paths.txt" > "$OUT_DIR/chip_paths.om"

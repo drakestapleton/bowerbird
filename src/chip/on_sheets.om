@@ -3,5 +3,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note What both chip programs and the processor know of a picture in work. The arrays marked HELD exist on the chip only.
 note 0 the first row of this launch, 1 the row after its last, 2 the first sample of each pixel, 3 the sample after its last
 global cp_rows ulong 4
-note 0 pixels, 1 cells of the small picture for the halo
-global cp_size ulong 2
+note 0 pixels, 1 cells of the small picture for the halo, 2 pixels with light in the air: as many as 0 when there is mist, otherwise 1
+global cp_size ulong 3
+note For each surface pattern how much its soft lumps are stretched along three directions, five lumps, and in the last place how many it has
+global sk_sizes f32 176

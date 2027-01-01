@@ -11,19 +11,24 @@ trap 'rm -rf "$d"' EXIT INT TERM
 fail() { echo "FAIL graphics chip: $1" >&2; exit 1; }
 draw() { p=$1; shift; "$still" "$repo/assets" "$p" - "$@"; }
 numbers() { od -An -v -tu1 -w3 "$1"; }
-# apart A B: mean difference of two pictures in thousandths of a step, and how many of 10000 pixels differ by more than 3 steps of 255
+# apart A B: mean difference of two pictures in thousandths of a step, how many of 10000 pixels differ by more than 3 steps of 255,
+# and how much brighter or darker the first is on the whole, in thousandths of a step
 apart() {
   numbers "$1" > "$d/a"; numbers "$2" > "$d/b"
-  paste "$d/a" "$d/b" | awk '{ m = 0; for (k = 1; k < 4; k++) { x = $k - $(k + 3); if (x < 0) x = -x; s += x; if (x > m) m = x } if (m > 3) n++ } END { printf "%d %d", 1000 * s / (3 * NR), 10000 * n / NR }'
+  paste "$d/a" "$d/b" | awk '{ m = 0; for (k = 1; k < 4; k++) { x = $k - $(k + 3); g += x; if (x < 0) x = -x; s += x; if (x > m) m = x } if (m > 3) n++ } END { if (g < 0) g = -g; printf "%d %d %d", 1000 * s / (3 * NR), 10000 * n / NR, 1000 * g / (3 * NR) }'
 }
-# like NAME A B: at most 20 thousandths of a step on average, and 10 of 10000 pixels
+# like NAME A B: at most 20 thousandths of a step on average, 10 of 10000 pixels, and 10 thousandths brighter or darker on the whole
+LIKE="20 10 10"
 like() {
   # shellcheck disable=SC2046
   set -- "$1" $(apart "$2" "$3")
-  echo "  $1: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3 steps" >> "$d/numbers"
-  [ "$2" -le 20 ] && [ "$3" -le 10 ] || fail "$1 is not the picture of the processor: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3"
+  echo "  $1: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3 steps, $4 brighter or darker" >> "$d/numbers"
+  # shellcheck disable=SC2086
+  set -- "$@" $LIKE
+  [ "$2" -le "$5" ] && [ "$3" -le "$6" ] && [ "$4" -le "$7" ] || fail "$1 is not the picture of the processor: $2 thousandths of a step apart, $3 of 10000 pixels by more than 3, $4 brighter or darker"
 }
 
+kinds="11 kinds of pictures"
 glass="$repo/examples/Glass.omscene"
 if ! "$still" chip; then
   # No chip: on=chip says so and gives the processor's picture. Without a word nothing is said.
@@ -76,6 +81,38 @@ if [ -x "$scene" ]; then
   "$scene" build "$d/wood.omscene" "$d/wood.txt" > /dev/null || fail "the wood was not built"
   # shellcheck disable=SC2086
   for name in lamps one wood; do pair $name "$d/$name.omscene" 160 96 $real; done
+
+  # Water with rain and wakes, every surface pattern on things and on the ground, mist and light in the air.
+  write rain 'time day\nground water\nwater calm\nboat name=b at=0,0\nrain heavy\n'
+  write wake 'time sunset\nground water\nwater waves\nboat name=b\nkey b 0 at=-1.5,0\nkey b 120 at=1,0\n'
+  write pond 'time day\nground grass\npond at=0,0 surface=water\nrain light\n'
+  write skins 'time day\nground stone surface=wood\nbox at=-1.6,0 colour=red surface=brick\nbox at=-0.9,0.5 size=0.6 surface=plaster\nball at=-0.2,0 size=0.7 surface=paper\nbox at=0.5,0 size=0.6 surface=stone\nball at=1,0.6 size=0.6 surface=cloth\nbox at=1.6,0 size=0.6 surface=bark\nball at=-0.6,1.2 size=0.5 surface=soil\nbox at=0.2,1.2 size=0.5 surface=brushed\nball at=0.9,1.4 size=0.5 surface=snow\n'
+  write snow 'time sunset\nground earth surface=snow\nball at=0,0 size=0.5 surface=brick\nball at=1,0 size=0.5 surface=wood\n'
+  write mist 'time day\nground grass\nhouse at=0,-1\ntree at=1.5,-2\nmist both\n'
+  write beams 'time night\nground earth\nlamp at=0,0\nlamp at=-1,-1\ntree at=1,0\nbeams strong\nmist low\n'
+  # shellcheck disable=SC2086
+  {
+    LIKE="60 20 20"
+    pair rain "$d/rain.omscene" 160 96 $real
+    LIKE="20 10 10"
+    for name in pond skins snow mist beams; do pair $name "$d/$name.omscene" 160 96 $real; done
+    pair wake "$d/wake.omscene" 160 96 60 1000 61 380 100 $real
+  }
+  # Grass and the sunny room. A ray that passes a blade or the edge of the sun by less than a rounding error meets it on one side and not on the
+  # other, and the rest of that path is another one. About one path in a hundred does. Such pictures may differ a little more, but in no direction.
+  LIKE="400 300 60"
+  write meadow 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\nwind strong\n'
+  write dry 'time sunset\nground earth\nball at=0,-2 size=0.3\ngrass dry\nlamp at=0.5,0.5\n'
+  write room 'time day\nroom sunlit\nchair at=0,-1\nball at=1,0 made=glass\nbox at=-1,0 surface=cloth\n'
+  write dusk 'time sunset\nroom sunlit\nbeams strong\ntable at=0,-1\nlamp at=-1.5,-1\n'
+  write dark 'time night\nroom sunlit\nchair at=0,-1\nlamp at=1,-1\n'
+  write all 'time sunset\nground grass\ngrass short\nwind light\npond at=0.8,0.3 surface=water\nrain light\nmist low\nbeams soft\nbox at=-0.8,0 surface=brick\nball at=0,0.8 size=0.4 made=glass\n'
+  # shellcheck disable=SC2086
+  for name in meadow dry room dusk dark all; do pair $name "$d/$name.omscene" 160 96 $real; done
+  LIKE="20 10 10"
+  draw "$d/all.omscene" 160 96 light=real samples=16 > "$d/again"
+  cmp -s "$d/again" "$d/all.chip" || fail "the same command gave other bytes with grass, water and mist"
+  kinds="25 kinds of pictures"
 fi
 
 # The same command gives the same bytes, and without a word the chip is used.
@@ -129,4 +166,4 @@ refuse light=real on=moon
 refuse on=chip
 [ -z "${CHIP_NUMBERS:-}" ] || cp "$d/numbers" "$CHIP_NUMBERS"
 cat "$d/numbers"
-echo "PASS realistic look on the graphics chip: 11 kinds of pictures like the processor's, the same bytes every time, noise falls alike, $films, $gone, 3 refusals"
+echo "PASS realistic look on the graphics chip: $kinds like the processor's, the same bytes every time, noise falls alike, $films, $gone, 3 refusals"

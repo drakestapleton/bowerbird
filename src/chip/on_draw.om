@@ -10,8 +10,9 @@ note Nanoseconds for one row of the last launch
 global chip_pace ulong 1
 
 note The programs that share a film take turns: while one uses the chip, the others get their next scene ready. When several use it at once,
-note the chip loses more time in going from one to the other than they gain. Whoever locks the program's own file has the turn, and when that program ends, so does its turn.
-text turn_file "/proc/self/exe"
+note the chip loses more time in going from one to the other than they gain. Whoever locks the door to the chip has the turn, and when that program ends, so does its turn.
+note All films on this computer wait at the same door, also those of another copy of Bowerbird. Other programs know nothing of it and are not held up.
+text turn_file "/dev/nvidiactl"
 global turn_door int 1
 fn take_turn to void
   if eq get turn_door 0 0
@@ -47,6 +48,47 @@ fn chip_rows first ulong rows ulong to bool
   ret chip_run
 end
 
+fn lump_size k ulong c ulong x f32 y f32 z f32 to void
+note Lump c of pattern k.
+  p = add mul k 16 mul c 3
+  put sk_sizes p x
+  put sk_sizes add p 1 y
+  put sk_sizes add p 2 z
+  put sk_sizes add mul k 16 15 f32 add c 1
+end
+
+fn ready_lumps to void
+note How the patterns of src/path_skin.om stretch their soft lumps.
+  lump_size PATTERN_WOOD 0 0.8f32 1.3f32 1.3f32
+  lump_size PATTERN_WOOD 1 1.1f32 2.6f32 2.6f32
+  lump_size PATTERN_WOOD 2 2.6f32 74.0f32 74.0f32
+  lump_size PATTERN_PLASTER 0 5.0f32 5.0f32 5.0f32
+  lump_size PATTERN_PLASTER 1 17.0f32 17.0f32 17.0f32
+  lump_size PATTERN_PLASTER 2 53.0f32 53.0f32 53.0f32
+  lump_size PATTERN_PAPER 0 7.0f32 7.0f32 7.0f32
+  lump_size PATTERN_PAPER 1 38.0f32 110.0f32 82.0f32
+  lump_size PATTERN_PAPER 2 120.0f32 44.0f32 95.0f32
+  lump_size PATTERN_STONE 0 2.3f32 2.3f32 2.3f32
+  lump_size PATTERN_STONE 1 5.9f32 5.9f32 5.9f32
+  lump_size PATTERN_STONE 2 15.0f32 15.0f32 15.0f32
+  lump_size PATTERN_STONE 3 61.0f32 61.0f32 61.0f32
+  lump_size PATTERN_STONE 4 1.7f32 1.7f32 1.7f32
+  lump_size PATTERN_BRICK 0 26.0f32 26.0f32 26.0f32
+  lump_size PATTERN_BARK 0 2.2f32 3.0f32 3.0f32
+  lump_size PATTERN_BARK 1 1.5f32 8.0f32 8.0f32
+  lump_size PATTERN_BARK 2 3.7f32 8.0f32 8.0f32
+  lump_size PATTERN_BARK 3 21.0f32 48.0f32 48.0f32
+  lump_size PATTERN_SOIL 0 3.7f32 3.7f32 3.7f32
+  lump_size PATTERN_SOIL 1 11.0f32 11.0f32 11.0f32
+  lump_size PATTERN_SOIL 2 29.0f32 29.0f32 29.0f32
+  lump_size PATTERN_SOIL 3 74.0f32 74.0f32 74.0f32
+  lump_size PATTERN_METAL 0 1.7f32 260.0f32 260.0f32
+  lump_size PATTERN_METAL 1 5.0f32 95.0f32 95.0f32
+  lump_size PATTERN_SNOW 0 1.7f32 1.7f32 1.7f32
+  lump_size PATTERN_SNOW 1 5.3f32 5.3f32 5.3f32
+  lump_size PATTERN_SNOW 2 88.0f32 88.0f32 88.0f32
+end
+
 fn chip_samples to bool
 note Fill pq_sum on the chip. real_ready has to come first.
   need = stack_need
@@ -61,16 +103,35 @@ note Fill pq_sum on the chip. real_ready has to come first.
   h = get pq_size 1
   put cp_size 0 mul w h
   put cp_size 1 mul div add w 7 8 div add h 7 8
+  put cp_size 2 1
+  if ne get pm_rule 0 0.0f32
+    put cp_size 2 mul w h
+  end
+  ready_lumps
   if not chip_send_all add 1 get pk_ready 0
     ret false
   end
   take_turn
   note A launch has to fill the chip: 48 units with 11 teams each, and four times as many teams so that few units wait at the end.
   least = mul 4 div add 2112 div add w 7 8 div add w 7 8
-  done = ulong 0
-  all = get real_look 1
   put chip_pace 0 0
-  while lt done all bound 65536
+  all = get real_look 1
+  if not chip_round 0 all least
+    ret false
+  end
+  if ne get pt_glass 0 0
+    note Pixels that show glass get more samples. See more_looks in src/path_frame.om. The others have no work, so the bands are taller.
+    put chip_pace 0 0
+    ret chip_round all mul GLASS_LOOKS all mul 4 least
+  end
+  ret true
+end
+
+fn chip_round from ulong all ulong least ulong to bool
+note Samples from to all of every pixel, in launches that take about as long as CHIP_SHORT.
+  h = get pq_size 1
+  done = from
+  while lt done all bound 262144
     some = least_count CHIP_SAMPLES sub all done
     put cp_rows 2 done
     put cp_rows 3 add done some
@@ -121,7 +182,15 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
   put chip_from add 64 TIDY_AT_sh_sums get chip_from CHIP_AT_pq_sum
   put chip_from add 64 TIDY_AT_sh_rest get chip_from add 64 TIDY_AT_sh_rest_to
   put chip_from add 64 TIDY_AT_sh_glow get chip_from add 64 TIDY_AT_sh_glow_to
+  put chip_from add 64 TIDY_AT_sh_air get chip_from CHIP_AT_pm_sum
+  misty = ne get pm_rule 0 0.0f32
   n = ulong 15
+  if misty
+    n = add n 1
+    if filtered
+      n = add n 4
+    end
+  end
   if filtered
     n = add n 7
     if blurred
@@ -149,6 +218,18 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
       ok = and ok tidy_step DO_ROUND shl ulong 1 round false
       swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     end
+  end
+  if misty
+    put sh_much 2 div 1.0f32 f32 get real_look 1
+    if filtered
+      for round ulong 4
+        ok = and ok tidy_step DO_AIR shl ulong 1 rem round 3 false
+        swap_tables TIDY_AT_sh_air TIDY_AT_sh_air_to
+        put sh_much 2 1.0f32
+      end
+    end
+    ok = and ok tidy_step DO_LAY 0 false
+    swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
   end
   ok = and ok tidy_step DO_CELLS 0 true
   swap_tables TIDY_AT_sh_halo TIDY_AT_sh_halo_to

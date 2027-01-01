@@ -43,9 +43,15 @@ broken filter-too-weak "is not the picture" src/chip/on_clean.om "    b = fma d 
 broken halo-forgotten "is not the picture" src/chip/on_draw.om "      put sh_much 1 0.05f32" "      put sh_much 1 0.0f32"
 broken things-stand-still "moving is not the picture" src/chip/on_ray.om "  if ne get pt_size 1 0" "  if ne get pt_size 1 get pt_size 1"
 broken chance-from-the-launch "many-launches is not the picture" src/chip/on_picture.om "  seed_pixel x y get real_time 0" "  seed_pixel x add y get cp_rows 0 get real_time 0"
-broken earlier-light-lost "many-launches is not the picture" src/chip/on_picture.om "      put cp_sum k get pq_sum add p k" "      put cp_sum k 0.0f32"
+broken earlier-light-lost "is not the picture" src/chip/on_picture.om "      put cp_sum k get pq_sum add p k" "      put cp_sum k 0.0f32"
+broken glass-looks-once "glass is not the picture" src/chip/on_draw.om "    ret chip_round all mul GLASS_LOOKS all mul 4 least" "    ret true"
+broken pattern-lumps-in-another-shape "is not the picture" src/chip/on_draw.om "  put sk_sizes add p 2 z" "  put sk_sizes add p 2 x"
+broken rings-missing "rain is not the picture" src/chip/on_places.om "      drops = 27" "      drops = 9"
+broken mist-not-laid "mist is not the picture" src/chip/on_draw.om "  misty = ne get pm_rule 0 0.0f32" "  misty = false"
+broken blades-missing "meadow is not the picture" src/chip/on_grass.om "  while lt j 12" "  while lt j 9"
+broken room-boards-missing "room is not the picture" src/chip/on_places.om "  last = chip_pick low uint RM_BOXES uint RM_WINDOW_BOXES" "  last = uint RM_WINDOW_BOXES"
 stops chip-stops-in-the-middle "full or did not answer" src/chip/on_launch.om "  if not gbbsubmit 10000000000" "  if or gt get chip_count 3 2 not gbbsubmit 10000000000"
 stops scene-too-deep "more than the graphics chip can take" src/chip/on_draw.om "gt need 128" "gt need 4"
 stops chip-is-full "full or did not answer" src/chip/on_launch.om "  m = nvalloc total true" "  put nverr 0 -12
   m = long 0"
-[ $bad = 0 ] && echo "PASS 7 broken versions were caught, and 3 times the processor finished the picture" || exit 1
+[ $bad = 0 ] && echo "PASS 13 broken versions were caught, and 3 times the processor finished the picture" || exit 1

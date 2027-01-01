@@ -7,8 +7,8 @@ note CHIP NAME tidy
 note Sums of the samples, light 0 to 2 with how unsure it is 3, surface color 0 to 2, direction 0 to 2 with the distance 3,
 note and how distance changes 0 1, how unsure brightness of the color 2 and distance 3 are.
 note CHIP HELD sh_sums sh_light sh_color sh_way sh_rest sh_halo sh_glow
-note CHIP HELD sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out
-note CHIP MEMORY sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out
+note CHIP HELD sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air sh_air_to
+note CHIP MEMORY sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air_to
 note CHIP COUNT sh_sums 0 cp_size 0
 note CHIP COUNT sh_light 4 cp_size 0
 note CHIP COUNT sh_color 4 cp_size 0
@@ -23,6 +23,8 @@ note CHIP COUNT sh_rest_to 4 cp_size 0
 note CHIP COUNT sh_halo_to 4 cp_size 1
 note CHIP COUNT sh_glow_to 4 cp_size 1
 note CHIP COUNT sh_out 1 cp_size 0
+note CHIP COUNT sh_air 0 cp_size 2
+note CHIP COUNT sh_air_to 4 cp_size 2
 global sh_sums f32 *
 global sh_light f32 *
 global sh_color f32 *
@@ -37,10 +39,13 @@ global sh_rest_to f32 *
 global sh_halo_to f32 *
 global sh_glow_to f32 *
 global sh_out uint *
+note Light in the air 0 to 2, and how far the first surface is 3
+global sh_air f32 *
+global sh_air_to f32 *
 note 0 what this launch does, 1 the step of a round, 2 width and 3 height of the small picture, 4 1 when the second pass of the halo runs
 global sh_do ulong 8
-note 0 how bright the picture comes out, 1 the share of a round of the halo
-global sh_much f32 2
+note 0 how bright the picture comes out, 1 the share of a round of the halo, 2 what makes a mean of the light in the air
+global sh_much f32 3
 const DO_SPREAD ulong 0
 const DO_EVEN ulong 1
 const DO_SHARE ulong 2
@@ -49,6 +54,8 @@ const DO_ROUND ulong 4
 const DO_CELLS ulong 5
 const DO_GLOW ulong 6
 const DO_DEVELOP ulong 7
+const DO_AIR ulong 8
+const DO_LAY ulong 9
 note The sums while neighbors are visited.
 global cs_sum f32 8
 
@@ -316,6 +323,50 @@ note One round of the filter: 24 neighbors with holes between them.
   write_light q mul s get cs_sum 0 mul s get cs_sum 1 mul s get cs_sum 2 mul mul s s get cs_sum 3
 end
 
+fn do_air x ulong y ulong to void
+note As air_mean in src/path_mist.om: the mean of nine pixels, those at another distance count less.
+  q = at_pixel x y
+  w = get pq_size 0
+  h = get pq_size 1
+  step = get sh_do 1
+  n = get sh_much 2
+  d = mul n get sh_air add q 3
+  over = fma 0.10f32 d 0.05f32
+  for k ulong 4 unroll
+    put cs_sum k 0.0f32
+  end
+  for j ulong 9
+    i = add x mul step rem j 3
+    k = add y mul step div j 3
+    if or or lt i step ge sub i step w or lt k step ge sub k step h
+      continue
+    end
+    p = at_pixel sub i step sub k step
+    e = div sub mul n get sh_air add p 3 d over
+    s = div mul tent_of rem j 3 tent_of div j 3 fma e e 1.0f32
+    for m ulong 3 unroll
+      put cs_sum m fma s mul n get sh_air add p m get cs_sum m
+    end
+    put cs_sum 3 add s get cs_sum 3
+  end
+  s = div 1.0f32 get cs_sum 3
+  for k ulong 3 unroll
+    put sh_air_to add q k mul s get cs_sum k
+  end
+  put sh_air_to add q 3 d
+end
+
+fn do_lay x ulong y ulong to void
+note As lay_mist: the light in the air comes onto the clean picture, which is kept without the color of its surface.
+  q = at_pixel x y
+  n = get sh_much 2
+  for k ulong 3 unroll
+    c = fmax 0.0001f32 get sh_color add q k
+    put sh_light_to add q k add div mul n get sh_air add q k c get sh_light add q k
+  end
+  put sh_light_to add q 3 get sh_light add q 3
+end
+
 fn do_cells x ulong y ulong to void
 note The mean light of 8 by 8 pixels, above what the film can show anyway.
   if or ge x get sh_do 2 ge y get sh_do 3
@@ -444,6 +495,14 @@ fn chip_begin to void
   end
   if eq what DO_GLOW
     do_glow x y
+    ret
+  end
+  if eq what DO_AIR
+    do_air x y
+    ret
+  end
+  if eq what DO_LAY
+    do_lay x y
     ret
   end
   do_develop x y

@@ -1,0 +1,167 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Surface patterns on the chip. The formulas are those of src/path_skin.om. Nearly all their work is in soft lumps (cloud), up to five
+note for a place, and a place is looked at three times. Here one loop makes them all, so rays on wood, brick and cloth work side by side.
+note The lumps of the place at hand
+global sk_lump f32 5
+note What is to be put on the surface at hand: the number of the pattern, 0 for none. Then which way is up in it
+global cp_skin uint 2
+
+fn sk_ends k ulong x f32 y f32 z f32 way ulong to void
+note From the lumps to what the pattern gives.
+  a = get sk_lump 0
+  b = get sk_lump 1
+  c = get sk_lump 2
+  d = get sk_lump 3
+  put sk 5 0.0f32
+  put sk 6 0.0f32
+  if eq k PATTERN_WOOD
+    p = add fma y 1.0f32 0.7f32 fma 0.12f32 a 0.0f32
+    q = add z 0.9f32
+    r = fma 11.0f32 fsqrt fma p p mul q q mul 0.9f32 b
+    f = sub r floor_of r
+    t = mul f f
+    if gt f 0.86f32
+      t = mul 7.142857f32 sub 1.0f32 f
+      t = mul t 0.7396f32
+    end
+    sk_says sub mul -0.0012f32 c mul 0.0022f32 t sub fma -0.44f32 t 1.14f32 mul 0.26f32 c fma 0.22f32 c 0.46f32
+  end
+  if eq k PATTERN_PLASTER
+    sk_says fma 0.013f32 a fma 0.0055f32 b mul 0.0016f32 c fma 0.07f32 a fma 0.05f32 b fma 0.05f32 c 0.90f32 0.95f32
+  end
+  if eq k PATTERN_PAPER
+    sk_says mul 0.0009f32 add b c fma 0.05f32 a fma 0.07f32 b fma 0.05f32 c 0.91f32 1.0f32
+  end
+  if eq k PATTERN_STONE
+    e = fabs sub get sk_lump 4 0.5f32
+    crack = sub 1.0f32 fmin 1.0f32 mul 45.0f32 e
+    high = fma 0.055f32 a fma 0.030f32 b fma 0.013f32 c fma 0.0022f32 d mul -0.018f32 crack
+    tone = fma 0.30f32 a fma 0.28f32 b fma 0.22f32 c fma 0.34f32 d mul -0.34f32 crack
+    sk_says high add 0.44f32 tone 0.92f32
+  end
+  if or eq k PATTERN_BRICK eq k PATTERN_CLOTH
+    lay_flat x y z way
+    if eq k PATTERN_BRICK
+      brick_ends a
+    else
+      cloth_ends
+    end
+  end
+  if eq k PATTERN_BARK
+    r = ease fmin 1.0f32 mul 5.0f32 fabs sub b 0.5f32
+    s = ease fmin 1.0f32 mul 5.0f32 fabs sub c 0.5f32
+    high = fma 0.040f32 r fma 0.012f32 s mul 0.0035f32 d
+    sk_says high mul fma 0.72f32 r 0.34f32 fma 0.26f32 s fma 0.38f32 d 0.62f32 1.0f32
+  end
+  if eq k PATTERN_SOIL
+    high = fma 0.020f32 a fma 0.024f32 mul b b fma 0.020f32 mul c c mul 0.0065f32 d
+    low = fma 0.6f32 mul b b fma 0.9f32 mul c c mul 0.5f32 d
+    sk_says high fma 0.20f32 a fma 0.72f32 low 0.34f32 1.0f32
+  end
+  if eq k PATTERN_METAL
+    sk_says mul 0.00016f32 add a b fma 0.12f32 a fma 0.08f32 b 0.86f32 fma 0.20f32 b 0.26f32
+    put sk 5 1.0f32
+  end
+  if eq k PATTERN_SNOW
+    sk_says fma 0.045f32 a fma 0.012f32 b mul 0.0011f32 c fma 0.05f32 c 0.95f32 0.95f32
+    put sk 6 sk_dot long floor_of mul x 125.0f32 long floor_of mul y 125.0f32 long floor_of mul z 125.0f32
+  end
+end
+
+fn brick_ends n f32 to void
+  u = div get sk_flat 0 0.24f32
+  v = div get sk_flat 1 0.082f32
+  row = floor_of v
+  j = long row
+  u = add u fma 0.5f32 f32 and ulong add j 1048576 1 mul 0.08f32 sk_dot j 5 9
+  col = floor_of u
+  i = long col
+  s = mul 0.24f32 fmin sub u col sub add col 1.0f32 u
+  t = mul 0.082f32 fmin sub v row sub add row 1.0f32 v
+  edge = add fmin s t mul 0.005f32 sub n 0.5f32
+  m = ease hold32 mul 180.0f32 sub edge 0.0045f32 0.0f32 1.0f32
+  lot = sk_dot i j 3
+  high = mul m fma 0.0028f32 n fma 0.002f32 lot 0.011f32
+  sk_says add high mul 0.0015f32 n mul fma 0.46f32 lot 0.68f32 fma 0.34f32 n 0.83f32 0.94f32
+  put sk 2 sub 1.0f32 m
+  put sk 3 fma 0.16f32 n 0.44f32
+end
+
+fn cloth_ends to void
+  u = mul 46.0f32 get sk_flat 0
+  v = mul 46.0f32 get sk_flat 1
+  a = floor_of u
+  b = floor_of v
+  i = long a
+  j = long b
+  s = sub sub u a 0.5f32
+  t = sub sub v b 0.5f32
+  odd = eq and ulong add add i j 2097152 1 1
+  one = sk_dot chip_pick odd j i chip_pick odd long 12 long 11 chip_pick odd long 3 long 2
+  p = chip_pick odd t s
+  q = chip_pick odd s t
+  h = mul sub 1.0f32 mul mul 3.6f32 p p sub 1.0f32 mul mul 2.4f32 q q
+  sk_says mul 0.0052f32 h fma 0.42f32 h fma 0.24f32 one 0.56f32 1.0f32
+end
+
+fn sk_look k ulong x f32 y f32 z f32 way ulong to void
+  many = ulong get sk_sizes add mul k 16 15
+  c = ulong 0
+  while lt c many
+    p = add mul k 16 mul c 3
+    a = mul x get sk_sizes p
+    b = mul y get sk_sizes add p 1
+    d = mul z get sk_sizes add p 2
+    if and eq k PATTERN_STONE eq c 4
+      note A crack runs where a slow cloud goes through its middle.
+      a = fma x 1.7f32 mul 0.5f32 get sk_lump 1
+      b = fma y 1.7f32 7.3f32
+    end
+    if and eq k PATTERN_BARK or eq c 1 eq c 2
+      b = fma y 8.0f32 mul 1.6f32 get sk_lump 0
+      d = fma z 8.0f32 mul -1.3f32 get sk_lump 0
+      if eq c 2
+        b = mul 2.1f32 b
+        d = mul 2.1f32 d
+      end
+    end
+    v = cloud a b d
+    for j ulong 5 unroll
+      put sk_lump j chip_pick eq c j v get sk_lump j
+    end
+    c = add c 1
+  end
+  sk_ends k x y z way
+end
+
+fn sk_dress k ulong way ulong to void
+note As in src/path_wear.om, with the three looks in one loop.
+  bumps = eq get pc_rule 3 0.0f32
+  a = 0.0f32
+  b = 0.0f32
+  l = chip_pick bumps uint 0 uint 2
+  while lt l 3
+    x = get sk_at 0
+    y = get sk_at 1
+    z = get sk_at 2
+    if eq l 0
+      x = fma SK_STEP get sk_at 3 x
+      y = fma SK_STEP get sk_at 4 y
+      z = fma SK_STEP get sk_at 5 z
+    end
+    if eq l 1
+      x = fma SK_STEP get sk_at 6 x
+      y = fma SK_STEP get sk_at 7 y
+      z = fma SK_STEP get sk_at 8 z
+    end
+    sk_look k x y z way
+    a = chip_pick eq l 0 get sk 0 a
+    b = chip_pick eq l 1 get sk 0 b
+    l = add l 1
+  end
+  if bumps
+    sk_tilt div sub get sk 0 a SK_STEP div sub get sk 0 b SK_STEP
+  end
+  sk_paint
+end

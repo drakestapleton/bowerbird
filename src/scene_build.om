@@ -137,6 +137,10 @@ some = false
 if eq get sc_env ENV_SKY 3
 ret false
 end
+if ne get sc_air NAT_ROOM 0.0f64
+note The room of the realistic look has its own walls, and its window needs the sky.
+ret false
+end
 for i ulong sc_things bound 4294967296
 row = sc_num_of i T_ROW
 if eq row 8

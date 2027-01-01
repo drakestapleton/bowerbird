@@ -1,0 +1,128 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Water, rooms and the evening sky on the chip: the loops of the shared files in a form that stands in the program once.
+note 1 while a camera behind the room looks in
+global cp_outside uint 1
+
+fn rm_meets_box j ulong limit f32 to f32
+note Where pt_ray enters box j before limit, or limit when it does not.
+  p = mul 6 j
+  near = 0.0f32
+  far = limit
+  axis = uint 3
+  for k ulong 3 unroll
+    o = get pt_ray k
+    d = get pt_ray add k 3
+    d = chip_pick lt fabs d 0.0000001f32 0.0000001f32 d
+    a = div sub get rm_box add p mul 2 k o d
+    b = div sub get rm_box add p add mul 2 k 1 o d
+    m = fmin a b
+    axis = chip_pick gt m near uint k axis
+    near = fmax near m
+    far = fmin far fmax a b
+  end
+  if or ge near far eq axis 3
+    ret limit
+  end
+  put rm_hit 0 f32 add 7 j
+  for k ulong 3 unroll
+    put rm_hit add k 1 chip_pick eq axis k chip_pick gt get pt_ray add k 3 0.0f32 -1.0f32 1.0f32 0.0f32
+  end
+  ret near
+end
+
+fn room_boxes limit f32 most f32 to f32
+  t = most
+  z = get pt_ray 2
+  ends = fma fmin t 1000.0f32 get pt_ray 5 z
+  window = and lt fmin z ends add RM_BACK 0.18f32 eq get cp_outside 0 0
+  note The boards are asked with the way that is left after the frame, which can only be shorter. A longer one meets no other board.
+  y = get pt_ray 1
+  ends = fma fmin t 1000.0f32 get pt_ray 4 y
+  low = lt fmin y ends add RM_LOW 0.14f32
+  j = chip_pick window uint 0 uint RM_WINDOW_BOXES
+  last = chip_pick low uint RM_BOXES uint RM_WINDOW_BOXES
+  while lt j last
+    t = rm_meets_box ulong j t
+    j = add j 1
+  end
+  if ge t limit
+    ret 0.0f32
+  end
+  ret fmax t 0.0000001f32
+end
+
+fn water_slope x f32 z f32 to void
+note The waves, then all rings of rain in one loop, then the wakes.
+  put pw_slope 0 0.0f32
+  put pw_slope 1 0.0f32
+  for j ulong PW_WAVES unroll
+    p = mul j 4
+    u = fma x get pw_wave p fma z get pw_wave add p 1 fma get pw_rule 1 get pw_wave add p 2 mul 0.37f32 f32 j
+    turn_of sub u floor_of u
+    l = div mul get pr_turn 0 get pw_wave add p 3 fsqrt fma get pw_wave p get pw_wave p mul get pw_wave add p 1 get pw_wave add p 1
+    put pw_slope 0 fma l get pw_wave p get pw_slope 0
+    put pw_slope 1 fma l get pw_wave add p 1 get pw_slope 1
+  end
+  much = get pw_rule 2
+  drops = ulong 0
+  if gt much 0.0f32
+    drops = 18
+    if gt much 0.5f32
+      drops = 27
+    end
+  end
+  n = ulong 0
+  while lt n drops
+    layer = div n 9
+    q = rem n 9
+    px = add x chip_pick eq layer 0 0.0f32 chip_pick eq layer 1 0.53f32 0.27f32
+    pz = add z chip_pick eq layer 0 0.0f32 chip_pick eq layer 1 0.31f32 0.79f32
+    life = fma 0.37f32 f32 layer 2.1f32
+    i = add long floor_of div px PW_CELL sub long rem q 3 1
+    k = add long floor_of div pz PW_CELL sub long div q 3 1
+    seed = mix_bits add add mul bitcast uint int i uint 2246822519 mul bitcast uint int k uint 3266489917 uint mul layer 7919
+    one_drop px pz f32 i f32 k seed add div get pw_rule 1 life mul f32 shr seed 8 0.0000000596046448f32 life much
+    n = add n 1
+  end
+  n = 0
+  while lt n get pw_rings 0
+    p = mul n 5
+    ring_slope sub x get pw_ring p sub z get pw_ring add p 1 get pw_ring add p 2 get pw_ring add p 3 get pw_ring add p 4
+    n = add n 1
+  end
+end
+
+fn cubic_share t f32 j ulong to f32
+note One of the four shares of soft_share in src/path_sky.om.
+  u = sub 1.0f32 t
+  a = mul 0.166666667f32 mul u mul u u
+  d = mul 0.166666667f32 mul t mul t t
+  b = fma mul t t fma 0.5f32 t -1.0f32 0.666666667f32
+  c = sub sub sub 1.0f32 a b d
+  ret chip_pick lt j 2 chip_pick eq j 0 a b chip_pick eq j 2 c d
+end
+
+fn dusk_smooth u f32 v f32 to void
+  across = mul 682.6666667f32 sub u floor_of u
+  down = mul 340.6666667f32 v
+  x = floor_of across
+  y = floor_of down
+  r = 0.0f32
+  g = 0.0f32
+  b = 0.0f32
+  n = ulong 0
+  while lt n 16
+    j = shr n 2
+    i = and n 3
+    row = ulong hold32 mul 3.0f32 sub add y f32 j 1.0f32 0.0f32 1023.0f32
+    col = and ulong fma 3.0f32 sub add x f32 i 1.0f32 2048.0f32 2047
+    s = mul cubic_share sub down y j cubic_share sub across x i
+    p = mul 3 add mul 2048 row col
+    r = fma s f32 get sky_dusk p r
+    g = fma s f32 get sky_dusk add p 1 g
+    b = fma s f32 get sky_dusk add p 2 b
+    n = add n 1
+  end
+  picture_shines mul 0.00392156863f32 r mul 0.00392156863f32 g mul 0.00392156863f32 b get pk_stage 9 get pk_stage 10
+end

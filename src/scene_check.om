@@ -13,7 +13,9 @@ note The scene text that was the best until now, and what it was worth
 global kept_text uchar *
 global kept_n ulong 1
 note Words that single out one of several: what is told then is not told of all
-text ck_one_of "one|another|other|second|third|fourth|fifth|last|first|"
+text ck_one_of "one|another|second|third|fourth|fifth|last|first|"
+text ck_other "other|"
+text ck_each "each|"
 text ck_stars "stars|starry|night|midnight|"
 text ck_moon_words "moon|moonlight|moonlit|"
 text ck_sun_words "sun|sunny|sunset|sunrise|sunshine|sunlight|"
@@ -307,9 +309,14 @@ end
 ret false
 end
 
+fn ck_singles to bool
+note Is something told of one of them only? "Each other" means both.
+ret or wish_says ck_one_of and wish_says ck_other not wish_says ck_each
+end
+
 fn ck_all_of i ulong cell ulong to bool
 note Is this said of every one of them? Of two robots that sit both sit, unless the wish says something else of the second.
-ret and and ge ck_need i 2 le ck_need i 8 and eq mr_at i add cell 4 0 not wish_says ck_one_of
+ret and and ge ck_need i 2 le ck_need i 8 and eq mr_at i add cell 4 0 not ck_singles
 end
 
 fn ck_each_word i ulong n ulong base ulong cell ulong value ulong to bool
@@ -560,7 +567,7 @@ end
 fn ck_moves i ulong how ulong to bool
 note Does it move as the wish says? Of a few that are named together each has to.
 some = false
-every = and and ge ck_need i 2 le ck_need i 8 not wish_says ck_one_of
+every = and and ge ck_need i 2 le ck_need i 8 not ck_singles
 for j ulong sc_things bound 4294967296
 if ne get ck_of j i
 continue

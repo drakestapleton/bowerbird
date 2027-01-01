@@ -222,7 +222,7 @@ has() { # WISH ANSWER WORDS...
   w=$1; x=$2; shift 2; fits "$w" "$x"
   for line in "$@"; do grep -q -- "$line" a.scene.txt || fail "'$w': no '$line' in: $(cat a.scene.txt)"; done
 }
-has 'two robots sit at a table with a cake on it' 'table\ncake on=table\nrobot name=a around=table pose=sit\nrobot name=b around=table\n' 'robot name=a around=table pose=sit' 'robot name=b around=table pose=sit'; clean
+has 'two robots sit at a table with a cake on it and look at each other' 'table\ncake on=table\nrobot name=a around=table pose=sit\nrobot name=b around=table\n' 'robot name=a around=table pose=sit' 'robot name=b around=table pose=sit'; clean
 has 'a car drives to a tree at sunset' 'time night\nsky stars\ncar do=forward\ntree\n' 'time sunset'; gone 'sky stars'; clean
 has 'a cat sleeps on a chair, with a ball on the floor in front' 'chair\ncat on=chair pose=lie mood=sleepy\nball held=cat\n' 'front=chair'; gone 'held='; clean
 has 'a creature is jumping on the sofa' 'sofa\npip do=hop beside=sofa\n' 'on=sofa' 'do=hop'; clean

@@ -56,6 +56,7 @@ const DO_GLOW ulong 6
 const DO_DEVELOP ulong 7
 const DO_AIR ulong 8
 const DO_LAY ulong 9
+const DO_MEND ulong 10
 note The sums while neighbors are visited.
 global cs_sum f32 8
 
@@ -323,6 +324,43 @@ note One round of the filter: 24 neighbors with holes between them.
   write_light q mul s get cs_sum 0 mul s get cs_sum 1 mul s get cs_sum 2 mul mul s s get cs_sum 3
 end
 
+fn do_mend x ulong y ulong to void
+note As mend_row in src/path_mend.om: no pixel sticks out from those around it, unless by more than noise explains.
+  q = at_pixel x y
+  l3 = get sh_light add q 3
+  if or or eq x 0 eq y 0 or eq add x 1 get pq_size 0 eq add y 1 get pq_size 1
+    write_light q get sh_light q get sh_light add q 1 get sh_light add q 2 l3
+    ret
+  end
+  row = mul 4 get pq_size 0
+  for k ulong 3 unroll
+    put mend 0 0.0f32
+    put mend 1 0.0f32
+    put mend 2 1.0e20f32
+    put mend 3 1.0e20f32
+    here = add q k
+    for j ulong 9 unroll
+      if ne j 4
+        see_neighbor get sh_light sub add add here mul 4 rem j 3 mul div j 3 row add 4 row
+      end
+    end
+    put cs_sum k fmin get mend 1 fmax get mend 3 get sh_light here
+  end
+  n = div 1.0f32 f32 get real_look 1
+  s = 0.0f32
+  for j ulong 9
+    p = mul PQ_SUM add mul sub add y div j 3 1 get pq_size 0 sub add x rem j 3 1
+    m = mul n get sh_sums add p 7
+    s = add s mul n fmax 0.0f32 sub mul n get sh_sums add p 3 mul m m
+  end
+  keep = own_part mul s 0.11111111f32 sub light_bright q bright32 get cs_sum 0 get cs_sum 1 get cs_sum 2
+  for k ulong 3 unroll
+    a = get cs_sum k
+    put sh_light_to add q k fma keep sub get sh_light add q k a a
+  end
+  put sh_light_to add q 3 l3
+end
+
 fn do_air x ulong y ulong to void
 note As air_mean in src/path_mist.om: the mean of nine pixels, those at another distance count less.
   q = at_pixel x y
@@ -499,6 +537,10 @@ fn chip_begin to void
   end
   if eq what DO_AIR
     do_air x y
+    ret
+  end
+  if eq what DO_MEND
+    do_mend x y
     ret
   end
   if eq what DO_LAY

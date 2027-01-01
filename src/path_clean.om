@@ -443,6 +443,7 @@ fn clean_picture samples ulong filtered bool blurred bool to void
     end
     copy_back 14 0 4
   end
+  mend_edges samples
 end
 
 note ---- Halo ----

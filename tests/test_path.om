@@ -21,6 +21,7 @@ text t_clean "PASS no sample is negative or no number: "
 text t_lamps "PASS every lamp is picked as often as it is said to be, a small near one before a big far one, its share and its part of all light, in millionths: "
 text t_learn "PASS learned directions come as often as they are said to, and even light stays even with any learning, in millionths, off by: "
 text t_inside "PASS a hollow ball with a lamp in it is as bright from within as worked out, in millionths, measured and worked out: "
+text t_mend "PASS no dots where two walls meet, and a real spot of light stays, in millionths, the largest dot before and after, the spot: "
 global shown uchar 64
 
 fn show v f64 to void
@@ -1131,6 +1132,86 @@ note The walls are seen from behind, with the smooth shade of a ball. The flat s
   ret 0
 end
 
+fn corner_sums noisy bool to void
+note Two walls in the same even light meet at column 30. 32 samples, each pixel off by chance. In (10, 20) a small spot is four times as bright.
+  for p ulong 2400
+    x = rem p 60
+    y = div p 60
+    q = mul p PQ_SUM
+    a = fma f32 shr mix_bits uint p 8 0.00000011920929f32 -1.0f32
+    wide = 0.02f32
+    l = 0.2f32
+    if noisy
+      l = fma 0.12f32 a l
+      wide = 0.16f32
+    else
+      if eq p 1210
+        l = 0.8f32
+      end
+    end
+    for k ulong 3 unroll
+      put pq_sum add q k mul 22.4f32 l
+      put pq_sum add add q k 4 22.4f32
+      put pq_sum add add q k 8 0.0f32
+    end
+    put pq_sum add q 7 mul 32.0f32 l
+    put pq_sum add q 3 mul 32.0f32 fma l l mul 8.0f32 mul wide wide
+    if le x 30
+      put pq_sum add q 8 32.0f32
+    end
+    if ge x 30
+      put pq_sum add q 10 32.0f32
+    end
+    if eq x 30
+      note The corner leans, so from row to row another part of the pixel shows the left wall.
+      b = mul 8.0f32 f32 add 1 rem y 3
+      put pq_sum add q 8 b
+      put pq_sum add q 10 sub 32.0f32 b
+    end
+    put pq_sum add q 11 160.0f32
+    put pq_sum add q 12 15.68f32
+    put pq_sum add q 13 800.0f32
+  end
+end
+
+fn largest_dot to f64
+note How far a pixel of the corner is from the mean of the walls beside it, at most
+  most = 0.0f32
+  for y ulong 36
+    q = add sheet_at 0 add y 2 30
+    d = sub get pq q mul 0.5f32 add get pq sub q 2 get pq add q 2
+    most = fmax most fabs d
+  end
+  ret f64 most
+end
+
+fn mend_answers to int
+  size_picture 60 40
+  if not reserve_picture false
+    ret 90
+  end
+  corner_sums true
+  clean_picture 32 false false
+  before = largest_dot
+  clean_picture 32 true false
+  after = largest_dot
+  corner_sums false
+  clean_picture 32 true false
+  spot = f64 get pq add sheet_at 0 20 10
+  z = write 1 t_mend 0 len t_mend
+  show before
+  show after
+  show spot
+  line_end
+  if or lt before 0.08f64 gt after 0.035f64
+    ret 90
+  end
+  if lt spot 0.35f64
+    ret 91
+  end
+  ret 0
+end
+
 fn main to int
   plain_look
   if eq argcnt 2
@@ -1164,6 +1245,10 @@ fn main to int
     ret r
   end
   ret dusk_answers
+  end
+  r = mend_answers
+  if ne r 0
+    ret r
   end
   z = write 1 t_even 0 len t_even
   r = even_light

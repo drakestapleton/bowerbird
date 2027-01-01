@@ -25,6 +25,7 @@
 | `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
+| `src/path_mend.om` | The filter's last step: dots that stick out from all pixels around them |
 | `src/path_vault.om` | Smooth colors for the painted sky of a written scene |
 | `src/path_room.om` | The sunlit room: where rays meet its walls, window and boards, and what is outside |
 | `src/path_inside.om` | Light in that room, and the places the sun lights |
@@ -151,6 +152,16 @@ At night the lens is opened 3.6 times.
 - A lamp in glass is a tiny glint that few samples meet. A pixel whose first surface is glass, in any of its samples, gets three times the samples. Then its sums are brought back to the usual number, so the filter does not notice.
 
 **On a GPU.** `pv_row` is read only. `sky_dusk` was read before already. The extra samples are a second round over the marked pixels only.
+
+## Dots that the filter left
+
+Where two walls meet, a pixel shows both. No neighbor faces the same way, so the rounds of the filter found nobody to share its noise with, and a dotted line stayed along the corner. In grass the same happened to single pixels.
+
+After the rounds `mend_edges` goes over the picture twice. For each color, no pixel may be brighter than the second brightest of its eight neighbors, or darker than the second darkest. A thin line passes, because it goes on in two of them. `noise_at` tells how much chance alone explains, from the samples of nine pixels. What sticks out much further than that is real and stays.
+
+Measured at 480 by 270 with 32 samples, against 16384 samples: dots per 10000 pixels in a dim room from 65 to 28, in grass at night from 16 to 10. The error of the whole picture went from 7.09 to 6.96 in the room and from 4.64 to 4.94 in the grass.
+
+**On a GPU.** `do_mend` in `src/chip/on_clean.om` runs as two launches after the last round. It reads `sh_light` and the sums of the samples, and writes `sh_light_to`.
 
 ## Random numbers
 

@@ -235,6 +235,8 @@ has 'a horse stands beside a house' 'house name=barn\nhorse beside=barn\nhouse\n
 has 'a robot on top of a hill at night, with stars above' 'time night\nhill\nrobot on=hill\nstar count=5\n' 'robot'; gone '^star'; clean
 has 'three balloons float up over a fence' 'fence\npartyballoon above=fence\npartyballoon above=fence\npartyballoon above=fence\n' 'do=rise'; clean
 
+has 'a cat sleeps on a bed, with a gift on the floor in front of the bed' 'bed\ncat on=bed mood=sleepy pose=lie\ngift on=bed\n' 'gift.*front=bed'; clean
+has 'a penguin watches a whale swim by' 'ground water\npenguin look=whale\nwhale do=forward\nkey penguin 60 look=viewer\n' 'look=whale'; gone 'look=viewer'; clean
 has 'a boat on a lake' 'ground water\nboat\nfish do=forward\nfish do=forward\n' 'boat'; gone fish; clean
 
 # A change begins with the saved text.
@@ -292,8 +294,11 @@ words 'a sleepy ball' 'ball size=0.3'
 words 'a sad snowman in the snow' 'ground snow' 'snowman mood=sad'
 words 'three balloons, red, yellow and blue, float up over a fence' 'partyballoon count=3 colour=red,yellow,blue do=rise above=fence' 'fence'
 words 'two robots sit at a table and look at each other' 'robot count=2 around=table pose=sit look=robot' 'table'
-words 'a whale swims past a boat with a man in it' 'whale do=forward' 'boat' 'person on=boat'
+words 'a whale swims past a boat with a man in it' 'whale do=forward' 'boat' 'person in=boat'
 words 'a boat sails past an island with one palm' 'boat do=forward' 'island' 'palm on=island'
+words 'a lion and a rabbit look at each other angrily across a round table with a pizza on it' 'lion around=table mood=angry look=rabbit' 'rabbit around=table mood=angry look=lion' 'table' 'pizza on=table'
+words 'two bears sit on a bench with a lamp post beside it' 'bear count=2 on=bench pose=sit' 'bench' 'streetlamp beside=bench'
+want 0 "$scene" scene $nobody a.omscene 'a robot in the rain'; said 'Falling rain and snow cannot be shown yet'; clean
 words 'four flowers in a row' 'flower count=4 spread=row'
 words 'a creature jumps on a sofa' 'pip do=hop on=sofa' 'sofa'
 want 51 env BOWERBIRD_WRITER=$nobody "$bird" scene a.omscene 'justice and freedom'; only ''

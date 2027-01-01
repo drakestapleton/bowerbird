@@ -48,6 +48,8 @@ text s_try "Tries: "
 text s_model "Written by "
 text s_left "I left out what cannot be built: "
 text s_no_face "It has no face, so its feeling cannot be shown: "
+text s_weather "Falling rain and snow cannot be shown yet. The sky and the ground show the weather.\n"
+text s_falls "rain|rainy|raining|snowing|snows|hail|"
 text s_seconds "BOWERBIRD_WRITER_SECONDS="
 
 fn show_text s view uchar * to void
@@ -629,6 +631,9 @@ fn no_feelings changed bool to void
 note A sad ball stays a ball. Say so, and do not leave the person to look for it.
 if changed
 ret
+end
+if wish_says s_falls
+r = write 1 s_weather 0 len s_weather
 end
 for k ulong get mt 1 bound 128
 i = add k 1

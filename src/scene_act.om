@@ -172,6 +172,17 @@ mr_set 0 18 n
 else
 act_put who 10 k
 put mt 3 who
+other = mr_at who 12
+if and ne mr_at who MR_EACH 0 and ge other 2 lt other LOOK_UP
+note "They look at each other angrily": both of them.
+other = sub other 2
+if and ne other who eq mr_at other 10 0
+mr_set other 10 k
+end
+if lt other who
+put mt 3 other
+end
+end
 end
 ret true
 end

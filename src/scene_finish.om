@@ -572,8 +572,11 @@ z = fx_judge
 end
 if and gt look 1 lt look LOOK_UP
 t = ck_first sub look 2
-if and ne t NO_SLOT not ck_looks i sub look 2
+if and ne t NO_SLOT or not ck_looks i sub look 2 ck_looks_away i
 line = sc_num_of j T_LINE
+if ck_looks_away i
+fx_quiet j K_LOOKS k_look 0.0f64
+end
 put mt 0 0
 note_all f_look_at
 fx_name t
@@ -731,9 +734,8 @@ end
 its_size = sc_get t add T_SIZE 1
 wide = sc_wide t 0
 mine = sc_wide j 0
-best_step = 0.0f64
-best_grow = 1.0f64
-best_far = 99.0f64
+tried = new f64 66 99.0f64
+steps = new f64 66 0.0f64
 for n ulong 66
 grow = fma 0.3f64 f64 div n 11 1.0f64
 if and ne mr_at mr_at i 7 5 0 gt n 10
@@ -744,18 +746,32 @@ step = mul div f64 div add k 1 2 5.0f64 mul 0.5f64 fma grow wide mine
 if eq and k 1 0
 step = neg step
 end
+put steps n step
 v = vw_peek j t step grow
-far = fma 0.10f64 sub grow 1.0f64 fabs sub v 0.36f64
-if lt far best_far
-best_far = far
-best_step = step
-best_grow = grow
+put tried n fma 0.10f64 sub grow 1.0f64 fabs sub v 0.36f64
+end
+note The camera moves with the scene, so the best ones are built and looked at, until one of them really hides it.
+for m ulong 6
+best = ulong 0
+for n ulong 66
+if lt get tried n get tried best
+best = n
 end
 end
-if fx_hide_at i best_step best_grow its_size
+if gt get tried best 90.0f64
+break
+end
+put tried best 99.0f64
+if fx_hide_at i get steps best fma 0.3f64 f64 div best 11 1.0f64 its_size
+j = fx_line_of i 0
+if ne j NO_SLOT
+if or ck_hides j eq m 5
 if gt ck_worth get best_worth 0
 ok = fx_keep
 ret
+end
+end
+end
 end
 end
 ok = fx_back

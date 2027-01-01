@@ -414,6 +414,25 @@ end
 ret 0
 end
 
+fn sc_sits_first i ulong to bool
+note Does it begin on a chair, a bench or a sofa, and never go anywhere?
+t = sc_get i T_UPON
+if or or lt t 0.0f64 ge sc_get i T_DO 1.0f64 sc_has_keys i K_AT
+ret false
+end
+row = sc_num_of ulong t T_ROW
+if not or or eq row 46 eq row 60 eq row ROW_SOFA
+ret false
+end
+for j ulong get sc_at 5 bound 4294967296
+q = mul j KY
+if and and eq get ky q f64 i ne get ky add q K_POSE 0.0f64 eq get ky add q K_FRAME 0.0f64
+ret eq get ky add q K_POSE 8.0f64
+end
+end
+ret eq sc_get i T_POSE 8.0f64
+end
+
 fn sc_gesture i ulong f f64 to void
 row = sc_num_of i T_ROW
 put wide_head 0 sc_one_if or or eq row 56 and ge row 62 le row 68 or eq row 88 eq row 89
@@ -425,6 +444,10 @@ for k ulong 5
 put gesture k flerp sc_gesture_cell a k f sc_gesture_cell b k f u
 end
 put gesture 10 flerp sc_gesture_cell a 10 f sc_gesture_cell b 10 f u
+if and and sc_sits_first i ne b 9.0f64 ne b 10.0f64
+note Who sits stays on the seat to wave.
+put gesture 4 1.0f64
+end
 if and eq b 10.0f64 sc_is_thing i KIND_FOUR
 note On four legs all of it goes down, not only the back.
 put gesture 10 mul 0.75f64 u

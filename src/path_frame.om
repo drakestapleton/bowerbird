@@ -5,15 +5,15 @@ note The number of the picture in its film.
 global real_time ulong 1
 global real_later_view f32 12
 global real_has_later ulong 1
-global real_row uchar 147456
+global real_row uchar 184320
 global real_jobs uchar 8192
 global real_ends int 128
 global real_kid long 64
 global real_fds uchar 8
 global real_poll uchar 1024
 global real_fill ulong 64
-global real_mail uchar 7077888
-const REAL_MAIL ulong 147456
+global real_mail uchar 8847360
+const REAL_MAIL ulong 184320
 
 fn plain_look to void
   put real_look 0 0
@@ -82,18 +82,65 @@ fn aim_view share f32 to void
 end
 
 fn draw_pixel x ulong y ulong to void
-  w = get pq_size 0
-  p = mul add mul y w x PQ_SUM
+note The first round: every pixel gets its samples.
+  p = mul add mul y get pq_size 0 x PQ_SUM
   for k ulong PQ_SUM
     put pq_sum add p k 0.0f32
   end
   seed_pixel x y get real_time 0
   put pc_before 6 0.0f32
   put pc_glassy 0 0
-  misty = ne get pm_rule 0 0.0f32
   put pc_looks 0 FIRST_LOOKS
-  for s ulong get real_look 1 bound 65536
-    seed_sample s
+  n = get real_look 1
+  few = shr n 1
+  take_samples x y 0 few
+  first = light_so_far p
+  take_samples x y few sub n few
+  settle p 0 first few n
+end
+
+fn draw_more x ulong y ulong round ulong to void
+note A later round: pixels that are still unsure, and those beside them, get as many samples again as they have.
+  p = mul add mul y get pq_size 0 x PQ_SUM
+  if not wants_more x y round
+    put pq_sum add p add PQ_DOUBT and round 1 get pq_sum add p add PQ_DOUBT and sub round 1 1
+    ret
+  end
+  seed_pixel x y get real_time 0
+  put pc_before 6 0.0f32
+  put pc_glassy 0 0
+  if gt get pq_sum add p add PQ_DOUBT and sub round 1 1 0.0f32
+    put pc_glassy 0 1
+  end
+  put pc_looks 0 FIRST_LOOKS
+  had = shl get real_look 1 sub round 1
+  scale_sums x y f32 shl 1 sub round 1
+  first = light_so_far p
+  take_samples x y had had
+  settle p round first had mul 2 had
+  scale_sums x y div 1.0f32 f32 shl 1 round
+end
+
+fn light_so_far p ulong to f32
+  ret bright32 get pq_sum p get pq_sum add p 1 get pq_sum add p 2
+end
+
+fn settle p ulong round ulong first f32 few ulong all ulong to void
+note The sums of all samples are there. How far may this pixel be off? 14 what the two parts of them say, 15 what their spread says.
+  a = div 1.0f32 f32 all
+  color = mul a bright32 get pq_sum add p 4 get pq_sum add p 5 get pq_sum add p 6
+  put pq_sum add p 14 halves_apart first f32 few light_so_far p f32 all fmax 0.0001f32 color
+  s = spread_of mul a get pq_sum add p 7 mul a get pq_sum add p 3 f32 all
+  put pq_sum add p 15 s
+  put pq_sum add p add PQ_DOUBT and round 1 doubt_about get pc_glassy 0 mul a light_so_far p color s
+end
+
+fn take_samples x ulong y ulong from ulong n ulong to void
+  w = get pq_size 0
+  p = mul add mul y w x PQ_SUM
+  misty = ne get pm_rule 0 0.0f32
+  for s ulong n bound 262144
+    seed_sample add from s
     camera_ray x y w get pq_size 1
     if misty
       keep_ray
@@ -104,36 +151,17 @@ fn draw_pixel x ulong y ulong to void
     end
     add_sample p
   end
-  if ne get pc_glassy 0 0
-    more_looks x y p misty
-  end
 end
 
-const GLASS_LOOKS ulong 3
-fn more_looks x ulong y ulong p ulong misty bool to void
-note A lamp shines in glass as a tiny glint that only a few samples meet, and from picture to picture they are others. That sparkles.
-note So a pixel that shows glass gets three times as many samples. Its sums are brought back to the usual number.
-  n = get real_look 1
-  for s ulong mul n sub GLASS_LOOKS 1 bound 262144
-    seed_sample add n s
-    camera_ray x y get pq_size 0 get pq_size 1
-    if misty
-      keep_ray
-    end
-    follow_path
-    if misty
-      mist_over mul PM_NUMBERS add mul y get pq_size 0 x
-    end
-    add_sample p
+fn scale_sums x ulong y ulong s f32 to void
+note The sums always stand for the usual number of samples, so the filter does not notice that there were more.
+  j = add mul y get pq_size 0 x
+  for k ulong PQ_ADDED
+    put pq_sum add mul j PQ_SUM k mul s get pq_sum add mul j PQ_SUM k
   end
-  s = div 1.0f32 f32 GLASS_LOOKS
-  for k ulong PQ_SUM
-    put pq_sum add p k mul s get pq_sum add p k
-  end
-  if misty
-    q = mul PM_NUMBERS add mul y get pq_size 0 x
+  if ne get pm_rule 0 0.0f32
     for k ulong PM_NUMBERS
-      put pm_sum add q k mul s get pm_sum add q k
+      put pm_sum add mul j PM_NUMBERS k mul s get pm_sum add mul j PM_NUMBERS k
     end
   end
 end
@@ -159,10 +187,28 @@ fn add_sample p ulong to void
   put pq_sum add p 13 fma l l get pq_sum add p 13
 end
 
+note Which round is drawn
+global real_round ulong 1
+
 fn draw_real_row y ulong to void
   for x ulong get pq_size 0 bound 4096
-    draw_pixel x y
+    if eq get real_round 0 0
+      draw_pixel x y
+    else
+      draw_more x y get real_round 0
+    end
   end
+end
+
+fn round_needed round ulong to bool
+  for y ulong get pq_size 1 bound 4096
+    for x ulong get pq_size 0 bound 4096
+      if wants_more x y round
+        ret true
+      end
+    end
+  end
+  ret false
 end
 
 note Is there anything out of focus or moving?
@@ -470,6 +516,23 @@ note The rest of real_picture, after real_ready.
   if not reserve_picture real_blurs
     ret false
   end
+  put pk_shows 0 real_exposure
+  for round ulong add MORE_ROUNDS 1
+    if gt round 0
+      if not round_needed round
+        break
+      end
+    end
+    put real_round 0 round
+    if not draw_round
+      ret false
+    end
+  end
+  ret finish_picture
+end
+
+fn draw_round to bool
+note All rows, by this program or by several.
   h = get pq_size 1
   team = get real_look 6
   if gt team h
@@ -494,5 +557,5 @@ note The rest of real_picture, after real_ready.
       ret false
     end
   end
-  ret finish_picture
+  ret true
 end

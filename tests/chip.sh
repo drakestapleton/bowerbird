@@ -101,7 +101,7 @@ if [ -x "$scene" ]; then
   }
   # Grass and the sunny room. A ray that passes a blade or the edge of the sun by less than a rounding error meets it on one side and not on the
   # other, and the rest of that path is another one. About one path in a hundred does. Such pictures may differ a little more, but in no direction.
-  LIKE="400 300 60"
+  LIKE="400 340 60"
   write meadow 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\nwind strong\n'
   write dry 'time sunset\nground earth\nball at=0,-2 size=0.3\ngrass dry\nlamp at=0.5,0.5\n'
   write room 'time day\nroom sunlit\nchair at=0,-1\nball at=1,0 made=glass\nbox at=-1,0 surface=cloth\n'

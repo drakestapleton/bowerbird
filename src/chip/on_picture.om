@@ -5,8 +5,8 @@ note CHIP NAME chip
 note CHIP MEMORY pq_sum cp_kept pm_sum
 note CHIP HELD pq_sum cp_kept pm_sum
 note CHIP KEEP g_env_rgb sky_own sky_dusk sky_night metal_grain pk_map pk_rows pk_cols pk_row_from pk_col_from pe_table pg_table pg_bare sk_sizes
-note CHIP COUNT pq_sum 14 cp_size 0
-note CHIP COUNT cp_kept 9 cp_size 0
+note CHIP COUNT pq_sum 18 cp_size 0
+note CHIP COUNT cp_kept 10 cp_size 0
 note CHIP COUNT pm_sum 4 cp_size 2
 note CHIP COUNT pt_node 24 pt_size 2
 note CHIP COUNT pt_child 4 pt_size 2
@@ -14,7 +14,7 @@ note CHIP COUNT pt_block 36 pt_size 3
 note CHIP COUNT pt_ids 4 pt_size 3
 note The sums of the pixel in work.
 global cp_sum f32 14
-note What a pixel remembers from one launch to the next: pc_before 0 to 6, pc_looks, and pc_glassy.
+note What a pixel remembers from one launch to the next: pc_before 0 to 6, pc_looks, pc_glassy, and the light of the first part of a round.
 global cp_kept f32 *
 
 
@@ -102,10 +102,16 @@ fn chip_begin to void
   end
   place = add mul y w x
   p = mul place PQ_SUM
-  q = mul place 9
+  q = mul place 10
   air = mul place PM_NUMBERS
   misty = ne get pm_rule 0 0.0f32
   s = get cp_rows 2
+  round = get cp_rows 6
+  first = 0.0f32
+  few = get cp_rows 4
+  if eq few 0
+    few = shr get real_look 1 1
+  end
   if eq s 0
     for k ulong 14 unroll
       put cp_sum k 0.0f32
@@ -122,17 +128,41 @@ fn chip_begin to void
     end
   else
     put pc_glassy 0 ulong get cp_kept add q 8
-    note The second round is only for pixels that show glass. See more_looks in src/path_frame.om.
-    if and ge s get real_look 1 eq get pc_glassy 0 0
-      ret
+    note The later rounds are only for pixels that are still unsure. See draw_pixel in src/path_frame.om.
+    if gt round 0
+      if not wants_more x y round
+        put pq_sum add p add PQ_DOUBT and round 1 get pq_sum add p add PQ_DOUBT and sub round 1 1
+        ret
+      end
+    end
+    first = get cp_kept add q 9
+    t = 1.0f32
+    if eq s get cp_rows 4
+      t = div f32 s f32 get real_look 1
     end
     for k ulong 14 unroll
-      put cp_sum k get pq_sum add p k
+      put cp_sum k mul t get pq_sum add p k
+    end
+    if eq s get cp_rows 4
+      first = bright32 get cp_sum 0 get cp_sum 1 get cp_sum 2
+    end
+    if and misty ne t 1.0f32
+      for k ulong 4 unroll
+        put pm_sum add air k mul t get pm_sum add air k
+      end
     end
     for k ulong 7 unroll
       put pc_before k get cp_kept add q k
     end
     put pc_looks 0 ulong get cp_kept add q 7
+    if and gt round 0 eq s get cp_rows 4
+      put pc_looks 0 FIRST_LOOKS
+      put pc_before 6 0.0f32
+      put pc_glassy 0 0
+      if gt get pq_sum add p add PQ_DOUBT and sub round 1 1 0.0f32
+        put pc_glassy 0 1
+      end
+    end
   end
   seed_pixel x y get real_time 0
   put cp_last 0 0.0f32
@@ -175,11 +205,22 @@ fn chip_begin to void
       sum_sample
       s = add s 1
       bounce = 0
+      if eq s few
+        first = bright32 get cp_sum 0 get cp_sum 1 get cp_sum 2
+      end
     end
   end
-  if eq get cp_rows 3 mul GLASS_LOOKS get real_look 1
-    note The end of the second round
-    t = div 1.0f32 f32 GLASS_LOOKS
+  if eq get cp_rows 3 get cp_rows 5
+    note The end of a round
+    n = get real_look 1
+    t = div f32 n f32 get cp_rows 3
+    a = div 1.0f32 f32 get cp_rows 3
+    g = mul a bright32 get cp_sum 4 get cp_sum 5 get cp_sum 6
+    l = bright32 get cp_sum 0 get cp_sum 1 get cp_sum 2
+    put pq_sum add p 14 halves_apart first f32 few l f32 get cp_rows 3 fmax 0.0001f32 g
+    d = spread_of mul a get cp_sum 7 mul a get cp_sum 3 f32 get cp_rows 3
+    put pq_sum add p 15 d
+    put pq_sum add p add PQ_DOUBT and round 1 doubt_about get pc_glassy 0 mul a l g d
     for k ulong 14 unroll
       put cp_sum k mul t get cp_sum k
     end
@@ -197,4 +238,5 @@ fn chip_begin to void
   end
   put cp_kept add q 7 f32 get pc_looks 0
   put cp_kept add q 8 f32 get pc_glassy 0
+  put cp_kept add q 9 first
 end

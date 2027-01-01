@@ -6,6 +6,7 @@ text t_even "PASS a white object in even white light cannot be seen, worst diffe
 text t_lamp "PASS a matte plate under a glowing ball, in millionths, measured and worked out: "
 text t_spark "PASS a spark 50 times smaller and 2500 times brighter than that ball gives the same light, in millionths, measured and worked out: "
 text t_dyed "PASS a lamp with colours at its points: as the eye sees it, as a place asks it, and on a plate, in millionths, off by, off by, measured and worked out: "
+text t_line "PASS a thin bright line in glass stays when its samples agree, and a pixel asks for its neighbors: in millionths, the line when they agree, when they do not, and how many ask: "
 text t_shade "PASS a matte plate under a dark ball in even light, in millionths, measured and worked out: "
 text t_patch "PASS a bright patch overhead lights the plate, in millionths, measured and worked out, and a ball in the way leaves: "
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
@@ -1251,6 +1252,13 @@ note The walls are seen from behind, with the smooth shade of a ball. The flat s
   ret 0
 end
 
+fn sums_tell q ulong to void
+note What settle says about 32 samples of which only the sums are there.
+  s = spread_of mul 0.03125f32 get pq_sum add q 7 mul 0.03125f32 get pq_sum add q 3 32.0f32
+  put pq_sum add q 15 s
+  put pq_sum add q 14 s
+end
+
 fn corner_sums noisy bool to void
 note Two walls in the same even light meet at column 30. 32 samples, each pixel off by chance. In (10, 20) something
 note small faces up: with noise it is a speck, without noise it is a real spot, four times as bright.
@@ -1298,6 +1306,7 @@ note small faces up: with noise it is a speck, without noise it is a real spot, 
     put pq_sum add q 11 160.0f32
     put pq_sum add q 12 15.68f32
     put pq_sum add q 13 800.0f32
+    sums_tell q
   end
 end
 
@@ -1342,6 +1351,7 @@ note From column 80 on a shadow with sharp edge leaves a tenth, and there the li
     put pq_sum add q 11 160.0f32
     put pq_sum add q 12 32.0f32
     put pq_sum add q 13 800.0f32
+    sums_tell q
   end
 end
 
@@ -1391,6 +1401,75 @@ fn cloud_answers to int
   end
   if lt edge 0.38f64
     ret 94
+  end
+  ret 0
+end
+
+fn line_sums steady bool to void
+note A lamp shows in glass as a line, one pixel wide and nine times as bright as the glass beside it. Its samples differ much, because the
+note line leaves a part of each pixel free. steady: the two parts of the samples agree all the same.
+  for p ulong 2400
+    q = mul p PQ_SUM
+    l = 0.1f32
+    wide = 0.02f32
+    if eq rem p 60 20
+      l = 0.9f32
+      wide = 1.5f32
+    end
+    for k ulong 3 unroll
+      put pq_sum add q k mul 32.0f32 l
+      put pq_sum add add q k 4 32.0f32
+      put pq_sum add add q k 8 0.0f32
+    end
+    put pq_sum add q 7 mul 32.0f32 l
+    put pq_sum add q 3 mul 32.0f32 fma l l mul wide wide
+    put pq_sum add q 10 32.0f32
+    put pq_sum add q 11 160.0f32
+    put pq_sum add q 12 32.0f32
+    put pq_sum add q 13 800.0f32
+    sums_tell q
+    if steady
+      put pq_sum add q 14 0.000001f32
+    end
+  end
+end
+
+fn line_answers to int
+note The bright line in glass stays, and a pixel asks for more samples when one beside it is unsure.
+  size_picture 60 40
+  if not reserve_picture false
+    ret 99
+  end
+  line_sums true
+  clean_picture 32 true false
+  a = f64 get pq add sheet_at 0 20 20
+  line_sums false
+  clean_picture 32 true false
+  b = f64 get pq add sheet_at 0 20 20
+  for p ulong 2400
+    put pq_sum add mul p PQ_SUM PQ_DOUBT 0.0f32
+    put pq_sum add mul p PQ_SUM add PQ_DOUBT 1 0.0f32
+  end
+  put pq_sum add mul 1210 PQ_SUM PQ_DOUBT 10.0f32
+  n = ulong 0
+  for p ulong 2400
+    if wants_more rem p 60 div p 60 1
+      n = add n 1
+    end
+  end
+  z = write 1 t_line 0 len t_line
+  show a
+  show b
+  show f64 n
+  line_end
+  if lt a 0.85f64
+    ret 99
+  end
+  if gt b 0.6f64
+    ret 99
+  end
+  if ne n 9
+    ret 100
   end
   ret 0
 end
@@ -1466,6 +1545,10 @@ fn main to int
     ret r
   end
   r = mend_answers
+  if ne r 0
+    ret r
+  end
+  r = line_answers
   if ne r 0
     ret r
   end

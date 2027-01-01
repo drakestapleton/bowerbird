@@ -95,6 +95,7 @@ PATH_UNITS="
   $DIR/src/path_inside.om
   $DIR/src/path_clean.om
   $DIR/src/path_mend.om
+  $DIR/src/path_more.om
   $DIR/src/path_mist.om
   $DIR/src/path_frame.om
 "

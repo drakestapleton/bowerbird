@@ -115,14 +115,21 @@ note Fill pq_sum on the chip. real_ready has to come first.
   note A launch has to fill the chip: 48 units with 11 teams each, and four times as many teams so that few units wait at the end.
   least = mul 4 div add 2112 div add w 7 8 div add w 7 8
   put chip_pace 0 0
+  put pk_shows 0 real_exposure
+  put cp_rows 6 0
   all = get real_look 1
   if not chip_round 0 all least
     ret false
   end
-  if ne get pt_glass 0 0
-    note Pixels that show glass get more samples. See more_looks in src/path_frame.om. The others have no work, so the bands are taller.
-    put chip_pace 0 0
-    ret chip_round all mul GLASS_LOOKS all mul 4 least
+  if or ne get pt_glass 0 0 ne get pt_metal 0 0
+    note Unsure pixels get more samples. See draw_pixel in src/path_frame.om. The others have no work, so the bands are taller.
+    for k ulong MORE_ROUNDS
+      put chip_pace 0 0
+      put cp_rows 6 add k 1
+      if not chip_round shl all k shl all add k 1 mul 4 least
+        ret false
+      end
+    end
   end
   ret true
 end
@@ -130,6 +137,8 @@ end
 fn chip_round from ulong all ulong least ulong to bool
 note Samples from to all of every pixel, in launches that take about as long as CHIP_SHORT.
   h = get pq_size 1
+  put cp_rows 4 from
+  put cp_rows 5 all
   done = from
   while lt done all bound 262144
     some = least_count CHIP_SAMPLES sub all done
@@ -193,7 +202,7 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
     end
   end
   if filtered
-    n = add n 13
+    n = add n 12
     if blurred
       n = add n 3
     end
@@ -211,8 +220,6 @@ note As clean_picture, make_halo and develop_row in src/path_clean.om.
         swap_tables TIDY_AT_sh_way TIDY_AT_sh_way_to
       end
     end
-    ok = and ok tidy_step DO_SHARE 0 false
-    swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     ok = and ok tidy_step DO_TAME 0 false
     swap_tables TIDY_AT_sh_light TIDY_AT_sh_light_to
     for round ulong 5

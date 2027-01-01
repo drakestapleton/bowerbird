@@ -743,6 +743,13 @@ fn like_mirror to bool
   ret and gt get pf 3 0.5f32 lt get pf 4 0.012f32
 end
 
+fn mark_shiny bounce ulong to void
+note A lamp shows in polished metal as sharply as in glass.
+  if and eq bounce 0 like_mirror
+    put pc_glassy 0 1
+  end
+end
+
 fn next_ray to void
   for k ulong 3 unroll
     put pt_ray add k 3 get ps add PS_IN k
@@ -977,6 +984,7 @@ fn go_on bounce ulong guided bool to f32
   to_surface PS_W PS_OUT
   put ps add PS_OUT 2 fmax 0.01f32 get ps add PS_OUT 2
   ready_surface
+  mark_shiny bounce
   if not guided
     if or not like_mirror ge bounce 3
       keep_guide

@@ -166,12 +166,12 @@ if [ -x "$scene" ]; then
   written sky 'time day\nground grass\nbook at=0,0 size=0.5\ncamera height=2\n' > /dev/null
   real "$d/sky.omscene" - 96 400 light=real samples=4 > "$d/sky.ppm"
   tail -c 115200 "$d/sky.ppm" | od -An -v -tu1 -w288 | awk 'NR < 160 { s = 0; for (i = 1; i <= NF; i += 3) s += $i; s = 3 * s / NF; if (NR > 1) { e = s > p ? s - p : p - s; if (e > m) m = e } p = s } END { exit !(NR == 400 && m < 2.5) }' || fail "the sky of a day has steps"
-  # Glass that stands still does not sparkle: from one picture to the next few pixels jump (397 with the usual samples, 228 now).
+  # Glass that stands still does not sparkle: from one picture to the next few pixels jump (252 with the old filter and three times the samples, 175 now).
   written still 'time studio\nring at=0,0 size=1.6 made=glass\n' > /dev/null
   real "$d/still.omscene" - 96 64 0 1 2 360 100 light=real samples=16 blur=0 > "$d/still.rgb"
   head -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.a"
   tail -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.b"
-  paste "$d/still.a" "$d/still.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { exit !(NR == 6144 && n < 310) }' || fail "glass sparkles"
+  paste "$d/still.a" "$d/still.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { exit !(NR == 6144 && n < 215) }' || fail "glass sparkles"
   for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi

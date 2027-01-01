@@ -360,6 +360,6 @@ On the graphics chip of a DGX Spark the same look is much faster. A film of the 
 - The window has the ready-made moves. Camera files are for the command line.
 - The camera does not avoid objects. Do not let it pass through one.
 - Ink, Neon and Blueprint draw their sky as a backdrop, so it stays still while the camera turns.
-- In the realistic look, glass does not throw bright curved lines of light on the table, and very fine glass keeps some sparkle unless `samples=` is high.
+- In the realistic look, glass does not throw bright curved lines of light on the table, and very fine glass keeps a little sparkle when `samples=` is low.
 - `ffmpeg` with libx264 packs the film, and with libass draws the captions.
 - Captions hear English only, and they make mistakes. Read them.

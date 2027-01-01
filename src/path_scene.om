@@ -27,10 +27,15 @@ note Triangles that glow. path_lamps.om puts them in order.
 global pl_tri uint *
 global pl_count ulong 1
 global pt_glass ulong 1
+note 1 when something in the scene is made of metal
+global pt_metal ulong 1
 
 note ---- What it is made of ----
 fn surface_is i ulong metal f32 rough f32 coat f32 coat_rough f32 to void
   p = mul i PM
+  if gt metal 0.5f32
+    put pt_metal 0 1
+  end
   put pt_made add p PM_METAL metal
   put pt_made add p PM_ROUGH fmax 0.0004f32 mul rough rough
   put pt_made add p PM_COAT coat

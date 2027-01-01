@@ -331,6 +331,8 @@ bowerbird scene snow.omscene snow-2.omscene "add a robot on the left that waves 
 
 Three upright shots of four seconds each, 360 pictures, took six minutes on six cores of a DGX Spark, with four samples in each pixel. `shot` uses every core it may use, up to 48. To leave some free, start it with `taskset -c 0-7 nice -n 19 bowerbird shot ...`. Joining and captions take seconds.
 
+On the graphics chip of a DGX Spark the same look is much faster. A film of the glass example with 120 pictures, 1280x720 and `samples=16`, took 21 to 25 seconds, while other programs also used the chip. Twenty busy processor cores needed 3 to 5 seconds for each picture of it. Scenes with many lamps and much glass take longer: four seconds of film at 1920x1080 with `samples=48` took twelve minutes, with other work on the same chip.
+
 ## Limits
 
 - 30 pictures a second, up to 1920x1080 or 1080x1920.

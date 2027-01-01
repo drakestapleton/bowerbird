@@ -55,6 +55,8 @@ pair sea "$repo/examples/Sunset.omscene" 240 136 $real
 pair soft-focus "$repo/examples/Neon.omscene" 240 136 $real aperture=40 focus=80
 pair unfiltered "$repo/examples/Rigged.omscene" 240 136 $real filter=off
 pair odd-size "$repo/examples/Shapes.omscene" 101 67 $real sky=40 bright=150
+# Too large for one launch: several bands of rows, and more than the 32 samples of one launch.
+pair many-launches "$glass" 480 280 light=real samples=40
 }
 # Six kinds of light and material, then a film: things and the camera move while the shutter is open.
 film() { draw "$repo/examples/Rigged.omscene" 160 96 "$1" "$2" 4 400 100 light=real samples=16 aperture=20 blur=90 "$3"; }
@@ -127,4 +129,4 @@ refuse light=real on=moon
 refuse on=chip
 [ -z "${CHIP_NUMBERS:-}" ] || cp "$d/numbers" "$CHIP_NUMBERS"
 cat "$d/numbers"
-echo "PASS realistic look on the graphics chip: 10 kinds of scenes like the processor's, the same bytes every time, noise falls alike, $films, $gone, 3 refusals"
+echo "PASS realistic look on the graphics chip: 11 kinds of pictures like the processor's, the same bytes every time, noise falls alike, $films, $gone, 3 refusals"

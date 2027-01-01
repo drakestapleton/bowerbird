@@ -48,7 +48,7 @@ Programs that share a film take turns on the chip. While one draws, the others g
 
 The chip rounds the last digit of a division, a root or a sine in its own way. The random numbers are the same ones, so a pixel of a finished picture is almost always the same, and now and then one step of 255 away. The same command on the chip gives the same bytes every time, for any number of programs.
 
-`sh build.sh --chip` compares ten kinds of scenes: at most 0.02 steps apart on average, and at most 10 of 10000 pixels off by more than 3 steps. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks six things, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, and gives it a tree that is too deep.
+`sh build.sh --chip` compares eleven kinds of pictures: at most 0.02 steps apart on average, and at most 10 of 10000 pixels off by more than 3 steps. It also measures the distance from a picture with 4096 samples, which has to fall in the same way on both. `sh tests/break_chip.sh` breaks seven things, one at a time, and shows that the test finds each one. It also stops the chip in the middle, fills it, and gives it a tree that is too deep.
 
 ## When the chip cannot do it
 

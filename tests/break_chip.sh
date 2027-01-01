@@ -42,9 +42,10 @@ broken chance-in-another-order "is not the picture" src/chip/on_path.om "    b =
 broken filter-too-weak "is not the picture" src/chip/on_clean.om "    b = fma d 6.0f32 b" "    b = fma d 9.0f32 b"
 broken halo-forgotten "is not the picture" src/chip/on_draw.om "      put sh_much 1 0.05f32" "      put sh_much 1 0.0f32"
 broken things-stand-still "moving is not the picture" src/chip/on_ray.om "  if ne get pt_size 1 0" "  if ne get pt_size 1 get pt_size 1"
-broken chance-from-the-launch "." src/chip/on_picture.om "  seed_pixel x y get real_time 0" "  seed_pixel x add y get cp_rows 0 get real_time 0"
+broken chance-from-the-launch "many-launches is not the picture" src/chip/on_picture.om "  seed_pixel x y get real_time 0" "  seed_pixel x add y get cp_rows 0 get real_time 0"
+broken earlier-light-lost "many-launches is not the picture" src/chip/on_picture.om "      put cp_sum k get pq_sum add p k" "      put cp_sum k 0.0f32"
 stops chip-stops-in-the-middle "full or did not answer" src/chip/on_launch.om "  if not gbbsubmit 10000000000" "  if or gt get chip_count 3 2 not gbbsubmit 10000000000"
 stops scene-too-deep "more than the graphics chip can take" src/chip/on_draw.om "gt need 128" "gt need 4"
 stops chip-is-full "full or did not answer" src/chip/on_launch.om "  m = nvalloc total true" "  put nverr 0 -12
   m = long 0"
-[ $bad = 0 ] && echo "PASS 6 broken versions were caught, and 3 times the processor finished the picture" || exit 1
+[ $bad = 0 ] && echo "PASS 7 broken versions were caught, and 3 times the processor finished the picture" || exit 1

@@ -6,6 +6,8 @@ note How long one launch should take, in nanoseconds. Others use the chip too.
 const CHIP_SHORT ulong 100000000
 note The most samples of a pixel in one launch
 const CHIP_SAMPLES ulong 32
+note The most teams of rays in one launch. A picture of 1280 by 720 fits in. Each ray keeps about 400 bytes, so this is 370 MB.
+const CHIP_TEAMS ulong 28800
 note 0 nanoseconds for one row of the last launch, 1 the most rows of a launch, 2 the best pace of this picture. Beside another program a launch
 note waits for its turns too. If all that time counted, launches would get shorter and shorter and would wait even more.
 global chip_pace ulong 3
@@ -130,7 +132,7 @@ note Fill pq_sum on the chip. real_ready has to come first.
   end
   note A launch is never taller than it has to be to fill the chip some times over. That bounds the memory in which rays keep what they know.
   wide = div add w 7 8
-  put chip_pace 1 least_count h mul 4 div add 24576 sub wide 1 wide
+  put chip_pace 1 least_count h mul 4 div add CHIP_TEAMS sub wide 1 wide
   put cp_size 3 mul wide div add get chip_pace 1 3 4
   put cp_size 5 ulong PARK_PLACES
   if gt need ulong CS_FAST
@@ -157,11 +159,13 @@ note Fill pq_sum on the chip. real_ready has to come first.
     ret false
   end
   if or ne get pt_glass 0 0 ne get pt_metal 0 0
-    note Unsure pixels get more samples. See draw_pixel in src/path_frame.om. The others have no work, so the bands are taller.
+    note Unsure pixels get more samples. See draw_more in src/path_frame.om. The others have no work, so the bands are taller: as tall as
+    note three launches of the first round, going by what that took.
+    tall = fmax_count mul 4 least and div mul 3 CHIP_SHORT get chip_pace 2 4092
     for k ulong MORE_ROUNDS
       put chip_pace 0 0
       put cp_rows 6 add k 1
-      if not chip_round shl all k shl all add k 1 mul 4 least
+      if not chip_round shl all k shl all add k 1 tall
         ret false
       end
     end

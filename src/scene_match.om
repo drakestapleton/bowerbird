@@ -147,6 +147,7 @@ note What belongs to somebody: my grandma's room
 text mw_rooms "room|living|dining|house|garden|kitchen|bedroom|birthday|party|hand|hands|head|arms|lap|shop|bed|"
 text mw_breaks "and|while|then|as|but|when|"
 text mw_which "that|who|which|"
+text mw_round "round|"
 text mw_new "a|an|the|his|her|their|my|its|"
 text mw_tips "knocks|knock|knocking|falls|fall|falling|tips|tip|turns|turn|rolls|all|"
 text mw_down "down|along|across|crosses|crossing|cross|up|"
@@ -272,6 +273,10 @@ ret b
 end
 
 fn match_relation p ulong n ulong to ulong
+if and wish_has mw_round p n wish_has mw_new get mt 28 get mt 29
+note A round table, and not round the table
+ret 0
+end
 for k ulong 4
 r = NO_SLOT
 if eq k 0
@@ -1726,11 +1731,17 @@ who = get mt 20
 put mt 20 0
 last = get mt 55
 put mt 55 0
+put mt 56 0
+if and ne last 0 and ne last who ne last i
+if not sc_is mr_at last 0 KIND_FACE
+put mt 56 i
+put mt 57 last
+end
+end
 if and ne last 0 ne last who
 note "Past a small island with one palm": the palm belongs to the island, and a man to the boat that was named just before.
 if or and sc_is mr_at last 0 KIND_LAND or sc_is mr_at i 0 KIND_FACE sc_is mr_at i 0 KIND_ROOT and match_carries mr_at last 0 sc_is mr_at i 0 KIND_FACE
 who = last
-put mt 56 i
 end
 end
 if or or eq who 0 eq who i or ne mr_at i 6 0 eq get mt 1 who
@@ -1958,9 +1969,15 @@ end
 if and and and wish_has mw_it p n not match_hers p n ne mr_at 0 6 0 gt get mt 1 1
 note "With a forest around it": the last thing belongs to the first one of the scene.
 i = get mt 1
-if and eq get mt 56 i and ne mr_at i 6 0 or eq mr_at 0 6 REL_IN eq mr_at 0 6 REL_ON
-note "With a man in it": that is said already.
+it = get mt 57
+if and and eq get mt 56 i ne it 0 ne mr_at i 9 1
+note "A bench with a lamp post beside it", "a table with a pizza on it": it is what was named just before.
+mr_set i 6 match_fit mr_at 0 6 mr_at it 0
+mr_set i 7 it
+mr_set i 22 0
 mr_set 0 6 0
+put mt 52 0
+put mt 56 0
 ret
 end
 if ne match_doer 0
@@ -2142,6 +2159,21 @@ end
 end
 
 fn match_last_things to void
+for k ulong get mt 1 bound 128
+i = add k 1
+t = mr_at i 7
+if or eq t 0 ne mr_at i 6 REL_ON
+continue
+end
+furniture = or or and ge mr_at t 0 45 le mr_at t 0 47 eq mr_at t 0 60 or eq mr_at t 0 61 eq mr_at t 0 ROW_SOFA
+if and furniture or ms_floor_only mr_at i 0 sc_is mr_at i 0 KIND_ROOT
+row = mr_at i 0
+if not or or eq row 51 eq row 52 or eq row 58 eq row 111
+note A bench with a tree: the tree stands beside it. A flower, a mushroom, a cactus or small lights may be on a table.
+mr_set i 6 REL_BESIDE
+end
+end
+end
 who = get mt 45
 if ne who 0
 t = mr_at who 7

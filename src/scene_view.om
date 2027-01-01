@@ -347,6 +347,10 @@ end
 if sc_is_thing i KIND_LAND
 ret 3.0f64
 end
+if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD and sc_on_a_hill eq sc_get i T_COUNT 1.0f64
+note The moon over somebody on a mountain belongs to the picture.
+ret 1.0f64
+end
 if and and sc_is_thing i KIND_SKY not sc_is_thing i KIND_AHEAD and not sc_is_thing i KIND_FACE sc_any_face
 note The sun that rises is not worth making everybody tiny.
 ret 2.0f64

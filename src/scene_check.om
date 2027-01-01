@@ -372,7 +372,7 @@ end
 
 fn ck_hides j ulong to bool
 note Behind something, with only the head or a side to be seen
-ret and and eq sc_num_of j T_POSE HIDES ge ck_share j 0 0.12f64 le ck_share j 0 0.56f64
+ret and and eq sc_num_of j T_POSE HIDES ge ck_share j 0 0.12f64 le ck_share j 0 0.50f64
 end
 
 fn ck_tallest i ulong to f64
@@ -545,6 +545,40 @@ end
 ret false
 end
 
+fn ck_looks_away i ulong to bool
+note Who watches something that moves keeps the eyes on it, unless the wish tells of another look later.
+look = mr_at i 12
+if or or lt look 2 ge look LOOK_UP ne mr_at i 16 0
+ret false
+end
+t = ck_first sub look 2
+if eq t NO_SLOT
+ret false
+end
+if not sc_ever_moves t
+ret false
+end
+for j ulong sc_things bound 4294967296
+if ne get ck_of j i
+continue
+end
+for k ulong get sc_at 5 bound 4294967296
+q = mul k KY
+if or ne get ky q f64 j eq get ky add q K_LOOKS 0.0f64
+continue
+end
+v = get ky add q K_LOOK
+if lt v 0.0f64
+ret true
+end
+if ne get ck_of ulong v sub look 2
+ret true
+end
+end
+end
+ret false
+end
+
 fn ck_way j ulong k ulong f ulong to f64
 note How far apart two things are on the ground at one of the three frames.
 x = sub seen_spot j f 0 seen_spot k f 0
@@ -622,6 +656,10 @@ if eq rel REL_HELD
 ret or and eq sc_get j T_PARENT f64 k eq sc_num_of j T_REL rel and and ne sc_get j T_UPON f64 k lt ck_way j k 0 fma 0.5f64 sc_wide k 0 0.3f64 lt ck_way j k 2 fma 0.5f64 sc_wide k 0 0.3f64
 end
 note Is thing j where the word says, seen from thing k?
+if and eq sc_num_of j T_REL REL_HELD ge sc_get j T_PARENT 0.0f64
+note What somebody holds stands nowhere.
+ret false
+end
 declared = and eq sc_get j T_TARGET f64 k eq sc_num_of j T_REL rel
 if and declared sc_has_keys j K_AT
 note It says so on its line, but its keys take it to other places.
@@ -650,8 +688,14 @@ ret true
 end
 ret eq sc_get j T_UPON f64 k
 end
+if and eq rel REL_AROUND ge sc_get j T_UPON 0.0f64
+if sc_is_thing ulong sc_get j T_UPON KIND_FACE
+note Nobody sits at a table on top of somebody else.
+ret false
+end
+end
 if or eq rel REL_UNDER eq rel REL_AROUND
-ret or declared and eq rel REL_AROUND lt ck_way j k f fma 0.5f64 add sc_wide j 0 sc_wide k 0 1.3f64
+ret or declared and and eq rel REL_AROUND not or eq sc_num_of j T_REL REL_FRONT eq sc_num_of j T_REL REL_BEHIND lt ck_way j k f fma 0.5f64 add sc_wide j 0 sc_wide k 0 1.3f64
 end
 if eq rel REL_ABOVE
 if or declared not sc_has_keys j K_AT
@@ -674,6 +718,10 @@ if or eq sc_get j T_TARGET f64 k eq sc_get k T_TARGET f64 j
 ret not or eq sc_get j T_UPON f64 k eq sc_get k T_UPON f64 j
 end
 ret lt ck_way j k f fma 0.5f64 add sc_wide j 0 sc_wide k 0 1.0f64
+end
+if and eq sc_get j T_UPON f64 k not sc_is_thing k KIND_LAND
+note What lies on the bed is not in front of it.
+ret false
 end
 if or eq rel REL_LEFT eq rel REL_RIGHT
 d = sub seen_at j f 2 seen_at k f 2
@@ -1057,7 +1105,7 @@ end
 end
 if and gt look 1 lt look LOOK_UP
 if ne ck_first sub look 2 NO_SLOT
-if ck_fact 1.0f64 ck_looks i sub look 2
+if ck_fact 1.0f64 and ck_looks i sub look 2 not ck_looks_away i
 lack ck_should
 gap_kind row
 lack ck_look_at

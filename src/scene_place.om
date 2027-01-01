@@ -701,7 +701,7 @@ sc_set i T_UPON f64 t
 ret
 end
 if and and and sc_is_thing i KIND_FACE lt sc_get i T_DO 1.0f64 le sc_num_of i T_POSE 1 or and sc_is_thing t KIND_FOUR not sc_is_thing i KIND_FOUR or or eq row 46 eq row 60 eq row ROW_SOFA
-if not sc_has_keys i K_POSE
+if or not sc_has_keys i K_POSE not sc_is_thing t KIND_FOUR
 note On a bench or a chair people sit.
 sc_set i T_POSE 8.0f64
 end
@@ -737,8 +737,25 @@ end
 if and or eq sc_num_of t T_ROW ROW_BOAT eq sc_num_of t T_ROW ROW_SOFA sc_is_thing i KIND_FACE
 share = 0.50f64
 end
+seats = and sc_is_thing i KIND_FACE or eq sc_num_of t T_ROW 60 eq sc_num_of t T_ROW ROW_SOFA
+if and seats eq sc_num_of t T_ROW 60
+share = 1.1f64
+end
 x = fma sc_turn_on i t mul share sub get near_box 3 get near_box 0 x
 ok = sc_find_on i t x z
+if and ok seats
+note Two large ones on a small bench sit close together, and not one on top of the other.
+for j ulong sc_things bound 4294967296
+if and and ne i j sc_flag j T_PLACED and eq sc_get j T_UPON f64 t sc_is_thing j KIND_FACE
+y = add sc_get j add T_POS 1 sc_get j add T_BOX 1
+if gt get spot 1 add y 0.12f64
+put spot 0 x
+put spot 1 y
+put spot 2 sc_get j add T_POS 2
+end
+end
+end
+end
 if and and not ok lt sc_wide t 1 0.15f64 not sc_is_thing t KIND_WATER
 sc_place_beside i t REL_BESIDE
 ret

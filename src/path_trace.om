@@ -394,18 +394,26 @@ end
 
 global pc_lamp f32 8
 note Choose a place on something that glows. Its direction goes into pt_ray 3 to 5, distance into 7, color into pk_rgb. Gives the chance.
-fn pick_lamp which f32 u f32 v f32 to f32
-  lo = ulong 0
-  hi = get pl_count 0
-  while lt add lo 1 hi bound 40
-    mid = shr add lo hi 1
-    if le get pl_sum mid which
-      lo = mid
-    else
-      hi = mid
-    end
+fn lamps_seen_from how f32 to void
+note The place at PS_P asks.
+  for k ulong 3 unroll
+    put pl_from k get ps add PS_P k
+    put pl_from add k 3 get ps add PS_N k
   end
-  t = ulong get pl_tri lo
+  put pl_from 6 how
+end
+
+fn pick_lamp which f32 u f32 v f32 to f32
+  find_lamp which
+  if le get pl_share 0 0.0f32
+    ret 0.0f32
+  end
+  ret lamp_at_hand u v
+end
+
+fn lamp_at_hand u f32 v f32 to f32
+note The same for the lamp that was found before.
+  t = get pl_took 0
   corner_at t
   r = fsqrt u
   b = mul r sub 1.0f32 v
@@ -431,18 +439,18 @@ fn pick_lamp which f32 u f32 v f32 to f32
   for k ulong 3 unroll
     put pk_rgb k get pt_made add p k
   end
-  ret lamp_chance s
+  ret lamp_chance s get pl_share 0
 end
 
-note The chance, per part of the sphere, that pick_lamp takes a place at a distance whose square is s. pc_lamp holds two sides.
-fn lamp_chance s f32 to f32
+note The chance, per part of the sphere, that pick_lamp takes a place at a distance whose square is s. pc_lamp holds two sides of the
+note triangle, share is the chance that it was picked from all.
+fn lamp_chance s f32 share f32 to f32
   x = sub mul get pc_lamp 1 get pc_lamp 5 mul get pc_lamp 2 get pc_lamp 4
   y = sub mul get pc_lamp 2 get pc_lamp 3 mul get pc_lamp 0 get pc_lamp 5
   z = sub mul get pc_lamp 0 get pc_lamp 4 mul get pc_lamp 1 get pc_lamp 3
   c = fabs fma x get pt_ray 3 fma y get pt_ray 4 mul z get pt_ray 5
-  c = div c fsqrt fmax 1.0e-20f32 fma x x fma y y mul z z
-  l = bright32 get pk_rgb 0 get pk_rgb 1 get pk_rgb 2
-  ret div mul l s fmax 1.0e-20f32 mul c get pl_total 0
+  note The sides' product is as long as twice the triangle is large, so its length drops out.
+  ret div mul mul 2.0f32 share s fmax 1.0e-20f32 c
 end
 
 fn light_here bounce ulong to void
@@ -609,7 +617,7 @@ fn meet_glow i ulong bounce ulong last f32 to void
     put pc_lamp add k 3 sub get pc_corner add k 6 x
   end
   t = get pt_hit 0
-  chance = mul sub 1.0f32 chance_of_sky lamp_chance mul t t
+  chance = mul sub 1.0f32 chance_of_sky lamp_chance mul t t share_of_lamp get pt_met 0
   add_light even_odds last mul get pk_asks 0 chance bounce
 end
 
@@ -863,7 +871,20 @@ fn meet_floor bounce ulong last f32 guided bool d f32 solid f32 to f32
   ret next
 end
 
+fn lamps_hidden to bool
+note Where the lamps give little of the light, one question is enough.
+  if or eq get gl_known 0 0 eq get gl_state 3 0
+    ret false
+  end
+  ret lt get gl_mean add mul 5 get gl_cell 0 4 0.2f32
+end
+
 fn ask_for_light bounce ulong guided bool to void
+  how = 1.0f32
+  if gt get pc_leaf 0 0.0f32
+    how = 0.0f32
+  end
+  lamps_seen_from how
   put pk_asks 0 1.0f32
   if ne get rm_rule 0 0.0f32
     room_asked bounce
@@ -871,19 +892,69 @@ fn ask_for_light bounce ulong guided bool to void
       ret
     end
   end
-  if or guided not lamps_count
+  if or or guided not lamps_count lamps_hidden
     light_here bounce
     ret
   end
   a = get ps PS_T
   b = get ps add PS_T 1
   c = get ps add PS_T 2
-  put pk_asks 0 4.0f32
-  weaken 0.25f32
-  for k ulong 4
+  put pk_asks 0 3.0f32
+  weaken 0.333333333f32
+  for k ulong 3
     light_here bounce
   end
   set3 PS_T a b c
+end
+
+fn look_up to bool
+note What was learned about the surface at hand. Mirrors, polish and leaves go their own way. False when the path ends here.
+  put gl_part 0 0.0f32
+  put gl_known 0 0
+  if and eq get gl_state 1 0 eq get gl_state 3 0
+    ret true
+  end
+  put gl_cell 0 GL_CELLS
+  if or or gt get pc_leaf 0 0.0f32 lt get pf 16 0.3f32 lt get pf 4 0.02f32
+    ret true
+  end
+  put pc_rule 3 1.0f32
+  c = cell_at get ps PS_P get ps add PS_P 1 get ps add PS_P 2 get ps PS_N get ps add PS_N 1 get ps add PS_N 2 ne get gl_state 1 0
+  put gl_cell 0 c
+  if eq c GL_CELLS
+    ret true
+  end
+  if and ne get gl_state 3 0 gt get gl_way add mul c GL_BINS 255 0.5f32
+    put gl_part 0 0.5f32
+  end
+  if ne get gl_state 1 0
+    ret true
+  end
+  ret worth_going_on get gl_mean add mul 5 c 3
+end
+
+fn worth_going_on light f32 to bool
+note A path that will bring little, next to what its place in the picture gets in all, ends here mostly. The others carry more for it,
+note but never so much that one of them outshines the rest (Vorba and Krivanek).
+  if le light 0.0f32
+    ret true
+  end
+  put gl_known 0 1
+  a = mul light fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
+  if le get gl_goal 0 0.0f32
+    put gl_goal 0 a
+    ret true
+  end
+  keep = fmax 0.05f32 div a mul 0.7f32 get gl_goal 0
+  if ge keep 1.0f32
+    ret true
+  end
+  next_pair
+  if ge get pr_pair 0 keep
+    ret false
+  end
+  weaken div 1.0f32 keep
+  ret true
 end
 
 fn go_on bounce ulong guided bool to f32
@@ -896,6 +967,11 @@ fn go_on bounce ulong guided bool to f32
       keep_guide
       put pc_guide 7 1.0f32
     end
+  end
+  before = fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
+  first = add get ps PS_L add get ps add PS_L 1 get ps add PS_L 2
+  if not look_up
+    ret -1.0f32
   end
   ask_for_light bounce guided
   if gt get pc_leaf 0 0.0f32
@@ -922,7 +998,7 @@ fn go_on bounce ulong guided bool to f32
   end
   s = div 1.0f32 get ps PS_CHANCE
   set3 PS_T mul mul s get ps PS_F get ps PS_T mul mul s get ps add PS_F 1 get ps add PS_T 1 mul mul s get ps add PS_F 2 get ps add PS_T 2
-  if ge bounce 2
+  if and ge bounce 2 eq get gl_known 0 0
     note Paths that carry little light end early. The rest carry more, so that nothing is lost on the whole.
     keep = fmin 0.96f32 fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
     if ge luck keep
@@ -941,6 +1017,9 @@ fn go_on bounce ulong guided bool to f32
     put pc_rule 3 1.0f32
   end
   from_surface PS_IN PS_IN
+  if ne get gl_state 1 0
+    note_way get gl_cell 0 get ps PS_IN get ps add PS_IN 1 get ps add PS_IN 2 before add get ps PS_L add get ps add PS_L 1 get ps add PS_L 2 first
+  end
   if and ne get pc_rule 7 0.0f32 eq get pc_met 0 2
     note A wave that would send light into the water sends it on over the water.
     put ps add PS_IN 1 fmax 0.0001f32 fabs get ps add PS_IN 1
@@ -959,6 +1038,7 @@ fn follow_path to void
   set3 PS_T 1.0f32 1.0f32 1.0f32
   set3 PS_L 0.0f32 0.0f32 0.0f32
   put pc_guide 6 0.0f32
+  put gl_goal 0 0.0f32
   put pc_rule 3 0.0f32
   for k ulong 6 unroll
     put pc_guide k 0.02f32

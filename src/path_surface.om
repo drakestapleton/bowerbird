@@ -17,6 +17,7 @@ const PS_F ulong 30
 note One number: the chance of the direction in PS_IN.
 const PS_CHANCE ulong 33
 const PS_H ulong 34
+const PS_WAY ulong 37
 global ps f32 40
 note The surface at hand: color 0, metal 3, roughness squared 4, coat 5, coat roughness squared 6, color straight on 7,
 note what the layer lost and gets back 10, the same for the coat 11, light the coat takes 12, share of the body 13,
@@ -245,11 +246,30 @@ fn weigh_surface to void
       put ps add PS_F k add m get ps add PS_F k
     end
   end
-  put ps PS_CHANCE mul chance sub 1.0f32 get pc_leaf 0
+  chance = mul chance sub 1.0f32 get pc_leaf 0
+  if gt get gl_part 0 0.0f32
+    note Part of the paths follow what was learned. Both chances together are the chance of this direction.
+    from_surface PS_IN PS_WAY
+    a = learned_chance get gl_cell 0 get ps PS_WAY get ps add PS_WAY 1 get ps add PS_WAY 2
+    chance = fma get gl_part 0 sub a chance chance
+  end
+  put ps PS_CHANCE chance
 end
 
 note Choose where the path goes on. False when the way leads into the surface.
-fn pick_way which f32 u f32 v f32 to bool
+fn pick_way luck f32 u f32 v f32 to bool
+  which = luck
+  led = get gl_part 0
+  if gt led 0.0f32
+    if lt luck led
+      learned_way get gl_cell 0 div luck led u v
+      set3 PS_WAY get gl_to 0 get gl_to 1 get gl_to 2
+      to_surface PS_WAY PS_IN
+      weigh_surface
+      ret gt get ps PS_CHANCE 1.0e-9f32
+    end
+    which = div sub luck led sub 1.0f32 led
+  end
   if ge which add get pf 14 get pf 15
     note The body sends light every way, most straight up.
     r = fsqrt u

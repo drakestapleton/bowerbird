@@ -311,7 +311,7 @@ fn take_scene share f32 pixel f32 to bool
       ret false
     end
   end
-  if not find_lamps tc
+  if or not find_lamps tc not plant_lamps tc
     ret false
   end
   ret build_tree tc moves

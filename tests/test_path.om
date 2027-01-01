@@ -4,6 +4,7 @@ note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
 note The realistic look against answers that can be worked out by hand. The exit code tells which check failed.
 text t_even "PASS a white object in even white light cannot be seen, worst difference in millionths: "
 text t_lamp "PASS a matte plate under a glowing ball, in millionths, measured and worked out: "
+text t_spark "PASS a spark 50 times smaller and 2500 times brighter than that ball gives the same light, in millionths, measured and worked out: "
 text t_shade "PASS a matte plate under a dark ball in even light, in millionths, measured and worked out: "
 text t_patch "PASS a bright patch overhead lights the plate, in millionths, measured and worked out, and a ball in the way leaves: "
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
@@ -158,6 +159,9 @@ fn even_light to int
 end
 
 note A cube whose top is at -1 and a ball above it. The plate is matte: glass number 1 mirrors nothing straight on.
+note How much smaller the ball is than usual, 0 for not at all
+global plate_small f64 1
+
 fn plate_scene light ulong glow f32 aside f64 to bool
   reset_scene
   put kind 2 EMPTY
@@ -172,10 +176,13 @@ fn plate_scene light ulong glow f32 aside f64 to bool
   put tx 7 0.0f64
   put tx 8 1.0f64
   put tx 9 0.0f64
-  c = set_finish 1 FINISH_GLOW 1.0f64
+  if gt get plate_small 0 0.0f64
+    put tx 8 get plate_small 0
+  end
   set_surface 1 1.0f64 1.0f64 1.0f64 0.2f64
-  put finish 1 FINISH_GLOW
-  put finish_amount 1 f64 glow
+  if not set_finish 1 FINISH_GLOW f64 glow
+    ret false
+  end
   if not start_scene light 2048
     ret false
   end
@@ -198,6 +205,20 @@ fn plate_answers to int
   line_end
   if gt fabs sub a b 0.003f64
     ret 21
+  end
+  note A spark 50 times smaller and 2500 times brighter gives the same light.
+  put plate_small 0 0.02f64
+  if not plate_scene 2 10000.0f32 0.0f64
+    ret 28
+  end
+  put plate_small 0 0.0f64
+  a = mean_light 0.0f32 -0.5f32 0.0f32 0.0f32 -1.0f32 0.0f32 65536 1
+  z = write 1 t_spark 0 len t_spark
+  show a
+  show b
+  line_end
+  if gt fabs sub a b 0.003f64
+    ret 29
   end
   if not plate_scene 1 0.000001f32 0.0f64
     ret 22

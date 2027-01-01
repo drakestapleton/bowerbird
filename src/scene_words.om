@@ -225,7 +225,7 @@ text k_shine "shine"
 text k_count "count"
 text k_made "made"
 text k_glow "glow"
-text span_glow "a glow goes from 0 to 10, 1 is usual"
+text span_glow "a glow goes from 0 to 10000, 1 is usual"
 text no_light "This thing gives no light. Write made=glow to make it a lamp, or leave glow= out."
 text k_spread "spread"
 text k_row "row"
@@ -1130,7 +1130,7 @@ sc_set i T_MADE f64 add 1 k
 ret true
 end
 if word_is k_glow
-if sc_one 0.0f64 10.0f64 span_glow
+if sc_one 0.0f64 10000.0f64 span_glow
 sc_set i T_GLOW get sc_num 0
 end
 ret true

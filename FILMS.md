@@ -300,7 +300,7 @@ bowerbird shot found.omscene found.mp4 1920x1080 seconds=4 turn=15
 - `rabbit behind=log pose=hide` crouches behind the log with only the head looking out. `look=around` searches to all sides. Who looks at something that moves follows it with eyes, head and body. `robot count=2 look=robot` makes the two look at each other. Who waves turns to the viewer.
 - The snowman has a face and arms of twigs: it can be sad, happy or angry, and it can wave.
 - At night a lamp, a candle or a fire paints a pool of light on the ground in the quick looks too.
-- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off.
+- In the realistic look, lamps, candles, fires, stars, the moon and evening windows give real light. `glow=2` makes one of them twice as bright, `glow=0` turns it off. `glow=12` lets a single candle light a dark room. A large number, up to 10000, suits a very small thing: `ball size=0.06 made=glow glow=3000` high above is a sun with sharp shadows.
 - `made=glass`, `made=metal` and `made=glow` say what a thing is made of. Without a colour, glass is clear and metal is silver. `shine=0.5` makes glass milky and metal dull. The quick looks show plain colours instead.
 - In the realistic look the ground goes on to far hills, and `time sunset` has a gold and violet sky.
 - `grass meadow`, `grass dry` or `grass short` lets real blades grow on the ground in the realistic look, and `wind light` or `wind strong` moves them. `grass meadow much=1.5` makes it higher. They give shade, and light shines through them. A road or a pond stays free. The quick looks leave the grass out.

@@ -6,7 +6,9 @@ const FINISH_NONE ulong 0
 const FINISH_METAL ulong 1
 const FINISH_GLASS ulong 2
 const FINISH_GLOW ulong 3
-note Metal: how polished, 0 to 1. Glass: how clear, 0 to 1. Glow: how strong, 0 to 100.
+note Metal: how polished, 0 to 1. Glass: how clear, 0 to 1. Glow: how strong. A lamp of a hand's size has about 8, a small flame some hundred,
+note and a sun as small as the real one some ten thousand.
+const GLOW_MOST f64 1000000.0
 global finish ulong *
 global finish_amount f64 *
 global finish_used ulong 1
@@ -31,7 +33,7 @@ fn valid_finish k ulong amount f64 to bool
   end
   most = 1.0f64
   if eq k FINISH_GLOW
-    most = 100.0f64
+    most = GLOW_MOST
   end
   if eq k FINISH_NONE
     most = 0.0f64

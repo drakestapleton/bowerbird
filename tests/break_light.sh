@@ -27,6 +27,7 @@ broken() {
 }
 broken metal-loses-light 14 src/path_surface.om "put pf 10 lost" "put pf 10 0.0f32"
 broken lamp-too-strong 21 src/path_trace.om "  ret div mul mul 2.0f32 share s" "  ret div mul mul 1.8f32 share s"
+broken sparks-are-dimmed 28 src/studio_finish.om "const GLOW_MOST f64 1000000.0" "const GLOW_MOST f64 100.0"
 broken dark-ball-gives-light 23 src/path_trace.om "if gt get pt_made add mul i PM PM_GLOW 0.0f32" "if gt get pt_made add mul i PM PM_GLOW 0.001f32"
 broken no-shadow-from-the-sky 27 src/path_trace.om "    chance = mul sky get pk_pick 6" "    put pt_ray 7 0.01f32
     chance = mul sky get pk_pick 6"

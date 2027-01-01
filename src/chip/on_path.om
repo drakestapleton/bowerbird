@@ -51,27 +51,9 @@ fn ask_window to void
 end
 
 fn ask_spot to void
-  p = mul 9 ulong fmin 4095.0f32 mul 4096.0f32 get pr_pair 0
-  s = 0.0f32
-  for k ulong 3 unroll
-    d = sub get rm_spot add p k get pt_ray k
-    put pt_ray add k 3 d
-    s = fma d d s
-  end
-  far = fsqrt s
-  c = 0.0f32
-  for k ulong 3 unroll
-    d = div get pt_ray add k 3 far
-    put pt_ray add k 3 d
-    c = sub c mul d get rm_spot add add p k 3
-  end
-  put pt_ray 7 mul far 0.999f32
-  flux = mul mul mul RM_FIELD_WIDE RM_FIELD_HIGH neg get rm_rule 3 mul 0.318309886f32 div c s
-  for k ulong 3 unroll
-    put pk_rgb k mul mul flux get rm_rule add k 4 get rm_spot add add p k 6
-  end
+note As spot_asked in src/path_inside.om.
   put cq_alone 0 uint 1
-  put cq_asks 0 chip_pick and and gt get rm_spot add p 6 0.0f32 ge s mul RM_NEAR RM_NEAR gt c 0.0f32 uint 1 uint 0
+  put cq_asks 0 pick_spot
 end
 
 fn ask_lamps to void

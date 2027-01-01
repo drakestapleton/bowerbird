@@ -4,11 +4,11 @@ note From samples to a picture: a filter that takes the noise away and keeps the
 note Every quantity has its own sheet, so that four pixels are worked on at once. A sheet has PQ_EDGE empty pixels on both sides.
 const PQ_EDGE ulong 40
 note Seven more sheets when something is out of focus or moves.
-const PQ_SHEETS ulong 21
+const PQ_SHEETS ulong 22
 note 0 to 2 light without the surface color, 3 how unsure it is, 4 to 6 surface color, 7 to 9 direction, 10 distance,
 note 11 and 12 how distance changes to the right and down, 13 how much difference is only noise, 14 to 17 the next round of 0 to 3,
 note 18 and 19 how unsure brightness of the surface color and distance are where the lens or a movement blurs them,
-note 20 1 for a pixel that faces one way, more when it faces several
+note 20 1 for a pixel that faces one way, more when it faces several, 21 the mean brightness of the nine pixels around
 global pq f32 *
 note 0 width, 1 height, 2 width of a sheet, 3 size of a sheet
 global pq_size ulong 4
@@ -169,35 +169,59 @@ fn copy_back from ulong to_sheet ulong count ulong to void
   end
 end
 
-note How much two pixels may differ and still show the same surface: the mean unsureness around the pixel, as one over it.
-fn doubt_row y ulong strength f32 to void
+note Two pixels show the same surface when they differ by no more than the noise explains. One pixel alone says little about that: a lucky
+note sample makes it much brighter than its neighbors, and then it would keep its light for itself. So mostly the means of nine pixels are
+note compared, and the pixels themselves only loosely. How many times the noise each may differ:
+const PIXEL_DIFFERS f32 20.0
+const NINE_DIFFER f32 4.0
+note After a round neighbors share the same samples, so their mean is less sure than it seems. Where light comes by way of walls it also
+note changes slowly from place to place. There the noise left after a round counts this many times:
+const SHARED_NOISE f32 2.0
+global pq_left f32 1
+
+fn noise_left to f32
+  if ne get gl_state 3 0
+    ret SHARED_NOISE
+  end
+  ret 1.0f32
+end
+
+fn doubt_row y ulong to void
+note For each pixel the mean unsureness around it, as one over what a pixel may differ, and the mean brightness around it.
   size = get pq_size 3
   row = get pq_size 2
   h = get pq_size 1
   for x ulong get pq_size 0 bound 4096
     q = add sheet_at 3 y x
     s = mul 0.25f32 get pq q
+    m = mul 0.25f32 light_at sub q mul 3 size
+    n = 0.25f32
     for j ulong 3
       if or and eq j 0 eq y 0 and eq j 2 eq add y 1 h
         continue
       end
       for i ulong 3
-        if or ne i 1 ne j 1
-          w = 0.0625f32
-          if or eq i 1 eq j 1
-            w = 0.125f32
-          end
-          s = fma w get pq sub add add q i mul j row add row 1 s
+        if or and eq i 1 eq j 1 or and eq i 0 eq x 0 and eq i 2 eq add x 1 get pq_size 0
+          continue
         end
+        w = 0.0625f32
+        if or eq i 1 eq j 1
+          w = 0.125f32
+        end
+        p = sub add add q i mul j row add row 1
+        s = fma w get pq p s
+        m = fma w light_at sub p mul 3 size m
+        n = add n w
       end
     end
-    put pq add q mul size 10 div 1.0f32 fma strength fsqrt fmax 0.0f32 s 0.0002f32
+    put pq add q mul size 10 div 1.0f32 fma PIXEL_DIFFERS fsqrt fmax 0.0f32 s 0.0002f32
+    put pq add q mul size 18 div m n
   end
 end
 
 note The pixel in the middle, four at a time: light 0 4 8, color 12 16 20, direction 24 28 32, distance 36, its slopes 40 44, doubt 48.
-note Then the sums: light 52 56 60, unsureness 64, weight 68.
-global pq_mid f32 80
+note Then the sums: light 52 56 60, unsureness 64, weight 68. 80 the mean brightness around.
+global pq_mid f32 84
 
 fn load_mid q ulong to void
   size = get pq_size 3
@@ -211,6 +235,7 @@ fn load_mid q ulong to void
     vstore pq_mid add mul k 4 36 vload v4f32 pq add q mul size add k 10
   end
   vstore pq_mid 48 vload v4f32 pq add q mul size 13
+  vstore pq_mid 80 vload v4f32 pq add q mul size 21
   vstore pq_mid 64 vload v4f32 pq add q mul size 3
   vstore pq_mid 68 vsplat v4f32 1.0f32
 end
@@ -239,6 +264,7 @@ note Four neighbors at one offset, each for its own middle pixel.
   far_from_mid q size
   b = vadd b vload v4f32 pq_mid 76
   c = vload v4f32 pq_mid 72
+  c = vadd c vmul vsplat v4f32 div PIXEL_DIFFERS NINE_DIFFER vabs vsub vload v4f32 pq_mid 80 vload v4f32 pq add q mul size 21
   b = vadd b vmul c vload v4f32 pq_mid 48
   note Falls like a bell: 1 with no difference, almost nothing at 4.
   b = vmax vsplat v4f32 0.0f32 vsub vsplat v4f32 1.0f32 vmul b vsplat v4f32 0.25f32
@@ -304,7 +330,7 @@ fn filter_row y ulong step ulong to void
     for k ulong 3 unroll
       vstore pq add q mul size add k 14 vmul w vload v4f32 pq_mid add mul k 4 52
     end
-    vstore pq add q mul size 17 vmul vmul w w vload v4f32 pq_mid 64
+    vstore pq add q mul size 17 vmul vmul vsplat v4f32 get pq_left 0 vmul w w vload v4f32 pq_mid 64
     x = add x 4
   end
 end
@@ -314,7 +340,7 @@ note Where the lens or a movement blurs an edge, the surface color itself is mad
 note that differ no more than chance explains. A sharp pixel is sure of its color and stays as it is.
 global pq_even f32 8
 const EVEN_FROM ulong 4
-const EVEN_TO ulong 21
+const EVEN_TO ulong 22
 
 fn surface_bright q ulong to f32
   size = get pq_size 3
@@ -448,9 +474,10 @@ fn clean_picture samples ulong filtered bool blurred bool to void
     tame_row y
   end
   copy_back 14 0 3
+  put pq_left 0 noise_left
   for round ulong 5
     for y ulong h bound 4096
-      doubt_row y 4.5f32
+      doubt_row y
     end
     for y ulong h bound 4096
       filter_row y shl ulong 1 round

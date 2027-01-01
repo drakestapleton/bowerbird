@@ -22,6 +22,7 @@ text t_lamps "PASS every lamp is picked as often as it is said to be, a small ne
 text t_learn "PASS learned directions come as often as they are said to, and even light stays even with any learning, in millionths, off by: "
 text t_inside "PASS a hollow ball with a lamp in it is as bright from within as worked out, in millionths, measured and worked out: "
 text t_round "PASS a round ball has no gap and nothing left to split, and the tree finds what trying every triangle finds, triangles and rays that met it: "
+text t_cloud "PASS a wall with few lucky samples gets no clouds, and the edge of a shadow stays, in millionths, clouds where light comes straight, by way of walls, and the edge: "
 text t_mend "PASS no dots where two walls meet, and a real spot of light stays, in millionths, the largest dot before and after, a speck of 360000 after, a real spot: "
 global shown uchar 64
 
@@ -1300,6 +1301,89 @@ note How far a pixel of the corner is from the mean of the walls beside it, at m
   ret f64 most
 end
 
+fn wall_sums to void
+note A wall of 120 by 64 pixels with 32 samples each. One sample in 24 is 12 times as bright as the mean, the others are dim. The mean is 0.5.
+note From column 80 on a shadow with sharp edge leaves a tenth, and there the light is steady.
+  for p ulong 7680
+    q = mul p PQ_SUM
+    for k ulong PQ_SUM
+      put pq_sum add q k 0.0f32
+    end
+    lit = lt rem p 120 80
+    for n ulong 32
+      a = 0.05f32
+      if lit
+        a = 0.2608696f32
+        if eq rem ulong shr mix_bits uint add mul 32 p n 7 24 0
+          a = 6.0f32
+        end
+      end
+      for k ulong 3
+        put pq_sum add q k add a get pq_sum add q k
+      end
+      put pq_sum add q 3 fma a a get pq_sum add q 3
+      put pq_sum add q 7 add a get pq_sum add q 7
+    end
+    for k ulong 3
+      put pq_sum add add q k 4 32.0f32
+    end
+    put pq_sum add q 10 32.0f32
+    put pq_sum add q 11 160.0f32
+    put pq_sum add q 12 32.0f32
+    put pq_sum add q 13 800.0f32
+  end
+end
+
+fn clouds to f64
+note How far the means of 8 by 8 pixels stray from the light of the wall
+  s = 0.0f64
+  for j ulong 8
+    for i ulong 9
+      m = 0.0f64
+      for k ulong 64
+        m = add m f64 get pq add sheet_at 0 add mul j 8 div k 8 add mul i 8 rem k 8
+      end
+      m = sub div m 64.0f64 0.5f64
+      s = fma m m s
+    end
+  end
+  ret fsqrt div s 72.0f64
+end
+
+fn cloud_answers to int
+  size_picture 120 64
+  if not reserve_picture false
+    ret 93
+  end
+  wall_sums
+  put gl_state 3 0
+  clean_picture 32 true false
+  first = clouds
+  put gl_state 3 1
+  clean_picture 32 true false
+  then = clouds
+  put gl_state 3 0
+  a = 0.0f64
+  b = 0.0f64
+  for y ulong 64
+    a = add a f64 get pq add sheet_at 0 y 78
+    b = add b f64 get pq add sheet_at 0 y 81
+  end
+  edge = div sub a b 64.0f64
+  z = write 1 t_cloud 0 len t_cloud
+  show first
+  show then
+  show edge
+  line_end
+  if or gt first 0.0155f64 gt then 0.010f64
+    ret 93
+  end
+  if lt edge 0.38f64
+    ret 94
+  end
+  ret 0
+end
+
 fn mend_answers to int
   size_picture 60 40
   if not reserve_picture false
@@ -1365,6 +1449,10 @@ fn main to int
     ret r
   end
   ret dusk_answers
+  end
+  r = cloud_answers
+  if ne r 0
+    ret r
   end
   r = mend_answers
   if ne r 0

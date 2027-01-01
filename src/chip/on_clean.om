@@ -6,7 +6,7 @@ note A launch reads some sheets and writes others. After it the processor lets t
 note CHIP NAME tidy
 note Sums of the samples, light 0 to 2 with how unsure it is 3, surface color 0 to 2 with how many ways it faces 3,
 note direction 0 to 2 with the distance 3,
-note and how distance changes 0 1, how unsure brightness of the color 2 and distance 3 are.
+note and how distance changes 0 1, how unsure brightness of the color 2 and distance 3 are. In the rounds 2 and 3 are what do_nine puts there.
 note CHIP HELD sh_sums sh_light sh_color sh_way sh_rest sh_halo sh_glow
 note CHIP HELD sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air sh_air_to
 note CHIP MEMORY sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air_to
@@ -45,8 +45,8 @@ global sh_air f32 *
 global sh_air_to f32 *
 note 0 what this launch does, 1 the step of a round, 2 width and 3 height of the small picture, 4 1 when the second pass of the halo runs
 global sh_do ulong 8
-note 0 how bright the picture comes out, 1 the share of a round of the halo, 2 what makes a mean of the light in the air
-global sh_much f32 3
+note 0 how bright the picture comes out, 1 the share of a round of the halo, 2 what makes a mean of the light in the air, 3 as noise_left in src/path_clean.om
+global sh_much f32 4
 const DO_SPREAD ulong 0
 const DO_EVEN ulong 1
 const DO_SHARE ulong 2
@@ -58,6 +58,7 @@ const DO_DEVELOP ulong 7
 const DO_AIR ulong 8
 const DO_LAY ulong 9
 const DO_MEND ulong 10
+const DO_NINE ulong 11
 note The sums while neighbors are visited.
 global cs_sum f32 8
 
@@ -247,9 +248,12 @@ note How distance changes to the right and down. And a single pixel far brighter
   write_light q mul s get sh_light q mul s get sh_light add q 1 mul s get sh_light add q 2 get sh_light add q 3
 end
 
-fn doubt_at x ulong y ulong q ulong to f32
-note How much two pixels may differ and still show the same surface.
+fn do_nine x ulong y ulong to void
+note As doubt_row in src/path_clean.om, before each round: 2 one over what this pixel may differ, 3 the mean brightness of nine pixels.
+  q = at_pixel x y
   s = mul 0.25f32 get sh_light add q 3
+  m = mul 0.25f32 light_bright q
+  n = 0.25f32
   for j ulong 9
     i = add x rem j 3
     line = add y div j 3
@@ -260,9 +264,13 @@ note How much two pixels may differ and still show the same surface.
     if eq and j 1 1
       w = 0.125f32
     end
-    s = fma w get sh_light add at_pixel sub i 1 sub line 1 3 s
+    p = at_pixel sub i 1 sub line 1
+    s = fma w get sh_light add p 3 s
+    m = fma w light_bright p m
+    n = add n w
   end
-  ret div 1.0f32 fma 4.5f32 fsqrt fmax 0.0f32 s 0.0002f32
+  put sh_rest_to add q 2 div 1.0f32 fma PIXEL_DIFFERS fsqrt fmax 0.0f32 s 0.0002f32
+  put sh_rest_to add q 3 div m n
 end
 
 fn do_round x ulong y ulong to void
@@ -270,7 +278,8 @@ note One round of the filter: 24 neighbors with holes between them.
   q = at_pixel x y
   step = get sh_do 1
   far = mul 2 step
-  doubt = doubt_at x y q
+  doubt = get sh_rest add q 2
+  around = get sh_rest add q 3
   l0 = get sh_light q
   l1 = get sh_light add q 1
   l2 = get sh_light add q 2
@@ -313,7 +322,8 @@ note One round of the filter: 24 neighbors with holes between them.
     e0 = get sh_light p
     e1 = get sh_light add p 1
     e2 = get sh_light add p 2
-    b = fma doubt fabs bright32 sub l0 e0 sub l1 e1 sub l2 e2 b
+    d = fma div PIXEL_DIFFERS NINE_DIFFER fabs sub around get sh_rest add p 3 fabs bright32 sub l0 e0 sub l1 e1 sub l2 e2
+    b = fma doubt d b
     b = fmax 0.0f32 sub 1.0f32 mul b 0.25f32
     b = mul b b
     b = mul b b
@@ -325,7 +335,7 @@ note One round of the filter: 24 neighbors with holes between them.
     put cs_sum 4 add a get cs_sum 4
   end
   s = div 1.0f32 get cs_sum 4
-  write_light q mul s get cs_sum 0 mul s get cs_sum 1 mul s get cs_sum 2 mul mul s s get cs_sum 3
+  write_light q mul s get cs_sum 0 mul s get cs_sum 1 mul s get cs_sum 2 mul get sh_much 3 mul mul s s get cs_sum 3
 end
 
 fn do_mend x ulong y ulong to void
@@ -513,6 +523,10 @@ fn chip_begin to void
   what = get sh_do 0
   if eq what DO_ROUND
     do_round x y
+    ret
+  end
+  if eq what DO_NINE
+    do_nine x y
     ret
   end
   if eq what DO_SPREAD

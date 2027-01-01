@@ -44,6 +44,7 @@ stops() {
 broken child-forgotten "is not the picture" src/chip/on_ray.om "    s = add s chip_pick lt get cn_far sub 3 j PT_BIG uint 1 uint 0" "    s = add s chip_pick lt get cn_far sub 3 j 1.5f32 uint 1 uint 0"
 broken chance-in-another-order "is not the picture" src/chip/on_path.om "    b = get pr_pair 1" "    b = get pr_pair 0"
 broken filter-too-weak "is not the picture" src/chip/on_clean.om "    b = fma d 6.0f32 b" "    b = fma d 9.0f32 b"
+broken nine-pixels-not-compared "is not the picture" src/chip/on_clean.om "  put sh_rest_to add q 3 div m n" "  put sh_rest_to add q 3 0.0f32"
 broken halo-forgotten "is not the picture" src/chip/on_draw.om "      put sh_much 1 0.05f32" "      put sh_much 1 0.0f32"
 broken things-stand-still "moving is not the picture" src/chip/on_ray.om "  if ne get pt_size 1 0" "  if ne get pt_size 1 get pt_size 1"
 broken chance-from-the-launch "many-launches is not the picture" src/chip/on_picture.om "  seed_pixel x y get real_time 0" "  seed_pixel x add y get cp_rows 0 get real_time 0"

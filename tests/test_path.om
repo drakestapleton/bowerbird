@@ -1718,10 +1718,6 @@ fn main to int
   if ne r 0
     ret r
   end
-  r = same_answers
-  if ne r 0
-    ret r
-  end
   r = line_answers
   if ne r 0
     ret r
@@ -1741,6 +1737,10 @@ fn main to int
     ret r
   end
   r = glass_answers
+  if ne r 0
+    ret r
+  end
+  r = same_answers
   if ne r 0
     ret r
   end

@@ -133,6 +133,7 @@ want 2 "once" new camera=orbit camera=rise
 want 2 "check the arguments" "$B" camera
 want 40 "could not open" "$B" camera move.txt
 want 40 "could not draw" "$B" shot move.txt new.mp4 224x128 camera=orbit
+[ "$(grep -c "not a Bowerbird project" said.txt)" = 1 ] || fail "the reason has to be there once: $(cat said.txt)"
 want 3 "already there" "$B" shot "$P" all.mp4 224x128 camera=orbit
 [ ! -e new.mp4 ] || fail "a refused film left a file"
 echo "PASS camera: a file and 6 ready-made moves, the same pictures from 1 and 3 programs, the project's own camera kept, $refusals refusals, no file left behind"

@@ -122,6 +122,7 @@ end
 if not valid_label size
 ret 0
 end
+why_named size
 if ne apply 0
 set_label i size
 end
@@ -501,6 +502,7 @@ ret get project_cursor 0
 end
 
 fn read_part i ulong n ulong apply ulong to int
+why_part i
 if gt add get project_cursor 0 8 n
 ret 0
 end
@@ -545,6 +547,7 @@ set_material i mat
 put nv i vc
 put nt i tc
 end
+why_at WHY_PLACE
 for j ulong 610
 v = bitcast f64 read_word
 if not le fabs v 1000000.0f64
@@ -565,6 +568,7 @@ put poses add mul i 605 sub j 5 v
 end
 end
 end
+why_at WHY_POINTS
 for j ulong mul vc 3 bound 12884901885
 v = bitcast f64 read_word
 if not le fabs v 1000000.0f64
@@ -574,6 +578,7 @@ if ne apply 0
 put local_v add get vertex_base i j v
 end
 end
+why_at WHY_FACES
 for j ulong mul tc 3 bound 6442450941
 idx = read_word
 if ge idx vc
@@ -584,36 +589,43 @@ put local_t add get triangle_base i j uint idx
 end
 end
 if ge get project_version 0 3
+why_at WHY_EFFECTS
 if eq read_effects i n apply 0
 ret 0
 end
 end
 if ge get project_version 0 4
+why_at WHY_LOOK
 if eq read_appearance i mat n apply 0
 ret 0
 end
 end
 if ge get project_version 0 6
+why_at WHY_SHAPES
 if eq read_shapes i vc n apply 0
 ret 0
 end
 end
 if ge get project_version 0 7
+why_at WHY_WEIGHTS
 if eq read_weights i vc n apply 0
 ret 0
 end
 end
 if ge get project_version 0 8
+why_at WHY_AXES
 if eq read_axes i n apply 0
 ret 0
 end
 end
 if ge get project_version 0 10
+why_at WHY_GROUPS
 if eq read_groups i vc n apply 0
 ret 0
 end
 end
 if ge get project_version 0 11
+why_at WHY_BONES
 if eq read_rig i n apply 0
 ret 0
 end
@@ -622,6 +634,7 @@ if ge get project_version 0 13
 if gt add get project_cursor 0 8 n
 ret 0
 end
+why_at WHY_BETWEEN
 mode = read_word
 if gt mode 3
 ret 0
@@ -631,11 +644,13 @@ put tween_mode i mode
 end
 end
 if ge get project_version 0 16
+why_at WHY_FINISH
 if eq read_finish i n apply 0
 ret 0
 end
 end
 if ge get project_version 0 17
+why_at WHY_PATTERN
 if eq read_pattern i n apply 0
 ret 0
 end
@@ -689,6 +704,7 @@ ret 0
 end
 put project_need 1 ulong 0
 put project_cursor 0 ulong 8
+why_start
 selected = read_word
 time = read_word
 mode = read_word
@@ -737,6 +753,7 @@ end
 if or gt time 120 or gt mode 2 or gt grid 1 gt samples 1
 ret 0
 end
+why_at WHY_CAMERA
 for j ulong 4
 v = bitcast f64 read_word
 if not le fabs v 1000000.0f64
@@ -764,6 +781,7 @@ if ne apply 0
 put camera add j 4 offset
 end
 end
+why_at WHY_COUNT
 extent = ulong 8
 if ge get project_version 0 3
 extent = read_word
@@ -803,10 +821,12 @@ if ne apply 0
 clear_nature
 end
 if ge get project_version 0 17
+why_outside WHY_AROUND
 if eq read_nature n apply 0
 ret 0
 end
 end
+why_outside WHY_END
 if or ne get project_cursor 0 n and gt live_count 0 eq found 0
 ret 0
 end

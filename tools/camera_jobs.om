@@ -197,8 +197,12 @@ note bowerbird camera PROJECT.omscene: the project's own camera as the first lin
     arg_bytes words get cnt 6
     become
   end
-  if ne finished pid 0
-    say e_scene_file
+  code = finished pid
+  if ne code 0
+    note With 4 the other program has said already what is wrong.
+    if ne code 4
+      say e_scene_file
+    end
     ret 40
   end
   ret 0

@@ -265,6 +265,8 @@ The graphics chip is much faster, and you will not see a difference. A few pixel
 
 To make something from glass or metal, or to turn it into a lamp, select it in the window and use the **Mesh** menu: **Make it clear glass**, **Make it metal**, **Make it glow**. Its color becomes the color of the glass, the metal or the light. A glTF model brings its own metal, glass and lamps, [and the README says when](README.md#gltf-models). Choosing a color again takes it off. The **Surface** menu gives the selected object wood grain, bricks, cloth and eight other surfaces. A color chosen after that stays with it. The **Around** menu grows a meadow or dry grass on the floor, lets the wind blow, puts water in place of the floor, lets rain fall on it, brings mist and light that is seen in the air, and builds a sunny room. Choosing the same again takes it away. A project with one of these needs this version of Bowerbird. All others are saved as before.
 
+If a project does not open, Bowerbird says why: which object and which value in the file is wrong, that the file ends too early, or what kind of file it is instead.
+
 With `bowerbird-still` the same words come after the size. A sky picture lights the scene too, and its brightest part casts the shadows.
 
 ## Write a 3D scene down

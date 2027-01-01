@@ -21,7 +21,7 @@ text t_clean "PASS no sample is negative or no number: "
 text t_lamps "PASS every lamp is picked as often as it is said to be, a small near one before a big far one, its share and its part of all light, in millionths: "
 text t_learn "PASS learned directions come as often as they are said to, and even light stays even with any learning, in millionths, off by: "
 text t_inside "PASS a hollow ball with a lamp in it is as bright from within as worked out, in millionths, measured and worked out: "
-text t_mend "PASS no dots where two walls meet, and a real spot of light stays, in millionths, the largest dot before and after, the spot: "
+text t_mend "PASS no dots where two walls meet, and a real spot of light stays, in millionths, the largest dot before and after, a speck of 360000 after, a real spot: "
 global shown uchar 64
 
 fn show v f64 to void
@@ -1133,7 +1133,8 @@ note The walls are seen from behind, with the smooth shade of a ball. The flat s
 end
 
 fn corner_sums noisy bool to void
-note Two walls in the same even light meet at column 30. 32 samples, each pixel off by chance. In (10, 20) a small spot is four times as bright.
+note Two walls in the same even light meet at column 30. 32 samples, each pixel off by chance. In (10, 20) something
+note small faces up: with noise it is a speck, without noise it is a real spot, four times as bright.
   for p ulong 2400
     x = rem p 60
     y = div p 60
@@ -1144,6 +1145,9 @@ note Two walls in the same even light meet at column 30. 32 samples, each pixel 
     if noisy
       l = fma 0.12f32 a l
       wide = 0.16f32
+      if eq p 1210
+        l = 0.36f32
+      end
     else
       if eq p 1210
         l = 0.8f32
@@ -1167,6 +1171,10 @@ note Two walls in the same even light meet at column 30. 32 samples, each pixel 
       b = mul 8.0f32 f32 add 1 rem y 3
       put pq_sum add q 8 b
       put pq_sum add q 10 sub 32.0f32 b
+    end
+    if eq p 1210
+      put pq_sum add q 8 0.0f32
+      put pq_sum add q 9 32.0f32
     end
     put pq_sum add q 11 160.0f32
     put pq_sum add q 12 15.68f32
@@ -1195,16 +1203,21 @@ fn mend_answers to int
   before = largest_dot
   clean_picture 32 true false
   after = largest_dot
+  speck = f64 get pq add sheet_at 0 20 10
   corner_sums false
   clean_picture 32 true false
   spot = f64 get pq add sheet_at 0 20 10
   z = write 1 t_mend 0 len t_mend
   show before
   show after
+  show speck
   show spot
   line_end
-  if or lt before 0.08f64 gt after 0.035f64
+  if or lt before 0.08f64 gt after 0.01f64
     ret 90
+  end
+  if gt speck 0.27f64
+    ret 92
   end
   if lt spot 0.35f64
     ret 91

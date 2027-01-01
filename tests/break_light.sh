@@ -65,6 +65,7 @@ broken small-lamp-is-lost 84 src/path_lamps.om "      if many_owners from to_end
 broken learned-way-is-turned 86 src/path_learn.om "add f32 and lo 15 v 0.5f32" "add f32 and lo 15 v 0.0f32"
 broken weak-paths-are-lost 87 src/path_trace.om "  weaken div 1.0f32 keep" "  weaken 1.0f32"
 broken thin-shapes-are-black 89 src/path_trace.om "    way = -1.0f32" "    way = 1.0f32"
-broken dots-stay-in-the-corner 90 src/path_mend.om "const MEND_ROUNDS ulong 2" "const MEND_ROUNDS ulong 0"
+broken dots-stay-in-the-corner 90 src/path_clean.om "  ret div 1.0f32 fmin 1.0f32 l" "  ret 1.0f32"
+broken specks-stay 92 src/path_clean.om "  mend_edges samples" "  mend_row 0"
 broken real-spots-go-too 91 src/path_mend.om "const OWN_DOUBT f32 4.0" "const OWN_DOUBT f32 4000.0"
-[ $bad = 0 ] && echo "PASS each of the 41 broken versions was caught by its own test" || exit 1
+[ $bad = 0 ] && echo "PASS each of the 42 broken versions was caught by its own test" || exit 1

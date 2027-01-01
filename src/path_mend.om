@@ -1,7 +1,7 @@
 note SPDX-License-Identifier: MIT
 note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
-note Dots that the rounds of the filter leave behind. Where two walls meet, a pixel shows both, so no neighbor is like it and nobody takes its
-note noise away. Such pixels make a dotted line, and single ones are specks in the grass. All of them stick out from the pixels around.
+note Dots that the rounds of the filter leave behind: a pixel that no neighbor is like keeps its noise. Several make a dotted line, and single
+note ones are specks in the grass. All of them stick out from the pixels around.
 note So at the end no pixel may be brighter than the second brightest of its eight neighbors, or darker than the second darkest, for each
 note color. A thin line passes, because it goes on in two of them. What sticks out further than noise can explain is real and stays (Stein).
 global mend f32 8
@@ -9,17 +9,13 @@ note One over the number of samples
 global mend_part f32 1
 note A difference stays in part when its square is more than this many times what chance explains.
 const OWN_DOUBT f32 4.0
-note Two dots side by side hide each other the first time.
-const MEND_ROUNDS ulong 2
 
 fn mend_edges samples ulong to void
   put mend_part 0 div 1.0f32 f32 samples
-  for round ulong MEND_ROUNDS
-    for y ulong get pq_size 1 bound 4096
-      mend_row y
-    end
-    copy_back 14 0 3
+  for y ulong get pq_size 1 bound 4096
+    mend_row y
   end
+  copy_back 14 0 3
 end
 
 fn mend_row y ulong to void

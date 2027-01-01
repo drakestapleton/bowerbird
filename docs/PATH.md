@@ -157,11 +157,13 @@ At night the lens is opened 3.6 times.
 
 Where two walls meet, a pixel shows both. No neighbor faces the same way, so the rounds of the filter found nobody to share its noise with, and a dotted line stayed along the corner. In grass the same happened to single pixels.
 
-After the rounds `mend_edges` goes over the picture twice. For each color, no pixel may be brighter than the second brightest of its eight neighbors, or darker than the second darkest. A thin line passes, because it goes on in two of them. `noise_at` tells how much chance alone explains, from the samples of nine pixels. What sticks out much further than that is real and stays.
+`faces_many` tells how far the directions in one pixel spread: their mean is shorter than one of them. Such a pixel takes light from neighbors that face any of these ways.
 
-Measured at 480 by 270 with 32 samples, against 16384 samples: dots per 10000 pixels in a dim room from 65 to 28, in grass at night from 16 to 10. The error of the whole picture went from 7.09 to 6.96 in the room and from 4.64 to 4.94 in the grass.
+After the rounds `mend_edges` goes over the picture once. For each color, no pixel may be brighter than the second brightest of its eight neighbors, or darker than the second darkest. A thin line passes, because it goes on in two of them. `noise_at` tells how much chance alone explains, from the samples of nine pixels. What sticks out much further than that is real and stays.
 
-**On a GPU.** `do_mend` in `src/chip/on_clean.om` runs as two launches after the last round. It reads `sh_light` and the sums of the samples, and writes `sh_light_to`.
+Measured at 480 by 270 with 32 samples, against 16384 samples: dots per 10000 pixels in a dim room from 65 to 24, in grass at night from 16 to 10. The error of the whole picture went from 7.09 to 6.92 in the room and from 4.64 to 4.99 in the grass, which is a little softer now.
+
+**On a GPU.** `do_mend` in `src/chip/on_clean.om` runs as one launch after the last round. It reads `sh_light` and the sums of the samples, and writes `sh_light_to`. What `faces_many` says lies beside the surface color, in `sh_color`.
 
 ## Random numbers
 

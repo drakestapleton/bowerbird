@@ -4,10 +4,11 @@ note From samples to a picture: a filter that takes the noise away and keeps the
 note Every quantity has its own sheet, so that four pixels are worked on at once. A sheet has PQ_EDGE empty pixels on both sides.
 const PQ_EDGE ulong 40
 note Seven more sheets when something is out of focus or moves.
-const PQ_SHEETS ulong 20
+const PQ_SHEETS ulong 21
 note 0 to 2 light without the surface color, 3 how unsure it is, 4 to 6 surface color, 7 to 9 direction, 10 distance,
 note 11 and 12 how distance changes to the right and down, 13 how much difference is only noise, 14 to 17 the next round of 0 to 3,
-note 18 and 19 how unsure brightness of the surface color and distance are where the lens or a movement blurs them
+note 18 and 19 how unsure brightness of the surface color and distance are where the lens or a movement blurs them,
+note 20 1 for a pixel that faces one way, more when it faces several
 global pq f32 *
 note 0 width, 1 height, 2 width of a sheet, 3 size of a sheet
 global pq_size ulong 4
@@ -58,12 +59,23 @@ note Turn the sums of a row into the sheets.
     v = sub mul n get pq_sum add p 3 mul m m
     put pq add q mul size 3 mul fmax 0.0f32 v n
     place_direction add p 8 add q mul size 7
+    put pq add q mul size 20 faces_many mul n get pq_sum add p 8 mul n get pq_sum add p 9 mul n get pq_sum add p 10
     put pq add q mul size 10 mul n get pq_sum add p 11
     m = bright32 mul n get pq_sum add p 4 mul n get pq_sum add p 5 mul n get pq_sum add p 6
     put pq add q mul size 18 mul n fmax 0.0f32 sub mul n get pq_sum add p 12 mul m m
     m = get pq add q mul size 10
     put pq add q mul size 19 mul n fmax 0.0f32 sub mul n get pq_sum add p 13 mul m m
   end
+end
+
+fn faces_many x f32 y f32 z f32 to f32
+note The mean of directions that differ is shorter than one of them. Where two walls meet, one over its length is what it takes for the pixel
+note to count as facing both. The sky has no direction.
+  l = fsqrt fma x x fma y y mul z z
+  if lt l 0.5f32
+    ret 1.0f32
+  end
+  ret div 1.0f32 fmin 1.0f32 l
 end
 
 fn place_direction p ulong q ulong to void
@@ -189,11 +201,12 @@ global pq_mid f32 80
 
 fn load_mid q ulong to void
   size = get pq_size 3
+  wide = vload v4f32 pq add q mul size 20
   for k ulong 3 unroll
     a = vload v4f32 pq add q mul size k
     vstore pq_mid mul k 4 a
     vstore pq_mid add mul k 4 12 vload v4f32 pq add q mul size add k 4
-    vstore pq_mid add mul k 4 24 vload v4f32 pq add q mul size add k 7
+    vstore pq_mid add mul k 4 24 vmul wide vload v4f32 pq add q mul size add k 7
     vstore pq_mid add mul k 4 52 a
     vstore pq_mid add mul k 4 36 vload v4f32 pq add q mul size add k 10
   end
@@ -212,6 +225,7 @@ note Four neighbors at one offset, each for its own middle pixel.
   p = add p size
   a = vadd a vmul vload v4f32 pq_mid 32 vload v4f32 pq p
   a = vmax a vsplat v4f32 0.0f32
+  a = vmin a vsplat v4f32 1.0f32
   a = vmul a a
   a = vmul a a
   a = vmul a a
@@ -300,7 +314,7 @@ note Where the lens or a movement blurs an edge, the surface color itself is mad
 note that differ no more than chance explains. A sharp pixel is sure of its color and stays as it is.
 global pq_even f32 8
 const EVEN_FROM ulong 4
-const EVEN_TO ulong 20
+const EVEN_TO ulong 21
 
 fn surface_bright q ulong to f32
   size = get pq_size 3

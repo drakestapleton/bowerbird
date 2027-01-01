@@ -4,7 +4,8 @@ note The noise filter, the halo and the curve of film on the chip. The rules are
 note There every quantity has its own sheet. Here the four numbers that are always read together lie side by side.
 note A launch reads some sheets and writes others. After it the processor lets the two change places, so nothing is copied.
 note CHIP NAME tidy
-note Sums of the samples, light 0 to 2 with how unsure it is 3, surface color 0 to 2, direction 0 to 2 with the distance 3,
+note Sums of the samples, light 0 to 2 with how unsure it is 3, surface color 0 to 2 with how many ways it faces 3,
+note direction 0 to 2 with the distance 3,
 note and how distance changes 0 1, how unsure brightness of the color 2 and distance 3 are.
 note CHIP HELD sh_sums sh_light sh_color sh_way sh_rest sh_halo sh_glow
 note CHIP HELD sh_light_to sh_color_to sh_way_to sh_rest_to sh_halo_to sh_glow_to sh_out sh_air sh_air_to
@@ -87,6 +88,7 @@ note The sums become means.
   a = get sh_sums add p 8
   b = get sh_sums add p 9
   c = get sh_sums add p 10
+  put sh_color_to add q 3 faces_many mul n a mul n b mul n c
   l = fma a a fma b b mul c c
   note The sky has no direction. Give it one that no stage has.
   s = 1.0f32
@@ -164,6 +166,7 @@ note Where the lens or a movement blurs an edge, even out color, direction and d
   for k ulong 3 unroll
     put sh_color_to add q k get cs_sum k
   end
+  put sh_color_to add q 3 get sh_color add q 3
   for k ulong 4 unroll
     put sh_way_to add q k get cs_sum add k 3
   end
@@ -275,9 +278,10 @@ note One round of the filter: 24 neighbors with holes between them.
   c0 = get sh_color q
   c1 = get sh_color add q 1
   c2 = get sh_color add q 2
-  n0 = get sh_way q
-  n1 = get sh_way add q 1
-  n2 = get sh_way add q 2
+  wide = get sh_color add q 3
+  n0 = mul wide get sh_way q
+  n1 = mul wide get sh_way add q 1
+  n2 = mul wide get sh_way add q 2
   z = get sh_way add q 3
   right = mul f32 step get sh_rest q
   down = mul f32 step get sh_rest add q 1
@@ -296,7 +300,7 @@ note One round of the filter: 24 neighbors with holes between them.
       continue
     end
     p = at_pixel sub px far sub py far
-    a = fmax 0.0f32 fma n0 get sh_way p fma n1 get sh_way add p 1 mul n2 get sh_way add p 2
+    a = fmin 1.0f32 fmax 0.0f32 fma n0 get sh_way p fma n1 get sh_way add p 1 mul n2 get sh_way add p 2
     a = mul a a
     a = mul a a
     a = mul a a

@@ -8,6 +8,7 @@ text own_sea_name "Sea"
 text own_sky_name "Sky"
 text own_evening_name "Evening"
 text own_band_name ": band "
+text own_pool_name "light"
 note 0 1 when the scene has its own ground, 1 the letter that says which, 2 1 for the sea, 3 1 when a painted sky stands behind it
 global own_ground ulong 4
 global ground_ink f32 3
@@ -47,6 +48,10 @@ fn find_ground to void
     end
     if and is_scenery i own_evening_name label_begins i len own_evening_name own_band_name
       note The painted evening of the quick looks. Here the real one is behind the scene.
+      put hidden i 1
+    end
+    if and is_scenery i own_pool_name label_begins i len own_pool_name own_band_name
+      note The rings of light that the quick look paints below a lamp at night. Here the lamp itself lights the ground.
       put hidden i 1
     end
     if is_scenery i own_sea_name

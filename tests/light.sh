@@ -167,6 +167,16 @@ if [ -x "$scene" ]; then
   cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
 
+# At night the quick look paints rings of light below a lamp. The realistic look must leave them out: the lamp lights the ground itself.
+for sky in auto stars; do
+  printf 'time night\nlight %s\nstreetlamp\nbench left=streetlamp\n' "$sky" > "$d/pool-$sky.txt"
+  "$scene" build "$d/pool-$sky.omscene" "$d/pool-$sky.txt" > /dev/null || fail "pool-$sky was not built"
+  real "$d/pool-$sky.omscene" - 160 90 > "$d/pool-$sky-quick.ppm"
+  real "$d/pool-$sky.omscene" - 160 90 light=real samples=4 > "$d/pool-$sky.ppm"
+done
+if cmp -s "$d/pool-auto-quick.ppm" "$d/pool-stars-quick.ppm"; then fail "the quick look paints no light below a lamp, so this test shows nothing"; fi
+cmp "$d/pool-auto.ppm" "$d/pool-stars.ppm" || fail "painted light lies on the ground of the realistic look"
+
 refuse() {
   code=$1; shift
   got=0; "$still" "$repo/assets" "$glass" - 96 64 "$@" >"$d/out" 2>/dev/null || got=$?

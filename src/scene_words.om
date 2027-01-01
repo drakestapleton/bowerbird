@@ -866,6 +866,7 @@ for k ulong TH
 sc_set i k 0.0f64
 end
 sc_set i T_ROW f64 row
+air_forget_thing i
 sc_set i T_LINE f64 get sc_at 1
 sc_set i T_INDEX 1.0f64
 sc_set i T_COUNT 1.0f64
@@ -1174,7 +1175,9 @@ end
 else
 if not sc_take_pose i
 if not sc_take_look i
+if not air_surface i
 sc_no_key no_pair
+end
 end
 end
 end
@@ -1422,6 +1425,11 @@ put sc_env ENV_TINT add c 1
 end
 known = true
 end
+if eq slot ENV_GROUND
+if air_surface NO_SLOT
+known = true
+end
+end
 if and eq slot ENV_STYLE word_is k_palette
 known = ne get word_at 4 0
 if known
@@ -1484,6 +1492,9 @@ if word_is word_key
 sc_read_key
 ret
 end
+if air_line
+ret
+end
 row = sc_find_row p n
 if eq row NO_SLOT
 sc_no_word get sc_at 1 no_word p n no_word_end
@@ -1518,6 +1529,7 @@ end
 
 fn sc_forget to void
 note Start again with an empty scene.
+air_forget
 for k ulong len sc_at
 put sc_at k 0
 end

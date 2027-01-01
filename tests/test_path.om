@@ -9,6 +9,14 @@ text t_patch "PASS a bright patch overhead lights the plate, in millionths, meas
 text t_snell "PASS a ray through a glass slab leaves in the same direction, moved aside as Snell says, worst difference in millionths: "
 text t_fresnel "PASS the light that glass gives back at 0, 45, 80 and 89 degrees and from inside, worst difference in millionths: "
 text t_noise "PASS noise with 16 and with 256 samples, in millionths, falls: "
+text t_grass "PASS 3000 rays through a meadow in wind meet the same blade as when every blade is tried, blades met: "
+text t_under "PASS black blades leave a plate as much light as there is open sky between them, in millionths, measured and counted: "
+text t_wind "PASS wind bends the blades and never jumps in 20 seconds, most in one picture and from least to most, in millionths of a cell: "
+text t_water "PASS rain rings and waves have no edge in space and no jump in time, steepest change over half a millimetre and over a hundredth of a picture, and steepest slope, in millionths: "
+text t_skin "PASS patterns stay on a thing that moves and turns, no triangle is stretched, and 10 patterns at 20000 places are neither black nor white: "
+text t_mist "PASS mist in even white light cannot be seen, its depth is that of a plain sum, and a lamp in the air, in millionths, worst, worst, measured and worked out: "
+text t_room "PASS a sunlit room is as bright with its table of spots as without, in millionths, worst place, and how much steadier 64 samples are, in hundredths: "
+text t_dusk "PASS the evening sky has no steps from one direction to the next, in millionths, biggest change of its slope: "
 text t_clean "PASS no sample is negative or no number: "
 global shown uchar 64
 
@@ -424,8 +432,563 @@ fn mixed_scene to bool
   ret true
 end
 
+global blade f32 8
+fn every_blade to bool
+note Try each cell around, without walking along the ray.
+  found = false
+  put pg_ray 0 pg_across get pt_ray 0 get pt_ray 2
+  put pg_ray 1 add get pt_ray 1 1.0f32
+  put pg_ray 2 pg_along get pt_ray 0 get pt_ray 2
+  put pg_ray 3 pg_across get pt_ray 3 get pt_ray 5
+  put pg_ray 4 get pt_ray 4
+  put pg_ray 5 pg_along get pt_ray 3 get pt_ray 5
+  for a ulong 90
+    for b ulong 90
+      i = sub long a 45
+      k = sub long b 45
+      found = or cell_blades i k 0.0f32 -1.0f32 found
+    end
+  end
+  ret found
+end
+
+fn grass_answers to int
+  reset_scene
+  ok = set_nature NAT_GRASS 1.0f64
+  ok = set_nature NAT_WIND 2.0f64
+  if not start_scene 0 64
+    ret 60
+  end
+  put pg_bare_ready 0 1
+  for j ulong 262144
+    put pg_bare j 0
+  end
+  note A fine picture, so that no blade is made wider than it is.
+  ready_grass 1.7f32 0.0002f32
+  hits = ulong 0
+  for n ulong 3000
+    m = mul 6 n
+    x = fma pg_dot add 90000 m 3.0f32 -1.5f32
+    z = fma pg_dot add 90001 m 3.0f32 -1.5f32
+    y = fma pg_dot add 90002 m 0.30f32 -1.0f32
+    turn_of pg_dot add 90003 m
+    a = get pr_turn 0
+    b = get pr_turn 1
+    d = fma pg_dot add 90004 m 1.2f32 -0.6f32
+    l = fsqrt fma d d 1.0f32
+    put pt_ray 0 x
+    put pt_ray 1 y
+    put pt_ray 2 z
+    put pt_ray 3 div a l
+    put pt_ray 4 div d l
+    put pt_ray 5 div b l
+    put pg_hit 0 1.2f32
+    one = grass_ahead 0.0f32
+    for j ulong 7
+      put blade j get pg_hit j
+    end
+    put pg_hit 0 1.2f32
+    two = every_blade
+    if ne one two
+      ret 61
+    end
+    if not one
+      continue
+    end
+    for j ulong 7
+      if ne get blade j get pg_hit j
+        ret 62
+      end
+    end
+    if gt get pg_hit 0 1.2f32
+      ret 63
+    end
+    hits = add hits 1
+  end
+  if lt hits 1000
+    ret 64
+  end
+  z = write 1 t_grass 0 len t_grass
+  show div f64 hits 1000000.0f64
+  line_end
+  ret 0
+end
+
+fn open_sky x f32 z f32 n ulong to f64
+note The part of the sky that is seen between the blades from a place on the ground, each direction weighed as a matte plate does.
+  seen = ulong 0
+  for j ulong n bound 1048576
+    m = add 500000 mul 2 j
+    r = fsqrt pg_dot m
+    turn_of pg_dot add m 1
+    put pt_ray 0 x
+    put pt_ray 1 -0.9999f32
+    put pt_ray 2 z
+    put pt_ray 3 mul r get pr_turn 0
+    put pt_ray 4 fsqrt fmax 0.0f32 sub 1.0f32 mul r r
+    put pt_ray 5 mul r get pr_turn 1
+    put pt_ray 7 PT_BIG
+    if not grass_in_way
+      seen = add seen 1
+    end
+  end
+  ret div f64 seen f64 n
+end
+
+fn under_grass to int
+  if not plate_scene 1 0.000001f32 9.0f64
+    ret 65
+  end
+  ok = set_nature NAT_GRASS 1.0f64
+  ready_grass 0.3f32 0.0002f32
+  put pg_bare_ready 0 1
+  for j ulong 262144
+    put pg_bare j 0
+  end
+  for j ulong 9
+    put pg_ink j 0.0f32
+  end
+  put pg_rule 14 0.0f32
+  a = 0.0f64
+  b = 0.0f64
+  for k ulong 6
+    x = fma f32 k 0.137f32 -0.4f32
+    z = fma f32 k -0.093f32 0.3f32
+    a = add a mul 0.333333f64 mean_light x -0.9995f32 z 0.0f32 -1.0f32 0.0f32 16384 k
+    b = add b div open_sky x z 16384 6.0f64
+  end
+  c = fabs sub a b
+  put nature NAT_GRASS 0.0f64
+  put pg_rule 0 0.0f32
+  if or gt c 0.03f64 or lt b 0.05f64 gt b 0.8f64
+    show a
+    show b
+    ret 66
+  end
+  z = write 1 t_under 0 len t_under
+  show a
+  show b
+  line_end
+  ret 0
+end
+
+fn wind_answers to int
+  put nature NAT_GRASS 1.0f64
+  put nature NAT_WIND 1.0f64
+  jump = 0.0f32
+  moved = 9.0f32
+  for c ulong 12
+    before = 0.0f32
+    least = 9.0f32
+    most = -9.0f32
+    for f ulong 600
+      put pg_rule 9 div f32 f 30.0f32
+      put pg_rule 8 0.42f32
+      cell_weather sub mul long c 17 80 sub 60 mul long c 11
+      v = get pg_ray 6
+      if ne f 0
+        jump = fmax jump fabs sub v before
+      end
+      before = v
+      least = fmin least v
+      most = fmax most v
+    end
+    note Each place must move, not only differ from the others.
+    moved = fmin moved sub most least
+  end
+  put nature NAT_GRASS 0.0f64
+  put nature NAT_WIND 0.0f64
+  if or gt jump 0.035f32 lt moved 0.3f32
+    ret 67
+  end
+  z = write 1 t_wind 0 len t_wind
+  show f64 jump
+  show f64 moved
+  line_end
+  ret 0
+end
+
+global slope_before f32 2
+fn slope_change to f32
+note How much the slope differs from the one before.
+  d = fmax fabs sub get pw_slope 0 get slope_before 0 fabs sub get pw_slope 1 get slope_before 1
+  put slope_before 0 get pw_slope 0
+  put slope_before 1 get pw_slope 1
+  ret d
+end
+
+fn water_answers to int
+  put nature NAT_WATER 3.0f64
+  put nature NAT_RAIN 1.0f64
+  edge = 0.0f32
+  jump = 0.0f32
+  steep = 0.0f32
+  for c ulong 30
+    ready_water fma f32 c 0.731f32 0.2f32
+    for j ulong 6000
+      water_slope fma f32 j 0.0004f32 -1.5f32 fma f32 c 0.093f32 fma f32 j 0.0003f32 -1.4f32
+      d = slope_change
+      if ne j 0
+        edge = fmax edge d
+      end
+      steep = fmax steep fabs get pw_slope 0
+    end
+    for j ulong 6000
+      ready_water fma f32 j 0.000333333f32 f32 c
+      water_slope fma f32 c 0.113f32 -1.7f32 0.21f32
+      d = slope_change
+      if ne j 0
+        jump = fmax jump d
+      end
+    end
+  end
+  put nature NAT_WATER 0.0f64
+  put nature NAT_RAIN 0.0f64
+  ready_water 0.0f32
+  if or gt edge 0.05f32 or gt jump 0.02f32 lt steep 0.2f32
+    show f64 edge
+    show f64 jump
+    show f64 steep
+    ret 68
+  end
+  z = write 1 t_water 0 len t_water
+  show f64 edge
+  show f64 jump
+  show f64 steep
+  line_end
+  ret 0
+end
+
+global kept f32 *
+fn stretch to f64
+note In a ball, the longest side of a triangle in the pattern against the scene, over the shortest. 1 when nothing is stretched.
+  low = 1.0e30f64
+  high = 0.0f64
+  for t ulong get pt_size 0 bound 1000000
+    if ne get pt_owner t 1
+      continue
+    end
+    for c ulong 3
+      a = 0.0f64
+      b = 0.0f64
+      for k ulong 3
+        p = add mul t 9 add mul c 3 k
+        q = add mul t 9 add mul rem add c 1 3 3 k
+        x = f64 sub get sk_corner p get sk_corner q
+        y = f64 sub get pt_corner p get pt_corner q
+        a = fma x x a
+        b = fma y y b
+      end
+      if gt b 0.0001f64
+        r = fsqrt div a b
+        low = fmin low r
+        high = fmax high r
+      end
+    end
+  end
+  ret div high low
+end
+
+fn skin_answers to int
+  reset_scene
+  for k ulong 3
+    ok = wear_pattern k add PATTERN_WOOD k
+  end
+  if not start_scene 1 64
+    ret 70
+  end
+  note The scene is thrown together in another way. Patterns do not notice.
+  n = mul 9 get counts 1
+  if not sk_take get counts 1
+    ret 70
+  end
+  grown = enlarge kept n
+  for j ulong n bound 1000000
+    put kept j get sk_corner j
+  end
+  for k ulong 3
+    put tx mul 5 k fma f64 k 0.7f64 -1.1f64
+    put tx add mul 5 k 1 0.4f64
+    put tx add mul 5 k 4 fma f64 k 41.0f64 23.0f64
+  end
+  rebuild
+  if not sk_take get counts 1
+    ret 70
+  end
+  for j ulong n bound 1000000
+    if ne get kept j get sk_corner j
+      ret 71
+    end
+  end
+  if not start_scene 1 1024
+    ret 70
+  end
+  worst = stretch
+  if gt worst 1.02f64
+    show worst
+    ret 72
+  end
+  for k ulong 10
+    low = 9.0f32
+    high = -9.0f32
+    for j ulong 20000
+      for c ulong 3
+        put sk_at add 9 c pg_dot add mul 7 j add 3 c
+      end
+      sk_look add k 1 mul 8.0f32 pg_dot mul 7 j mul 8.0f32 pg_dot add mul 7 j 1 mul 8.0f32 pg_dot add mul 7 j 2 1
+      low = fmin low get sk 1
+      high = fmax high get sk 1
+      if not and gt get sk 0 -0.1f32 lt get sk 0 0.2f32
+        ret 73
+      end
+    end
+    if or or lt low 0.08f32 gt high 1.8f32 lt sub high low 0.04f32
+      show f64 k
+      show f64 low
+      show f64 high
+      ret 74
+    end
+  end
+  z = write 1 t_skin 0 len t_skin
+  show worst
+  line_end
+  ret 0
+end
+
+fn from_eye x f32 y f32 z f32 dx f32 dy f32 dz f32 to void
+  aim x y z dx dy dz
+  keep_ray
+end
+
+fn mist_answers to int
+  reset_scene
+  alone 1 0.0f64 1.0f64
+  ok = set_nature NAT_FAR 1.0f64
+  ok = set_nature NAT_LOW 1.0f64
+  ok = set_nature NAT_BEAMS 1.0f64
+  if not start_scene 1 64
+    ret 75
+  end
+  made 1 1.0f32
+  surface_is 1 0.0f32 0.6f32 0.0f32 0.1f32
+  note The light of a path and the light in the air together are the light of the sky, wherever one looks.
+  worst = 0.0f64
+  for k ulong 8
+    for j ulong 4
+      put pm_sum j 0.0f32
+    end
+    s = 0.0f64
+    seed_pixel k 9 0
+    for n ulong 4096
+      seed_sample n
+      from_eye mul 0.3f32 f32 k 0.05f32 4.0f32 0.0f32 fma -0.05f32 f32 k 0.1f32 -1.0f32
+      follow_path
+      mist_over 0
+      s = add s f64 get ps PS_L
+    end
+    s = div add s f64 get pm_sum 0 4096.0f64
+    worst = fmax worst fabs sub s 1.0f64
+  end
+  if gt worst 0.012f64
+    show worst
+    ret 75
+  end
+  other = 0.0f64
+  for k ulong 9
+    from_eye 0.0f32 fma f32 k 0.4f32 -1.0f32 0.0f32 1.0f32 fma f32 k 0.13f32 -0.5f32 0.3f32
+    d = 7.3f32
+    if lt get pm_ray 4 0.0f32
+      d = fmin d mul 0.999f32 div add get pm_ray 1 1.0f32 neg get pm_ray 4
+    end
+    s = 0.0f64
+    for j ulong 4000
+      s = add s f64 far_mist fma mul d mul 0.00025f32 add f32 j 0.5f32 get pm_ray 4 get pm_ray 1
+    end
+    s = mul s mul 0.00025f64 f64 d
+    other = fmax other fabs sub s f64 far_depth d
+  end
+  if gt other 0.0005f64
+    show other
+    ret 76
+  end
+  note A ball of radius 0.18 that shines with 40, seen from the air at distance 1.5 to the side. Only the air is there. Its light from each
+  note place is 2 pi (1 - the cosine of its rim), and the sum along the ray is made in 4000 steps.
+  if not plate_scene 2 40.0f32 0.0f64
+    ret 77
+  end
+  put tx 1 -30.0f64
+  put tx 8 0.2f64
+  ok = set_nature NAT_BEAMS 1.0f64
+  if not start_scene 2 2048
+    ret 77
+  end
+  for j ulong 4
+    put pm_sum j 0.0f32
+  end
+  seed_pixel 3 3 0
+  for n ulong 65536
+    seed_sample n
+    from_eye -4.0f32 1.0f32 1.5f32 1.0f32 0.0f32 0.0f32
+    air_asks 0 9.0f32
+  end
+  a = div f64 get pm_sum 0 65536.0f64
+  b = 0.0f64
+  for j ulong 4000
+    x = fma add f64 j 0.5f64 0.00225f64 -4.0f64
+    q = fma x x 2.25f64
+    c = div neg x fsqrt q
+    w = fsqrt sub 1.0f64 div 0.0324f64 q
+    e = sub 1.1225f64 mul 0.7f64 c
+    b = fma mul mul 6.283185307f64 sub 1.0f64 w div 0.0698303f64 mul e fsqrt e 0.00225f64 b
+  end
+  b = mul mul b 40.0f64 f64 get pm_rule 3
+  clear_nature
+  put pm_rule 0 0.0f32
+  if gt fabs sub div a b 1.0f64 0.02f64
+    show a
+    show b
+    ret 77
+  end
+  z = write 1 t_mist 0 len t_mist
+  show worst
+  show other
+  show a
+  show b
+  line_end
+  ret 0
+end
+
+global in_room f64 4
+fn look_in_room k ulong many ulong to void
+note Mean light of ray k into the room, into in_room 0, and how far one sample strays from it, 1.
+  s = 0.0f64
+  q = 0.0f64
+  seed_pixel k 21 0
+  for n ulong many bound 4194304
+    seed_sample n
+    from_eye 0.4f32 0.1f32 2.0f32 sub mul 0.27f32 f32 k 1.1f32 sub mul 0.31f32 f32 rem mul k 5 7 0.9f32 -1.0f32
+    follow_path
+    v = f64 add get ps PS_L add get ps add PS_L 1 get ps add PS_L 2
+    s = add s v
+    q = fma v v q
+  end
+  s = div s f64 many
+  put in_room 0 s
+  put in_room 1 fsqrt fmax 0.0f64 sub div q f64 many mul s s
+end
+
+fn room_answers to int
+  reset_scene
+  alone 1 0.0f64 0.5f64
+  ok = set_nature NAT_ROOM 1.0f64
+  if not start_scene 1 64
+    ret 78
+  end
+  note This room has its floor.
+  put pc_rule 2 0.0f32
+  worst = 0.0f64
+  with = 0.0f64
+  without = 0.0f64
+  for k ulong 8
+    put rm_rule 9 0.0f32
+    look_in_room k 60000
+    a = get in_room 0
+    with = add with div get in_room 1 a
+    put rm_rule 9 1.0f32
+    look_in_room k 400000
+    b = get in_room 0
+    without = add without div get in_room 1 b
+    e = fabs sub div a b 1.0f64
+    worst = fmax worst e
+  end
+  put rm_rule 9 0.0f32
+  put rm_rule 0 0.0f32
+  clear_nature
+  if gt worst 0.03f64
+    show worst
+    ret 78
+  end
+  z = write 1 t_room 0 len t_room
+  show worst
+  show mul 0.0001f64 div without with
+  line_end
+  ret 0
+end
+
+fn dusk_answers to int
+note A sky that gets lighter very slowly, with grain. Seen in steps of a sixteenth of its pixels, its slope may not jump.
+  for y ulong 1024
+    for x ulong 2048
+      v = add 90 add div x 40 rem ulong shr mix_bits uint add mul 2048 y x 7 2
+      p = mul 3 add mul 2048 y x
+      for k ulong 3
+        put sky_dusk add p k uchar v
+      end
+    end
+  end
+  was = get art_mode 0
+  put art_mode 0 2
+  put pk_ready 1 0
+  put far_land 0 0
+  put pk_stage 9 1.0f32
+  put pk_lamps 0 0
+  a = 0.0f32
+  b = 0.0f32
+  worst = 0.0f32
+  for k ulong 1600
+    turn_of fma f32 k 0.0000305175781f32 0.35f32
+    sky_seen get pr_turn 0 0.3f32 get pr_turn 1
+    c = get pk_rgb 1
+    if gt k 1
+      worst = fmax worst fabs add sub a mul 2.0f32 b c
+    end
+    a = b
+    b = c
+  end
+  put art_mode 0 was
+  z = write 1 t_dusk 0 len t_dusk
+  show f64 worst
+  line_end
+  if gt worst 0.0004f32
+    ret 79
+  end
+  ret 0
+end
+
 fn main to int
   plain_look
+  if eq argcnt 2
+    note Only the grass
+    r = grass_answers
+    if ne r 0
+      ret r
+    end
+    r = under_grass
+  if ne r 0
+    ret r
+  end
+  r = wind_answers
+  if ne r 0
+    ret r
+  end
+  r = water_answers
+  if ne r 0
+    ret r
+  end
+  r = skin_answers
+  if ne r 0
+    ret r
+  end
+  r = mist_answers
+  if ne r 0
+    ret r
+  end
+  r = room_answers
+  if ne r 0
+    ret r
+  end
+  ret dusk_answers
+  end
   z = write 1 t_even 0 len t_even
   r = even_light
   line_end
@@ -447,5 +1010,37 @@ fn main to int
   if ne r 0
     ret r
   end
-  ret every_surface
+  r = every_surface
+  if ne r 0
+    ret r
+  end
+  r = grass_answers
+  if ne r 0
+    ret r
+  end
+  r = under_grass
+  if ne r 0
+    ret r
+  end
+  r = wind_answers
+  if ne r 0
+    ret r
+  end
+  r = water_answers
+  if ne r 0
+    ret r
+  end
+  r = skin_answers
+  if ne r 0
+    ret r
+  end
+  r = mist_answers
+  if ne r 0
+    ret r
+  end
+  r = room_answers
+  if ne r 0
+    ret r
+  end
+  ret dusk_answers
 end

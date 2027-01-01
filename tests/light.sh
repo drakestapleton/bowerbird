@@ -92,6 +92,79 @@ if [ -x "$scene" ]; then
   [ "$1" -gt 20 ] || fail "a lamp lights nothing: $*"
   set -- $(written unlit 'time night\nground wood\nlamp at=0,0 glow=0\n' sky=0)
   [ "$1" = 0 ] || fail "there is light without a lamp: $*"
+
+  # Blades of grass: rough where the bare ground is smooth, moved by the wind, the same from one program and from many, and not in the quick look.
+  rough() { od -An -v -tu1 -w3 -j $((13 + 288 * 40)) -N $((288 * 24)) "$1" | awk '{ v = $1 + $2 + $3; if (NR % 96 != 1) { e = v - l; if (e < 0) e = -e; s += e; m += v } l = v } END { printf "%d", 1000 * s / m }'; }
+  written bare 'time day\nground grass\nball at=0,-2 size=0.3\n' > /dev/null
+  set -- $(written blades 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\nwind strong\n')
+  [ "$2" -gt "$1" ] && [ "$2" -gt "$3" ] || fail "a meadow is not green: $*"
+  [ "$(rough "$d/blades.ppm")" -gt $((3 * $(rough "$d/bare.ppm"))) ] || fail "a meadow has no blades: $(rough "$d/blades.ppm") and $(rough "$d/bare.ppm")"
+  written calm 'time day\nground grass\nball at=0,-2 size=0.3\ngrass meadow\n' > /dev/null
+  if cmp -s "$d/calm.ppm" "$d/blades.ppm"; then fail "wind moves nothing"; fi
+  real "$d/blades.omscene" - 96 64 0 1 1 360 100 light=real samples=16 > "$d/one.rgb"
+  tail -c 18432 "$d/blades.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on a meadow"
+  set -- $(written straw 'time day\nground earth\nball at=0,-2 size=0.3\ngrass dry\n')
+  [ "$1" -gt "$2" ] && [ "$2" -gt "$3" ] || fail "dry grass is not the color of straw: $*"
+  # Water: rain makes rings, a boat that moves leaves a wake, a standing one does not, and the pond has it too.
+  sea='time day\nground water\nwater calm\nboat name=b at=0,0\n'
+  written pool "$sea" > /dev/null
+  written drops "${sea}rain heavy\n" > /dev/null
+  if cmp -s "$d/pool.ppm" "$d/drops.ppm"; then fail "rain makes no rings"; fi
+  real "$d/drops.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+  real "$d/drops.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+  tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on rain"
+  # Both boats are at the same place at picture 60. Only the way there differs.
+  written went 'time day\nground water\nwater calm\nboat name=b\nkey b 0 at=-1.5,0\nkey b 60 at=0,0\nkey b 120 at=0,0\n' > /dev/null
+  written stood 'time day\nground water\nwater calm\nboat name=b\nkey b 0 at=-1.5,0\nkey b 1 at=0,0\nkey b 60 at=0,0\nkey b 120 at=0,0\n' > /dev/null
+  for name in went stood; do real "$d/$name.omscene" - 96 64 62 1000 63 360 100 light=real samples=16 blur=0 > "$d/$name.rgb"; done
+  [ "$(cmp -l "$d/went.rgb" "$d/stood.rgb" | wc -l)" -gt 400 ] || fail "a boat leaves no wake"
+  pond='time day\nground grass\npond at=0,0'
+  written puddle "$pond\nrain heavy\n" > /dev/null
+  written mirror "$pond surface=water\nrain heavy\n" > /dev/null
+  if cmp -s "$d/puddle.ppm" "$d/mirror.ppm"; then fail "surface=water changes nothing"; fi
+  # Every surface looks different from the plain one and from every other, also on the ground, and keeps a color that was given.
+  for s in none wood plaster paper stone brick cloth bark soil brushed snow; do
+    written "s-$s" "time day\\nground stone\\nbox at=0,0 size=1.5 colour=red surface=$s\\n" > /dev/null
+    cksum < "$d/s-$s.ppm"
+  done | sort -u | wc -l | tr -d ' ' > "$d/kinds"
+  [ "$(cat "$d/kinds")" = 11 ] || fail "only $(cat "$d/kinds") of 11 surfaces differ"
+  set -- $(written white 'time day\nground earth surface=snow\nball at=0,-2 size=0.3\n')
+  [ "$1" -gt 150 ] || fail "ground of snow is dark: $*"
+  real "$d/s-brick.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+  real "$d/s-brick.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+  tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on bricks"
+  # Mist hides what is far and not what is near, lies low, a lamp glows in the air, and helpers bring that light along.
+  written clear 'time day\nground grass\nhouse at=0,-1\n' > /dev/null
+  for m in far low both; do
+    written "m-$m" "time day\nground grass\nhouse at=0,-1\nmist $m\n" > /dev/null
+    if cmp -s "$d/clear.ppm" "$d/m-$m.ppm"; then fail "mist $m changes nothing"; fi
+  done
+  written dim 'time night\nground earth\nlamp at=0,0\n' > /dev/null
+  written glow 'time night\nground earth\nlamp at=0,0\nbeams strong\n' > /dev/null
+  light_of() { tail -c 18432 "$1" | od -An -v -tu1 -w3 | awk '{ s += $1 + $2 + $3 } END { printf "%d", s / 1000 }'; }
+  [ "$(light_of "$d/glow.ppm")" -gt "$(light_of "$d/dim.ppm")" ] || fail "a lamp has no glow in the air"
+  # A room lets the sun in through its window, closes the view, and the time of day changes it.
+  for t in day sunset night; do written "room-$t" "time $t\nroom sunlit\nchair at=0,-1\n" > /dev/null; done
+  written noroom 'time day\nchair at=0,-1\n' > /dev/null
+  if cmp -s "$d/noroom.ppm" "$d/room-day.ppm"; then fail "a room changes nothing"; fi
+  [ "$(light_of "$d/room-day.ppm")" -gt "$(light_of "$d/room-night.ppm")" ] || fail "a room is not darker at night"
+  for name in glow m-both room-day; do
+    real "$d/$name.omscene" - 96 64 light=real samples=16 blur=0 > "$d/many.ppm"
+    real "$d/$name.omscene" - 96 64 0 1 1 360 100 light=real samples=16 blur=0 > "$d/one.rgb"
+    tail -c 18432 "$d/many.ppm" | cmp -s - "$d/one.rgb" || fail "one program and many programs do not agree on $name"
+  done
+  # The painted sky of a day has no steps. Compare the mean of each row with that of the row above it.
+  written sky 'time day\nground grass\nbook at=0,0 size=0.5\ncamera height=2\n' > /dev/null
+  real "$d/sky.omscene" - 96 400 light=real samples=4 > "$d/sky.ppm"
+  tail -c 115200 "$d/sky.ppm" | od -An -v -tu1 -w288 | awk 'NR < 160 { s = 0; for (i = 1; i <= NF; i += 3) s += $i; s = 3 * s / NF; if (NR > 1) { e = s > p ? s - p : p - s; if (e > m) m = e } p = s } END { exit !(NR == 400 && m < 2.5) }' || fail "the sky of a day has steps"
+  # Glass that stands still does not sparkle: from one picture to the next few pixels jump (397 with the usual samples, 228 now).
+  written still 'time studio\nring at=0,0 size=1.6 made=glass\n' > /dev/null
+  real "$d/still.omscene" - 96 64 0 1 2 360 100 light=real samples=16 blur=0 > "$d/still.rgb"
+  head -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.a"
+  tail -c 18432 "$d/still.rgb" | od -An -v -tu1 -w3 > "$d/still.b"
+  paste "$d/still.a" "$d/still.b" | awk '{ e = $2 - $5; if (e > 12 || e < -12) n++ } END { exit !(NR == 6144 && n < 310) }' || fail "glass sparkles"
+  for name in bare blades; do real "$d/$name.omscene" - 96 64 > "$d/$name.quick"; done
+  cmp -s "$d/bare.quick" "$d/blades.quick" || fail "the quick look is changed by grass"
 fi
 
 refuse() {
@@ -123,4 +196,4 @@ if [ "$(uname -s)" = Linux ]; then
   [ "$got" = 48 ] || fail "expected 48 with too little memory, got $got"
   [ ! -s "$d/out" ] || fail "a picture was written with too little memory"
 fi
-echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, 16 refusals"
+echo "PASS realistic look: 3 projects, the same bytes from one and from many programs, stills and film, every word works, written scenes have their own ground, sea and lamps, grass in the wind, rings and wakes on water, ten surfaces, mist and glow, a sunlit room, a smooth sky, steady glass, 16 refusals"

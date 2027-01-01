@@ -1,0 +1,323 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Mist, and light that one sees in the air. Only the way from the camera to the first surface goes through it.
+note Mist far away and mist on the ground take light from what is behind and give the light of the sky at the horizon.
+note Light in the air: at one place on the way, chosen by chance, the air asks for light like a surface does. A window or a leaf casts its shadow there too.
+note That light is kept apart from the picture and gets a filter of its own, because it has no surface.
+note 0 1 when there is any of it, 1 thickness of far mist, 2 of ground mist, 3 of the air that shows light, 4 time, 5 1 when places in the air are asked
+global pm_rule f32 8
+note For each pixel the sum of the light in the air, and of the distance
+global pm_sum f32 *
+global pm_next f32 *
+const PM_NUMBERS ulong 4
+const PM_FAR_HEIGHT f32 0.55
+const PM_LOW_HEIGHT f32 4.2
+note Light that comes from everywhere makes no beam. The mist has it already, so only what is brighter than this counts, which is the sun.
+const PM_EVEN f32 3.0
+note The sun fills the whole picture, a lamp only a small part. With the same air for both, one of them is always too much.
+const PM_SUN f32 0.16
+
+fn ready_mist when f32 to void
+  a = f32 get nature NAT_FAR
+  b = f32 get nature NAT_LOW
+  c = f32 get nature NAT_BEAMS
+  put pm_rule 1 mul 0.20f32 mul a a
+  put pm_rule 2 mul 1.5f32 b
+  put pm_rule 3 mul 0.45f32 c
+  put pm_rule 4 when
+  put pm_rule 0 0.0f32
+  put pm_rule 5 0.0f32
+  if gt add a add b c 0.0f32
+    put pm_rule 0 1.0f32
+  end
+  if gt add b c 0.0f32
+    put pm_rule 5 1.0f32
+  end
+end
+
+fn reserve_mist w ulong h ulong to bool
+  if eq get pm_rule 0 0.0f32
+    ret true
+  end
+  a = enlarge pm_sum mul mul w h PM_NUMBERS
+  b = enlarge pm_next mul mul w h PM_NUMBERS
+  if ne or a b 0
+    ret false
+  end
+  for j ulong mul mul w h PM_NUMBERS bound 16777216
+    put pm_sum j 0.0f32
+  end
+  ret true
+end
+
+fn low_mist x f32 y f32 z f32 to f32
+note How thick the ground mist is at a place. It lies in slow banks that drift.
+  up = add y 1.0f32
+  if gt up 1.6f32
+    ret 0.0f32
+  end
+  t = get pm_rule 4
+  bank = cloud fma x 0.75f32 mul 0.10f32 t fma up 1.6f32 mul 0.03f32 t mul z 0.75f32
+  ret mul mul get pm_rule 2 two_to mul neg PM_LOW_HEIGHT fmax 0.0f32 up mul 2.1f32 mul bank bank
+end
+
+fn far_mist y f32 to f32
+  ret mul get pm_rule 1 two_to mul neg PM_FAR_HEIGHT fmax 0.0f32 add y 1.0f32
+end
+
+fn far_depth d f32 to f32
+note All the far mist on the first d of the ray, added up exactly.
+  a = far_mist get pm_ray 1
+  k = mul mul 0.693147181f32 PM_FAR_HEIGHT get pm_ray 4
+  if lt fabs mul k fmin d 100.0f32 0.001f32
+    ret mul a fmin d 1000.0f32
+  end
+  e = mul k -1.442695041f32
+  ret fmin 60.0f32 div mul a sub 1.0f32 two_to fmin 20.0f32 mul e fmin d 1000.0f32 k
+end
+
+fn low_depth d f32 luck f32 to f32
+note The ground mist on the first d of the ray, looked at in six places of the part that is low enough.
+  if le get pm_rule 2 0.0f32
+    ret 0.0f32
+  end
+  near = 0.0f32
+  ends = fmin d 40.0f32
+  dy = get pm_ray 4
+  y = get pm_ray 1
+  if gt fabs dy 0.0001f32
+    t = div sub 0.6f32 y dy
+    if lt dy 0.0f32
+      near = fmax near t
+    else
+      ends = fmin ends t
+    end
+  else
+    if gt y 0.6f32
+      ret 0.0f32
+    end
+  end
+  if ge near ends
+    ret 0.0f32
+  end
+  s = 0.0f32
+  wide = mul 0.166666667f32 sub ends near
+  for j ulong 6
+    t = fma wide add f32 j luck near
+    s = add s low_mist fma t get pm_ray 3 get pm_ray 0 fma t dy y fma t get pm_ray 5 get pm_ray 2
+  end
+  ret mul s wide
+end
+
+fn clears depth f32 to f32
+note The part of the light that comes through.
+  ret two_to mul -1.442695041f32 depth
+end
+
+fn keep_ray to void
+note The ray as it leaves the camera.
+  for k ulong 6 unroll
+    put pm_ray k get pt_ray k
+  end
+  put pm_ray 6 PT_BIG
+end
+
+fn mist_over p ulong to void
+note Call it when a path from the camera has ended. p is where the sums of its pixel begin.
+  d = get pm_ray 6
+  next_pair
+  luck = get pr_pair 0
+  up = get pr_pair 1
+  t = clears add far_depth d low_depth d luck
+  for k ulong 3 unroll
+    put ps add PS_L k mul t get ps add PS_L k
+  end
+  if lt t 0.9999f32
+    note The mist has the color of the sky low above the horizon in that direction.
+    x = get pm_ray 3
+    z = get pm_ray 5
+    l = div 0.99f32 fsqrt fmax 0.0001f32 fma x x mul z z
+    backdrop_seen mul l x fma 0.12f32 up 0.03f32 mul l z
+    for k ulong 3 unroll
+      put pm_sum add p k fma sub 1.0f32 t fmin 2.0f32 get pk_rgb k get pm_sum add p k
+    end
+  end
+  put pm_sum add p 3 add fmin d 60.0f32 get pm_sum add p 3
+  if ne get pm_rule 5 0.0f32
+    air_asks p fmin d 11.0f32
+  end
+end
+
+fn air_at t f32 to void
+  for k ulong 3 unroll
+    put pt_ray k fma t get pm_ray add k 3 get pm_ray k
+  end
+end
+
+fn air_asks p ulong d f32 to void
+note One place on the first d of the ray asks one light.
+  if ne get rm_rule 0 0.0f32
+    air_in_room p d
+    ret
+  end
+  sky = chance_of_sky
+  if and gt get pl_count 0 0 ne get night_scene 0 0
+    note At night the lamps count, not the stars.
+    sky = 0.0f32
+  end
+  next_pair
+  which = get pr_pair 0
+  luck = get pr_pair 1
+  next_pair
+  u = get pr_pair 0
+  v = get pr_pair 1
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+  end
+  chance = 0.0f32
+  if lt which sky
+    air_at mul luck d
+    pick_sky u v
+    for k ulong 3 unroll
+      put pt_ray add k 3 get pk_pick k
+      put pk_rgb k mul PM_SUN fmax 0.0f32 sub get pk_pick add k 3 PM_EVEN
+    end
+    put pt_ray 7 PT_BIG
+    chance = div mul sky get pk_pick 6 d
+    air_gives p mul luck d chance
+    ret
+  end
+  note First find the place on the lamp, seen from the camera. Then choose the place in the air so that near the lamp it is likely (Kulla and Fajardo).
+  which = div sub which sky fmax 0.000001f32 sub 1.0f32 sky
+  air_at 0.0f32
+  a = pick_lamp which u v
+  if le a 0.0f32
+    ret
+  end
+  far = div get pt_ray 7 0.9995f32
+  b = 0.0f32
+  for k ulong 3 unroll
+    b = fma mul far get pt_ray add k 3 get pm_ray add k 3 b
+  end
+  h = fsqrt fmax 0.0009f32 sub mul far far mul b b
+  low = turns_of h neg b
+  high = turns_of h sub d b
+  turn_of sub fma sub high low luck low 0.5f32
+  t = hold32 fma h div get pr_turn 1 fmax 0.0001f32 get pr_turn 0 b 0.0f32 d
+  e = sub t b
+  chance = div h mul mul 6.283185307f32 fmax 0.00001f32 sub high low fma h h mul e e
+  air_at t
+  a = pick_lamp which u v
+  air_gives p t mul mul chance sub 1.0f32 sky a
+end
+
+fn air_in_room p ulong d f32 to void
+note In the room the sun makes the beams.
+  next_pair
+  t = mul get pr_pair 0 d
+  air_at t
+  for k ulong 3 unroll
+    put pt_pass k 1.0f32
+    put pt_ray add k 3 get rm_rule add k 1
+    put pk_rgb k mul PM_SUN get rm_rule add k 4
+  end
+  put pt_ray 7 PT_BIG
+  if gt window_chance 0.0f32
+    air_gives p t div 1.0f32 fmax 0.0001f32 d
+  end
+end
+
+fn air_gives p ulong t f32 chance f32 to void
+note Light from pk_rgb along pt_ray meets the air at distance t.
+  if le chance 0.0f32
+    ret
+  end
+  thick = get pm_rule 3
+  thick = fma 1.2f32 low_mist get pt_ray 0 get pt_ray 1 get pt_ray 2 fma 0.5f32 far_mist get pt_ray 1 thick
+  if le thick 0.0001f32
+    ret
+  end
+  c = fma get pt_ray 3 get pm_ray 3 fma get pt_ray 4 get pm_ray 4 mul get pt_ray 5 get pm_ray 5
+  if or way_blocked else_in_way
+    ret
+  end
+  note Air throws light mostly onward (Henyey and Greenstein, 0.35).
+  q = sub 1.1225f32 mul 0.7f32 c
+  s = div 0.0698303f32 mul q fsqrt q
+  s = div mul mul s thick clears far_depth t chance
+  for k ulong 3 unroll
+    put pm_sum add p k add fmin 6.0f32 mul mul s get pt_pass k get pk_rgb k get pm_sum add p k
+  end
+end
+
+note ---- Into the picture ----
+fn smooth_air step ulong to void
+note Each pixel takes the mean of nine around it, those at another distance count less.
+  w = get pq_size 0
+  h = get pq_size 1
+  for y ulong h bound 4096
+    for x ulong w bound 4096
+      air_mean x y w h step
+    end
+  end
+  for j ulong mul mul w h PM_NUMBERS bound 16777216
+    put pm_sum j get pm_next j
+  end
+end
+
+fn air_mean x ulong y ulong w ulong h ulong step ulong to void
+  p = mul PM_NUMBERS add mul y w x
+  d = get pm_sum add p 3
+  a = 0.0f32
+  b = 0.0f32
+  c = 0.0f32
+  n = 0.0f32
+  for j ulong 9
+    i = add x mul step rem j 3
+    k = add y mul step div j 3
+    if or or lt i step ge sub i step w or lt k step ge sub k step h
+      continue
+    end
+    q = mul PM_NUMBERS add mul sub k step w sub i step
+    e = div sub get pm_sum add q 3 d fma 0.10f32 d 0.05f32
+    s = div mul tent_of rem j 3 tent_of div j 3 fma e e 1.0f32
+    a = fma s get pm_sum q a
+    b = fma s get pm_sum add q 1 b
+    c = fma s get pm_sum add q 2 c
+    n = add n s
+  end
+  n = div 1.0f32 n
+  put pm_next p mul n a
+  put pm_next add p 1 mul n b
+  put pm_next add p 2 mul n c
+  put pm_next add p 3 d
+end
+
+fn lay_mist samples ulong filtered bool to void
+note Add the light in the air to the clean picture. The picture is kept without the color of its surface, so divide by that.
+  if eq get pm_rule 0 0.0f32
+    ret
+  end
+  w = get pq_size 0
+  n = div 1.0f32 f32 samples
+  for j ulong mul mul w get pq_size 1 PM_NUMBERS bound 16777216
+    put pm_sum j mul n get pm_sum j
+  end
+  if filtered
+    smooth_air 1
+    smooth_air 2
+    smooth_air 4
+    smooth_air 1
+  end
+  size = get pq_size 3
+  for y ulong get pq_size 1 bound 4096
+    for x ulong w bound 4096
+      p = mul PM_NUMBERS add mul y w x
+      q = add sheet_at 0 y x
+      for k ulong 3 unroll
+        c = fmax 0.0001f32 get pq add q mul size add k 4
+        put pq add q mul size k add div get pm_sum add p k c get pq add q mul size k
+      end
+    end
+  end
+end

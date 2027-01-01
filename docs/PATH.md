@@ -12,14 +12,24 @@
 | `src/path_sky.om` | Light from all around as one map, and how to choose a direction from it |
 | `src/path_scene.om` | Takes the corners, directions and materials from the editor's scene |
 | `src/path_dye.om` | The colors that a model has at its points |
+| `src/path_skin.om` | Surface patterns as formulas in space, and where each corner is in them |
+| `src/path_wear.om` | Puts a pattern on the surface at hand |
 | `src/path_round.om` | Splits the triangles of round things until their corners are too small to see |
 | `src/path_land.om` | The far hills and the evening colors behind a written scene |
 | `src/path_ground.om` | The ground and the sea of a written scene |
+| `src/path_grass.om` | Blades of grass, worked out while a ray passes |
+| `src/path_water.om` | Waves, rings of drops and wakes on water |
 | `src/path_surface.om` | How a surface gives light back |
+| `src/path_leaf.om` | Light that goes through a leaf |
 | `src/path_trace.om` | One path, from the camera to its end |
 | `src/path_clean.om` | Noise filter, halo, film curve |
+| `src/path_vault.om` | Smooth colors for the painted sky of a written scene |
+| `src/path_room.om` | The sunlit room: where rays meet its walls, window and boards, and what is outside |
+| `src/path_inside.om` | Light in that room, and the places the sun lights |
+| `src/path_mist.om` | Mist, and light seen in the air |
 | `src/path_frame.om` | One whole picture, shared by several programs |
 | `src/studio_finish.om` | Metal, glass and glow in a project |
+| `src/studio_nature.om` | Patterns, grass, wind, water, mist and light in the air in a project |
 
 The editor's own renderer is not touched. Only `bowerbird-still` contains these files.
 
@@ -49,6 +59,81 @@ In a written scene at night, or in any picture with less than `sky=100`, most of
 
 At clear glass a few samples of a pixel turn back and see something else than the rest. In written scenes, and with `sky=` or `bright=`, those samples take the filter's guide of the sample before. Otherwise the filter saw edges where there are none, and left grain on everything behind glass. Older projects keep their pictures to the byte.
 
+## Grass
+
+No blade is stored. The floor is a sheet of square cells, 8.5 centimetres for a meadow, 11 for dry grass, 6 for a lawn. `grass_ahead` cuts the ray to the part below the tallest blade and `walk_cells` goes from cell to cell. The number of a cell chooses 12 blades from `pg_table`, and `four_blades` tests four at once.
+
+Seen from the side, a blade is the curve x = k y^2. A straight line meets it where a quadratic is zero, so one square root is enough. The width goes from full at the root to nothing at the tip. Root and tip stay inside the cell in any wind, so the cells beside it need no look. Far away, a blade is made as wide as four tenths of a pixel, or it would only make noise. There the cell cuts a little off its sides.
+
+From 22 to 42 units away the blades get lower and end, and the floor takes their mean color. Wind is two long waves that run over the field, so neighbors bend together. A road, a pond or a plate that covers the ground keeps the grass away: `cut_grass` looks down once at each of the 512 by 512 places. Things that move do not cut it.
+
+A blade gives back 64 percent of its light at the front and lets 36 percent through, a little yellower. `leaf_gives` is that for light from a lamp or the sky, `leaf_through` for the way on. Both use the same chance, so they share the credit as in step 4.
+
+**On a GPU.** Needed: `pg_table`, `pg_rule`, `pg_ink` and `pg_bare`, all read only. `pg_hit`, `pg_ray` and `pg_work` belong to one path. `know_cell` only remembers what `cell_weather` gives, so call `cell_weather` and leave the memory out. The order is: nearest triangle, floor, then `blade_first` with the nearer of both as its limit. `grass_in_way` goes behind every `way_blocked`.
+
+## Water
+
+The surface stays flat. `water_slope` gives its slope at a place, and that turns the normal, so everything that is mirrored bends with it. The slope is a sum of formulas of place and time. No picture needs the one before.
+
+- Seven plain waves that cross. Calm, ripples and waves differ in size and steepness.
+- Rain: each cell of a grid, 1.15 units wide, gets one drop after another, each at another place and moment. A ring is a packet of about three waves that runs outward and fades. It is gone before it is wider than a cell, so nine cells are looked at. Rain has two such grids, heavy rain three.
+- Wakes: `ready_wakes` finds the things that reach through the water, and where each was during the last 3.2 seconds, every second picture. From each of those places a ring has been running outward since. Together they make the wedge behind a boat. Parts of one boat count once.
+
+`surface=water` on an object does the same on its upper side. There the color of the object is the color of the depth.
+
+**On a GPU.** `pw_wave`, `pw_rule` and `pw_ring` are read only. `pw_slope` belongs to one path. `water_slope` replaces `load_sea` where `pw_rule` 0 is 1.
+
+## Surface patterns
+
+Each pattern is a formula in space, as if the thing were cut from a block of the stuff. So nothing is stretched and there is no seam. `sk_take` gives every corner its place in the block, from the object at rest. When the object moves, bends or is split into smaller triangles, the pattern goes along. The grain runs along the longest side, except that bark goes upwards. The size of the grain grows with the root of the size of the thing.
+
+`sk_look` gives for a place: height, how bright, how rough, metal or not, joints, sparkle. `sk_dress` asks three times, at the place and a small step along two directions of the surface. The differences in height tilt the normal. After a matte bounce it asks once and leaves the bumps out. Bricks and threads are flat things, so they are laid on the two directions that the surface faces least. On a ball this gives a visible change of direction, but no stretching.
+
+The color of the object is multiplied by the pattern. `natural_inks` has the usual color of each stuff. It is put on the object when the pattern is chosen without a color.
+
+**On a GPU.** `sk_corner` and `sk_cut` are read only. `sk`, `sk_at`, `sk_way` and `sk_flat` belong to one path. The ten `sk_*` pattern functions only use `cloud`, `sk_dot` and `ease`. Water is pattern 11 and goes to `wet_surface`.
+
+## Mist and light in the air
+
+Only the way from the camera to the first surface goes through mist. `mist_over` runs when a path has ended. It weakens the light of the path and adds the light of the mist.
+
+- Far mist gets thinner with height. Its depth has an exact formula.
+- Ground mist lies in banks that drift. It is looked at in six places on the way.
+- Both give the light of the sky just above the horizon, so the far ground runs into the sky.
+- Light in the air: one place on the way asks one lamp, or the sun, as a surface would. Near a lamp, places close to it are more likely (Kulla and Fajardo). So lamps get a glow, and windows and trees cut beams. The sun counts a sixth of what it should, or one setting could not serve both.
+
+This light has no surface color, so the filter for surfaces would harm it. It has four sums of its own and four rounds of a simple mean that respects distance. `lay_mist` adds it before the halo.
+
+What is seen in mirrors and behind glass has no mist.
+
+**On a GPU.** `pm_rule` is read only. `pm_ray` belongs to one path. `pm_sum` is one more output for each pixel. `mist_over` comes after the last bounce and uses the random pairs that follow.
+
+## A sunlit room
+
+`room sunlit` puts a box with a window around the scene. It has no triangles. `room_ahead` works out where a ray leaves the box and whether it meets one of ten small boxes: frame, sill and skirting. A camera outside looks in through the wall before it. For light all walls are closed.
+
+A path alone finds the sun in a room only by luck. So each place asks three questions:
+
+1. Does the sun shine here?
+2. What does the sky send through one place in the window? This shares the credit with the path's own way.
+3. What comes back from one of the 4096 places the sun lights? `light_spots` works them out before the picture, by sending the sun at the window's frame (after Keller). They are the same in every helper program.
+
+A place nearer than 0.8 to a spot would get too much from it, so there the path itself brings the light. `room_asked` keeps the last place that asked. If that was far enough away, the sunlight here is counted already and only the shine of the surface is added.
+
+What comes back from glass and mirrors, and light that glass bends onto the floor, is not in the spots.
+
+At night the lens is opened 3.6 times.
+
+**On a GPU.** `rm_rule`, `rm_box` and `rm_spot` are read only once `light_spots` has run. It can stay on the processor: it follows 4096 rays. `rm_hit` and `rm_last` belong to one path. `room_ahead` has no table to walk through and no loop longer than ten.
+
+## Smooth skies and steady glass
+
+- The painted sky of a day is made of 14 strips, each with one color. `paint_vault` lets color and tilt go over from the middle of one strip to the next. A sky whose strips were moved stays as it is.
+- The evening sky is a picture with 256 steps for each color. `dusk_smooth` mixes 16 places in fine numbers, for rays that look at the sky. The light it gives is gathered as before.
+- A lamp in glass is a tiny glint that few samples meet. A pixel whose first surface is glass, in any of its samples, gets three times the samples. Then its sums are brought back to the usual number, so the filter does not notice.
+
+**On a GPU.** `pv_row` is read only. `sky_dusk` was read before already. The extra samples are a second round over the marked pixels only.
+
 ## Random numbers
 
 They depend on the pixel, the sample and the number of the picture, and on nothing else. Pair `k` of a pixel is a (0,2) sequence, the first two sides of Sobol's, shuffled for that pixel and pair (Laine and Karras). Any program can draw any row of any picture and gets the same bytes.
@@ -67,11 +152,26 @@ All inner arrays are flat and hold 32-bit floats or 32-bit whole numbers. A poin
 | `pt_corner`, `pt_move`, `pt_facing` | triangle | 9 each: corners, their movement, smooth directions |
 | `pdye_corner` | triangle | 9: the colors at its corners. Only when an object has such colors |
 | `pt_owner` | triangle | 1: its object |
+| `sk_corner` | triangle | 9: where its corners are in the pattern. Only when an object has one |
+| `sk_cut` | object | 5: which way its longest side goes, one over the size, place in the stuff |
+| `pg_table` | four blades | 44: root x and z, facing x and z, height, lean, how far it may lean forward and back, width, tint, whether it grows. 768 rows, made at the start |
+| `pg_rule`, `pg_ink` | picture | 16 and 9: size of a cell, height, width, share of blades, wind, time, and the three colors |
+| `pg_bare` | place | 1 byte: nothing grows here. 512 by 512 places, 5 centimetres each |
+| `pg_known`, `pg_cell` | cell | 1 and 8: numbers of cells already met in this picture. Only saves time |
+| `pw_wave`, `pw_rule` | picture | 28 and 8: seven waves; time, rain, color |
+| `pw_ring` | ring of a wake | 5: middle x and z, radius, slope, width. At most 768, made for each picture |
+| `pm_rule`, `pm_ray` | picture, path | 8 and 7: how thick each mist is; the ray from the camera and where it ended |
+| `rm_rule`, `rm_box` | picture | 12 and 60: sun and sky outside, the ten boxes of frame and skirting |
+| `rm_spot` | picture | 36864: 4096 places the sun lights, each place 3, direction 3, color 3 |
+| `rm_hit`, `rm_last` | path | 4 and 4: which wall was met; the last place that asked a spot |
+| `pv_row`, `pv_strips` | picture | 128 and 2: height and color of each strip of the painted sky |
+| `pc_glassy` | pixel | 1 when it shows glass |
+| `pm_sum` | pixel | 4: light in the air, distance. Only when there is mist |
 | `pt_made` | object | 16: color, metal, roughness squared, coat, its roughness squared, glass, bend, glow in three colors, brushed, what glass takes in three colors |
 | `pk_map` | cell | 3: light from that direction, 512 by 256 cells of equal size |
 | `pk_rows`, `pk_cols` | cell | 1: running sums that choose a cell, with `pk_row_from` and `pk_col_from` to start the search |
 | `pl_tri`, `pl_sum` | glowing triangle | 1 each: which one, and the running sum of its light |
-| `ps`, `pf` | path | 40 and 20: the state of the one path in work |
+| `ps`, `pf` | path | 40 and 24: the state of the one path in work |
 
 The tree is built with 16 bins on each side by surface area, then folded so that each node has four children. When things move, every box covers the way from start to end.
 
@@ -97,6 +197,19 @@ Each pixel keeps 14 sums: light, its square, and the color, direction and distan
 | What glass gives back at 0, 45, 80 and 89 degrees | 0.004 |
 | Noise with 256 samples against 16 | 3.3 to 17 times less. Pure chance gives 4 |
 | No sample is negative or no number | none of 98,304 |
+| A ray through a meadow meets the same blade as when all blades around are tried, 3000 rays | none |
+| Light on a plate under black blades, against the open sky between them, counted | 0.03 |
+| Wind bends a blade in every picture, and never by a jump | at most 0.035 of a cell in one picture |
+| Slope of water in heavy rain, over 0.0005 units and over a hundredth of a picture | changes by at most 0.05 and 0.02 |
+| Patterns on a ball: longest against shortest side of a triangle, pattern over scene | 2 percent |
+| Patterns after the thing was moved and turned | the same numbers |
+| Even white mist in even white light cannot be seen | 1.2 percent |
+| Depth of far mist against a sum of 4000 steps | 0.0005 |
+| Glow of a lamp in the air against a sum of 4000 steps | 2 percent |
+| A sunlit room with its table of spots against plain paths without, in 8 directions | 3 percent |
+| Slope of the evening sky from one direction to the next | 0.0004 |
+| Sky of a day, step from row to row at 400 rows | 2.5 of 255 |
+| Still glass, pixels that jump from picture to picture | 310 of 6144 |
 | One program, many programs, and any order give the same bytes | none |
 
-`sh tests/break_light.sh` breaks eleven things, one at a time, and shows that the check for each one fails.
+`sh tests/break_light.sh` breaks 34 things, one at a time, and shows that the check for each one fails.

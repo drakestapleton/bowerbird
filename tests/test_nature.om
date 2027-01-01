@@ -1,0 +1,137 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Surface patterns and what is around the objects, in a project: they come back as they were saved, a project without them
+note is written as before, and damaged or wrongly numbered files are refused. Reads examples/Rigged.omscene from standard input.
+text nature_ok "PASS grass, wind, water, mist and patterns: saved and opened, undone, copied, a project without them unchanged, 8 refusals\n"
+global saved uchar 1048576
+
+fn read_input to ulong
+  n = ulong 0
+  while lt n 1048576 bound 100000
+    r = read 0 saved n sub 1048576 n
+    if le r 0
+      break
+    end
+    n = add n ulong r
+  end
+  bad = enlarge project_bytes n
+  for j ulong n
+    put project_bytes j get saved j
+  end
+  ret n
+end
+
+note Store v at place p of the packed project, try to open it, put the old byte back. True when it was refused.
+fn refused n ulong p ulong v uchar to bool
+  old = get project_bytes p
+  put project_bytes p v
+  r = restore_project n
+  put project_bytes p old
+  ret eq r 0
+end
+
+fn nature_at n ulong k ulong to ulong
+note Where the last byte of number k stands. The numbers are the end of the file.
+  ret sub sub n mul 8 sub sub NATURE 1 k 1
+end
+
+fn main to int
+  reset_scene
+  n = read_input
+  if eq restore_project n 0
+    ret 1
+  end
+  m = pack_scene
+  if ne m n
+    ret 2
+  end
+  for j ulong n
+    if ne get project_bytes j get saved j
+      ret 3
+    end
+  end
+  for k ulong 11
+    if not set_nature k 1.0f64
+      ret 4
+    end
+  end
+  a = set_nature NAT_GRASS 2.0f64
+  b = set_nature NAT_HEIGHT 1.5f64
+  c = set_nature NAT_LOW 0.25f64
+  a = and a set_pattern 0 PATTERN_BRICK 2.5f64
+  b = and b set_pattern 1 PATTERN_WATER 1.0f64
+  if not and a and b c
+    ret 4
+  end
+  if or or set_pattern 0 12 1.0f64 set_pattern 0 1 0.0f64 or set_nature NAT_GRASS 1.5f64 or set_nature NAT_FAR 1.5f64 set_nature 11 1.0f64
+    ret 5
+  end
+  n = pack_scene
+  if or ne get project_version 0 17 ne get project_bytes 7 uchar 55
+    ret 6
+  end
+  clear_nature
+  clear_pattern 0
+  clear_pattern 1
+  if eq restore_project n 0
+    ret 7
+  end
+  if or ne get pattern 0 PATTERN_BRICK or ne get pattern 1 PATTERN_WATER ne get pattern_size 0 2.5f64
+    ret 8
+  end
+  if or ne get nature NAT_GRASS 2.0f64 or ne get nature NAT_HEIGHT 1.5f64 ne get nature NAT_LOW 0.25f64
+    ret 9
+  end
+  note An older reader takes 16 for the newest number, so it says no to 17. A 17 that calls itself 16 or 18 does not fit either.
+  if or not refused n 7 uchar 54 not refused n 7 uchar 56
+    ret 10
+  end
+  if or ne restore_project sub n 1 0 ne restore_project sub n 8 0
+    ret 11
+  end
+  note Grass 2.5, a mist that is no number, something in the place that is kept for later, and a negative wind.
+  if not refused n sub nature_at n NAT_GRASS 1 uchar 4
+    ret 12
+  end
+  if or not refused n nature_at n NAT_FAR uchar 127 not refused n nature_at n 11 uchar 63
+    ret 13
+  end
+  if not refused n nature_at n NAT_WIND uchar 191
+    ret 14
+  end
+  if eq restore_project n 0
+    ret 15
+  end
+  remember_scene
+  there = toggle_around 361
+  if or not there ne get nature NAT_GRASS 1.0f64
+    ret 16
+  end
+  if or toggle_around 361 ne get nature NAT_GRASS 0.0f64
+    ret 17
+  end
+  undo_scene 0
+  if ne get nature NAT_GRASS 2.0f64
+    ret 18
+  end
+  copy_appearance 0 3
+  if or ne get pattern 3 PATTERN_BRICK ne get pattern_size 3 2.5f64
+    ret 19
+  end
+  note A project with nothing of this comes after one that has it, and brings nothing along.
+  for j ulong m
+    put project_bytes j get saved j
+  end
+  if eq restore_project m 0
+    ret 20
+  end
+  if or uses_nature ne pack_scene m
+    ret 21
+  end
+  reset_scene
+  if uses_nature
+    ret 22
+  end
+  z = write 1 nature_ok 0 len nature_ok
+  ret 0
+end

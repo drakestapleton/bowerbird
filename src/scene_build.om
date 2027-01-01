@@ -845,6 +845,7 @@ if not ok
 sc_no 0 no_memory
 ret false
 end
+air_into_project
 note The first thing is the one that is selected.
 put active 0 0
 rebuild

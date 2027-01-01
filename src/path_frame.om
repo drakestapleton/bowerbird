@@ -5,15 +5,15 @@ note The number of the picture in its film.
 global real_time ulong 1
 global real_later_view f32 12
 global real_has_later ulong 1
-global real_row uchar 131072
+global real_row uchar 147456
 global real_jobs uchar 8192
 global real_ends int 128
 global real_kid long 64
 global real_fds uchar 8
 global real_poll uchar 1024
 global real_fill ulong 64
-global real_mail uchar 6291456
-const REAL_MAIL ulong 131072
+global real_mail uchar 7077888
+const REAL_MAIL ulong 147456
 
 fn plain_look to void
   put real_look 0 0
@@ -88,12 +88,52 @@ fn draw_pixel x ulong y ulong to void
   end
   seed_pixel x y get real_time 0
   put pc_before 6 0.0f32
+  put pc_glassy 0 0
+  misty = ne get pm_rule 0 0.0f32
   put pc_looks 0 FIRST_LOOKS
   for s ulong get real_look 1 bound 65536
     seed_sample s
     camera_ray x y w get pq_size 1
+    if misty
+      keep_ray
+    end
     follow_path
+    if misty
+      mist_over mul PM_NUMBERS add mul y w x
+    end
     add_sample p
+  end
+  if ne get pc_glassy 0 0
+    more_looks x y p misty
+  end
+end
+
+const GLASS_LOOKS ulong 3
+fn more_looks x ulong y ulong p ulong misty bool to void
+note A lamp shines in glass as a tiny glint that only a few samples meet, and from picture to picture they are others. That sparkles.
+note So a pixel that shows glass gets three times as many samples. Its sums are brought back to the usual number.
+  n = get real_look 1
+  for s ulong mul n sub GLASS_LOOKS 1 bound 262144
+    seed_sample add n s
+    camera_ray x y get pq_size 0 get pq_size 1
+    if misty
+      keep_ray
+    end
+    follow_path
+    if misty
+      mist_over mul PM_NUMBERS add mul y get pq_size 0 x
+    end
+    add_sample p
+  end
+  s = div 1.0f32 f32 GLASS_LOOKS
+  for k ulong PQ_SUM
+    put pq_sum add p k mul s get pq_sum add p k
+  end
+  if misty
+    q = mul PM_NUMBERS add mul y get pq_size 0 x
+    for k ulong PM_NUMBERS
+      put pm_sum add q k mul s get pm_sum add q k
+    end
   end
 end
 
@@ -143,6 +183,7 @@ end
 
 note Everything that has to be ready before the first ray.
 fn real_ready w ulong h ulong to bool
+  ready_room
   choose_lighting
   ready_mirrors
   ready_sky
@@ -155,6 +196,7 @@ fn real_ready w ulong h ulong to bool
     put pc_rule 4 1.0f32
   end
   size_picture w h
+  ready_vault
   put pc_rule 5 5.5f32
   put pc_rule 6 0.142857f32
   put pc_rule 7 0.0f32
@@ -165,17 +207,39 @@ fn real_ready w ulong h ulong to bool
     put pc_rule 6 0.008f32
     put pc_rule 7 1.0f32
   end
+  ready_grass div f32 get real_time 0 30.0f32 div mul 2.0f32 get pc_view 24 f32 h
+  grass_takes_ground
+  cut_grass
+  ready_water div f32 get real_time 0 30.0f32
+  ready_wakes get real_time 0
+  ready_mist div f32 get real_time 0 30.0f32
+  if not reserve_mist w h
+    ret false
+  end
+  if ne get pw_rule 0 0.0f32
+    put pc_rule 5 25.0f32
+    put pc_rule 6 0.008f32
+  end
+  if ne get rm_rule 0 0.0f32
+    put pc_rule 5 60.0f32
+    light_spots
+  end
   put pc_rule 0 14.0f32
   put pc_rule 1 6.0f32
   ret true
 end
 
 fn real_exposure to f32
+  if and ne get rm_rule 0 0.0f32 eq get rm_rule 8 2.0f32
+    note In a room at night a camera opens its lens.
+    ret mul 3.8f32 mul 0.01f32 f32 get real_look 8
+  end
   ret mul 1.05f32 mul 0.01f32 f32 get real_look 8
 end
 
 fn finish_picture to bool
   clean_picture get real_look 1 eq get real_look 5 0 real_blurs
+  lay_mist get real_look 1 eq get real_look 5 0
   if not make_halo real_exposure
     ret false
   end
@@ -186,13 +250,27 @@ fn finish_picture to bool
 end
 
 note ---- One picture shared by several programs ----
+fn row_size to ulong
+note How many bytes a row has: its number, the sums of its pixels, and the light in the air when there is mist.
+  n = PQ_SUM
+  if ne get pm_rule 0 0.0f32
+    n = add n PM_NUMBERS
+  end
+  ret add 4 mul mul get pq_size 0 n 4
+end
+
 fn row_out fd int y ulong to bool
 note A row goes over as its number and its sums.
-  n = mul mul get pq_size 0 PQ_SUM 4
+  n = sub row_size 4
   put uint real_row 0 uint y
   p = mul mul y get pq_size 0 PQ_SUM
-  for k ulong div n 4 bound 65536
+  m = mul get pq_size 0 PQ_SUM
+  for k ulong m bound 65536
     put uint real_row add 4 mul k 4 bitcast uint get pq_sum add p k
+  end
+  p = mul mul y get pq_size 0 PM_NUMBERS
+  for k ulong sub div n 4 m bound 65536
+    put uint real_row add 4 mul add m k 4 bitcast uint get pm_sum add p k
   end
   done = ulong 0
   while lt done add n 4 bound 100000
@@ -264,22 +342,27 @@ end
 
 fn row_in i ulong to bool
 note A whole row has come from helper i.
-  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  size = row_size
   from = mul i REAL_MAIL
   y = ulong get uint real_mail from
   if ge y get pq_size 1
     ret false
   end
   p = mul mul y get pq_size 0 PQ_SUM
-  for k ulong sub div size 4 1 bound 65536
+  m = mul get pq_size 0 PQ_SUM
+  for k ulong m bound 65536
     put pq_sum add p k bitcast f32 get uint real_mail add from add 4 mul k 4
+  end
+  p = mul mul y get pq_size 0 PM_NUMBERS
+  for k ulong sub sub div size 4 1 m bound 65536
+    put pm_sum add p k bitcast f32 get uint real_mail add from add 4 mul add m k 4
   end
   put real_fill i 0
   ret true
 end
 
 fn wait_helpers team ulong to bool
-  size = add 4 mul mul get pq_size 0 PQ_SUM 4
+  size = row_size
   open_ends = team
   rows = ulong 0
   while gt open_ends 0 bound 4294967295

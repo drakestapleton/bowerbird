@@ -27,6 +27,7 @@ text mesh_limit "Could not allocate space for the modified mesh."
 text changed "Selection updated."
 text changed_mesh "Mesh updated."
 text changed_finish "Done. A shot with light=real shows it."
+text changed_away "Taken away again."
 text changed_material "Material applied."
 text changed_visibility "Visibility updated."
 text changed_deleted "Object deleted."
@@ -838,6 +839,24 @@ end
 if or eq tag 84 eq tag 85
 put art_mode 1 sub tag 84
 status cap_changed
+end
+if and ge tag 350 le tag 360
+if ne get kind i EMPTY
+remember_scene
+if toggle_pattern i sub tag 349
+status changed_finish
+else
+status changed_away
+end
+end
+end
+if and ge tag 361 le tag 369
+remember_scene
+if toggle_around tag
+status changed_finish
+else
+status changed_away
+end
 end
 if ne get kind i EMPTY
 if eq tag 87

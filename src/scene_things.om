@@ -299,6 +299,7 @@ put piece_now 1 i
 put piece_now 4 number
 if ne and flags MAIN 0
 sc_made_of get making_size 3
+air_skin_of get making_it 2 i
 end
 end
 

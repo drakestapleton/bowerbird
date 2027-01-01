@@ -1,0 +1,58 @@
+note SPDX-License-Identifier: MIT
+note Copyright (c) 2026 Drake Stapleton <drake@aienos.com>
+note Leaves and blades: thin things that let a part of the light through to the other side, where it leaves in every direction.
+
+fn leaf_tint k ulong to f32
+note Light that went through a leaf is more yellow than light that came back from it.
+  if eq k 0
+    ret 1.15f32
+  end
+  if eq k 1
+    ret 1.0f32
+  end
+  ret 0.45f32
+end
+
+note pt_ray looks at a light on the other side of the leaf. chance is the chance of that direction. The light it brings goes into pk_rgb.
+note Gives how much it counts, or 0.
+fn leaf_gives chance f32 asks f32 to f32
+  c = neg dot3 PS_H PS_N
+  if or le get pc_leaf 0 0.0f32 le c 0.0f32
+    ret 0.0f32
+  end
+  part_of = mul mul OVER_PI c get pc_leaf 0
+  for k ulong 3 unroll
+    put ps add PS_F k mul mul part_of leaf_tint k get pf add k 18
+  end
+  a = mul asks chance
+  ret div mul a a mul chance fmax 1.0e-20f32 fma a a mul part_of part_of
+end
+
+note Go on through the leaf. Gives the chance of the new direction, or -1.
+fn leaf_through u f32 v f32 to f32
+  r = fsqrt u
+  turn_of v
+  c = fsqrt fmax 0.0f32 sub 1.0f32 u
+  set3 PS_IN mul r get pr_turn 0 mul r get pr_turn 1 neg c
+  for k ulong 3 unroll
+    put ps add PS_T k mul get ps add PS_T k mul leaf_tint k get pf add k 18
+  end
+  from_surface PS_IN PS_IN
+  if ge dot3 PS_IN PS_G 0.0f32
+    ret -1.0f32
+  end
+  ret mul mul OVER_PI fmax 0.001f32 c get pc_leaf 0
+end
+
+fn leaf_goes_on luck f32 to bool
+note In a meadow light goes from blade to blade many times. Paths that carry little end one bounce earlier than elsewhere, and the rest carry more.
+  keep = fmin 0.96f32 fmax get ps PS_T fmax get ps add PS_T 1 get ps add PS_T 2
+  if ge luck keep
+    ret false
+  end
+  s = div 1.0f32 keep
+  for k ulong 3 unroll
+    put ps add PS_T k mul s get ps add PS_T k
+  end
+  ret true
+end

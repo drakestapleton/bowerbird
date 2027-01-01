@@ -82,7 +82,11 @@ end
 
 note ---- What was met ----
 note 0 a surface: 1 a triangle, 2 the floor. 1 the object. 2 1 when seen from inside
+note The ray from the camera: place 0 to 2, direction 3 to 5. How far the first surface is 6
+global pm_ray f32 7
 global pc_met ulong 4
+note 1 when the pixel in work shows glass
+global pc_glassy ulong 1
 global pc_corner f32 9
 
 fn corner_at t ulong to void
@@ -224,8 +228,16 @@ fn load_sea to void
 end
 
 fn load_floor to void
+  if ne get pw_rule 0 0.0f32
+    load_water
+    ret
+  end
   if ne get pc_rule 7 0.0f32
     load_sea
+    ret
+  end
+  if skin_on_floor
+    floor_under_grass
     ret
   end
   if ne get own_ground 0 0
@@ -273,11 +285,31 @@ fn load_surface i ulong to void
   if ne get pt_made add p PM_GRAIN 0.0f32
     brush_metal i
   end
+  if ne get pattern i 0
+    dress_surface i
+  end
+  if in_the_vault i
+    paint_vault
+  end
   if ne get pc_rule 3 0.0f32
     note Seen from a matte place, a polished one is a little less polished. Without this, a lamp in a ball throws single bright specks.
     put pf 4 fmax get pf 4 0.09f32
     put pf 6 fmax get pf 6 0.09f32
   end
+end
+
+fn dress_surface i ulong to void
+note The pattern that somebody chose for this object.
+  if eq get pattern i PATTERN_WATER
+    if gt get ps add PS_G 1 0.9f32
+      for k ulong 3 unroll
+        put pf k mul 0.30f32 get pf k
+      end
+      wet_surface
+    end
+    ret
+  end
+  skin_here i get pattern i
 end
 
 note Brushed metal takes its fine lines from the same picture as the quick look.
@@ -339,6 +371,10 @@ fn lamps_count to bool
 end
 
 fn chance_of_sky to f32
+  if and ne get rm_rule 0 0.0f32 gt get pl_count 0 0
+    note room_asked has asked the sky. Here only lamps are left.
+    ret 0.0f32
+  end
   if eq get pl_count 0 0
     ret 1.0f32
   end
@@ -436,9 +472,26 @@ note Light that comes straight from the sky or from something that glows.
   light_arrives chance bounce
 end
 
+fn light_through chance f32 bounce ulong to void
+note The light is behind the leaf at hand, and shines through it.
+  s = leaf_gives chance get pk_asks 0
+  if le s 0.0f32
+    ret
+  end
+  step_off -1.0f32
+  if or way_blocked else_in_way
+    ret
+  end
+  for k ulong 3 unroll
+    put pk_rgb k mul get pt_pass k mul get pk_rgb k get ps add PS_F k
+  end
+  add_light s bounce
+end
+
 fn light_arrives chance f32 bounce ulong to void
   set3 PS_H get pt_ray 3 get pt_ray 4 get pt_ray 5
   if le dot3 PS_H PS_G 0.0f32
+    light_through chance bounce
     ret
   end
   to_surface PS_H PS_IN
@@ -446,7 +499,7 @@ fn light_arrives chance f32 bounce ulong to void
   if le get ps PS_CHANCE 0.0f32
     ret
   end
-  if way_blocked
+  if or way_blocked else_in_way
     ret
   end
   s = div even_odds mul get pk_asks 0 chance get ps PS_CHANCE chance
@@ -509,6 +562,10 @@ fn backdrop_through_lens to void
 end
 
 fn leave_scene bounce ulong last f32 share f32 to void
+  if ne get rm_rule 0 0.0f32
+    leave_room bounce last
+    ret
+  end
   x = get pt_ray 3
   y = get pt_ray 4
   z = get pt_ray 5
@@ -687,6 +744,32 @@ fn one_bounce bounce ulong last f32 guided bool to f32
   met = cast_near
   set3 PS_W neg get pt_ray 3 neg get pt_ray 4 neg get pt_ray 5
   d = floor_ahead
+  put pc_leaf 0 0.0f32
+  if ne get rm_rule 0 0.0f32
+    if eq bounce 0
+      put rm_last 3 0.0f32
+      note A camera behind the room looks past the window's frame, as it does past the wall.
+      if lt get pt_ray 2 RM_BACK
+        put rm_rule 10 1.0f32
+      end
+    end
+    d = room_ahead get pt_hit 0
+    put rm_rule 10 0.0f32
+    if and gt d 0.0f32 ne get rm_hit 0 1.0f32
+      ret meet_wall bounce guided d
+    end
+  end
+  if eq bounce 0
+    put pm_ray 6 get pt_hit 0
+    if gt d 0.0f32
+      put pm_ray 6 d
+    end
+  end
+  if ne get pg_rule 0 0.0f32
+    if blade_first d
+      ret meet_blade bounce guided
+    end
+  end
   if gt d 0.0f32
     x = fma d get pt_ray 3 get pt_ray 0
     z = fma d get pt_ray 5 get pt_ray 2
@@ -719,6 +802,9 @@ fn one_bounce bounce ulong last f32 guided bool to f32
     a = get pr_pair 0
     b = get pr_pair 1
     next_pair
+    if eq bounce 0
+      put pc_glassy 0 1
+    end
     if and not guided gt get pt_made add mul i PM PM_ROUGH 0.02f32
       frosted_guide
     end
@@ -730,6 +816,16 @@ fn one_bounce bounce ulong last f32 guided bool to f32
   end
   load_surface i
   lift_place get pt_met 0
+  ret go_on bounce guided
+end
+
+fn meet_blade bounce ulong guided bool to f32
+  put pc_met 0 1
+  load_blade
+  if eq bounce 0
+    put pm_ray 6 get pg_hit 0
+    put pc_guide 6 get pg_hit 0
+  end
   ret go_on bounce guided
 end
 
@@ -764,6 +860,12 @@ end
 
 fn ask_for_light bounce ulong guided bool to void
   put pk_asks 0 1.0f32
+  if ne get rm_rule 0 0.0f32
+    room_asked bounce
+    if eq get pl_count 0 0
+      ret
+    end
+  end
   if or guided not lamps_count
     light_here bounce
     ret
@@ -791,6 +893,21 @@ fn go_on bounce ulong guided bool to f32
     end
   end
   ask_for_light bounce guided
+  if gt get pc_leaf 0 0.0f32
+    next_pair
+    if lt get pr_pair 0 get pc_leaf 0
+      next_pair
+      chance = leaf_through get pr_pair 0 get pr_pair 1
+      next_pair
+      if and ge bounce 1 not leaf_goes_on get pr_pair 0
+        ret -1.0f32
+      end
+      put pc_rule 3 1.0f32
+      step_off -1.0f32
+      next_ray
+      ret chance
+    end
+  end
   next_pair
   which = get pr_pair 0
   luck = get pr_pair 1
@@ -808,6 +925,11 @@ fn go_on bounce ulong guided bool to f32
     end
     s = div 1.0f32 keep
     set3 PS_T mul s get ps PS_T mul s get ps add PS_T 1 mul s get ps add PS_T 2
+  end
+  if and gt get pc_leaf 0 0.0f32 eq bounce 1
+    if not leaf_goes_on luck
+      ret -1.0f32
+    end
   end
   chance = get ps PS_CHANCE
   if lt chance 12.0f32
